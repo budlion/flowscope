@@ -2,7 +2,7 @@
 
 [中文](Harness.zh-CN.md) · [Reporter and server](Sync.md) · [Direct SSH](REMOTE.md)
 
-Use the source build that contains this feature. Start `./flowscope web`, select a task and open a CLI hexagon to see who called it. Replay the timeline to check the order of requests and returns.
+Use FlowScope 3.1.0. Start `./flowscope web`, select a task and open a CLI hexagon to see who called it. Replay the timeline to check the order of requests and returns.
 
 ## Coverage
 

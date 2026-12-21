@@ -873,7 +873,7 @@ def mcp(req,store):
     out=dict(jsonrpc='2.0',id=req['id'])
     if method=='initialize':
         v=p.get('protocolVersion')
-        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='3.0.0'),capabilities=dict(tools={},resources={}))
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='3.1.0'),capabilities=dict(tools={},resources={}))
     elif method=='tools/list':result=dict(tools=TOOLS)
     elif method=='ping':result={}
     elif method=='resources/list':result=dict(resources=[RESOURCE])
@@ -965,7 +965,7 @@ def lines(store,raw=False):
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-harness-v1/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v3.1.0/src/monitor.py '+mode]
 
 def run():
     import subprocess

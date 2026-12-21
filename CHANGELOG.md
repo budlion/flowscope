@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 3.1.0
+
+Apple version 3.1.0, build 16. Upgrade the server before enabling new reporting options. Retain the existing database and grants. Direct SSH users should run Remote.command again.
 
 - Follow a CLI request, nested calls, returns, failures and interruptions across runtimes. Jump back to a caller, scrub through the exchange and inspect delivery and review history.
 - Read DSH sessions and Antigravity headless exports. Use [explicit tracing](docs/Harness.md) for additional CLIs, SDKs and hooks.

@@ -1,12 +1,12 @@
 # FlowScope
 
-**3.0.0 正式版** · [配对与升级](docs/Pairing.zh-CN.md) · [下载 3.0.0](https://github.com/budlion/flowscope/releases/tag/v3.0.0) · [旧版 2.6.0](https://github.com/budlion/flowscope/releases/tag/v2.6.0)
+**3.1.0 正式版** · [配对与升级](docs/Pairing.zh-CN.md) · [下载 3.1.0](https://github.com/budlion/flowscope/releases/tag/v3.1.0) · [旧版 3.0.0](https://github.com/budlion/flowscope/releases/tag/v3.0.0)
 
 **追踪一个任务里 Agent 和工具之间的调用，查看谁发起、谁已返回、谁还在等待。**
 
-[开发版接入指南](docs/Harness.zh-CN.md)介绍了跨工具调用图、19 个具名来源、自定义接入和可选额度提醒。可按来源选择原生日志、导入事件流或主动追踪。上方下载链接仍指向此前的稳定版。
+[跨工具接入指南](docs/Harness.zh-CN.md)介绍了跨工具调用图、19 个具名来源、自定义接入和可选额度提醒。可按来源选择原生日志、导入事件流或主动追踪。[下载跨工具离线演示](https://github.com/budlion/flowscope/releases/download/v3.1.0/Harness.html)，打开后可直接回放。
 
-[English](README.md) · [下载最新版](https://github.com/budlion/flowscope/releases/tag/v3.0.0) · [详细使用手册](docs/GUIDE.zh-CN.md) · [参与开发](CONTRIBUTING.md)
+[English](README.md) · [下载最新版](https://github.com/budlion/flowscope/releases/tag/v3.1.0) · [详细使用手册](docs/GUIDE.zh-CN.md) · [参与开发](CONTRIBUTING.md)
 
 在电脑上直接读取本地会话，或连接私有服务器，从 Mac、iPhone、iPad 和浏览器查看多台设备的实时协作图。下面的预览使用模拟数据。
 
@@ -14,7 +14,7 @@
 
 ## 快速体验
 
-下载 [离线演示](https://github.com/budlion/flowscope/releases/download/v3.0.0/Demo.html)，用浏览器打开。演示包含虚构的搜索与音频预览开发任务，不会读取本机日志。按空格回放，拖动或滚动画布平移，按住 Shift 滚轮横移。蜂窝节点始终保持默认尺寸。
+下载 [离线演示](https://github.com/budlion/flowscope/releases/download/v3.1.0/Demo.html)，用浏览器打开。演示包含虚构的搜索与音频预览开发任务，不会读取本机日志。按空格回放，拖动或滚动画布平移，按住 Shift 滚轮横移。蜂窝节点始终保持默认尺寸。
 
 ## 我离开之后
 
@@ -56,13 +56,13 @@ Mac 版使用原生工具栏和「总览 / 对话 / 检查器」分段控件。�
 
 ## 本地安装
 
-[下载 Mac 安装包](https://github.com/budlion/flowscope/releases/download/v3.0.0/FlowScope-3.0.0-macos-arm64.zip) · [下载源码](https://github.com/budlion/flowscope/releases/download/v3.0.0/FlowScope-3.0.0-source.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
+[下载 Mac 安装包](https://github.com/budlion/flowscope/releases/download/v3.1.0/FlowScope-3.1.0-macos-arm64.zip) · [下载源码](https://github.com/budlion/flowscope/releases/download/v3.1.0/FlowScope-3.1.0-source.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
 
 解压后双击 **Install.command**。未配置同步时，默认读取本机 Codex 与 Claude Code 两种来源。在左上角选择「全部来源」切换。查看本地日志无需 MCP。另附可选的 Install-Claude.command，供希望在 Claude Code 内调用 FlowScope 工具的用户安装。
 
 ## 连接真实任务
 
-本机需要 Python 3.10 或更新版本，以及 Codex 或 Claude Code 保存的会话日志。Web 版只用 Python 标准库。
+本机需要 Python 3.10 或更新版本，以及支持的会话日志、导入文件或追踪记录。DSH 压缩会话需要 Python 3.14 或更新版本。Web 版只用 Python 标准库。
 
 ```sh
 git clone https://github.com/budlion/flowscope.git
@@ -74,8 +74,8 @@ python3 -I -B src/monitor.py
 
 | 入口 | 使用方式 |
 | --- | --- |
-| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/download/v3.0.0/FlowScope-3.0.0-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
-| iPhone 和 iPad | [真机构建步骤](iPad/README.md) · [Apple Silicon 模拟器包](https://github.com/budlion/flowscope/releases/download/v3.0.0/FlowScope-3.0.0-ios-simulator-arm64.zip)。需 iOS 或 iPadOS 17+，SwiftUI 连接页和 WebKit 画布，真机需用 Xcode 签名 |
+| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/download/v3.1.0/FlowScope-3.1.0-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
+| iPhone 和 iPad | [真机构建步骤](iPad/README.md) · [Apple Silicon 模拟器包](https://github.com/budlion/flowscope/releases/download/v3.1.0/FlowScope-3.1.0-ios-simulator-arm64.zip)。需 iOS 或 iPadOS 17+，SwiftUI 连接页和 WebKit 画布，真机需用 Xcode 签名 |
 | Web | 执行上方命令，或在 Mac 双击 Web.command |
 | Codex | 保留完整源码目录，执行 Install-Plugin.command。新开对话输入「使用 FlowScope 查看最新任务，项目选 all」。宿主需支持 MCP Apps 才能显示内嵌画布 |
 | 远程 | 在已建立 SSH 信任的机器之间按[远程指南](docs/REMOTE.md)配置。默认不开公网端口 |

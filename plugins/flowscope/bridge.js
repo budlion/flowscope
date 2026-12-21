@@ -39,7 +39,7 @@ async function readFromHost(key, revision) {
   return { ok: true, status: d.unchanged ? 304 : 200, json: async () => d };
 }
 rpc("ui/initialize", {
-  appInfo: { name: "FlowScope", version: "3.0.0" },
+  appInfo: { name: "FlowScope", version: "3.1.0" },
   appCapabilities: {},
   protocolVersion: "2026-01-26",
 })

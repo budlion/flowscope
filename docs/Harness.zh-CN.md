@@ -2,7 +2,7 @@
 
 [English](Harness.md) · [同步与上报](Sync.zh-CN.md) · [SSH](REMOTE.md)
 
-本页适用于含 Harness 功能的开发版。在源码目录运行 `./flowscope web`。在任务列表按来源筛选，点蜂窝里的 CLI 节点，查看调用方、返回状态和关联证据。用时间线回放同一条调用链。
+本页适用于 FlowScope 3.1.0。在源码目录运行 `./flowscope web`。在任务列表按来源筛选，点蜂窝里的 CLI 节点，查看调用方、返回状态和关联证据。用时间线回放同一条调用链。
 
 ## 接入覆盖
 
