@@ -7,3 +7,5 @@ plugins/flowscope/monitor.py linguist-generated=true
 plugins/flowscope/bridge.js linguist-generated=true
 Demo.html linguist-generated=true
 ui/vendor/** linguist-vendored=true
+.codex/agents/*.toml linguist-generated=true
+.claude/agents/*.md linguist-generated=true

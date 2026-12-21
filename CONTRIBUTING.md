@@ -36,3 +36,5 @@ codesign --verify --strict --deep FlowScope.app
 ```
 
 The generated bundle is ignored by Git. Use the tagged release for compiled downloads. Contributions are submitted under Apache-2.0.
+
+For role assignments, acceptance checks and handoffs, see the [agent workflow](docs/Agent-Workflow.md). Run `python3 -I scripts/agents.py check` to check both sets of profiles.

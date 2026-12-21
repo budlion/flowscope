@@ -8,7 +8,10 @@ dist/
 *.zip
 *.log
 *.jsonl
-.codex/
+.codex/*
+!.codex/agents/
+.claude/*
+!.claude/agents/
 .env
 .env.*
 *.pem
