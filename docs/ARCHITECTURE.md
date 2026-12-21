@@ -42,6 +42,7 @@ Each hexagon shows the latest tool call. The side panel lists earlier calls. Too
 | src/monitor.py | Parser, snapshots, web endpoint, SSH transport and MCP tools |
 | src/flowscope.py, src/fs_service.py | CLI and service management |
 | src/fs_reporter.py, src/fs_server.py | Bounded outbox, authentication and latest snapshots |
+| src/fs_pair.py | Management credential rotation, expiring invitations, individual grants and revocation |
 | src/fs_hosted.py, src/fs_sync.py | Hosted sessions, sync client, source selection and local names |
 | ui/overview.js, ui/workspace.js | Cluster layout, live activity, single-view startup |
 | src/remote_mcp.py | Optional loopback HTTP transport |

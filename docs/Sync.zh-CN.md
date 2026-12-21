@@ -1,5 +1,7 @@
 # FlowScope 多设备同步与本机直读
 
+**3.0 预览版**可以[独立配对](Pairing.zh-CN.md)每个新查看设备，省去传递共享查看文件的步骤。旧查看文件保留原权限，配对设备只能读取全部已上报项目，即使启用 `--allow-renaming` 也不能改名。使用反向代理时，在现有托管页面路由外转发 `/v1/pair/*` 和 `/pair/*` 的 POST 请求，保留原始 Host、Origin 和 X-FlowScope 请求头。管理端和服务器需使用同一 HTTPS 地址。
+
 [English](Sync.md) · [上报服务](Service.md) · [单机 SSH 直读](REMOTE.md)
 
 **只看本机**时，在未配置上报的电脑运行 `./flowscope client local` 和 `./flowscope web`，直接读取当前用户可访问的 Codex 和 Claude Code 日志。无需同步凭据或后台服务。
@@ -109,7 +111,7 @@ ssh -N -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes -L 127.0.0.1:876
 
 打开对话选择器（Mac 按 **⌘K**），点任务旁的铅笔，或在单个对话中点标题旁的铅笔，输入不超过 64 个字符的名称。点「恢复默认」可撤销命名。本机任务的别名保存在配置目录中的 `task-names.json`，不会改写原始日志。
 
-远端名称默认只读。管理员可用 `./flowscope server serve --allow-renaming` 启动服务，并保留原有的 `--web-origin` 和端口选项。开启后，**所有持有查看密钥的人**都可以用 Mac、Web、iPhone 或 iPad 修改或恢复共享名称。服务器将别名与快照分开保存，后续上报不会覆盖手动名称。请使用适合所有查看者看到的名称。MCP 工具保持只读。
+远端名称默认只读。管理员可用 `./flowscope server serve --allow-renaming` 启动服务，并保留原有的 `--web-origin` 和端口选项。开启后，**持有原共享查看密钥的人**都可以用 Mac、Web、iPhone 或 iPad 修改或恢复共享名称。服务器将别名与快照分开保存，后续上报不会覆盖手动名称。请使用适合所有查看者看到的名称。MCP 工具保持只读。
 
 若看不到铅笔，请确认该任务仍在最近一次快照中、服务端已开启改名，并刷新页面。服务器为每台设备最多保留 512 个名称，优先保留最新快照中的任务名。关闭改名权限后，已保存的名称仍会显示。撤销设备时会一并删除该设备的名称和快照。
 

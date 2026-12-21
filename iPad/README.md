@@ -1,13 +1,15 @@
 # FlowScope for iPhone and iPad
 
+[设备配对](../docs/Pairing.zh-CN.md) · [Pairing](../docs/Pairing.md)
+
 [中文说明](#iphone-和-ipad-客户端) · [FlowScope](../README.md) · [Set up a hub](../docs/Sync.md)
 
 The universal SwiftUI client runs on iOS and iPadOS 17 or newer. It presents the hub's Web viewer in a single, ephemeral WebKit session. Updates to the hosted canvas, task naming controls and replay come from the server. The bundled [offline demo](../Demo.html) uses synthetic data. The mobile app never runs a reporter.
 
 1. Open [FlowScope.xcodeproj](FlowScope.xcodeproj) in Xcode 16 or newer. Keep the repository intact so Xcode can copy the demo into the app. Select the **FlowScope** scheme and an iPhone or iPad simulator. You can also install the arm64 simulator release on an Apple silicon Mac with an iOS simulator runtime.
 2. For a physical device, select your own Team under **Signing & Capabilities**, change the default bundle ID `local.flowscope.studio.ios` to one you control, then build and run on that device. The simulator download cannot run on a phone or tablet.
-3. Choose **查看离线演示** for the sample or enter the trusted hub's domain or IP without a scheme or path, enter the port, and tap **连接服务器**. The connection screen and hosted viewer use Chinese. Sign in with the viewer token or select the server's `reader.json` in Files. Keep reporter credentials off the viewer.
-4. Tap the task selector, choose a task and use the pencil when the hub allows renaming. Return to the overview to follow multiple tasks. The toolbar reloads with a GET request. Use the dashboard sign-out control to invalidate the server session. Closing the workspace discards this client's WebKit session. To remember the address and port locally, enable the toggle before signing in.
+3. Choose **查看离线演示** for the sample or enter the trusted hub's domain or IP without a scheme or path, enter the port and choose how to connect. The connection screen and hosted viewer use Chinese. Scan a pairing QR, enter a code or use Advanced to select the server's `reader.json` in Files. Keep reporter credentials off the viewer.
+4. Tap the task selector, choose a task and use the pencil when using a legacy reader on a hub that allows renaming. Return to the overview to follow multiple tasks. The toolbar reloads with a GET request. Use the dashboard sign-out control to invalidate the server session. Closing the workspace discards this client's WebKit session. A successful native sign-in remembers the server locally. Choose **忘记此服务器** to remove the saved viewer. Revoke it from the management device to end its access.
 
 Use HTTPS with a trusted certificate and configure the hub's public Web origin to match the exact address and port. Plain HTTP is restricted to numeric loopback addresses. For an SSH-only hub, establish a separate tunnel **on the phone or tablet** and connect to `127.0.0.1` on the forwarded port matching the hub's configured Web origin. A Mac's loopback tunnel is private to the Mac.
 
@@ -38,8 +40,8 @@ The shared document contains only the following three fields. The maximum file s
 
 1. 使用 Xcode 16 或更新版本打开 [FlowScope.xcodeproj](FlowScope.xcodeproj)，保留上级目录中的 [Demo.html](../Demo.html)。选择 **FlowScope** 方案和 iPhone 或 iPad 模拟器。Apple 芯片 Mac 安装了 iOS 模拟器运行时后，也可以运行发布页提供的 arm64 模拟器包。
 2. 真机安装时，在 **Signing & Capabilities** 中选择自己的 Team，将默认标识符 `local.flowscope.studio.ios` 改为自己可用的唯一标识符，然后选择设备并运行。模拟器包仅适用于模拟器。
-3. 首屏点「查看离线演示」可直接浏览合成数据。连接服务器时填写受信任的域名或 IP 和端口，无需输入协议或路径。点「连接服务器」后，输入查看密钥，或在「文件」里选择服务器签发的 `reader.json`。请勿将上报凭据带到查看端。
-4. 打开任务选择器并进入单个任务。服务器允许改名时，点铅笔修改名称。回到「总览」即可同时查看多条任务。点刷新会重新获取页面。要立即撤销服务器会话，请先在画布内退出登录。关闭画布会丢弃本次 WebKit 会话。勾选记住设置后，登录成功才会保存服务器地址和端口。
+3. 首屏点「查看离线演示」可直接浏览合成数据。连接服务器时填写受信任的域名或 IP 和端口，无需输入协议或路径。可扫描邀请二维码、输入配对码，或在高级设置中选择服务器签发的 `reader.json`。请勿将上报凭据带到查看端。
+4. 打开任务选择器并进入单个任务。使用原共享查看凭据且服务器允许改名时，点铅笔修改名称。回到「总览」即可同时查看多条任务。点刷新会重新获取页面。要立即撤销服务器会话，请先在画布内退出登录。关闭画布会丢弃本次 WebKit 会话。登录成功后保存地址，配对或导入的密钥保存在本机钥匙串。
 
 远程连接使用 HTTPS，证书应受设备信任，服务器配置的 Web 来源需与访问地址和端口一致。HTTP 仅允许本机数字回环地址。若服务器仅开放 SSH，请先**在手机或平板上**建立独立的本机端口转发，填写 `127.0.0.1` 和与托管 Web 来源匹配的转发端口。Mac 上的本机隧道无法直接供手机或平板使用。
 

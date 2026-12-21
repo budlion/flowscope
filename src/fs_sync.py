@@ -132,6 +132,38 @@ def load_config(name):
     return validate(name, json.loads((config_dir()/(name+'.json')).read_bytes()))
 
 
+def pair_request(host,port,action,param):
+    """A local Web or CLI pairing exchange. Never include the saved reader."""
+    u=urlsplit(endpoint(host,port))
+    if action=='claim' and isinstance(param,str) and re.fullmatch('[0-9]{8}',param):
+        data={'code':param,'name':'FlowScope · Desktop'}
+    elif action=='redeem' and isinstance(param,str) and re.fullmatch('[A-Za-z0-9_-]{43}',param):
+        data={'ticket':param}
+    else:
+        raise ValueError('请输入 8 位配对码')
+    typ=http.client.HTTPSConnection if u.scheme=='https' else http.client.HTTPConnection
+    conn=typ(u.hostname,u.port,timeout=6)
+    try:
+        conn.request('POST','/v1/pair/'+action,json.dumps(data).encode(),{'Content-Type':'application/json'})
+        response=conn.getresponse()
+        raw=response.read(2049)
+        if response.status==202 and action=='redeem':return {}
+        if response.status==429:raise ValueError('尝试过多，请稍后重试')
+        if response.status==410:raise ValueError('配对码过期、失效或已被使用')
+        if response.status!=200 or len(raw)>2048:raise ValueError('配对失败，请确认服务端支持配对')
+        result=json.loads(raw)
+        if isinstance(result,dict):
+            if action=='claim' and re.fullmatch('[0-9]{6}',str(result.get('check',''))) and re.fullmatch('[A-Za-z0-9_-]{43}',str(result.get('ticket',''))):
+                return {'ticket':result['ticket'],'check':result['check']}
+            if action=='redeem' and re.fullmatch('[A-Za-z0-9_-]{43}',str(result.get('token',''))):
+                return {'token':result['token']}
+        raise ValueError('配对响应无效')
+    except (http.client.HTTPException, OSError, RecursionError, json.JSONDecodeError):
+        raise ValueError('配对连接中断，请稍后再试') from None
+    finally:
+        conn.close()
+
+
 def exchange(config, payload=None, etag='', *, rename=None):
     """No redirects or proxy environment. Never give a renderer credentials."""
     u = urlsplit(validate('reporter' if payload is not None else 'reader', config)['url'])
@@ -253,16 +285,23 @@ def endpoint(host, port):
     return 'https://' + address + ('' if port == 443 else ':' + str(port))
 
 
-def connection_info():
+def connection_info(active=None):
     info = dict(host='', port=443, transport='HTTPS', saved=False, reporter=reporter_here())
     try:
-        url = urlsplit(load_config('reader')['url'])
+        url = urlsplit((active or load_config('reader'))['url'])
         host, port = url.hostname, url.port or (443 if url.scheme=='https' else 80)
         link = tunnel()
         if link and host == '127.0.0.1' and url.scheme == 'http' and port == link['local_port']:
             return dict(info, host=link['host'], port=link['port'], transport='SSH', saved=True)
         return dict(info, host=host, port=port, transport='HTTPS' if url.scheme=='https' else '本机回环', saved=True)
     except (OSError, ValueError):
+        if info['reporter']:
+            try:
+                url = urlsplit(load_config('reporter')['url'])
+                if url.scheme=='https':
+                    info.update(host=url.hostname,port=url.port or 443)
+            except (OSError,ValueError):
+                pass
         return info
 
 
@@ -276,8 +315,12 @@ def reader_for(host, port, token=''):
         except (OSError, ValueError):
             old = {}
         # Never send a saved credential to a different destination.
+        if old:
+            target = urlsplit(old['url'])
+            if target.scheme=='https':
+                old['url'] = 'https://' + target.netloc.lower().removesuffix(':443')
         if old.get('url') != url:
-            raise ValueError('新地址需要对应的查看密钥或 reader.json')
+            raise ValueError('此地址尚未授权。请使用配对码或在高级设置中导入对应的查看凭据。')
         return old
     if not re.fullmatch(r'[A-Za-z0-9_-]{43}', token):
         raise ValueError('请使用 reader.json 内的查看密钥')
@@ -302,7 +345,7 @@ def verified_reader(host, port, token=''):
 
 class ClientStore:
     """Only the network worker performs HTTP. Collection and UI use the last complete result."""
-    def __init__(self, local, runtime, settings):
+    def __init__(self, local, runtime, settings, *, native=None):
         self.writer_path = config_dir() / 'reporter.json'
         self.local, self.runtime = local, runtime
         self.mode, self.home = settings['mode'], settings.get('this_device','')
@@ -319,7 +362,7 @@ class ClientStore:
         self._first = threading.Event()
         self._worker = None
         try:
-            self.reader = load_config('reader')
+            self.reader = load_config('reader') if native is None else validate('reader',native)
         except (OSError, ValueError):
             self.reader = None
             self._incoming = ('缺少有效的查看配置', {})

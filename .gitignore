@@ -29,3 +29,5 @@ task-names.lock
 xcuserdata/
 DerivedData/
 *.xcuserstate
+
+owner-*.json

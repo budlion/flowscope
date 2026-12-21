@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: 2.6.0
-    CURRENT_PROJECT_VERSION: 13
+    MARKETING_VERSION: 3.0.0
+    CURRENT_PROJECT_VERSION: 14
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
   FlowScope:
@@ -36,6 +36,8 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
+        NSCameraUsageDescription: 扫描管理设备显示的 FlowScope 临时配对二维码。
+        FlowCloudDiscovery: "$(FLOW_CLOUD_DISCOVERY)"
         NSLocalNetworkUsageDescription: 连接你指定的局域网 FlowScope 服务器，查看已上报的任务。
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

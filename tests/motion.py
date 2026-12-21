@@ -17,6 +17,33 @@ panel="全部";feed()
 const preserved=$("feed").firstElementChild
 preserved.open=true
 packets=[];motion=1000;paint(motion)
+// Exercise the actual transmission painter in isolation. Local state
+// changes only tint a fixed bevel. Concurrent events share a single stroke.
+const traceSample = (ms, count, event = sample) => {
+  packets = Array.from({length:count}, () => ({e:event, start:0}))
+  let strokes=[], disks=0
+  const arc=ctx.arc, stroke=ctx.stroke
+  ctx.arc=function(...args){ disks++; return arc.apply(this,args) }
+  ctx.stroke=function(...args){strokes.push([this.globalAlpha,this.lineWidth]); return stroke.apply(this,args)}
+  let accents
+  try {
+    const activity=activityAt(ms)
+    accents=activity.accents
+    for (const [a,links] of activity.links)
+      for (const [b,signal] of links) flowStroke(route(a,b),signal,false)
+  } finally {ctx.arc=arc;ctx.stroke=stroke}
+  check(!disks && strokes.every(([,w]) => w<=3), "line-only transmission")
+  return {strokes, accents}
+}
+const middle = traceSample(610,1).strokes
+check(middle.length===1 && middle[0][0]<1,"one soft link")
+check(traceSample(610,96).strokes.length===1,"burst coalesced")
+check(traceSample(145,1).strokes[0][0]<middle[0][0],"fade in")
+check(traceSample(1090,1).strokes[0][0]<middle[0][0],"fade out")
+check(traceSample(1090,1).accents.has(graph.representative.get(sample.dst)),"recipient tint")
+const localSignal=traceSample(640,1,{src:sample.src,kind:"工具"})
+check(!localSignal.strokes.length && localSignal.accents.size===1,"stationary local activity")
+check(traceSample(1301,1).accents.size===0 && packets.length===0,"retired activity")
 const old=events
 localRead=async()=>({ok:true,json:async()=>({rows,nodes,events:[...old,sample],rev:2})})
 await poll()
@@ -90,6 +117,7 @@ check(textFrames.get(labelKey)?.value.startsWith(saved),"state text")
 changing.status="失败"
 paint(motion)
 check(textFrames.get(labelKey)?.previous.startsWith(saved),"outgoing text")
+check(textFrames.get(changing.path+"|badge")?.previous===saved,"outgoing state glyph")
 let draws=[]
 const fill=ctx.fillText.bind(ctx)
 ctx.fillText=(s,x,y)=>{if(String(s).startsWith("失败"))draws.push([ctx.globalAlpha,y]);fill(s,x,y)}
@@ -190,4 +218,4 @@ if __name__ == '__main__':
             '--dump-dom', page.as_uri()+"#task"], timeout=45)
         if b'<title>PASS</title>' not in result:
             raise SystemExit(result.split(b'<title>')[-1].split(b'</title>')[0][:150])
-        print('Canvas motion, freeze, resume, replay, focus, fixed-size pan, 101 nodes, compact overview, text fade and night theme passed')
+        print('Tapered strokes, burst coalescing, canvas motion, freeze, resume, replay, focus, fixed-size pan, 101 nodes, compact overview, text fade and night theme passed')

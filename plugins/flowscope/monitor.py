@@ -485,7 +485,7 @@ def mcp(req,store):
     out=dict(jsonrpc='2.0',id=req['id'])
     if method=='initialize':
         v=p.get('protocolVersion')
-        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.6.0'),capabilities=dict(tools={},resources={}))
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='3.0.0-preview.1'),capabilities=dict(tools={},resources={}))
     elif method=='tools/list':result=dict(tools=TOOLS)
     elif method=='ping':result={}
     elif method=='resources/list':result=dict(resources=[RESOURCE])
@@ -535,7 +535,7 @@ def lines(store,raw=False):
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2.6.0/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v3.0.0-preview.1/src/monitor.py '+mode]
 
 def run():
     import subprocess
@@ -549,13 +549,19 @@ def run():
     import fs_sync
     config=fs_sync.config_dir()/'ssh-host'
     hostalias=os.environ.get('FLOWSCOPE_SSH','') or (config.read_text().strip() if config.exists() else '')
-    settings=fs_sync.client_settings()
+    # The Swift client restores its own Keychain entry via a private pipe.
+    # CLI, Web and MCP keep their existing credential files and source selection.
+    native=None
+    if '--native-reader' in sys.argv and '--native' in sys.argv and not os.getenv('FLOWSCOPE_SSH'):
+        native=json.loads(sys.stdin.buffer.readline(4096))
+        hostalias=''
+    settings={'mode':'server'} if native is not None else fs_sync.client_settings()
     if settings and (fs_sync.reporter_here() or not os.environ.get('FLOWSCOPE_SSH')):
         if settings['mode']!='ssh':hostalias=''
         elif not hostalias:raise ValueError('Choose a host with Remote.command')
     if not hostalias and settings.get('mode') in ('server','hybrid'):
         local=Store(fs_sync.LocalNames()) if settings['mode']=='hybrid' and not settings.get('this_device') else None
-        store=fs_sync.ClientStore(local,RUNTIME,settings).start()
+        store=fs_sync.ClientStore(local,RUNTIME,settings,native=native).start()
     else:
         store=Store(None if hostalias else fs_sync.LocalNames())
     if '--stdio' in sys.argv:
@@ -618,7 +624,7 @@ def run():
             code,_,_=fs_sync.exchange(reader,rename=dict(id=uid,name=name))
             return self.connection_reply(code if code in (200,400,401,403,404,409,429) else 502)
         def do_POST(self):
-            nonlocal store,view
+            nonlocal store,view,native
             rename=self.valid_connection_request('task-name','rename')
             if not rename and not self.valid_connection_request():
                 self.send_error(403)
@@ -638,6 +644,13 @@ def run():
             except (ValueError,RecursionError):
                 return self.connection_reply(400,error='请检查连接参数')
             try:
+                action=values.get('pair')
+                if action is not None:
+                    result=fs_sync.pair_request(values.get('host'),values.get('port'),action,values.get('param'))
+                    if action=='claim' or not result:
+                        return self.connection_reply(200 if result else 202,**result)
+                    values['token']=result['token']
+                    values['save']=True
                 reader,total=fs_sync.verified_reader(values.get('host'),values.get('port'),values.get('token',''))
             except ValueError as err:
                 return self.connection_reply(400,error=str(err))
@@ -645,11 +658,15 @@ def run():
                 settings={'mode':'server'}
                 try:
                     with lock:
-                        fs_sync.write_config('reader',reader)
-                        fs_sync.write_config('client',settings)
+                        if '--native' in sys.argv and values.get('sessionOnly') is True:
+                            native=reader
+                        else:
+                            fs_sync.write_config('reader',reader)
+                            fs_sync.write_config('client',settings)
+                            native=None
                         previous=store
                         view=secrets.token_urlsafe(12)
-                        store=fs_sync.ClientStore(None,RUNTIME,settings).start()
+                        store=fs_sync.ClientStore(None,RUNTIME,settings,native=native).start()
                         store.rev=previous.rev
                         store.scan()
                         if isinstance(previous,fs_sync.ClientStore):
@@ -659,7 +676,9 @@ def run():
             self.connection_reply(200,devices=total)
         def do_GET(self):
             if self.valid_connection_request():
-                return self.connection_reply(200,**fs_sync.connection_info())
+                info = fs_sync.connection_info(native or None)
+                info["sync"] = store._incoming[0] if isinstance(store,fs_sync.ClientStore) else ""
+                return self.connection_reply(200,**info)
             if self.headers.get('Host')!=host or self.path.split('?')[0]!=base or self.headers.get('Sec-Fetch-Site')=='cross-site':
                 self.send_error(404);return
             mime='text/html'

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Keep addresses separate from credentials. Only the hosted page handles the reader.
+/// Keep addresses separate from credentials. Scope each grant to its exact server.
 struct Server: Equatable {
     let host: String
     let port: Int

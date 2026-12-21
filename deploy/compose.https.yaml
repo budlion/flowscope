@@ -1,0 +1,19 @@
+services:
+  hub:
+    command: ["serve", "--web-origin", "https://${FLOW_HOST:?set FLOW_HOST in .env}"]
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      hub:
+        condition: service_healthy
+    network_mode: host
+    environment:
+      FLOW_HOST: "${FLOW_HOST:?set FLOW_HOST in .env}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+      - config:/config
+volumes:
+  tls:
+  config:

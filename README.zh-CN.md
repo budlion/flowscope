@@ -1,8 +1,10 @@
 # FlowScope
 
+**3.0 预览版 1** · [配对与升级](docs/Pairing.zh-CN.md) · [下载预览版](https://github.com/budlion/flowscope/releases/tag/v3.0.0-preview.1) · [稳定版 2.6.0](https://github.com/budlion/flowscope/releases/tag/v2.6.0)
+
 **看清一次 Codex 或 Claude Code 任务用了哪些 Agent，谁给谁派了工，结果何时返回。**
 
-[English](README.md) · [下载最新版](https://github.com/budlion/flowscope/releases/latest) · [详细使用手册](docs/GUIDE.zh-CN.md) · [参与开发](CONTRIBUTING.md)
+[English](README.md) · [下载最新版](https://github.com/budlion/flowscope/releases/tag/v3.0.0-preview.1) · [详细使用手册](docs/GUIDE.zh-CN.md) · [参与开发](CONTRIBUTING.md)
 
 在电脑上直接读取本地会话，或连接私有服务器，从 Mac、iPhone、iPad 和浏览器查看多台设备的实时协作图。下面的预览使用模拟数据。
 
@@ -10,7 +12,7 @@
 
 ## 快速体验
 
-下载 [离线演示](https://github.com/budlion/flowscope/releases/latest/download/Demo.html)，用浏览器打开。演示包含虚构的搜索与音频预览开发任务，不会读取本机日志。按空格回放，拖动或滚动画布平移，按住 Shift 滚轮横移。蜂窝节点始终保持默认尺寸。
+下载 [离线演示](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/Demo.html)，用浏览器打开。演示包含虚构的搜索与音频预览开发任务，不会读取本机日志。按空格回放，拖动或滚动画布平移，按住 Shift 滚轮横移。蜂窝节点始终保持默认尺寸。
 
 ## 我离开之后
 
@@ -37,12 +39,12 @@ Mac 版使用原生工具栏和「总览 / 对话 / 检查器」分段控件。�
 [同步与托管 Web 部署指南](docs/Sync.zh-CN.md) · [用户级上报服务](docs/Service.md) · [iPhone 和 iPad 使用指南](iPad/README.md)
 
 1. 在运行 Codex 或 Claude Code 的电脑配置上报端，执行 `./flowscope service enable --now`，立即启动并启用登录自启。默认上报元数据，不含提示词和工作目录路径。
-2. 在 Mac 按 `⌘,` 或在本地 Web 工具栏点「服务器连接」，填写服务器地址和端口，导入 `reader.json`，测试并保存。配置了 `reporter.json` 的电脑只显示服务器快照，断网也不会回退到本机日志。独立查看机可用 `./flowscope client hybrid` 合并本机与远端任务。
+2. 在 Mac 按 `⌘,` 或在本地 Web 工具栏点「服务器连接」，核对地址后连接。新设备输入管理端提供的配对码，旧凭据在高级设置内导入。配置了 `reporter.json` 的电脑只显示服务器快照，断网也不会回退到本机日志。独立查看机可用 `./flowscope client hybrid` 合并本机与远端任务。
 3. 在 iPhone 和 iPad 上可以体验内置离线演示，也可以连接托管网页查看实时状态和回放。可直连 HTTPS，也可在手机或平板本机建立 SSH 隧道。应用不扫描设备上的会话。也可以直接在手机浏览器打开托管网页，使用触控操作。
 
 ### 任务命名
 
-**设备间共享设置**　在 Mac 服务器设置或 iPhone、iPad 连接页选择「保存到 iCloud 云盘」，再在其他设备选择「关联云盘配置」打开同一份 `FlowScope.json`。只共享 HTTPS 地址和端口，查看密钥需单独导入。更改地址后，选择「同步到已关联文件」并确认。
+**设备间共享设置**　在 Mac 服务器设置或 iPhone、iPad 连接页选择「保存到 iCloud 云盘」，再在其他设备选择「关联云盘配置」打开同一份 `FlowScope.json`。只共享 HTTPS 地址和端口，各设备单独配对。更改地址后，选择「同步到已关联文件」并确认。
 
 **实时动态**　Codex 和 Claude 分别显示来源图标。上报端按职责为 Agent 命名，如「服务端开发」「测试验证」。同类成员从第二位起追加序号，角色和状态单独显示。在持续查看的任务中有新成员加入时，点击通知可定位。回放期间只接收实时加入提醒，历史节点不会触发提醒。
 
@@ -52,7 +54,7 @@ Mac 版使用原生工具栏和「总览 / 对话 / 检查器」分段控件。�
 
 ## 本地安装
 
-[下载 Mac 安装包](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-macos-arm64.zip) · [下载源码](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-source.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
+[下载 Mac 安装包](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/FlowScope-3.0.0-preview.1-macos-arm64.zip) · [下载源码](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/FlowScope-3.0.0-preview.1-source.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
 
 解压后双击 **Install.command**。未配置同步时，默认读取本机 Codex 与 Claude Code 两种来源。在左上角选择「全部来源」切换。查看本地日志无需 MCP。另附可选的 Install-Claude.command，供希望在 Claude Code 内调用 FlowScope 工具的用户安装。
 
@@ -70,8 +72,8 @@ python3 -I -B src/monitor.py
 
 | 入口 | 使用方式 |
 | --- | --- |
-| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
-| iPhone 和 iPad | [真机构建步骤](iPad/README.md) · [Apple Silicon 模拟器包](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-ios-simulator-arm64.zip)。需 iOS 或 iPadOS 17+，SwiftUI 连接页和 WebKit 画布，真机需用 Xcode 签名 |
+| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/FlowScope-3.0.0-preview.1-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
+| iPhone 和 iPad | [真机构建步骤](iPad/README.md) · [Apple Silicon 模拟器包](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/FlowScope-3.0.0-preview.1-ios-simulator-arm64.zip)。需 iOS 或 iPadOS 17+，SwiftUI 连接页和 WebKit 画布，真机需用 Xcode 签名 |
 | Web | 执行上方命令，或在 Mac 双击 Web.command |
 | Codex | 保留完整源码目录，执行 Install-Plugin.command。新开对话输入「使用 FlowScope 查看最新任务，项目选 all」。宿主需支持 MCP Apps 才能显示内嵌画布 |
 | 远程 | 在已建立 SSH 信任的机器之间按[远程指南](docs/REMOTE.md)配置。默认不开公网端口 |
@@ -86,7 +88,7 @@ Mac 使用系统统一工具栏。原生检查器仅在打开时轮询数据。
 
 默认「瓷白」主题使用暖白六边形蜂窝节点和玻璃珠，宽屏时可从右上角切换「夜色」。按系统的「减少动态效果」偏好关闭动画。
 
-- 实时收到新消息时，光点沿箭头移动。工具调用和本地进展会在节点周围产生波纹。只有演示会循环展示模拟消息。
+- 实时和回放中，交接沿箭头渐亮、渐隐。同一路径的密集消息合并高亮，工具调用只轻微点亮蜂窝内沿。只有演示会循环展示模拟消息。
 - 点击「暂停实时」冻结画面，点击「跟随实时」接收最新快照。播放键从头回放，播放中再次点击即可暂停。拖动时间轴或用左右键逐条查看。回放按事件顺序推进，速度与原任务耗时无关。
 - 在对话视图中，也可点击蜂窝底部的减号折叠分支。折叠后跨分支通信汇总到可见祖先。左下角「定位 Agent」按完整路径展开和居中，Home 回到主 Agent。选中节点后点「查看详情」筛选记录，点击工具行查看最近一次调用。百分比是最近一次上下文占用估计。
 - 紫色代表派工，蓝色代表消息，绿色代表回传，橙色代表工具。实线显示父子关系，虚线显示其他方向的通信。反向通信单独计数。

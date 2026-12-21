@@ -799,3 +799,9 @@ header #swarm {
 #tasks b img, #sourceIcon img { width:21px; height:21px; vertical-align:-5px; margin-right:7px }
 #sourceIcon img { width:26px; height:26px; margin-right:3px }
 #sourceIcon { flex:none }
+
+#connection .serverFields {grid-template-columns:1fr}
+#connection summary {cursor:pointer;padding:8px 0;font-size:13px;font-weight:550}
+#connection details[open] {display:grid;gap:10px}
+#connection #pairPin {font-variant-numeric:tabular-nums}
+#connection #codeField[hidden] {display:none}

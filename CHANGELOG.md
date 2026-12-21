@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.0-preview.1
+
+- Pair a read-only viewer using a short-lived QR invitation or eight digits. Compare the six confirmation digits on the trusted device, approve, and revoke individual grants at any time.
+- Keep the existing shared reader, reporting service, aliases, recaps, handoff replay and iPad station. New viewers cannot rename, report or manage devices.
+- Use a fading stroke on the existing route in live view and replay. Repeated events share one highlight. Local activity tints the fixed bevel. Status glyphs transition with the text.
+- Download a separate Linux server archive with a restricted file list. Back up first and keep the original data directory. See [Pairing](docs/Pairing.md) before upgrading.
+- Apple bundles report version 3.0.0, build 14. The simulator archive is for Apple Silicon. Physical devices require development signing.
+
 ## 2.6.0
 
 - Open **回顾** to catch up on recent changes or review activity after a manual marker. Revisit up to eight recorded events around a handoff and return to live mode.

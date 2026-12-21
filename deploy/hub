@@ -1,0 +1,48 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+umask 077
+compose() {
+    if [ -s .env ]; then
+        docker compose -f compose.yaml -f compose.https.yaml "$@"
+    else
+        docker compose -f compose.yaml "$@"
+    fi
+}
+[ "$(uname -s)" = Linux ] || { echo "Use a dedicated Linux host." >&2; exit 1; }
+case "${1:-}" in
+    init)
+        [ ! -e state ] || { echo 'state already exists; use start for an initialized server.' >&2; exit 1; }
+        compose build hub
+        mkdir -m 0700 state
+        chown 10001:10001 state
+        compose run --rm --no-deps hub init --device "${2:-laptop}"
+        ;;
+    start)
+        [ -s state/server.sqlite3 ] || { echo 'Run init first.' >&2; exit 1; }
+        compose up -d --wait
+        ;;
+    stop) compose down ;;
+    status) compose ps ;;
+    add-device|revoke-device|rotate-reader|pairing-owner)
+        compose run --rm --no-deps hub "$@"
+        ;;
+    backup)
+        install -d -m 0700 backups
+        target="backups/flow-$(date -u +%Y%m%dT%H%M%SZ).sqlite3"
+        [ ! -e "$target" ] || exit 1
+        compose exec -T hub python3 -I -B -c '
+import sqlite3, sys
+src = sqlite3.connect("file:/data/server.sqlite3?mode=ro", uri=True)
+dst = sqlite3.connect(":memory:")
+src.backup(dst)
+if dst.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+    sys.exit(1)
+sys.stdout.buffer.write(dst.serialize())
+' > "$target.part"
+        test -s "$target.part"
+        mv "$target.part" "$target"
+        echo "$target"
+        ;;
+    *) echo 'hub init [device] | start | stop | status | add-device --device ID | revoke-device --device ID | rotate-reader | pairing-owner --web-origin URL | backup' >&2; exit 2 ;;
+esac

@@ -12,6 +12,7 @@ import time
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import fs_sync
+import fs_pair
 import monitor
 
 
@@ -50,16 +51,47 @@ button,input{background:#192e35;border-color:#475b60}p{color:#b3c6c1}svg{color:#
 </style>
 <main><header><svg viewBox="0 0 32 32" stroke="currentColor" stroke-width="1.7" fill="none">
 <path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg>FlowScope</header>
-<h1>查看多设备协作</h1><p>使用服务器签发的查看凭据登录。仅显示已上报的对话，会话有效期 30 分钟。</p>
-<form method="post" action="/login" autocomplete="off">
+<h1>查看多设备协作</h1><p>输入管理设备显示的配对码，核对数字后确认。浏览器会话有效期 30 分钟。</p>
+<form id="pair" autocomplete="off">
+<label>配对码<input id="pin" required inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{8}" placeholder="8 位数字"></label>
+<button type="submit">配对此浏览器</button>
+<p role="status" id="pairNote" style="margin:10px 0 18px"></p></form>
+<details><summary>使用原有查看密钥</summary>
+<form method="post" action="/login" autocomplete="off" style="margin-top:12px">
 <label>查看密钥<input required type="password" name="token" id="token" maxlength="4096"
 autocomplete="off" placeholder="reader.json 中的 token"></label>
 <div id="notice" role="alert">ERROR_TEXT</div>
 <button type="submit">登录查看</button>
 <button type="button" id="pick">选择 reader.json</button>
 <input type="file" accept=".json,application/json" id="file" hidden>
-</form></main>
+</form></details></main>
 <script>
+const pair = document.getElementById('pair'), note = document.getElementById('pairNote');
+if(document.getElementById('notice').textContent) document.querySelector('details').open = true;
+async function post(action, data) {
+  const r = await fetch('/pair/'+action,{method:'POST',redirect:'error',cache:'no-store',
+    headers:{'Content-Type':'application/json','X-FlowScope':'pair'},body:JSON.stringify(data)});
+  if (!r.ok) throw Error(r.status === 429 ? '尝试过多，请稍后再试。' :
+    r.status === 410 ? '配对码已失效，请重新获取。' : '无法配对，请检查服务器或使用原有查看密钥。');
+  return r;
+}
+pair.onsubmit = async e => {
+  e.preventDefault();
+  const button = pair.querySelector('button'), pin = document.getElementById('pin');
+  if(button.disabled) return;
+  button.disabled = pin.disabled = true;
+  try {
+    const {ticket,check,seconds} = await (await post('claim',{code:pin.value,name:'Web 浏览器'})).json();
+    note.textContent = '请在管理设备核对 '+check+'，确认后自动打开。';
+    const end = Date.now()+1000*seconds;
+    while(Date.now()<end) {
+      await new Promise(resolve=>setTimeout(resolve,1800));
+      if ((await post('redeem',{ticket})).status===200) {location.replace('/view/');return;}
+    }
+    note.textContent = '配对已超时，请重新获取。';
+  } catch(err) {note.textContent=err.message;}
+  finally {button.disabled=pin.disabled=false;pin.value='';}
+};
 const file = document.getElementById('file'), token = document.getElementById('token');
 document.getElementById('pick').onclick = () => file.click();
 file.onchange = async () => {
@@ -69,6 +101,8 @@ file.onchange = async () => {
     if (file.files[0].size > 8192) throw Error();
     const reader = JSON.parse(await file.files[0].text());
     if ('device' in reader || !/^[A-Za-z0-9_-]{43}$/.test(reader.token)) throw Error();
+    if (reader.url && new URL(reader.url).origin !== location.origin &&
+        !confirm('文件地址与当前地址不同。确认将查看密钥发送至 '+location.origin+' 吗？')) return;
     token.value = reader.token;
     note.textContent = '';
     token.form.requestSubmit();
@@ -143,7 +177,7 @@ class Hosted:
         self.sessions = {}
         self.session_lock = threading.Lock()
         self.read_lock = threading.Lock()
-        self.tag, self.devices, self.stale, self.snapshot = None, {}, None, None
+        self.projections = {}  # Separate at most two representations (rename capable or read only).
 
     def session(self, sid, *, login=None, remove=False):
         with self.session_lock:
@@ -163,18 +197,19 @@ class Hosted:
 
     def load(self, db, key, read_all):
         with self.read_lock:
-            status, raw, tag = read_all(db, key, self.tag)
+            role = bool(db.execute("SELECT 1 FROM peers WHERE device='' AND key_hash=?", (key,)).fetchone())
+            previous, devices, stale, snapshot = self.projections.get(role, (None, {}, None, None))
+            status, raw, tag = read_all(db, key, previous)
             if status == 401:
                 return None
             if status == 200:
-                self.devices = fs_sync.decode(json.loads(raw), "all")
-                self.tag = tag
+                devices = fs_sync.decode(json.loads(raw), "all")
             now = time.time()
-            stale = tuple(k for k, data in self.devices.items() if now - data[1] > 48)
-            if status == 200 or stale != self.stale:
-                self.stale = stale
-                self.snapshot = Snapshot(self.devices, stale, secrets.randbelow(2**53 - 1) + 1)
-            return self.snapshot
+            expired = tuple(k for k, data in devices.items() if now - data[1] > 48)
+            if status == 200 or expired != stale:
+                snapshot = Snapshot(devices, expired, secrets.randbelow(2**53 - 1) + 1)
+                self.projections[role] = tag, devices, expired, snapshot
+            return snapshot
 
     def reply(self, req, code, body=b"", *, html=False, location=None, cookie=None, etag=None):
         nonce = secrets.token_urlsafe(24)
@@ -229,7 +264,7 @@ class Hosted:
             if len(raw) != int(lengths[0]) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
                 raise ValueError()
             key = sha256(token.encode()).digest()
-            if not db.execute("SELECT 1 FROM peers WHERE device='' AND key_hash=?", (key,)).fetchone():
+            if not fs_pair.reader(db, key):
                 raise ValueError()
         except (ValueError, KeyError, TypeError, RecursionError):
             return self.reply(req, 401, LOGIN.replace("ERROR_TEXT", "查看密钥无效，请重新登录。"), html=True)
@@ -285,7 +320,7 @@ class Hosted:
                     return self.reply(req, 401)
                 return self.reply(req, 303, location="/")
             if not query:
-                return self.reply(req, 200, dashboard_html(req.server.allow_renaming), html=True)
+                return self.reply(req, 200, dashboard_html(req.server.allow_renaming and not fs_pair.viewer(db,key)), html=True)
             tag = f'"{snapshot.rev}"'
             if h.get("If-None-Match") == tag:
                 return self.reply(req, 304, etag=tag)

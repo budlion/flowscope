@@ -1,0 +1,24 @@
+name: flowscope
+services:
+  hub:
+    image: flowscope-hub:3.0.0-preview.1
+    build: .
+    restart: unless-stopped
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 80
+    volumes:
+      - type: bind
+        source: ./state
+        target: /data
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python3", "-I", "-B", "-c", "import socket; socket.create_connection(('127.0.0.1',8768),timeout=2).close()"]
+      interval: 30s
+      start_period: 10s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3

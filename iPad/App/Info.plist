@@ -20,6 +20,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>FlowCloudDiscovery</key>
+	<string>$(FLOW_CLOUD_DISCOVERY)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -27,6 +29,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>扫描管理设备显示的 FlowScope 临时配对二维码。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>连接你指定的局域网 FlowScope 服务器，查看已上报的任务。</string>
 	<key>UIApplicationSceneManifest</key>

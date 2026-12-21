@@ -29,13 +29,22 @@ async function test() {
   fs.writeFileSync(join(logs,"rollout-test.jsonl"),items.map(([type,fields],i)=>JSON.stringify({
     type:i===0?type:i===1?"event_msg":"response_item",timestamp:"2026-02-02T11:11:00Z",payload:{type,...fields}
   })).join("\n")+"\n");
-  run("hub","server","init","--device","demo");
   const port = execFileSync("python3",["-c","import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).toString().trim();
+  run("hub","server","init","--device","demo","--port",port);
+  run("hub","server","pairing-owner","--web-origin","https://example.invalid");
+  const dir=env("hub").FLOWSCOPE_CONFIG_DIR;
+  const owner=JSON.parse(fs.readFileSync(join(dir,fs.readdirSync(dir).find(n=>n.startsWith("owner-"))))).managementKey;
   const origin = await start("hub","src/flowscope.py","server","serve","--port",port,"--allow-renaming");
   run("writer","configure",join(root,"hub","reporter-demo.json"),"--url",origin);
   run("writer","report","--once");
   const local = await start("viewer","src/monitor.py","--native");
   const browser = await chromium.launch({executablePath:process.argv[2],headless:true});
+  const admin = async (action,body={})=>{
+    const res=await fetch(origin+"/v1/pair/"+action,{method:"POST",headers:{
+      Authorization:"Bearer "+owner,"Content-Type":"application/json"
+    },body:JSON.stringify(body)});
+    assert.equal(res.status,200);return res.json();
+  };
   const errors=[];
   try {
     const page = async (url, options={viewport:{width:390,height:844},isMobile:true,hasTouch:true}) => {
@@ -56,14 +65,15 @@ async function test() {
     await title(a,"Synthetic sample");
     await rename(a,"本机名称");
     await a.reload(); await title(a,"本机名称");
-    await a.tap("#serverSettings"); await a.fill("#serverHost","127.0.0.1"); await a.fill("#serverPort",port);
+    await a.tap("#serverSettings"); await a.fill("#serverHost","127.0.0.1"); await a.tap("#serverAdvanced summary"); await a.fill("#serverPort",port);
     const reader=join(root,"hub","reader.json");
     await a.setInputFiles("#serverFile",reader);
     await a.waitForFunction(()=>document.querySelector("#serverKey").value.length===43);
-    await a.tap("#serverTest");
-    await a.waitForFunction(()=>document.querySelector("#connectionResult").classList.contains("invalid") ||
-      document.querySelector("#connectionResult").textContent.includes("1 台"));
-    assert.match(await a.innerText("#connectionResult"),/1 台/);
+    await a.fill("#serverHost","changed.invalid");
+    assert.equal(await a.inputValue("#serverKey"),"");
+    await a.fill("#serverHost","127.0.0.1");
+    await a.setInputFiles("#serverFile",reader);
+    await a.waitForFunction(()=>document.querySelector("#serverKey").value.length===43);
     await a.tap("#serverSave");
     await a.waitForFunction(()=>document.querySelector("#heading").textContent.startsWith("Codex ·"));
     const original=await a.innerText("#heading");
@@ -95,6 +105,20 @@ async function test() {
     await inspect(desktop,"click");
     await desktop.close();
 
+    const guest=await page(origin);
+    const {code}=await admin("create");
+    await guest.fill("#pin",code);
+    await guest.tap("#pair button");
+    await guest.waitForFunction(()=>document.querySelector("#pairNote").textContent.includes("核对"));
+    const {check}=await admin("watch",{code});
+    assert.ok((await guest.innerText("#pairNote")).includes(check));
+    await admin("approve",{code,check});
+    await guest.waitForSelector("#clusterTabs button");
+    const devices=await admin("devices");
+    assert.equal(devices.devices.length,1);
+    await admin("revoke",{id:devices.devices[0].id});
+    await guest.reload(); await guest.waitForSelector("#pair");
+    await guest.close();
     const b=await page(origin);
     await b.setInputFiles("#file",reader);
     await b.waitForSelector("#clusterTabs button");

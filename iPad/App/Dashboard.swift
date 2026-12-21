@@ -74,6 +74,7 @@ private final class Station: ObservableObject {
 
 struct Dashboard: View {
     let workspace: Workspace
+    var session: HTTPCookie? = nil
     let onConnected: (Server) -> Void
     let disconnect: () -> Void
     @State private var loading = true
@@ -85,7 +86,7 @@ struct Dashboard: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                HostedView(workspace: workspace, onConnected: onConnected,
+                HostedView(workspace: workspace, session: session, onConnected: onConnected,
                            loading: $loading, problem: $problem, refresh: refresh, station: station)
                     .opacity(problem == nil ? 1 : 0)
                     .accessibilityHidden(problem != nil)
@@ -169,6 +170,7 @@ struct Dashboard: View {
 
 private struct HostedView: UIViewRepresentable {
     let workspace: Workspace
+    var session: HTTPCookie? = nil
     let onConnected: (Server) -> Void
     @Binding var loading: Bool
     @Binding var problem: String?
@@ -244,6 +246,11 @@ private struct HostedView: UIViewRepresentable {
                 if url.isFileURL {
                     view.loadFileURL(url, allowingReadAccessTo: url)
                 } else {
+                    if !signedIn, let cookie = parent.session, parent.refresh == 0 {
+                        await view.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
+                        guard !Task.isCancelled else {return}
+                        signedIn = true
+                    }
                     // Always use GET. Reloading a failed sign-in must never resubmit the reader.
                     let target = signedIn ? url.appendingPathComponent("view", isDirectory: true) : url
                     view.load(URLRequest(url: target, cachePolicy: .reloadIgnoringLocalCacheData,

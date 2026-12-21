@@ -70,7 +70,7 @@ struct CloudControls: View {
                           systemImage: bookmark.isEmpty ? "icloud" : "checkmark.icloud")
                     Spacer()
                     if busy { ProgressView() }
-                    else { Image(systemName: "chevron.up.chevron.down").font(.footnote) }
+
                 }.frame(minHeight: 44).contentShape(Rectangle())
             }.disabled(busy)
             Text(notice.isEmpty ? "在「文件」中选择 iCloud 云盘。只共享 HTTPS 地址和端口，不含密钥。" : notice)
@@ -141,6 +141,9 @@ struct CloudControls: View {
                     requiresReload = changed
                     report(changed ? "云盘文件已更新。已保留编辑内容，请先重新读取配置。" :
                             "已保留编辑内容。点「重新读取配置」使用云盘中的地址。")
+                } else if op == .automatic && (!host.isEmpty && next.profile != current || !port.isEmpty && host.isEmpty && port != "443") {
+                    requiresReload=true
+                    report("云盘地址已变化。保留当前连接，选择「重新读取配置」切换。")
                 } else if changed || op != .automatic {
                     onImport()
                     host = next.profile.host

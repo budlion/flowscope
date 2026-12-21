@@ -54,17 +54,20 @@ footer{position:absolute;bottom:20px;left:22px;right:22px;height:69px;padding:0 
 </dialog>
 <dialog id="connection" class="settings" aria-labelledby="connectionTitle">
   <form id="connectionForm" autocomplete="off">
-    <h2 id="connectionTitle">服务器连接</h2>
+    <h2 id="connectionTitle">设备配对与同步</h2>
     <p id="connectionMode">只显示服务器收到的快照。</p>
     <div class="serverFields">
       <label>服务器地址<input id="serverHost" required placeholder="域名或 IP" maxlength="253" spellcheck="false" autocapitalize="none"></label>
-      <label>服务端口<input id="serverPort" required type="number" min="1" max="65535" value="443"></label>
+
     </div>
+    <label id="codeField">配对码<input id="pairPin" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" placeholder="管理设备上显示的 8 位数字"></label>
+    <details id="serverAdvanced"><summary>高级设置</summary>
+      <label>服务端口<input id="serverPort" required type="number" min="1" max="65535" value="443"></label>
     <label>查看密钥<input id="serverKey" type="password" autocomplete="off" maxlength="43" placeholder="reader.json 中的 token"></label>
     <input type="file" hidden id="serverFile" accept=".json,application/json">
-    <button type="button" id="serverImport">导入 reader.json…</button>
+    <button type="button" id="serverImport">导入查看凭据…</button></details>
     <output id="connectionResult" role="status" aria-live="polite"></output>
-    <div class="serverButtons"><button id="serverTest" type="button">测试连接</button><span class="space"></span><button id="serverCancel" type="button">取消</button><button id="serverSave" type="submit">连接并保存</button></div>
+    <div class="serverButtons"><span class="space"></span><button id="serverCancel" type="button">取消</button><button id="serverSave" type="submit">连接此服务器</button></div>
   </form>
 </dialog><script>
 /*ENGINE*/

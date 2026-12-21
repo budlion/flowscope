@@ -79,18 +79,48 @@ def setup(action, args):
     return 0
 
 
+def join(args):
+    import getpass
+    import time
+    parser = argparse.ArgumentParser(prog="flowscope pair")
+    parser.add_argument("--host",required=True)
+    parser.add_argument("--port",type=int,default=443)
+    opts = parser.parse_args(args)
+    destination = sync.endpoint(opts.host,opts.port)
+    print("Pair a viewer with",destination)
+    code = getpass.getpass("8-digit code: ").strip()
+    challenge = sync.pair_request(opts.host,opts.port,"claim",code)
+    print("Confirm these digits on the management device:",challenge["check"],flush=True)
+    deadline = time.monotonic()+120
+    while time.monotonic() < deadline:
+        time.sleep(1.8)
+        if sync.endpoint(opts.host,opts.port)!=destination:
+            raise ValueError("Server address changed. Pair again.")
+        issued = sync.pair_request(opts.host,opts.port,"redeem",challenge["ticket"])
+        if issued:
+            reader,total = sync.verified_reader(opts.host,opts.port,issued["token"])
+            sync.write_config("reader",reader)
+            sync.write_config("client",{"mode":"server"})
+            print("Paired, reporting devices:",total)
+            return
+    raise ValueError("Pairing expired")
+
+
 def main(args):
     if not args or args[0] in ('--help','-h'):
         print('flowscope {server,configure,service,report,client,web} ...\n'
               '  server init|add-device|serve    Manage a private sync server and hosted Web UI\n'
+              '  server pairing-owner --web-origin URL  Issue an operator credential\n'
               '  server rotate-reader|revoke-device   Revoke access\n'
               '  configure reporter-ID.json     Set up reporting (off until started)\n'
               '  service start|enable --now     Manage a user background job\n'
               '  report [--once]                Run in the foreground\n'
+              '  pair --host HOST [--port PORT]    Pair a viewer with a one-time code\n'
               '  client local|server|hybrid|ssh     Select sources for all viewers\n'
               '  web                            Open the local Web viewer')
         return 0
     cmd, rest = args[0], args[1:]
+    if cmd == 'pair':return join(rest)
     if cmd in ('client','configure'):
         return setup(cmd,rest)
     if cmd == 'service':

@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!src/
+!src/fs_server.py
+!src/fs_hosted.py
+!src/fs_sync.py
+!src/monitor.py
+!src/index.html
+!src/fs_pair.py

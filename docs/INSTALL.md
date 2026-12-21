@@ -1,10 +1,12 @@
 # Local installation
 
-Download the desired archive and [SHA256SUMS.txt](https://github.com/budlion/flowscope/releases/download/v2.6.0/SHA256SUMS.txt) from the same release. On macOS, run `shasum -a 256 FlowScope-2.6.0-macos-arm64.zip` in the download directory, substituting the actual filename. Check the entire digest against the corresponding entry before extracting.
+This release is **3.0 Preview 1**. Pairing requires the new server. Start with the [upgrade and permissions guide](Pairing.md). Download the [Linux hub package](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/FlowScope-3.0.0-preview.1-server.tar.gz) for Docker Compose. From the full source tree, `python3 -B scripts/package-server.py hub.tar.gz` creates the same file layout. The server archive has its own UPGRADE.md and hub script. Keep an existing server's data directory and configuration intact.
+
+Download the desired archive and [SHA256SUMS.txt](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/SHA256SUMS.txt) from the same release. On macOS, run `shasum -a 256 FlowScope-3.0.0-preview.1-macos-arm64.zip` in the download directory, substituting the actual filename. Check the entire digest against the corresponding entry before extracting.
 
 ## Mac
 
-1. Download the macOS arm64 ZIP from [Releases](https://github.com/budlion/flowscope/releases/latest). You need Apple Silicon, macOS 14+ and Python 3.10+ in /opt/homebrew/bin, /usr/local/bin or /usr/bin.
+1. Download the macOS arm64 ZIP from [Releases](https://github.com/budlion/flowscope/releases/tag/v3.0.0-preview.1). You need Apple Silicon, macOS 14+ and Python 3.10+ in /opt/homebrew/bin, /usr/local/bin or /usr/bin.
 2. Unzip the archive. Double-click **Install.command** or run `./Install.command --no-open`. It verifies the ad hoc signature and installs into ~/Applications/FlowScope.app for your account. A previous FlowScope bundle is retained under a timestamped backup name. Quit a running older copy first. No administrator privileges are needed.
 3. Open FlowScope. Click the project selector, choose **Claude Code**, **Codex** or **全部来源**, then select a task. The native inspector has its own source switch.
 4. If macOS blocks the unnotarized download, use the source build with Xcode command-line tools or the Web viewer. From a clean source tree, `./Install.command` builds the app if no bundle is present. After source edits run `./build.command` before reinstalling.
@@ -15,8 +17,8 @@ For server data, press `⌘,`, enter a host and port, import `reader.json` and t
 
 ## iPhone and iPad
 
-- **On a device** with iOS or iPadOS 17+, unpack the [source archive](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-source.zip) and open `iPad/FlowScope.xcodeproj` in Xcode 16 or newer. Select the FlowScope target, choose your Team in Signing & Capabilities, set a unique bundle identifier, select your device and run.
-- **In Simulator** on Apple Silicon, use the [iOS simulator ZIP](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-ios-simulator-arm64.zip) with a compatible iOS runtime. This build runs only in Simulator. No TestFlight or signed device package is distributed.
+- **On a device** with iOS or iPadOS 17+, unpack the [source archive](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/FlowScope-3.0.0-preview.1-source.zip) and open `iPad/FlowScope.xcodeproj` in Xcode 16 or newer. Select the FlowScope target, choose your Team in Signing & Capabilities, set a unique bundle identifier, select your device and run.
+- **In Simulator** on Apple Silicon, use the [iOS simulator ZIP](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/FlowScope-3.0.0-preview.1-ios-simulator-arm64.zip) with a compatible iOS runtime. This build runs only in Simulator. No TestFlight or signed device package is distributed.
 - **In a mobile browser**, open the server's hosted page and sign in with the reader credential. The app offers the same dashboard plus a bundled offline demo. Use HTTPS or the mobile device's own loopback tunnel. See the [mobile guide](../iPad/README.md).
 
 ## Optional Claude Code integration
@@ -41,4 +43,4 @@ FLOWSCOPE_RUNTIME=claude python3 -I -B src/monitor.py
 FLOWSCOPE_RUNTIME=codex python3 -I -B src/monitor.py
 ```
 
-The default is `all`. CODEX_HOME defaults to ~/.codex and CLAUDE_CONFIG_DIR defaults to ~/.claude. The source selector filters the display. Use the environment variable on the collector machine to prevent reading the other runtime. Direct SSH mode requires redeploying the 2.6.0 scripts with Remote.command.
+The default is `all`. CODEX_HOME defaults to ~/.codex and CLAUDE_CONFIG_DIR defaults to ~/.claude. The source selector filters the display. Use the environment variable on the collector machine to prevent reading the other runtime. Direct SSH mode requires redeploying the 3.0.0-preview.1 scripts with Remote.command.

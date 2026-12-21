@@ -1,0 +1,33 @@
+"""Build the Linux hub bundle from an explicit list. Never archive a live directory."""
+from pathlib import Path
+import sys
+import tarfile
+
+ROOT = Path(__file__).resolve().parents[1]
+FILES = (
+    "LICENSE", "NOTICE", "SECURITY.md", "docs/Pairing.md", "docs/Pairing.zh-CN.md",
+    "deploy/.dockerignore", "deploy/Caddyfile", "deploy/Dockerfile", "deploy/UPGRADE.md",
+    "deploy/compose.yaml", "deploy/compose.https.yaml", "deploy/hub",
+    "src/fs_pair.py", "src/fs_server.py", "src/fs_sync.py", "src/fs_hosted.py",
+    "src/monitor.py", "src/index.html",
+)
+
+
+def package(target):
+    with tarfile.open(target, "x:gz") as archive:
+        for item in FILES:
+            path = ROOT / item
+            if not path.is_file() or path.resolve() != path:
+                raise ValueError("Invalid server input " + item)
+            name = item if item.startswith("src/") else path.name
+            with path.open("rb") as stream:
+                info = tarfile.TarInfo("FlowScope-Server/" + name)
+                info.size = path.stat().st_size
+                info.mode = 0o755 if name == "hub" else 0o644
+                archive.addfile(info, stream)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("Usage: python3 scripts/package-server.py OUTPUT.tar.gz")
+    package(Path(sys.argv[1]))

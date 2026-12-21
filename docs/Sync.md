@@ -1,5 +1,7 @@
 # Local viewing and private device sync
 
+**Preview 1 pairing.** Use [device pairing](Pairing.md) to give each new viewer independent read-only access. It replaces the viewer file step for that device. Existing shared readers retain their previous permissions. A paired viewer cannot rename tasks even with `--allow-renaming`. For pairing behind a proxy, forward POST requests to `/v1/pair/*` and `/pair/*` in addition to the existing hosted routes. Preserve the original Host, Origin and X-FlowScope headers. Keep the same public HTTPS origin on the server and management device.
+
 [中文](Sync.zh-CN.md) · [Reporter service](Service.md) · [Direct SSH](REMOTE.md)
 
 **Local only.** Without a reporter configuration, run `./flowscope client local` and `./flowscope web` to read the current user's Codex and Claude Code logs. This needs no sync credentials or running service.

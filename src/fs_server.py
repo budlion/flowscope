@@ -15,6 +15,10 @@ import threading
 import time
 
 
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fs_pair
+
 PORT = 8768
 MAX_BODY = 2 * 1024 * 1024
 MAX_DEVICES = 8
@@ -247,9 +251,11 @@ def read_all(db, key, previous, *, allow_renaming=False):
     # The tag and bodies must come from the same database snapshot. A cache hit
     # never deserializes packets. Release SQLite before writing to a slow client.
     with db:
-        db.execute("BEGIN")
+        db.execute("BEGIN IMMEDIATE")
         if not db.execute("SELECT 1 FROM peers WHERE device='' AND key_hash=?", (key,)).fetchone():
-            return 401, None, None
+            if not fs_pair.viewer(db, key, touch=True):
+                return 401, None, None
+            allow_renaming = False
         tag = '"' + sha256(bytes([allow_renaming]) + b"".join(d for d, in db.execute(
             "SELECT validator FROM peers WHERE seq>0 ORDER BY device"))).hexdigest() + '"'
         if tag == previous:
@@ -264,8 +270,6 @@ def read_all(db, key, previous, *, allow_renaming=False):
 
 class SyncServer(ThreadingHTTPServer):
     def __init__(self, database, port=PORT, web_origin=None, allow_renaming=False):
-        if __name__ == "__main__":
-            sys.path.insert(0, str(Path(__file__).resolve().parent))
         from fs_hosted import Hosted, external_origin
         origin = external_origin(web_origin)
         self.database = database
@@ -275,6 +279,8 @@ class SyncServer(ThreadingHTTPServer):
             if db.execute("SELECT 1 FROM peers WHERE device=''").fetchone() is None:
                 raise ValueError("Initialize the server first")
             db.execute(NAME_SCHEMA)
+            fs_pair.schema(db)
+        self.pairing = fs_pair.Pairing()
         self.slots = threading.BoundedSemaphore(8)
         self.lock = threading.Lock()
         self.requests = {}
@@ -304,7 +310,7 @@ class SyncServer(ThreadingHTTPServer):
             if now - start >= 1:
                 start, count = now, 0
             self.requests[device] = (start, count + 1)
-            return count < (64 if device == "web:read" else 8 if device else 16)
+            return count < (64 if device in ("web:read","pair:read","pair:api") else 8 if device else 16)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -357,6 +363,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "GET" and self.path == "/" and self.headers.get("Host") == self.server.web.host:
                 return self.server.web.reply(self, 308, location=self.server.web.origin + "/")
             return self.reply(403)
+        if self.path.startswith(("/v1/pair/", "/pair/")):
+            return fs_pair.handle(self, connect, unique_object)
         if self.path not in (PATH, NAME_PATH):
             return self.server.web.route(self, connect, self.server.read_all)
         if "Origin" in self.headers or "Transfer-Encoding" in self.headers:
@@ -368,6 +376,10 @@ class Handler(BaseHTTPRequestHandler):
         with closing(connect(self.server.database)) as db:
             key = sha256(auth[0][7:].encode()).digest()
             account = db.execute("SELECT device FROM peers WHERE key_hash=?", (key,)).fetchone()
+            if not account and self.path == PATH and not writing and fs_pair.viewer(db, key):
+                if not self.server.allowed("pair:read"):
+                    return self.reply(429)
+                return self.reply(*self.server.read_all(db, key, self.headers.get("If-None-Match")))
             if not account:
                 return self.reply(401)
             device = account[0]
@@ -407,18 +419,28 @@ def main(argv=None):
         if action == "serve":
             sub.add_argument("--web-origin", help="HTTPS origin, requires trusted reverse proxy")
             sub.add_argument("--allow-renaming", action="store_true",
-                             help="Allow authenticated readers to change shared task display names")
+                             help="Allow the legacy shared reader to change shared task display names")
         if action != "revoke-device":
             sub.add_argument("--port", type=int, default=PORT)
         if action in ("init", "add-device", "revoke-device"):
             sub.add_argument("--device", required=True, help="Device ID: letters, digits, dash or underscore")
         if action in ("init", "add-device"):
             sub.add_argument("--label")
+    owner = commands.add_parser("pairing-owner", help="Issue or rotate device management access")
+    owner.add_argument("--web-origin", required=True)
     args = cli.parse_args(argv)
     if not 1 <= getattr(args, "port", PORT) <= 65535:
         cli.error("Port must be between 1 and 65535")
     root = Path(os.environ.get("FLOWSCOPE_CONFIG_DIR") or Path.home() / ".config/flowscope")
     try:
+        if args.command == "pairing-owner":
+            from fs_hosted import external_origin
+            origin = external_origin(args.web_origin)
+            if not origin:
+                cli.error("Provide your public HTTPS origin")
+            with closing(connect(root / "server.sqlite3")) as db:
+                print("Management credential:", fs_pair.issue_owner(db, root, origin))
+            return
         if args.command == "revoke-device":
             revoke_device(root, args.device)
             print("Removed access and snapshot for", args.device)

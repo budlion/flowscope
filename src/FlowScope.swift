@@ -84,11 +84,20 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
         guard let py=["/opt/homebrew/bin/python3","/usr/local/bin/python3","/usr/bin/python3"].first(where:{FileManager.default.isExecutableFile(atPath:$0)}),let script=Bundle.main.path(forResource:"monitor",ofType:"py") else{status="缺少 Python 3 或采集器";return}
         process.executableURL=URL(fileURLWithPath:py)
         process.arguments=["-I","-B",script,"--native"]
+        var bootstrap: Data?
+        if !remote, let origin=UserDefaults.standard.string(forKey:Vault.activeKey),
+           let server=Server(origin:origin) {
+            let key=await Task.detached {Vault.get(server)}.value
+            guard !Task.isCancelled else {return}
+            bootstrap=try? JSONEncoder().encode(["url":origin,"token":key ?? ""])
+            if bootstrap != nil {process.arguments?.append("--native-reader")}
+        }
         process.standardInput=input
         process.standardOutput=output
         do { try process.run() } catch { status=error.localizedDescription; return }
         child=process
         control=input.fileHandleForWriting
+        if let bootstrap {control?.write(bootstrap+Data([10]))}
         let reader=output.fileHandleForReading
         let bytes=await Task.detached { reader.availableData }.value
         guard child === process, !Task.isCancelled else { return }
@@ -423,7 +432,7 @@ struct FlowCanvas:NSViewRepresentable {
 }
 
 private struct ServerInfo: Decodable {
-    let host, transport: String
+    let host, transport, sync: String
     let port: Int
     let reporter, saved: Bool
 }
@@ -431,143 +440,72 @@ private struct ServerInfo: Decodable {
 private struct ServerForm: View {
     @ObservedObject var monitor: Monitor
     @Environment(\.dismiss) private var dismiss
-    @State private var address = ""
-    @State private var port = "443"
-    @State private var key = ""
-    @State private var message = ""
-    @State private var success = false
-    @State private var working = false
-    @State private var cloudBusy = false
-    @State private var current: ServerInfo?
-    @State private var operation: Task<Void, Never>?
-    private var same: Bool {
-        current?.saved == true && current?.host == address.lowercased() && current?.port == Int(port)
-    }
-    private var transport: String {
-        if same { return current?.transport ?? "HTTPS" }
-        return ["127.0.0.1", "::1"].contains(address) ? "本机回环" : "HTTPS"
-    }
+    @State private var info: ServerInfo?
+    @State private var problem = ""
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 17) {
-            HStack(spacing: 12) {
-                Image(systemName:"server.rack").font(.title).foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("服务器连接").font(.title2.bold())
-                    Text(current?.reporter == true ? "本机已配置上报，仅显示服务器收到的快照。" : "使用查看密钥连接 FlowScope 服务器。")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading) {
-                        Text("服务器地址")
-                        TextField("域名或 IP", text:$address)
-                    }
-                    VStack(alignment: .leading) {
-                        Text("服务端口")
-                        TextField("443", text:$port).monospacedDigit()
-                    }.frame(width:92)
-                }
-                Label(transport == "SSH" ? "通过本机 SSH 隧道访问此地址" : "连接方式 · " + transport,
-                      systemImage:transport == "SSH" ? "lock.shield" : "network")
-                    .font(.caption).foregroundStyle(.secondary)
-                Divider()
-                Text("查看密钥")
-                HStack {
-                    SecureField(same ? "留空使用已保存的密钥" : "reader.json 中的 token", text:$key)
-                    Button("导入文件…") { importKey() }
-                }
-            }.textFieldStyle(.roundedBorder).controlSize(.large).disabled(working || cloudBusy)
-            if current != nil {
-                CloudControls(host:$address,port:$port,busy:$cloudBusy,onImport:{key=""})
-                    .disabled(working)
-            }
+        VStack(spacing:0) {
             HStack {
-                if working { ProgressView().controlSize(.small) }
-                if !message.isEmpty {
-                    Label(message, systemImage:success ? "checkmark.circle.fill":"exclamationmark.circle")
-                        .foregroundStyle(success ? Color.green : Color.orange).font(.callout).fixedSize(horizontal:false,vertical:true)
-                } else {
-                    Text("更改查看地址不会修改上报目的地。").font(.callout).foregroundStyle(.secondary)
-                }
-            }.frame(minHeight:22)
-            HStack {
-                Button("测试连接") { connect(false) }.disabled(working || cloudBusy)
+                Text("设备配对与同步").font(.headline)
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction).disabled(working)
-                Button("连接并保存") { connect(true) }.keyboardShortcut(.defaultAction).disabled(working || cloudBusy)
+                Button("完成") {dismiss()}.keyboardShortcut(.cancelAction)
+            }.padding(.horizontal,24).padding(.top,18)
+            ScrollView {
+                if let info {
+                    ConnectionPanel(host:info.host,port:info.port,saved:info.saved,status:info.sync,
+                                    reporter:info.reporter,transport:info.transport,connect:apply)
+                        .padding(.horizontal,32).padding(.vertical,14)
+                } else if !problem.isEmpty {
+                    Text(problem).padding(26)
+                } else { ProgressView().padding(36) }
             }
-        }
-        .padding(25).frame(width:470)
-        .interactiveDismissDisabled(working)
+        }.frame(width:424,height:506)
+        .background(.regularMaterial)
         .task {
-            working=true
-            defer { working=false }
-            do {
-                let data = try await request(nil)
-                let info = try JSONDecoder().decode(ServerInfo.self, from:data)
-                current=info
-                address=info.host
-                port=String(info.port)
-            } catch { message="当前连接不支持配置，请检查采集器。" }
+            do {info=try JSONDecoder().decode(ServerInfo.self,from:try await request(nil))}
+            catch {problem="当前采集器不可用，请重新打开 FlowScope。"}
         }
-        .onChange(of:address) { _,_ in message="" }
-        .onChange(of:port) { _,_ in message="" }
-        .onChange(of:key) { _,_ in message="" }
-        .onDisappear { operation?.cancel(); key="" }
     }
-    private func importKey() {
-        let panel=NSOpenPanel()
-        panel.allowedContentTypes=[.json]
-        panel.canChooseDirectories=false
-        guard panel.runModal() == .OK, let url=panel.url else {return}
-        guard let size=try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize, size<=8192,
-              let data=try? Data(contentsOf:url),
-              let json=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
-              json["device"] == nil, let token=json["token"] as? String, token.count==43
-        else { success=false; message="请选择查看端 reader.json，无需上报密钥。";return }
-        key=token
-    }
+
     private func request(_ body: Data?) async throws -> Data {
-        guard !monitor.url.isEmpty, let url=URL(string:monitor.url+"connection") else {throw URLError(.badURL)}
-        var request=URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:10)
-        request.setValue("settings",forHTTPHeaderField:"X-FlowScope")
+        guard !monitor.url.isEmpty,let url=URL(string:monitor.url+"connection") else {throw URLError(.badURL)}
+        var req=URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:10)
+        req.setValue("settings",forHTTPHeaderField:"X-FlowScope")
         if let body {
-            request.httpMethod="POST"
-            request.setValue("application/json",forHTTPHeaderField:"Content-Type")
-            request.httpBody=body
+            req.httpMethod="POST"
+            req.setValue("application/json",forHTTPHeaderField:"Content-Type")
+            req.httpBody=body
         }
-        let (data, _)=try await URLSession.shared.data(for:request)
-        return data
+        return try await PairAPI.send(req).0
     }
-    private func connect(_ save:Bool) {
-        guard !cloudBusy, !working else {return}
-        guard let number=Int(port), (1...65535).contains(number), !address.isEmpty else {
-            success=false; message="请输入服务器地址和有效端口。";return
+
+    private func apply(_ server:Server, _ input:String) async throws {
+        let same = info?.host==server.host && info?.port==server.port
+        let ssh = same && info?.transport=="SSH"
+        var key = input
+        if key.isEmpty && !ssh {
+            key = await Task.detached { Vault.localViewer(server) }.value ?? ""
         }
-        working=true; success=false; message=""
-        operation = Task {
-            defer { working=false }
-            do {
-                let body=try JSONSerialization.data(withJSONObject:["host":address,"port":number,"token":key,"save":save])
-                let data=try await request(body)
-                let result=try JSONSerialization.jsonObject(with:data) as? [String:Any]
-                if Task.isCancelled {return}
-                guard let count=result?["devices"] as? Int else {
-                    message=result?["error"] as? String ?? "连接失败，原配置未变。"; return
-                }
-                success=true;message="已连接，收到 \(count) 台设备的快照。"
-                if save {
-                    monitor.pick("")
-                    monitor.releaseSnapshot()
-                    monitor.sourceGeneration += 1
-                    monitor.status="正在同步服务器…"
-                    monitor.directory="";monitor.query=""
-                    dismiss()
-                }
-            } catch { message="无法连接，请检查服务器或 SSH 隧道。" }
+        try Task.checkCancellation()
+        guard !key.isEmpty || (ssh && info?.saved==true) else {
+            throw PairFailure("此地址还没有查看权限，请配对或导入查看文件。")
         }
+        let session = !ssh
+        let body=try JSONSerialization.data(withJSONObject:["host":server.host,"port":server.port,
+                                               "token":key,"save":true,"sessionOnly":session])
+        let data=try await request(body)
+        let result=try JSONSerialization.jsonObject(with:data) as? [String:Any]
+        guard result?["devices"] is Int else {
+            throw PairFailure(result?["error"] as? String ?? "无法验证此服务器。")
+        }
+        monitor.pick("");monitor.releaseSnapshot();monitor.sourceGeneration += 1
+        monitor.status="正在同步服务器…";monitor.directory="";monitor.query=""
+        if session {
+            do {try Vault.put(key,for:server)}
+            catch {throw PairFailure("当前连接已生效，钥匙串未保存。请解锁并再次连接。")}
+            UserDefaults.standard.set(server.origin,forKey:Vault.activeKey)
+        } else {UserDefaults.standard.removeObject(forKey:Vault.activeKey)}
+        dismiss()
     }
 }
 
@@ -645,7 +583,7 @@ struct Studio:View {
                 }
                 #endif
                 ToolbarItem(placement:.primaryAction) {
-                    Button("服务器连接",systemImage:"server.rack") {showServer=true}
+                    Button("设备配对与同步",systemImage:"server.rack") {showServer=true}
                         .keyboardShortcut(",",modifiers:.command)
                         .disabled(m.url.isEmpty || m.remote)
                         .help("服务器地址、端口和查看密钥 (⌘,)")

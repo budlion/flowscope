@@ -97,3 +97,18 @@ do {
     print("Shared file check failed. Verify access to the temporary folder and file coordination service.")
     exit(1)
 }
+
+let qr = server.invitation("01234567")
+precondition(Server.parseInvitation(qr)?.0 == server)
+precondition(Server.parseInvitation(qr)?.1 == "01234567")
+precondition(Server.parseInvitation(qr + "&code=99999999") == nil)
+precondition(Server.parseInvitation(qr + "#other") == nil)
+precondition(Server.parseInvitation(server.invitation("1234")) == nil)
+precondition(Server.parseInvitation(Server(address:"127.0.0.1",port:"8768")!.invitation("12345678")) == nil)
+precondition(Server.parseInvitation(alternate.invitation("12345678"))?.0 == alternate)
+precondition(Server(origin:"https://sync.example.org@elsewhere.invalid") == nil)
+precondition(Server(origin:"https://sync.example.org/path") == nil)
+precondition(Server(origin:server.origin) == server)
+precondition(Vault.valid(String(repeating:"a",count:43)))
+precondition(!Vault.valid(String(repeating:"a",count:42)))
+print("Pairing QR, origin and key format checks passed")

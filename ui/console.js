@@ -252,19 +252,61 @@ function hex(x, y, r, c = ctx) {
   }
   c.closePath();
 }
-function jewel(x, y, r, col) {
-  const g = ctx.createRadialGradient(x - r * 0.32, y - r * 0.45, 1, x, y, r);
-  g.addColorStop(0, "#ffffff");
-  g.addColorStop(0.32, col + "90");
-  g.addColorStop(0.82, col);
-  g.addColorStop(1, col + "ac");
+// A short wash of colour travels along the existing path. The gradient
+// tapers to transparent at both ends, even on a very short hive link.
+function flowStroke(path, {phase: progress, ink, strength}, muted) {
+  const mid = 0.5 - 0.5 * Math.cos(progress * Math.PI);
+  const left = Math.max(0, mid - 0.32), right = Math.min(1, mid + 0.22);
+  const first = point(path, left), last = point(path, right);
+  if (Math.hypot(last[0] - first[0], last[1] - first[1]) < 2) return;
+  const wash = ctx.createLinearGradient(...first, ...last);
+  wash.addColorStop(0, ink + "00");
+  wash.addColorStop(0.56, ink);
+  wash.addColorStop(1, ink + "00");
   ctx.save();
-  ctx.shadowColor = col + "65";
-  ctx.shadowBlur = r * 0.42;
-  ctx.shadowOffsetY = r * 0.28;
-  dot(x, y, r, g);
+  ctx.globalAlpha = strength * (muted ? 0.22 : 0.9);
+  ctx.strokeStyle = wash;
+  ctx.lineWidth = overview() ? 2.25 : 2.75;
+  ctx.lineCap = "butt";
+  ctx.beginPath();
+  ctx.moveTo(...first);
+  const steps = path.length === 8 ? 12 : 32;
+  for (let n = 1; n <= steps; n++)
+    ctx.lineTo(...point(path, left + (right - left) * n / steps));
+  ctx.stroke();
   ctx.restore();
-  dot(x - r * 0.29, y - r * 0.43, r * 0.17, "#ffffffed");
+}
+
+// Bursts on the same link share a single accent. Keep the strongest one
+// instead of stacking translucent strokes into an opaque line.
+function activityAt(t) {
+  const accents = new Map(), links = new Map();
+  packets = packets.filter(p => t - p.start < 1300);
+  if (reduced.matches) return {accents, links};
+  function accent(node, amount, ink) {
+    if (amount > (accents.get(node)?.amount || 0)) accents.set(node, { amount, ink });
+  }
+  for (const {e, start} of packets) {
+    const a = graph.representative.get(e.src);
+    if (!a || t <= start) continue;
+    const b = graph.representative.get(e.dst) || a;
+    const f = (t - start) / 1300, ink = color(e);
+    // A local action only tints the existing inner bevel, at a fixed radius.
+    if (a === b) {
+      accent(a, 0.48 * Math.sin(Math.PI * f) ** 2, ink);
+      continue;
+    }
+    if (f < 0.46) accent(a, 0.38 * Math.sin(Math.PI * f / 0.46) ** 2, ink);
+    if (f > 0.54) accent(b, 0.48 * Math.sin(Math.PI * (f - 0.54) / 0.46) ** 2, ink);
+    const phase = (f - 0.06) / 0.82;
+    if (phase <= 0 || phase >= 1) continue;
+    const strength = Math.sin(Math.PI * phase);
+    let targets = links.get(a);
+    if (!targets) links.set(a, targets = new Map());
+    if (strength > (targets.get(b)?.strength || 0))
+      targets.set(b, { phase, ink, strength });
+  }
+  return {accents, links};
 }
 // Geometry stays fixed in CSS pixels at all viewport sizes and screen densities.
 const shellCache = new Map();
@@ -392,14 +434,14 @@ const badgeColors = new Map([
   ["静默", ["#778194", "#5b687d"]], ["待同步", ["#aa7843", "#875525"]],
 ]);
 function drawStatus(status, t, compact) {
-  const r = compact ? 9 : 13, c = ctx;
+  const r = compact ? 8.5 : 12, c = ctx;
   const colors = badgeColors.get(status) || badgeColors.get("静默");
   c.save();
   c.translate(0, compact ? -25 : -50);
   const rim = c.createLinearGradient(0, -r, 0, r);
-  rim.addColorStop(0, rack ? "#233c3840" : "#060e21ad");
-  rim.addColorStop(1, rack ? "#fffffffa" : "#ffffff55");
-  dot(0, 0, r + 1.6, rim);
+  rim.addColorStop(0, rack ? "#233c3828" : "#060e2180");
+  rim.addColorStop(1, rack ? "#ffffffbb" : "#ffffff38");
+  dot(0, 0, r + 1.25, rim);
   const fill = c.createLinearGradient(0, -r, 0, r);
   fill.addColorStop(0, colors[0]);
   fill.addColorStop(1, colors[1]);
@@ -414,7 +456,7 @@ function drawStatus(status, t, compact) {
     case "运行中":
       for (let i = 0; i < 3; i++) {
         const x = (i - 1) * 0.39;
-        const wave = reduced.matches ? 0 : 0.11 * Math.sin(t * Math.PI / 900 + i * 2.1);
+        const wave = reduced.matches ? 0 : 0.09 * Math.sin(t * Math.PI / 1050 + i * 2.1);
         const h = [0.24, 0.45, 0.30][i] + wave;
         move(x, -h);
         line(x, h);
@@ -446,7 +488,7 @@ function drawStatus(status, t, compact) {
 function hiddenTool(event) {
   return event?.kind === "工具" && event.text === "工具调用 · 已隐藏详情";
 }
-function drawCell(a, t, hot) {
+function drawCell(a, t, accent) {
   const col = [mint, purple, cyan, gold][a.depth % 4];
   const c = ctx,
     x = a.px,
@@ -459,7 +501,6 @@ function drawCell(a, t, hot) {
   const align = (v, o) => Math.round((o + v) * density) / density - o;
   c.translate(align(x, ox), align(y, oy));
   if (
-    hot ||
     hover === a.path ||
     focusId === a.path ||
     (selected && [selected.src, selected.dst].includes(a.path))
@@ -473,6 +514,15 @@ function drawCell(a, t, hot) {
   }
   const w = radius + 10, h = radius + 24;
   c.drawImage(porcelain(col, !a.depth, density), -w, -h, w * 2, h * 2);
+  if (accent) {
+    c.save();
+    c.globalAlpha *= accent.amount;
+    hex(0, 0, radius - (compact ? 4 : 6));
+    c.strokeStyle = accent.ink;
+    c.lineWidth = 2;
+    c.stroke();
+    c.restore();
+  }
   c.textAlign = "center";
   function label(str, y, size, weight, ink, max) {
     c.font =
@@ -485,7 +535,7 @@ function drawCell(a, t, hot) {
       );
     } else c.fillText(text, 0, y);
   }
-  drawStatus(a.status, t, compact);
+  changingText(a.path + "|badge", a.status, status => drawStatus(status, t, compact));
   if (compact) {
     label(name(a.path), 2, 13, 650, main, 74);
     label(a.status + (a.hidden ? " +" + a.hidden : ""), 19, 11, 550,
@@ -559,7 +609,7 @@ function paint(t) {
     a.py = a.fromY + (a.y - a.fromY) * f;
   }
   if (overview()) paintGroups();
-  const hot = new Set();
+  const {accents, links} = activityAt(t);
   for (const { a, b, e, tree, count } of edges) {
     const distance = Math.hypot(b.px - a.px, b.py - a.py);
     if (distance < (overview() ? 86 : 142)) continue;
@@ -586,6 +636,8 @@ function paint(t) {
     if (!tree) c.setLineDash([4, 5]);
     c.stroke();
     c.setLineDash([]);
+    const signal = links.get(a)?.get(b);
+    if (signal) flowStroke(p, signal, focusId && !lit);
     if (e) {
       const tight = overview() && distance < 150;
       const arrow = tight ? 0.56 : 0.76;
@@ -618,34 +670,6 @@ function paint(t) {
     }
     c.globalAlpha = 1;
   }
-  packets = packets.filter((p) => t - p.start < 1300);
-  for (const { e, start } of packets) {
-    const a = graph.representative.get(e.src),
-      b = graph.representative.get(e.dst) || a;
-    if (!a || t < start || reduced.matches) continue;
-    const f = (t - start) / 1300,
-      col = color(e);
-    hot.add((f < 0.55 ? a : b).path);
-    if (a !== b && f < 0.78) {
-      const p = route(a, b);
-      for (let i = 14; i >= 0; i--) {
-        const k = f / 0.78 - i * 0.012;
-        if (k < 0) continue;
-        const [x, y] = point(p, k);
-        if (i) dot(x, y, 6 - i * 0.32, col + "78");
-        else jewel(x, y, 9, col);
-      }
-    } else {
-      const k = a === b ? f : (f - 0.78) / 0.22;
-      c.globalAlpha = 1 - k;
-      c.lineWidth = 3;
-      c.strokeStyle = col;
-      c.beginPath();
-      hex(b.px, b.py, overview() ? overviewRadius + 2 + k * 10 : 85 + k * 17);
-      c.stroke();
-      c.globalAlpha = 1;
-    }
-  }
   for (const a of agents.values()) {
     if (
       Math.abs(ox + a.px - width / 2) > width / 2 + 125 ||
@@ -654,7 +678,7 @@ function paint(t) {
       continue;
     const muted = review.dim(a);
     if (muted) c.globalAlpha = 0.42;
-    drawCell(a, t, hot.has(a.path));
+    drawCell(a, t, accents.get(a));
     if (muted) c.globalAlpha = 1;
   }
   tips.place();

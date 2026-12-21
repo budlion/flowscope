@@ -1,12 +1,14 @@
 # FlowScope
 
+**3.0 Preview 1** · [Pair a viewer](docs/Pairing.md) · [Download the preview](https://github.com/budlion/flowscope/releases/tag/v3.0.0-preview.1) · [Stable 2.6.0](https://github.com/budlion/flowscope/releases/tag/v2.6.0)
+
 [![CI](https://github.com/budlion/flowscope/actions/workflows/ci.yml/badge.svg)](https://github.com/budlion/flowscope/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/budlion/flowscope)](https://github.com/budlion/flowscope/releases/latest)
+[![Release](https://img.shields.io/github/v/release/budlion/flowscope)](https://github.com/budlion/flowscope/releases/tag/v3.0.0-preview.1)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 **See which Codex and Claude Code agents worked on a task, who sent a message, and when a result came back.**
 
-[中文说明](README.zh-CN.md) · [Download](https://github.com/budlion/flowscope/releases/latest) · [How it works](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
+[中文说明](README.zh-CN.md) · [Download](https://github.com/budlion/flowscope/releases/tag/v3.0.0-preview.1) · [How it works](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
 FlowScope turns Codex and Claude Code sessions into a live graph. Read local logs or connect to your private server from Mac, iPhone, iPad or a browser. Select a node to see its activity, follow an arrow to inspect a message, or scrub through the task to revisit a handoff. The current interface is in Simplified Chinese.
 
@@ -16,12 +18,12 @@ FlowScope turns Codex and Claude Code sessions into a live graph. Read local log
 
 ## Try it in a minute
 
-**No logs needed.** Download [Demo.html](https://github.com/budlion/flowscope/releases/latest/download/Demo.html) and open it in a modern browser. Press Space for replay, drag to pan or scroll vertically and horizontally. Hold Shift while scrolling to pan sideways. The canvas only pans. Each view uses a fixed cell size.
+**No logs needed.** Download [Demo.html](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/Demo.html) and open it in a modern browser. Press Space for replay, drag to pan or scroll vertically and horizontally. Hold Shift while scrolling to pan sideways. The canvas only pans. Each view uses a fixed cell size.
 
 **For your own sessions**, use a machine running Codex or Claude Code with Python 3.10 or newer. The web viewer uses the Python standard library and ships with a prebuilt UI.
 
 ```sh
-git clone https://github.com/budlion/flowscope.git
+git clone --branch v3.0.0-preview.1 https://github.com/budlion/flowscope.git
 cd flowscope
 python3 -I -B src/monitor.py
 ```
@@ -49,7 +51,7 @@ Each state has a distinct symbol. Only the three bars inside a running agent’s
 [Set up private sync and hosted Web](docs/Sync.md) · [Manage the reporter](docs/Service.md) · [iPhone and iPad setup](iPad/README.md)
 
 1. On the computer running Codex or Claude Code, configure the reporter and run `./flowscope service enable --now`. This starts reporting and enables startup at login. The default snapshot omits prompts and working directory paths.
-2. On Mac, press `⌘,` or choose **服务器连接** in the local Web toolbar. Enter the server host and port, import `reader.json`, test and save. A computer with `reporter.json` shows only server snapshots, even during an outage. A separate viewer can combine local and remote tasks with `./flowscope client hybrid`.
+2. On Mac, press `⌘,` or choose **服务器连接** in the local Web toolbar. Check the address and connect. Enter a pairing code or import an existing reader in Advanced. A computer with `reporter.json` shows only server snapshots, even during an outage. A separate viewer can combine local and remote tasks with `./flowscope client hybrid`.
 3. On iPhone and iPad, try the built-in offline demo or connect to the hosted Web dashboard for live updates and replay. Use HTTPS or an SSH tunnel running on the phone or tablet. The app reads no local session logs. For touch access without the app, open the hosted page in a mobile browser.
 
 ### Name a task
@@ -60,11 +62,11 @@ Each state has a distinct symbol. Only the three bars inside a running agent’s
 
 **Optional summaries.** Configure the reporter with `--summaries` to share short action and topic labels inferred locally. Unrecognized content is omitted. No prose excerpts, commands or tool output enter summaries. See [reporting modes](docs/Sync.md).
 
-The reporter names each task before uploading metadata. For example, `Codex · 05-21 09:30 · 3f8b61` uses the runtime, start time and a short ID. Open the task chooser and tap the pencil to rename a task. Choose **恢复默认** to reset it. Local names stay on your computer. For shared names the server administrator must enable `--allow-renaming`. All readers can then edit the same names and subsequent reports preserve them. [Details and permissions](docs/Sync.md#4c-name-a-task)
+The reporter names each task before uploading metadata. For example, `Codex · 05-21 09:30 · 3f8b61` uses the runtime, start time and a short ID. Open the task chooser and tap the pencil to rename a task. Choose **恢复默认** to reset it. Local names stay on your computer. For shared names the server administrator must enable `--allow-renaming`. Legacy readers can then edit the same names and subsequent reports preserve them. [Details and permissions](docs/Sync.md#4c-name-a-task)
 
 ## Local install
 
-[Mac, iPhone, iPad and Claude Code setup](docs/INSTALL.md) · [Download source](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-source.zip) · [中文安装指南](INSTALL.zh-CN.md)
+[Mac, iPhone, iPad and Claude Code setup](docs/INSTALL.md) · [Download source](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/FlowScope-3.0.0-preview.1-source.zip) · [中文安装指南](INSTALL.zh-CN.md)
 
 Unzip the Mac download and run **Install.command**. Select Claude Code or Codex in the task chooser. Both sources are detected by default. No hooks, API keys or MCP registration are needed to view local logs. Use `FLOWSCOPE_RUNTIME=claude` or `FLOWSCOPE_RUNTIME=codex` for a single-source collector.
 
@@ -73,8 +75,8 @@ Unzip the Mac download and run **Install.command**. Select Claude Code or Codex 
 | Surface | Start here | What to expect |
 | --- | --- | --- |
 | Web | Run the command above or double-click `Web.command` on macOS | Canvas, per-agent activity, tool groups, event replay, detachable windows |
-| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
-| iPhone and iPad | [Build for your device](iPad/README.md) or download the [arm64 simulator build](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-ios-simulator-arm64.zip) | iOS or iPadOS 17+, SwiftUI connection screen, hosted WebKit dashboard and offline demo. Physical devices require signing in Xcode |
+| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/FlowScope-3.0.0-preview.1-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| iPhone and iPad | [Build for your device](iPad/README.md) or download the [arm64 simulator build](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/FlowScope-3.0.0-preview.1-ios-simulator-arm64.zip) | iOS or iPadOS 17+, SwiftUI connection screen, hosted WebKit dashboard and offline demo. Physical devices require signing in Xcode |
 | Claude Code | Optional Install-Claude.command after Mac installation | Local stdio MCP, user scope, Claude logs only |
 | Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
 | Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |
@@ -87,7 +89,7 @@ On a phone or tablet, drag the background with one finger to pan, tap a hexagon 
 
 On macOS the native toolbar follows system appearance. The canvas theme is independent. The native inspector only polls while open.
 
-On wider screens, choose **瓷白** for porcelain hexagons or **夜色** for dark mode. The viewer respects reduced motion. Newly received messages travel along directed paths. Tool calls and local progress pulse at the source. Only the offline demo loops sample events.
+On wider screens, choose **瓷白** for porcelain hexagons or **夜色** for dark mode. The viewer respects reduced motion. A fine stroke follows each handoff and fades into the destination. The inner edge of a cell gently changes tint during local activity. Repeated events on a link share the same highlight. Only the offline demo loops sample events.
 
 Use **暂停实时** to freeze and **跟随实时** to catch up. Play starts an event-ordered replay. In the task view, the minus sign on a parent also collapses its branch. Its external traffic rolls up to the visible ancestor. **定位 Agent** expands and centers a node by full path. Solid lines show ownership, dashed lines show other directions of communication.
 

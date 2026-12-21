@@ -22,8 +22,12 @@ The viewer can store opaque task and branch identifiers, timestamps, watch flags
 
 Reporting requires explicit configuration and startup. The default payload contains pseudonymous identifiers, generated names, topology, counts, timing and activity metadata. Enabling content adds task titles and event text that may be sensitive. Device credentials are write-only for a single device. Reader credentials cover all published devices, including when used for the hosted Web interface. Use a separate instance per trust boundary. With `reporter.json` present, the Mac, local Web and Codex viewers use reported data only, even when reporting is stopped. The separate Claude-only MCP registration explicitly reads local transcripts.
 
-Local aliases in `task-names.json` stay on that computer. The server defaults to read-only access for readers. Enabling `--allow-renaming` lets every reader change any current task's shared name, including on other devices. Names are visible across the server even after editing is disabled. Keep sensitive text out of names. Protect the database, pending snapshot, alias files, local tunnel mapping and exported credentials. See [setup and revocation](docs/Sync.md) before sharing access.
+Local aliases in `task-names.json` stay on that computer. The server defaults to read-only access for readers. Enabling `--allow-renaming` lets the legacy shared reader change any current task's shared name, including on other devices. Names are visible across the server even after editing is disabled. Keep sensitive text out of names. Protect the database, pending snapshot, alias files, local tunnel mapping and exported credentials. See [setup and revocation](docs/Sync.md) before sharing access.
 
 ## Shared settings and summaries
 
 The iCloud Drive profile contains a version, HTTPS host and port only. Anyone who can modify it can suggest another endpoint. Review the host before entering a reader credential. Profile changes do not silently reconnect an active viewer. In optional summary mode, local topic and action labels can disclose work categories. All authenticated readers can see those labels, task-scoped role names and any manually entered task names. Avoid sensitive names. Full content sharing is a separate opt-in.
+
+## Pairing preview
+
+Only the owner credential can invite or revoke. Treat it as an administrative secret with authority over every project. Rotating the legacy reader does not affect independent grants. Match the device name, server origin and check digits before granting access. Reverse proxies must preserve the original Host and HTTPS scheme. Do not log request bodies or Authorization. Apply traffic limits. See [Pairing](docs/Pairing.md).
