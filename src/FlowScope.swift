@@ -353,45 +353,81 @@ struct Feed:View {
 struct Dashboard:View {
     @ObservedObject var m:Monitor
     @State var playing=false
-    var sidebar:some View {
-        VStack(alignment:.leading,spacing:12){
-            Picker("来源",selection:$m.runtime){
-                Text("全部").tag("")
-                ForEach(Set(m.data.rows.map(\.runtime)).union([m.runtime]).filter{!$0.isEmpty}.sorted(),id:\.self) { key in
-                    Text(harnessTitles[key] ?? "Custom").tag(key)
-                }
-            }.labelsHidden().pickerStyle(.menu)
-            Picker("项目",selection:$m.directory){
-                Text("全部项目").tag("")
-                ForEach(Set(m.data.rows.map(\.cwd)).filter{!$0.isEmpty}.sorted(),id:\.self){dir in
-                    Text(dir).tag(dir)
-                }
-            }.labelsHidden()
-            TextField("搜索会话或任务",text:$m.query).textFieldStyle(.roundedBorder)
-            HStack{Text("任务 · \(m.rows.count)").bold();Spacer();Toggle("仅多节点",isOn:$m.multi).toggleStyle(.checkbox)}
-            List(m.rows,selection:Binding<String?>(
-                get:{m.selected.isEmpty ? nil : m.selected},
-                set:{if let key=$0 {m.pick(key)}}
-            )){r in
-                VStack(alignment:.leading,spacing:5){
-                    HStack(spacing:5) {
-                        if r.runtime=="codex" || r.runtime=="claude" {
-                            Image(r.runtime).resizable().frame(width:16,height:16).accessibilityHidden(true)
-                        } else {Image(systemName:"terminal").accessibilityHidden(true)}
-                        Text((harnessTitles[r.runtime] ?? "Custom")+" · "+(r.deviceLabel ?? r.project)+(r.stale==true ? " · 上次快照":""))
-                            .font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Text(r.title).lineLimit(2)
-                    Text("\(stamp(r.start,true))　·　\(r.count) 节点")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                .padding(.vertical,5).tag(r.id).help(r.cwd+"\n"+r.title)
+    private var sources: [String] {
+        var keys = Set(m.data.rows.map(\.runtime))
+        keys.insert(m.runtime)
+        keys.remove("")
+        return keys.sorted()
+    }
+
+    private var directories: [String] {
+        var directories = Set(m.data.rows.map(\.cwd))
+        directories.remove("")
+        return directories.sorted()
+    }
+
+    @ViewBuilder private var filters: some View {
+        Picker("来源", selection: $m.runtime) {
+            Text("全部").tag("")
+            ForEach(sources, id: \.self) { key in
+                Text(harnessTitles[key] ?? "Custom").tag(key)
             }
+        }.labelsHidden().pickerStyle(.menu)
+        Picker("项目", selection: $m.directory) {
+            Text("全部项目").tag("")
+            ForEach(directories, id: \.self) { dir in Text(dir).tag(dir) }
+        }.labelsHidden()
+        TextField("搜索会话或任务", text: $m.query).textFieldStyle(.roundedBorder)
+        HStack {
+            Text("任务 · \(m.rows.count)").bold()
+            Spacer()
+            Toggle("仅多节点", isOn: $m.multi).toggleStyle(.checkbox)
+        }
+    }
+
+    private func taskCell(_ row: TaskRow) -> some View {
+        let label = harnessTitles[row.runtime] ?? "Custom"
+        let project = row.deviceLabel ?? row.project
+        let suffix = row.stale == true ? " · 上次快照" : ""
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                if row.runtime == "codex" || row.runtime == "claude" {
+                    Image(row.runtime).resizable().frame(width: 16, height: 16).accessibilityHidden(true)
+                } else {
+                    Image(systemName: "terminal").accessibilityHidden(true)
+                }
+                Text("\(label) · \(project)\(suffix)")
+                    .font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Text(row.title).lineLimit(2)
+            Text("\(stamp(row.start, true))　·　\(row.count) 节点")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 5).tag(row.id).help(row.cwd + "\n" + row.title)
+    }
+
+    private var taskList: some View {
+        let selection = Binding<String?>(
+            get: { m.selected.isEmpty ? nil : m.selected },
+            set: { if let key = $0 { m.pick(key) } }
+        )
+        return List(m.rows, selection: selection) { row in taskCell(row) }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
-            .padding(.horizontal,-10)
+            .padding(.horizontal, -10)
             .accessibilityLabel("对话列表")
-        }.padding(14).onChange(of:m.runtime){_,_ in m.reconcile()}.onChange(of:m.directory){_,_ in m.reconcile()}.onChange(of:m.query){_,_ in m.reconcile()}.onChange(of:m.multi){_,_ in m.reconcile()}
+    }
+
+    var sidebar: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            filters
+            taskList
+        }
+        .padding(14)
+        .onChange(of: m.runtime) { _,_ in m.reconcile() }
+        .onChange(of: m.directory) { _,_ in m.reconcile() }
+        .onChange(of: m.query) { _,_ in m.reconcile() }
+        .onChange(of: m.multi) { _,_ in m.reconcile() }
     }
     var body:some View {
         let ev=m.events
