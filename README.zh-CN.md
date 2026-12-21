@@ -12,6 +12,16 @@
 
 下载 [离线演示](https://github.com/budlion/flowscope/releases/latest/download/Demo.html)，用浏览器打开。演示包含虚构的搜索与音频预览开发任务，不会读取本机日志。按空格回放，拖动或滚动画布平移，按住 Shift 滚轮横移。蜂窝节点始终保持默认尺寸。
 
+## 我离开之后
+
+点时钟图标打开「回顾」。离开前可以点「标记看到这里」，回来后选「上次标记之后」。也可以直接看最近 15 分钟、30 分钟、1 小时或 4 小时。
+
+- **近期变化**按任务汇总，优先显示失败和中断。点一条变化，沿派工和回传逐条回放，点「返回实时」继续跟踪。
+- **我的关注**里点星标。实时画布在前台时，当前可见任务的失败、中断、回传和完成会在应用内提醒。
+- **交付核对**里选择任务，查看各分支最近一次派工和回传。可关联设计、开发、测试等环节，勾选「我已查看」。有新回传时需要重新核对。
+
+回顾仅使用画布已加载的记录。标记和关注保存在当前浏览器，原生应用和嵌入视图按当前会话使用。选择「常驻」可收起工具栏，锁定一个任务，点底部异常提示逐个定位。[iPad 客户端](iPad/README.md)的「常驻亮屏」还能在前台保持亮屏。
+
 ## 单画布总览
 
 在「总览」中，最多四个近期任务共用一张画布和一条时间轴。每一簇都有自己的标题、执行来源和最新事件。点击字母或簇标题平移定位，再选「对话」查看单个任务。底部动态栏可以定位到最近的事件。总览优先保留切入时选中的任务，再按活动状态和最近更新时间补足。每簇最多展示 128 个节点和最近 120 条事件，截断时标注「节选」。同一个会话的不同轮次按任务分别显示。跨机先后顺序取决于设备时间，事件相邻并不表示存在因果关系。
@@ -42,7 +52,7 @@ Mac 版使用原生工具栏和「总览 / 对话 / 检查器」分段控件。�
 
 ## 本地安装
 
-[下载 Mac 安装包](https://github.com/budlion/flowscope/releases/download/v2.5.0/FlowScope-2.5.0-macos-arm64.zip) · [下载源码](https://github.com/budlion/flowscope/releases/download/v2.5.0/FlowScope-2.5.0-source.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
+[下载 Mac 安装包](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-macos-arm64.zip) · [下载源码](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-source.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
 
 解压后双击 **Install.command**。未配置同步时，默认读取本机 Codex 与 Claude Code 两种来源。在左上角选择「全部来源」切换。查看本地日志无需 MCP。另附可选的 Install-Claude.command，供希望在 Claude Code 内调用 FlowScope 工具的用户安装。
 
@@ -60,8 +70,8 @@ python3 -I -B src/monitor.py
 
 | 入口 | 使用方式 |
 | --- | --- |
-| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/download/v2.5.0/FlowScope-2.5.0-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
-| iPhone 和 iPad | [真机构建步骤](iPad/README.md) · [Apple Silicon 模拟器包](https://github.com/budlion/flowscope/releases/download/v2.5.0/FlowScope-2.5.0-ios-simulator-arm64.zip)。需 iOS 或 iPadOS 17+，SwiftUI 连接页和 WebKit 画布，真机需用 Xcode 签名 |
+| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
+| iPhone 和 iPad | [真机构建步骤](iPad/README.md) · [Apple Silicon 模拟器包](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-ios-simulator-arm64.zip)。需 iOS 或 iPadOS 17+，SwiftUI 连接页和 WebKit 画布，真机需用 Xcode 签名 |
 | Web | 执行上方命令，或在 Mac 双击 Web.command |
 | Codex | 保留完整源码目录，执行 Install-Plugin.command。新开对话输入「使用 FlowScope 查看最新任务，项目选 all」。宿主需支持 MCP Apps 才能显示内嵌画布 |
 | 远程 | 在已建立 SSH 信任的机器之间按[远程指南](docs/REMOTE.md)配置。默认不开公网端口 |

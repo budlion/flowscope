@@ -236,6 +236,7 @@ function resize() {
   timeline();
 }
 function toggle(v) {
+  if (!v && board.classList.contains("station")) return;
   if ($("dock").hidden === v) return;
   $("dock").hidden = v;
   if (!v) reveal($("dock"));
@@ -364,6 +365,7 @@ function list() {
 for (let key of ["machine", "runtime", "multi", "project", "search"])
   $(key).oninput = list;
 function choose(v) {
+  review.reset();
   if (v === id && rev) {
     $("chooser").hidden = true;
     return;
@@ -456,7 +458,9 @@ async function poll() {
     if (signal.aborted) return;
     refreshStatus();
     if (key !== id) return;
+    review.connection(true);
     if (r.status === 304) {
+      review.unchanged();
       if (
         cursor === null &&
         !window.demo &&
@@ -475,6 +479,7 @@ async function poll() {
     }
     if (key !== id || signal.aborted) return;
     watchJoins(d, key);
+    review.observe(d);
     if (
       cursor !== null &&
       (d.sync?.state === "查看权限失效" ||
@@ -486,6 +491,11 @@ async function poll() {
           )
         : rows.find((r) => r.id === id)?.origin === "server")
     ) {
+      review.reset();
+      tips.close();
+      selected = null;
+      focusId = "";
+      pendingSeek = null;
       pending = null;
       cursor = null;
       playing = false;
@@ -554,6 +564,10 @@ async function poll() {
     )
       toggle(true);
     if (!overview() && (!key || !rows.some((r) => r.id === key))) {
+      if (review.station && key) {
+        review.missingLock();
+        return;
+      }
       const rs = list(),
         target =
           rows.find(
@@ -570,6 +584,7 @@ async function poll() {
     update();
   } catch (err) {
     if (signal.aborted) return;
+    review.connection(false);
     resetJoins();
     $("status").textContent = "连接中断";
     $("status").style.color = pink;
@@ -932,8 +947,10 @@ function update() {
     .join("");
   feed();
   timeline();
+  review.sync();
 }
 function seek(v) {
+  review.endTrace();
   pendingSeek = null;
   packets = [];
   if (v === null && pending) {
@@ -948,6 +965,8 @@ function seek(v) {
   scrubbing = false;
 }
 $("play").onclick = () => {
+  if (review.station) return;
+  review.endTrace();
   if (!events.length) return;
   if (!playing && (cursor === null || cursor >= events.length - 1)) {
     cursor = 0;
@@ -1037,6 +1056,7 @@ if (window !== parent || macHost || /FlowScope(Pad|Phone)/.test(navigator.userAg
 $("center").onclick = () => homeView();
 const cv = $("space");
 const tips = installTips(cv);
+const review = installReview();
 cv.onwheel = (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey || drag) return;
@@ -1113,6 +1133,7 @@ cv.onpointerup = (e) => {
   drag = null;
   cv.style.cursor = "grab";
   if (dragged) return;
+  review.endTrace();
   let h = hit(e);
   if (h?.group) {
     selectGroup(h.group);
@@ -1122,6 +1143,7 @@ cv.onpointerup = (e) => {
     currentGroup = agents.get(h.path)?.cluster || currentGroup;
   if (h?.fold && agents.has(h.path)) return foldBranch(h.path);
   if (h?.hex) return tips.show(h.path);
+  if (review.station && h?.e) return locate(h.e.src);
   selected = h?.e || null;
   focusId = h?.path === focusId ? "" : h?.path || "";
   if (h) {
@@ -1143,6 +1165,7 @@ cv.onpointerup = (e) => {
 };
 on(window, "keydown", (e) => {
   if (e.key === "Escape" && !scope.querySelector("dialog[open]")) {
+    if (review.escape()) return;
     const hadTip = !$("agentTip").hidden;
     tips.close();
     if (hadTip) return;
@@ -1151,7 +1174,7 @@ on(window, "keydown", (e) => {
     selected = null;
     update();
   }
-  if (e.code === "Space" && e.target === document.body) {
+  if (e.code === "Space" && e.target === document.body && !review.station) {
     e.preventDefault();
     $("play").click();
   }

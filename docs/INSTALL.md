@@ -1,6 +1,6 @@
 # Local installation
 
-Download the desired archive and [SHA256SUMS.txt](https://github.com/budlion/flowscope/releases/download/v2.5.0/SHA256SUMS.txt) from the same release. On macOS, run `shasum -a 256 FlowScope-2.5.0-macos-arm64.zip` in the download directory, substituting the actual filename. Check the entire digest against the corresponding entry before extracting.
+Download the desired archive and [SHA256SUMS.txt](https://github.com/budlion/flowscope/releases/download/v2.6.0/SHA256SUMS.txt) from the same release. On macOS, run `shasum -a 256 FlowScope-2.6.0-macos-arm64.zip` in the download directory, substituting the actual filename. Check the entire digest against the corresponding entry before extracting.
 
 ## Mac
 
@@ -15,8 +15,8 @@ For server data, press `⌘,`, enter a host and port, import `reader.json` and t
 
 ## iPhone and iPad
 
-- **On a device** with iOS or iPadOS 17+, unpack the [source archive](https://github.com/budlion/flowscope/releases/download/v2.5.0/FlowScope-2.5.0-source.zip) and open `iPad/FlowScope.xcodeproj` in Xcode 16 or newer. Select the FlowScope target, choose your Team in Signing & Capabilities, set a unique bundle identifier, select your device and run.
-- **In Simulator** on Apple Silicon, use the [iOS simulator ZIP](https://github.com/budlion/flowscope/releases/download/v2.5.0/FlowScope-2.5.0-ios-simulator-arm64.zip) with a compatible iOS runtime. This build runs only in Simulator. No TestFlight or signed device package is distributed.
+- **On a device** with iOS or iPadOS 17+, unpack the [source archive](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-source.zip) and open `iPad/FlowScope.xcodeproj` in Xcode 16 or newer. Select the FlowScope target, choose your Team in Signing & Capabilities, set a unique bundle identifier, select your device and run.
+- **In Simulator** on Apple Silicon, use the [iOS simulator ZIP](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-ios-simulator-arm64.zip) with a compatible iOS runtime. This build runs only in Simulator. No TestFlight or signed device package is distributed.
 - **In a mobile browser**, open the server's hosted page and sign in with the reader credential. The app offers the same dashboard plus a bundled offline demo. Use HTTPS or the mobile device's own loopback tunnel. See the [mobile guide](../iPad/README.md).
 
 ## Optional Claude Code integration
@@ -41,4 +41,4 @@ FLOWSCOPE_RUNTIME=claude python3 -I -B src/monitor.py
 FLOWSCOPE_RUNTIME=codex python3 -I -B src/monitor.py
 ```
 
-The default is `all`. CODEX_HOME defaults to ~/.codex and CLAUDE_CONFIG_DIR defaults to ~/.claude. The source selector filters the display. Use the environment variable on the collector machine to prevent reading the other runtime. Direct SSH mode requires redeploying the 2.5.0 scripts with Remote.command.
+The default is `all`. CODEX_HOME defaults to ~/.codex and CLAUDE_CONFIG_DIR defaults to ~/.claude. The source selector filters the display. Use the environment variable on the collector machine to prevent reading the other runtime. Direct SSH mode requires redeploying the 2.6.0 scripts with Remote.command.

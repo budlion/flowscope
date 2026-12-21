@@ -32,7 +32,7 @@ function installConsole() {
   $("stepBack").onclick = () => step(-1);
   $("stepNext").onclick = () => step(1);
   on(window, "keydown", (e) => {
-    if (e.target !== document.body || e.altKey || e.metaKey || e.ctrlKey)
+    if (review.station || e.target !== document.body || e.altKey || e.metaKey || e.ctrlKey)
       return;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
@@ -147,6 +147,7 @@ function layout() {
   camera();
 }
 function locate(path) {
+  review.endTrace();
   if (!path) return;
   for (const p of folded) if (path.startsWith(p + "/")) folded.delete(p);
   if (overview()) currentGroup = path.split("/")[0];
@@ -651,7 +652,10 @@ function paint(t) {
       Math.abs(oy + a.py - height / 2) > height / 2 + 125
     )
       continue;
+    const muted = review.dim(a);
+    if (muted) c.globalAlpha = 0.42;
     drawCell(a, t, hot.has(a.path));
+    if (muted) c.globalAlpha = 1;
   }
   tips.place();
 }

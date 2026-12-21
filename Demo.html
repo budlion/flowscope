@@ -965,6 +965,247 @@ header #swarm {
   #tipClose { width:40px }
 }
 
+/* Review is a single sheet over the live canvas. */
+#recapOpen, #stationStart, #stationExit, #recapClose, #stationLock {
+  display:inline-flex; align-items:center; justify-content:center;
+  gap:5px; min-width:36px; min-height:36px; padding:0 10px;
+  white-space:nowrap; font:550 13px -apple-system, BlinkMacSystemFont, sans-serif;
+  color:inherit; border-radius:24px;
+}
+#recapOpen { position:relative; flex:none; color:var(--cyan); background:#549c9114 }
+#recapOpen svg { width:19px; height:19px }
+#recapOpen.hasAlert:after {
+  content:""; position:absolute; width:7px; height:7px; right:4px; top:5px;
+  border-radius:50%; background:#df5161; box-shadow:0 0 0 1.5px #fff9;
+}
+#recap, #traceBar, #stationTop, #stationFoot, #watchNotice {
+  --accent:#82e2cb; --ink:#f0f5ff; --hint:#afc1dc; --danger:#ff9fb3;
+  --hairline:#bbd7f327; --tint:#b2c9e91c; --choice:#486079;
+  color:var(--ink); background:#182638f7; border:1px solid #ecf4ff26;
+  box-shadow:0 13px 40px #06101f38,0 2px 5px #121c2c1f;
+  -webkit-backdrop-filter:saturate(1.45) blur(22px);
+  backdrop-filter:saturate(1.45) blur(22px);
+}
+.rack :is(#recap,#traceBar,#stationTop,#stationFoot,#watchNotice) {
+  --accent:#116c59; --ink:#163931; --hint:#586d67; --danger:#b33049;
+  --hairline:#425b531e; --tint:#395f510e; --choice:#fff;
+  background:linear-gradient(145deg,#fffffff7,#f8faf5f4);
+  border-color:#fff; box-shadow:0 10px 34px #163d3218,0 2px 6px #14383114,inset 0 -1px #243b2810;
+}
+#recap {
+  width:min(500px, calc(100vw - 28px)); max-width:none; max-height:min(78dvh,710px);
+  border-radius:28px; padding:18px 20px 12px; overflow:hidden;
+  font:14px/1.4 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+#recap[open] { display:flex; flex-direction:column }
+#recap::backdrop { background:#132b311e }
+#recap h2 { margin:0 auto 0 0; font-size:21px; font-weight:660; letter-spacing:-.03em }
+.recapTitleRow, #recapTabs, #recapTools, .reviewLine, .reviewJump {
+  display:flex; align-items:center; gap:6px; min-width:0;
+}
+#recap button, #recap select { cursor:pointer }
+#recap button:disabled, #traceBar button:disabled { cursor:default; opacity:.55 }
+#recap :is(button,select):focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
+#recap #recapClose { background:var(--tint); color:var(--hint); padding:0; min-width:34px; min-height:34px }
+#recap #stationStart { color:var(--accent) }
+#recapTabs { padding:3px; gap:2px; background:var(--tint); border-radius:26px; margin:15px 0 7px; box-shadow:inset 0 1px 3px #33443e0d }
+#recapTabs button { flex:1; min-height:34px; padding:2px; font-weight:550; border-radius:24px; font-size:13px; color:var(--hint) }
+#recapTabs button[aria-pressed=true] { color:var(--ink); background:var(--choice); box-shadow:0 1px 5px #10231b24,inset 0 0 0 .5px #59756624 }
+#recapTools { justify-content:space-between; padding:2px 0; border-bottom:1px solid var(--hairline) }
+#recapTools select, #recapMark { font-size:13px; font-weight:550; border:0; background:transparent; padding:0 3px; min-height:38px; min-width:0; color:var(--accent); text-overflow:ellipsis }
+#recapTools select { color:var(--ink); max-width:100% }
+#recapMark { flex:none; white-space:nowrap }
+#recapBody { overflow:auto; overscroll-behavior:contain; min-height:60px; scrollbar-width:thin; padding:0 2px 6px }
+#recapContext, .reviewNote { color:var(--hint); margin:0; padding:12px 0 8px; font-size:12px }
+#recapContext { text-align:center; border-top:1px solid var(--hairline); padding-bottom:1px }
+.reviewEmpty { text-align:center; padding:36px 0 }
+.reviewLine { gap:1px; padding:5px 0; border-top:1px solid var(--hairline) }
+.reviewNote + .reviewLine { border-top:none }
+.reviewJump { flex:1; text-align:left; padding:9px 0; gap:11px }
+.reviewJump > span { min-width:0; display:grid; gap:4px }
+.reviewJump img { width:26px; height:26px; flex:none }
+.reviewJump b { font-size:15px; font-weight:600 }
+.reviewJump span span, .reviewStep { font-size:12px; color:var(--hint); font-variant-numeric:tabular-nums }
+#recap .reviewStep { display:block; width:calc(100% - 38px); padding:9px 5px; margin-left:38px; text-align:left; font-size:13px; min-height:36px }
+#recap .urgent, #stationFoot.urgent { color:var(--danger); font-weight:550 }
+.reviewExpand, .watchStar { height:40px; width:40px; color:var(--hint); display:flex; align-items:center; justify-content:center; padding:0; flex:none; border-radius:50%; font-size:13px }
+.reviewExpand[aria-expanded=true] svg { transform:rotate(180deg) }
+.watchStar svg { width:21px; height:21px }
+.watchStar[aria-pressed=true] svg { color:#ca8124; fill:#efa93a }
+#recap :is(.reviewJump,.reviewStep,.watchStar,.reviewExpand):hover { background:var(--tint); color:var(--ink) }
+#traceBar, #stationTop, #stationFoot, #watchNotice {
+  position:absolute; z-index:5; display:flex; gap:5px; align-items:center;
+  border-radius:22px; padding:5px 8px; max-width:calc(100% - 24px);
+}
+#traceBar { top:74px; left:50%; transform:translateX(-50%); width:min(440px,95vw) }
+#traceBar>div, #stationTop>div { flex:1; min-width:0; display:grid; gap:2px }
+#traceBar b, #stationTitle { font-size:14px; font-weight:600 }
+#traceStamp, #stationStatus { font:12px -apple-system,sans-serif; color:var(--hint); font-variant-numeric:tabular-nums }
+#traceBar button { min-height:40px; min-width:34px; padding:0 5px; color:var(--accent) }
+#traceBar #traceLive { font-size:13px; font-weight:550; background:var(--tint); padding:0 10px; border-radius:20px }
+.mac-host #traceBar { top:12px }
+.tracing :is(#title,#now,#legend,.joinBanner) { visibility:hidden }
+#watchNotice, #stationFoot {
+  left:50%; transform:translateX(-50%); text-align:center; min-height:44px;
+  display:block; padding:0 19px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  font-size:14px; color:var(--accent);
+}
+#watchNotice { top:80px }
+.mac-host #watchNotice { top:18px }
+.station :is(header,footer,#title,#dock,#legend,#now,.actions,#chooser,#clusterTabs,#tipInspect) { display:none!important }
+#stationTop { top:12px; left:14px; width:max-content; max-width:min(460px,calc(100% - 154px)); min-height:50px; padding-right:14px }
+#stationStatus { font-size:12px }
+#stationTop #stationLock[aria-pressed=true] { background:var(--tint); color:var(--accent) }
+#stationFoot { bottom:22px; width:max-content; max-width:calc(100% - 32px) }
+#stationExit { background:var(--tint); margin-left:6px }
+@media (max-width:1050px) {
+  #recapOpen span { display:none }
+  #recapOpen { width:40px; padding:0 }
+  .mac-host #now { max-width:calc(100vw - 640px) }
+}
+@media (pointer:coarse) {
+  #recapTabs button, #recapTools select, #recapMark, #recapOpen, #stationLock, #stationExit,
+  #traceBar button, #recap #recapClose, #recap .reviewStep { min-height:44px }
+  #recap #recapClose { min-width:44px }
+  .watchStar, .reviewExpand { width:44px; height:44px }
+}
+@media (max-width:650px) {
+  #recap { margin:auto auto 0; width:100%; max-height:86dvh; border-radius:26px 26px 0 0; padding:13px 15px max(12px,env(safe-area-inset-bottom)) }
+  #recap h2 { font-size:19px }
+  #recapOpen { min-width:34px; width:34px }
+  #recapContext { font-size:11px }
+  #traceBar { gap:2px; padding:3px 5px }
+  #traceBar b { font-size:12px }
+  #traceBar #traceLive { padding-inline:8px; font-size:12px }
+  #stationTop { max-width:calc(100% - 28px) }
+  .pad-station #stationTop { max-width:calc(100% - 145px) }
+}
+@media (max-height:530px) {
+  #recap { max-height:96dvh; padding-block:6px }
+  #recapTabs { margin:4px 0 }
+  #recapContext { padding:4px }
+  #traceBar { top:54px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #recap[open] { animation:reviewIn 210ms cubic-bezier(.22,.75,.23,1) }
+  @keyframes reviewIn { from { opacity:0; transform:translateY(16px) } }
+}
+
+main:has(#watchNotice:not([hidden])) .joinBanner.show { top:134px }
+.mac-host main:has(#watchNotice:not([hidden])) .joinBanner.show { top:72px }
+@media (max-height:440px) {
+  .station #stationTop { top:5px; left:8px; max-width:calc(100% - 150px); min-height:42px; padding:1px 6px }
+  .station #stationFoot { bottom:5px; min-height:38px }
+}
+
+.deliveryList {
+  --deliveryText:#e7f1ff;
+  --deliveryNote:#aec2da;
+  --deliveryAccent:#80e5ce;
+  --deliveryWarn:#ffc488;
+  --deliveryDanger:#ff99ae;
+  --deliveryLine:#b2c5e226;
+  --deliveryTint:#6ad2be18;
+  color:var(--deliveryText);
+  font-size:13px;
+  line-height:1.4;
+}
+.rack .deliveryList {
+  --deliveryText:#183d35;
+  --deliveryNote:#546a62;
+  --deliveryAccent:#106957;
+  --deliveryWarn:#875020;
+  --deliveryDanger:#ac304f;
+  --deliveryLine:#52695826;
+  --deliveryTint:#2288750f;
+}
+.deliveryList p { font-size:12px; margin:0; padding:7px 0; color:var(--deliveryNote) }
+.deliveryList p.deliveryWarning { color:var(--deliveryWarn) }
+.deliveryRow { padding:7px 0 10px; border-top:1px solid var(--deliveryLine) }
+.deliveryHead { display:flex; align-items:center; gap:8px }
+.deliveryList .deliveryRow button, .deliveryList .deliveryLabel {
+  min-width:0;
+  min-height:38px;
+  padding:0 3px;
+  color:var(--deliveryAccent);
+  border:0;
+  font-weight:550;
+  background:transparent;
+}
+.deliveryList button.deliveryTarget {
+  flex:1;
+  font-size:15px;
+  color:var(--deliveryText);
+  font-weight:650;
+  text-align:left;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.deliveryList .deliveryLabel {
+  border-radius:10px;
+  background:var(--deliveryTint);
+  padding:0 5px;
+  font-size:13px;
+  cursor:pointer;
+  max-width:40%;
+}
+.deliveryState { color:var(--deliveryNote); font-size:12px }
+.deliveryAlert { color:var(--deliveryDanger); font-weight:600 }
+.deliverySteps {
+  display:grid;
+  grid-template-columns:1fr 1fr minmax(86px,1.08fr);
+  align-items:center;
+  gap:3px;
+  margin-top:6px;
+}
+.deliveryList .deliverySteps button {
+  font-size:13px;
+  font-variant-numeric:tabular-nums;
+  text-align:left;
+  line-height:1.45;
+  white-space:nowrap;
+  min-height:44px;
+}
+.deliveryList .deliverySteps button:disabled {
+  color:var(--deliveryNote);
+  font-weight:400;
+  cursor:default;
+}
+.deliverySteps button:not(.deliverySeen) span {
+  display:block;
+  font-size:12px;
+  color:var(--deliveryNote);
+  font-weight:400;
+}
+.deliveryList button.deliverySeen {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+}
+.deliverySeen span {
+  display:grid;
+  place-items:center;
+  width:17px;
+  height:17px;
+  border-radius:50%;
+  border:1px solid currentColor;
+  font:700 12px/1 -apple-system,sans-serif;
+}
+.deliverySeen[aria-pressed=true] span {
+  color:white;
+  background:#11725c;
+  border-color:#11725c;
+}
+.deliveryList .deliveryRow button:enabled:hover { background-color:var(--deliveryTint) }
+.deliveryList .deliveryRow button:focus-visible, .deliveryList select:focus-visible {
+  outline:2px solid var(--deliveryAccent);
+}
+@media (pointer:coarse) {
+  .deliveryList .deliveryRow button, .deliveryList .deliveryLabel { min-height:44px }
+}
+
 </style>
 <main><canvas id="space" tabindex="0" aria-label="Agent 画布。拖动平移，按回车查看已定位的 Agent。" aria-haspopup="dialog" aria-controls="agentTip"></canvas>
 <section id="agentTip" role="dialog" aria-labelledby="tipName" hidden>
@@ -978,7 +1219,7 @@ header #swarm {
     <button type="button" id="tipInspect">查看详情</button>
   </div>
 </section>
-<header><svg class="logo" viewBox="0 0 32 32"><path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg><strong>FlowScope</strong><span class="divider"></span><button class="row" id="task"><b id="projectName">选择对话</b><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><span class="space"></span><div class="stats" id="stats"></div><span class="divider"></span><span class="badge" id="status">连接中</span><div id="modes" role="group" aria-label="视图"><button id="swarm" title="在一张画布中查看多个对话">总览</button><button id="single" title="查看选中的对话">对话</button></div><button id="serverSettings" hidden type="button" title="服务器连接" aria-label="服务器连接"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="6" rx="2"/><rect x="2" y="11" width="16" height="6" rx="2"/><path d="M5 6h2m-2 8h2"/></svg></button><button id="finish" aria-label="拟物主题">拟物</button><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button><button id="toggle" title="活动面板" data-icon="M3 3h14v14H3z M12 3v14"></button></header>
+<header><svg class="logo" viewBox="0 0 32 32"><path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg><strong>FlowScope</strong><span class="divider"></span><button class="row" id="task"><b id="projectName">选择对话</b><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><span class="space"></span><div class="stats" id="stats"></div><span class="divider"></span><span class="badge" id="status">连接中</span><div id="modes" role="group" aria-label="视图"><button id="swarm" title="在一张画布中查看多个对话">总览</button><button id="single" title="查看选中的对话">对话</button></div><button id="serverSettings" hidden type="button" title="服务器连接" aria-label="服务器连接"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="6" rx="2"/><rect x="2" y="11" width="16" height="6" rx="2"/><path d="M5 6h2m-2 8h2"/></svg></button><button id="finish" aria-label="拟物主题">拟物</button><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button><button id="recapOpen" title="我离开之后 · 关注与交付核对" aria-label="打开任务回顾" aria-haspopup="dialog"><svg viewBox="0 0 20 20"><path d="M2 4v4h4M2.5 8a7.5 7.5 0 1 1 .9 6M10 6v4l3 1.8"/></svg><span>回顾</span></button><button id="toggle" title="活动面板" data-icon="M3 3h14v14H3z M12 3v14"></button></header>
 <div id="title"><div class="taskTitle"><span id="sourceIcon" hidden></span><h1 class="cut" id="heading"></h1><button id="renameTask" class="pencil" hidden aria-label="修改任务名称" title="修改任务名称" data-icon="M12.5 4.5l3 3M3 17l3.5-.5L17 6q1-1 0-2l-1-1q-1-1-2 0L3.5 13.5Z"></button></div><div class="mono"><span id="start"></span><span id="source">本地只读</span></div><div id="signals" aria-label="按状态定位可见 Agent"></div></div>
 <div id="chooser" class="panel" hidden><select id="machine" aria-label="执行设备" style="width:100%;margin-bottom:10px" hidden></select><select aria-label="会话来源" id="runtime" style="width:100%;margin-bottom:10px"><option value="all">全部来源</option><option value="codex">Codex</option><option value="claude">Claude Code</option></select><div class="row"><select id="project" style="max-width:62%"><option value="all">全部项目</option></select><label class="sub"><input type="checkbox" id="multi"> 仅多 Agent</label></div><input type="search" id="search" placeholder="搜索任务、项目、目录"><div id="tasks"></div></div>
 <div id="empty">正在索引本地会话…</div>
@@ -988,6 +1229,41 @@ header #swarm {
 <div id="legend"><span style="--c:#3588b6">消息</span><span style="--c:#9269c3">派工</span><span style="--c:#15876f">回传</span><span style="--c:#c77b2d">工具</span></div>
 <aside id="dock" class="panel"><nav><button>通信</button><button>工具</button><button>全部</button></nav><div class="row" id="context"></div><div id="feed"></div></aside>
 <footer><button id="stepBack" title="上一事件 · ←" data-icon="M5 4v12M15 4l-8 6 8 6z"></button><button id="play" title="播放 / 暂停"></button><button id="stepNext" title="下一事件 · →" data-icon="M15 4v12M5 4l8 6-8 6z"></button><span id="elapsed" class="mono"></span><div title="按事件顺序拖动 · 紫色派工，蓝色消息，绿色回传或进展，橙色工具" id="scrub"><div id="bars"></div><i id="head"></i><input aria-label="事件回放" id="tick" type="range" min="0" max="1"></div><time id="clock"></time><button id="speed">1×</button><button class="on" id="live">跟随实时</button></footer>
+<div id="stationTop" hidden>
+  <button id="stationLock" type="button" data-icon="M7 2h6l-1 5 3 3v1H5v-1l3-3zM10 11v7" aria-label="锁定当前任务"></button>
+  <div><b id="stationTitle" class="cut"></b><span id="stationStatus" class="cut"></span></div>
+  <button id="stationExit" type="button">退出常驻</button>
+</div>
+<button id="stationFoot" type="button" hidden></button>
+<button id="watchNotice" type="button" hidden aria-live="polite"></button>
+<section id="traceBar" hidden aria-label="交接记录">
+  <button id="traceBack" aria-label="上一条交接" title="上一条交接" data-icon="M12.5 4l-6 6 6 6"></button>
+  <div><span id="traceStamp"></span><b id="traceEvent" class="cut"></b></div>
+  <button id="traceNext" aria-label="下一条交接" title="下一条交接" data-icon="M7.5 4l6 6-6 6"></button>
+  <button id="traceLive">返回实时</button>
+</section>
+<dialog id="recap" aria-labelledby="recapTitle">
+  <div class="recapTitleRow">
+    <h2 id="recapTitle">我离开之后</h2>
+    <button id="stationStart" type="button" title="进入常驻视图"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="11" rx="2"/><path d="M10 14v3m-4 0h8"/></svg>常驻</button>
+    <button id="recapClose" type="button" aria-label="关闭回顾" data-icon="M5 5l10 10M15 5 5 15"></button>
+  </div>
+  <div id="recapTabs" role="group" aria-label="回顾与核对">
+    <button id="changesTab">近期变化</button><button id="watchTab">我的关注</button><button id="deliveryTab">交付核对</button>
+  </div>
+  <div id="recapTools">
+    <select id="recapRange" aria-label="回顾时间">
+      <option value="15">最近 15 分钟</option><option value="30" selected>最近 30 分钟</option>
+      <option value="60">最近 1 小时</option><option value="240">最近 4 小时</option>
+      <option value="marked">上次标记之后</option>
+    </select>
+    <select id="deliveryTask" aria-label="核对任务" hidden></select>
+    <button id="recapMark">标记看到这里</button>
+  </div>
+  <div id="recapBody"></div>
+  <div id="recapContext"></div>
+</dialog>
+
 </main>
 <dialog id="rename" class="settings" aria-labelledby="renameTitle">
   <form id="renameForm" autocomplete="off">
@@ -2813,6 +3089,114 @@ function packHive(root) {
   return { w: r - l + 262, h: b - t + 254 };
 }
 
+// (since, until] is the viewing window, in milliseconds. Keep the original
+// events so the viewer can jump to an exact record even across timestamp ties.
+function recapChanges(tasks, since, until) {
+  const priority = ["失败", "中断", "已恢复", "回传", "完成", "运行中", "有变化"];
+  const rank = (item) => priority.indexOf(item.kind);
+  const changes = [];
+  for (const task of tasks) {
+    const nodes = new Map(task.nodes.map((n) => [n.path, n]));
+    const branches = new Map();
+    let partial = !!task.partial, latest = -Infinity;
+    for (const e of task.events) {
+      const time = Date.parse(e.time);
+      if (!Number.isFinite(time)) partial = true;
+      if (!(time > since && time <= until)) continue;
+      const node = nodes.get(e.src);
+      // A delivery is an action by the sender, not a state change at the recipient.
+      if (!node) {
+        partial = true;
+        continue;
+      }
+      let branch = branches.get(e.src);
+      if (!branch) {
+        branch = { last: Date.parse(node.last), state: node.state };
+        branches.set(e.src, branch);
+      }
+      latest = Math.max(time, latest);
+      const remember = (key, kind) => {
+        if (!branch[key] || time >= branch[key].time)
+          branch[key] = { time, kind, event: e };
+      };
+      remember("change", "有变化");
+      if (e.kind === "回传" && e.dst && e.dst !== e.src) {
+        remember("reply", "回传");
+        // Claude can report the failure of a delegated call only as a
+        // terminal node state alongside the corresponding return.
+        if (branch.state === "失败" && time === branch.last && !task.stale)
+          remember("problem", "失败");
+      }
+      if (e.dst) continue;
+      if (e.kind === "失败" || e.kind === "中断") remember("problem", e.kind);
+      if (e.kind === "完成") remember("done", "完成");
+    }
+    if (!branches.size) continue;
+    const items = [];
+    for (const [path, b] of branches) {
+      let { kind, event } = b.problem || b.reply || b.done || b.change;
+      let priorFailure = null;
+      // A return, a retry or a completion on a sibling is not recovery.
+      if (b.problem && b.done?.time > b.problem.time) {
+        priorFailure = b.problem.event;
+        kind = "已恢复";
+        event = b.done.event;
+      } else if (kind === "有变化" && !task.stale && b.state === "运行中" &&
+                 b.change.time === b.last && until - b.last <= 300000) {
+        kind = "运行中";
+      }
+      items.push({ path, kind, event, priorFailure });
+    }
+    items.sort((a, b) => rank(a) - rank(b) || Date.parse(b.event.time) - Date.parse(a.event.time));
+    changes.push({ key: task.key, items, partial, stale: !!task.stale, latest });
+  }
+  return changes.sort((a, b) =>
+    rank(a.items[0]) - rank(b.items[0]) || b.latest - a.latest);
+}
+
+// Trace recorded assignments backwards. At each step a direct message
+// between the same parties can add context, never a claim of causality.
+function handoffTrail(events, target) {
+  const stop = events.indexOf(target);
+  if (stop < 0) return [];
+  const trail = [target];
+  const seen = new Set();
+  let actor = target.src, end = stop, until = Date.parse(target.time);
+  while (actor && trail.length < 8 && !seen.has(actor)) {
+    seen.add(actor);
+    let assignment = -1;
+    const incoming = new Map();
+    for (let i = end - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e.cluster !== target.cluster || e.dst !== actor || !e.src ||
+          e.src === actor || !(Date.parse(e.time) <= until)) continue;
+      if (e.kind === "派工") {
+        assignment = i;
+        break;
+      }
+      if ((e.kind === "消息" || e.kind === "回传") && !incoming.has(e.src))
+        incoming.set(e.src, i);
+    }
+    // If the selected source has no recorded assignment, only look at
+    // the last direct incoming handoff. Don't pull in siblings at an ancestor.
+    if (assignment < 0) {
+      if (!incoming.size || end !== stop || target.kind === "派工") break;
+      assignment = target.dst ? incoming.get(target.dst) : incoming.values().next().value;
+      if (assignment === undefined) break;
+    }
+    const edge = events[assignment];
+    const message = incoming.get(edge.src);
+    if (message > assignment && trail.length <= 6 &&
+        Date.parse(events[message].time) >= Date.parse(edge.time))
+      trail.push(events[message]);
+    trail.push(edge);
+    actor = edge.src;
+    until = Date.parse(edge.time);
+    end = assignment;
+  }
+  return trail.reverse();
+}
+
 const brands = {"codex":"<img src=\"data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkNvZGV4PC90aXRsZT48cGF0aCBkPSJNMTkuNTAzIDBINC40OTZBNC40OTYgNC40OTYgMCAwMDAgNC40OTZ2MTUuMDA3QTQuNDk2IDQuNDk2IDAgMDA0LjQ5NiAyNGgxNS4wMDdBNC40OTYgNC40OTYgMCAwMDI0IDE5LjUwM1Y0LjQ5NkE0LjQ5NiA0LjQ5NiAwIDAwMTkuNTAzIDB6IiBmaWxsPSIjZmZmIj48L3BhdGg+PHBhdGggZD0iTTkuMDY0IDMuMzQ0YTQuNTc4IDQuNTc4IDAgMDEyLjI4NS0uMzEyYzEgLjExNSAxLjg5MS41NCAyLjY3MyAxLjI3NS4wMS4wMS4wMjQuMDE3LjAzNy4wMjFhLjA5LjA5IDAgMDAuMDQzIDAgNC41NSA0LjU1IDAgMDEzLjA0Ni4yNzVsLjA0Ny4wMjIuMTE2LjA1N2E0LjU4MSA0LjU4MSAwIDAxMi4xODggMi4zOTljLjIwOS41MS4zMTMgMS4wNDEuMzE1IDEuNTk1YTQuMjQgNC4yNCAwIDAxLS4xMzQgMS4yMjMuMTIzLjEyMyAwIDAwLjAzLjExNWMuNTk0LjYwNy45ODggMS4zMyAxLjE4MyAyLjE3LjI4OSAxLjQyNS0uMDA3IDIuNzEtLjg4NyAzLjg1NGwtLjEzNi4xNjZhNC41NDggNC41NDggMCAwMS0yLjIwMSAxLjM4OC4xMjMuMTIzIDAgMDAtLjA4MS4wNzZjLS4xOTEuNTUxLS4zODMgMS4wMjMtLjc0IDEuNDk0LS45IDEuMTg3LTIuMjIyIDEuODQ2LTMuNzExIDEuODM4LTEuMTg3LS4wMDYtMi4yMzktLjQ0LTMuMTU3LTEuMzAyYS4xMDcuMTA3IDAgMDAtLjEwNS0uMDI0Yy0uMzg4LjEyNS0uNzguMTQzLTEuMjA0LjEzOGE0LjQ0MSA0LjQ0MSAwIDAxLTEuOTQ1LS40NjYgNC41NDQgNC41NDQgMCAwMS0xLjYxLTEuMzM1Yy0uMTUyLS4yMDItLjMwMy0uMzkyLS40MTQtLjYxN2E1LjgxIDUuODEgMCAwMS0uMzctLjk2MSA0LjU4MiA0LjU4MiAwIDAxLS4wMTQtMi4yOTguMTI0LjEyNCAwIDAwLjAwNi0uMDU2LjA4NS4wODUgMCAwMC0uMDI3LS4wNDggNC40NjcgNC40NjcgMCAwMS0xLjAzNC0xLjY1MSAzLjg5NiAzLjg5NiAwIDAxLS4yNTEtMS4xOTIgNS4xODkgNS4xODkgMCAwMS4xNDEtMS42Yy4zMzctMS4xMTIuOTgyLTEuOTg1IDEuOTMzLTIuNjE4LjIxMi0uMTQxLjQxMy0uMjUxLjYwMS0uMzMuMjE1LS4wODkuNDMtLjE2NC42NDYtLjIyN2EuMDk4LjA5OCAwIDAwLjA2NS0uMDY2IDQuNTEgNC41MSAwIDAxLjgyOS0xLjYxNSA0LjUzNSA0LjUzNSAwIDAxMS44MzctMS4zODh6bTMuNDgyIDEwLjU2NWEuNjM3LjYzNyAwIDAwMCAxLjI3MmgzLjYzNmEuNjM3LjYzNyAwIDEwMC0xLjI3MmgtMy42MzZ6TTguNDYyIDkuMjNhLjYzNy42MzcgMCAwMC0xLjEwNi42MzFsMS4yNzIgMi4yMjQtMS4yNjYgMi4xMzZhLjYzNi42MzYgMCAxMDEuMDk1LjY0OWwxLjQ1NC0yLjQ1NWEuNjM2LjYzNiAwIDAwLjAwNS0uNjRMOC40NjIgOS4yM3oiIGZpbGw9InVybCgjbG9iZS1pY29ucy1jb2RleC1fUl8wXykiPjwvcGF0aD48ZGVmcz48bGluZWFyR3JhZGllbnQgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiIGlkPSJsb2JlLWljb25zLWNvZGV4LV9SXzBfIiB4MT0iMTIiIHgyPSIxMiIgeTE9IjMiIHkyPSIyMSI+PHN0b3Agc3RvcC1jb2xvcj0iI0IxQTdGRiI+PC9zdG9wPjxzdG9wIG9mZnNldD0iLjUiIHN0b3AtY29sb3I9IiM3QTlERkYiPjwvc3RvcD48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMzOTQxRkYiPjwvc3RvcD48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48L3N2Zz4=\" alt=\"\" aria-hidden=\"true\">","claude":"<img src=\"data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkNsYXVkZTwvdGl0bGU+PHBhdGggZD0iTTQuNzA5IDE1Ljk1NWw0LjcyLTIuNjQ3LjA4LS4yMy0uMDgtLjEyOEg5LjJsLS43OS0uMDQ4LTIuNjk4LS4wNzMtMi4zMzktLjA5Ny0yLjI2Ni0uMTIyLS41NzEtLjEyMUwwIDExLjc4NGwuMDU1LS4zNTIuNDgtLjMyMS42ODYuMDYgMS41Mi4xMDMgMi4yNzguMTU4IDEuNjUyLjA5NyAyLjQ0OS4yNTVoLjM4OWwuMDU1LS4xNTctLjEzNC0uMDk4LS4xMDMtLjA5Ny0yLjM1OC0xLjU5Ni0yLjU1Mi0xLjY4OC0xLjMzNi0uOTcyLS43MjQtLjQ5MS0uMzY0LS40NjItLjE1OC0xLjAwOC42NTYtLjcyMi44ODEuMDYuMjI1LjA2MS44OTMuNjg2IDEuOTA4IDEuNDc2IDIuNDkxIDEuODMzLjM2NS4zMDQuMTQ1LS4xMDMuMDE5LS4wNzMtLjE2NC0uMjc0LTEuMzU1LTIuNDQ2LTEuNDQ2LTIuNDktLjY0NC0xLjAzMi0uMTctLjYxOWEyLjk3IDIuOTcgMCAwMS0uMTA0LS43MjlMNi4yODMuMTM0IDYuNjk2IDBsLjk5Ni4xMzQuNDIuMzY0LjYyIDEuNDE0IDEuMDAyIDIuMjI5IDEuNTU1IDMuMDMuNDU2Ljg5OC4yNDMuODMyLjA5MS4yNTVoLjE1OFY5LjAxbC4xMjgtMS43MDYuMjM3LTIuMDk1LjIzLTIuNjk1LjA4LS43Ni4zNzYtLjkxLjc0Ny0uNDkyLjU4NC4yOC40OC42ODUtLjA2Ny40NDQtLjI4NiAxLjg1MS0uNTU5IDIuOTAzLS4zNjQgMS45NDJoLjIxMmwuMjQzLS4yNDIuOTg1LTEuMzA2IDEuNjUyLTIuMDY0LjczLS44Mi44NS0uOTA0LjU0Ny0uNDMxaDEuMDMzbC43NiAxLjEyOS0uMzQgMS4xNjYtMS4wNjQgMS4zNDctLjg4MSAxLjE0Mi0xLjI2NCAxLjctLjc5IDEuMzYuMDczLjExLjE4OC0uMDIgMi44NTYtLjYwNiAxLjU0My0uMjggMS44NDEtLjMxNS44MzMuMzg4LjA5MS4zOTUtLjMyOC44MDctMS45NjkuNDg2LTIuMzA5LjQ2Mi0zLjQzOS44MTMtLjA0Mi4wMy4wNDkuMDYxIDEuNTQ5LjE0Ni42NjIuMDM2aDEuNjIybDMuMDIuMjI1Ljc5LjUyMi40NzQuNjM4LS4wNzkuNDg1LTEuMjE1LjYyLTEuNjQtLjM4OS0zLjgyOS0uOTEtMS4zMTItLjMyOWgtLjE4MnYuMTFsMS4wOTMgMS4wNjggMi4wMDYgMS44MSAyLjUwOSAyLjMzLjEyNy41NzgtLjMyMi40NTUtLjM0LS4wNDktMi4yMDUtMS42NTctLjg1MS0uNzQ3LTEuOTI2LTEuNjJoLS4xMjh2LjE3bC40NDQuNjQ5IDIuMzQ1IDMuNTIxLjEyMiAxLjA4LS4xNy4zNTMtLjYwOC4yMTMtLjY2OC0uMTIyLTEuMzc0LTEuOTI1LTEuNDE1LTIuMTY3LTEuMTQzLTEuOTQzLS4xNC4wOC0uNjc0IDcuMjU0LS4zMTYuMzctLjcyOS4yOC0uNjA3LS40NjEtLjMyMi0uNzQ3LjMyMi0xLjQ3Ni4zODktMS45MjQuMzE1LTEuNTMuMjg2LTEuOS4xNy0uNjMyLS4wMTItLjA0Mi0uMTQuMDE4LTEuNDM0IDEuOTY3LTIuMTggMi45NDUtMS43MjYgMS44NDUtLjQxNC4xNjQtLjcxNy0uMzcuMDY3LS42NjIuNDAxLS41ODkgMi4zODgtMy4wMzYgMS40NC0xLjg4Mi45My0xLjA4Ni0uMDA2LS4xNThoLS4wNTVMNC4xMzIgMTguNTZsLTEuMTMuMTQ2LS40ODctLjQ1Ni4wNjEtLjc0Ni4yMzEtLjI0MyAxLjkwOC0xLjMxMi0uMDA2LjAwNnoiIGZpbGw9IiNEOTc3NTciIGZpbGwtcnVsZT0ibm9uemVybyI+PC9wYXRoPjwvc3ZnPg==\" alt=\"\" aria-hidden=\"true\">"};
 function mountBoard(initialKey){
   const scope=document;
@@ -2858,7 +3242,7 @@ function installConsole() {
   $("stepBack").onclick = () => step(-1);
   $("stepNext").onclick = () => step(1);
   on(window, "keydown", (e) => {
-    if (e.target !== document.body || e.altKey || e.metaKey || e.ctrlKey)
+    if (review.station || e.target !== document.body || e.altKey || e.metaKey || e.ctrlKey)
       return;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
@@ -2973,6 +3357,7 @@ function layout() {
   camera();
 }
 function locate(path) {
+  review.endTrace();
   if (!path) return;
   for (const p of folded) if (path.startsWith(p + "/")) folded.delete(p);
   if (overview()) currentGroup = path.split("/")[0];
@@ -3477,7 +3862,10 @@ function paint(t) {
       Math.abs(oy + a.py - height / 2) > height / 2 + 125
     )
       continue;
+    const muted = review.dim(a);
+    if (muted) c.globalAlpha = 0.42;
     drawCell(a, t, hot.has(a.path));
+    if (muted) c.globalAlpha = 1;
   }
   tips.place();
 }
@@ -4056,6 +4444,633 @@ function installTips(canvas) {
   return { show, close, preview, refresh, place };
 }
 
+  // The local checkmark belongs to an observed return, never to a task outcome.
+const deliveryLabels = ["关联环节", "设计", "开发", "测试", "审查", "汇报", "发布"];
+
+// Stable opaque lookup keys across single-task and namespaced overview paths.
+// These are local identifiers, not access credentials.
+function deliveryKey(parts) {
+  let a = 2166136261, b = 5381;
+  const s = JSON.stringify(parts);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 16777619);
+    b = Math.imul(b, 33) ^ c;
+  }
+  return (a >>> 0).toString(36) + "-" + (b >>> 0).toString(36);
+}
+
+function deliveryRows(task, saved) {
+  const prefix = task.prefix || "";
+  const branches = new Map();
+  for (const node of task.nodes) {
+    if (!node.path.startsWith(prefix + "/root/")) continue;
+    const key = deliveryKey([task.key, node.path.slice(prefix.length), node.start]);
+    const label = saved?.[key]?.label;
+    branches.set(node.path, {
+      key, node, parent: node.path.slice(0, node.path.lastIndexOf("/")),
+      label: deliveryLabels.includes(label) ? label : deliveryLabels[0],
+      assign: null, reply: null, timeCount: 0,
+    });
+  }
+  // Treat the two directions independently. A final message does not carry
+  // a correlation ID that would pair it to one of several assignments.
+  for (const e of task.events) {
+    if (e.kind !== "派工" && e.kind !== "回传") continue;
+    const send = e.kind === "派工";
+    const item = branches.get(send ? e.dst : e.src);
+    if (!item || (send ? e.src : e.dst) !== item.parent) continue;
+    const field = send ? "assign" : "reply";
+    const time = Date.parse(e.time);
+    if (!Number.isFinite(time)) continue;
+    const prior = Date.parse(item[field]?.time);
+    if (time < prior) continue;
+    if (!send) item.timeCount = time === prior ? item.timeCount + 1 : 1;
+    item[field] = e;
+  }
+  for (const item of branches.values()) {
+    const { key, assign, reply, timeCount } = item;
+    item.receipt = reply ? deliveryKey([reply.time, timeCount]) : "";
+    item.seen = !!reply && saved?.[key]?.seen === item.receipt;
+    item.laterAssignment = !!reply && !!assign && Date.parse(assign.time) > Date.parse(reply.time);
+  }
+  return [...branches.values()];
+}
+
+function deliveryUpdate(saved, item, label, seen) {
+  const entries = Object.entries(saved || {}).filter(([key]) => key !== item.key);
+  const value = {};
+  if (label !== deliveryLabels[0] && deliveryLabels.includes(label)) value.label = label;
+  if (seen && item.receipt) value.seen = item.receipt;
+  if (value.label || value.seen) entries.push([item.key, value]);
+  return Object.fromEntries(entries.slice(-512));
+}
+
+function renderDelivery(container, task, controls) {
+  const saved = controls.load("delivery");
+  const items = deliveryRows(task, saved);
+  const list = container.ownerDocument.createElement("div");
+  list.className = "deliveryList";
+  const note = (text, warning = false) => {
+    const p = list.ownerDocument.createElement("p");
+    p.className = warning ? "deliveryWarning" : "deliveryNote";
+    p.textContent = text;
+    list.append(p);
+  };
+  if (task.stale) note("当前为上次快照，恢复连接后请重新核对。", true);
+  if (task.partial) note("仅显示部分记录，未见记录的环节请回到原对话核实。", true);
+  if (!items.length) {
+    note("当前记录中没有子分支。有子 Agent 加入后，可在这里核对派工和回传。");
+    container.replaceChildren(list);
+    return;
+  }
+  const returned = items.filter(item => item.reply).length;
+  const seen = items.filter(item => item.seen).length;
+  note(items.length + " 个分支 · " + returned + " 个有回传 · " + seen + " 个已查看");
+  const stamp = (event, label, cls) => {
+    const text = event ? clock(event.time) : "未见记录";
+    const title = event ? new Date(event.time).toLocaleString() : text;
+    return '<button type="button" class="' + cls + '" title="' + esc(title) +
+      '" aria-label="' + label + ' ' + esc(title) + '"' + (event ? "" : " disabled") +
+      '><span>' + label + '</span>' + esc(text) + '</button>';
+  };
+  for (const item of items) {
+    const { node, assign, reply, seen, label } = item;
+    const who = node.nick || name(node.path);
+    const state = node.status || node.state || "未知";
+    const danger = state === "失败" || state === "中断";
+    const row = list.ownerDocument.createElement("div");
+    row.className = "deliveryRow";
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", who);
+    row.innerHTML = `
+      <div class="deliveryHead">
+        <button type="button" class="deliveryTarget" title="定位 ${esc(who)}">${esc(who)}</button>
+        <span class="deliveryState${danger ? " deliveryAlert" : ""}">${esc(state)}</span>
+        <select class="deliveryLabel" aria-label="${esc(who)}的核对环节">
+          ${deliveryLabels.map(s => '<option' + (s === label ? " selected" : "") + '>' + s + '</option>').join("")}
+        </select>
+      </div>
+      <div class="deliverySteps">
+        ${stamp(assign, "最近派工", "deliveryAssign")}
+        ${stamp(reply, "最近回传", "deliveryReturn")}
+        <button type="button" class="deliverySeen" aria-pressed="${seen}" ${reply ? "" : "disabled"}>
+          <span aria-hidden="true">${seen ? "✓" : ""}</span>我已查看
+        </button>
+      </div>`;
+    list.append(row);
+    if (item.laterAssignment) note("回传后又有派工，请核对各自的时间。");
+    const button = cls => row.querySelector("." + cls);
+    const save = (newLabel, checked) => {
+      controls.save("delivery", deliveryUpdate(controls.load("delivery"), item, newLabel, checked));
+      controls.refresh();
+    };
+    button("deliveryTarget").onclick = () => controls.locate(node.path);
+    if (assign) button("deliveryAssign").onclick = () => controls.jump(assign);
+    if (reply) button("deliveryReturn").onclick = () => controls.jump(reply);
+    button("deliveryLabel").onchange = e => save(e.target.value, seen);
+    if (reply) button("deliverySeen").onclick = () => save(label, !seen);
+  }
+  note("环节和查看标记仅存于本机。新回传需重新查看。收到回传或已查看均不代表验收通过。");
+  container.replaceChildren(list);
+}
+
+// Only the viewer holds review markers. Never put task names, prompts,
+// paths, server addresses or credentials in these preferences.
+function installReview() {
+  const sheet = $("recap"), body = $("recapBody"), range = $("recapRange");
+  const nativePad = navigator.userAgent.includes("FlowScopePad");
+  board.classList.toggle("pad-station", nativePad);
+  const privateHost = macHost || /FlowScope(Pad|Phone)/.test(navigator.userAgent);
+  const scopeKey = "flowscope.review.1." + (window.demo ? "demo" : "viewer");
+  let sessionOnly = privateHost || window !== parent;
+  const memory = new Map();
+  function load(field) {
+    if (memory.has(field)) return memory.get(field);
+    try {
+      const result = JSON.parse(localStorage.getItem(scopeKey + field));
+      if (result && typeof result === "object" && !Array.isArray(result)) {
+        memory.set(field, result);
+        return result;
+      }
+    } catch { sessionOnly = true; }
+    return {};
+  }
+  function save(field, value) {
+    memory.set(field, value);
+    try { localStorage.setItem(scopeKey + field, JSON.stringify(value)); }
+    catch { sessionOnly = true; }
+  }
+  function mark(field, key, value) {
+    const entries = Object.entries(load(field)).filter(([k]) => k !== key);
+    if (value) entries.push([key, value]);
+    save(field, Object.fromEntries(entries.slice(-256)));
+  }
+  const taskKey = r => deliveryKey([r.origin, r.device, r.runtime, r.id, r.start]);
+  const isWatched = key => load("watch")[key] === true;
+  const issue = kind => kind === "失败" || kind === "中断";
+  let tab = "changes", selection = "", disconnected = false, noticeTimer;
+  let station = false, dockBefore = true, previousView = null;
+  let trace = null, step = 0, cutoff = 0;
+  const expandedTasks = new Set();
+  let noticeKey = "", markedAt = 0;
+
+  // Limit every projection to events available at the current replay cursor.
+  function tasksHere() {
+    const specs = overview() ? [...groups.values()] :
+      [{ key: "", row: rows.find(r => r.id === id) }];
+    const tasks = new Map();
+    for (const {key: prefix, row, partial, letter} of specs) {
+      if (!row) continue;
+      tasks.set(prefix, {
+        prefix, letter, row, key: taskKey(row), nodes: [], events: [],
+        partial: !!(partial || row.truncated),
+        stale: disconnected || !!row.stale || !!(row.origin === "server" && syncInfo && syncInfo.state !== "已同步"),
+      });
+    }
+    for (const n of nodes) {
+      const task = tasks.get(n.cluster || "");
+      if (!task || !graph.representative.has(n.path)) continue;
+      const shown = agents.get(n.path);
+      let state = shown?.status ?? n.state;
+      if (cursor !== null) {
+        const local = historyIndex.paths.get(n.path)?.local || [];
+        const event = events[local[before(local, endIndex) - 1]];
+        state = event && ["完成", "失败", "中断"].includes(event.kind) ? event.kind : "未知";
+      } else if (task.stale && state === "运行中") state = "待同步";
+      task.nodes.push({ ...n, state, last: cursor !== null ? null : n.last });
+    }
+    for (let i = 0; i < endIndex; i++) tasks.get(events[i].cluster || "")?.events.push(events[i]);
+    return [...tasks.values()].filter(t => t.nodes.length);
+  }
+  function until() {
+    return (window.demo || cursor !== null) && endIndex
+      ? Date.parse(events[endIndex - 1].time) : Date.now();
+  }
+  function endTrace() {
+    if (!trace) return;
+    trace = null;
+    $("traceBar").hidden = true;
+    $("traceStamp").textContent = "";
+    $("traceEvent").textContent = $("traceEvent").title = "";
+    board.classList.remove("tracing");
+    invalidate();
+  }
+  function showStep(trail, index) {
+    const event = trail[index];
+    const position = events.indexOf(event);
+    if (position < 0) return endTrace();
+    tips.close();
+    if (!$("dock").hidden) toggle(true);
+    for (const p of folded)
+      if ([event.src, event.dst].some(s => s?.startsWith(p + "/"))) folded.delete(p);
+    const target = event.kind === "派工" ? event.dst : event.src;
+    currentGroup = event.cluster || currentGroup;
+    focusId = target;
+    panel = "全部";
+    seek(position);
+    selected = event;
+    feed();
+    const anchor = agents.has(target) ? target : [event.src, event.dst].find(p => agents.has(p));
+    if (anchor) glide(() => centerOn(anchor));
+    trace = trail;
+    step = index;
+    $("traceStamp").textContent = "交接回放  " + (index + 1) + " / " + trail.length + "  ·  " + clock(event.time);
+    $("traceEvent").textContent = event.kind + "  ·  " + name(event.src) + (event.dst ? " → " + name(event.dst) : "");
+    $("traceEvent").title = $("traceEvent").textContent;
+    $("traceBack").disabled = !step;
+    $("traceNext").disabled = step === trace.length - 1;
+    $("traceLive").textContent = window.demo ? "返回演示" : "返回实时";
+    $("traceBar").hidden = false;
+    board.classList.add("tracing");
+    reveal($("traceEvent"), 4);
+    invalidate();
+  }
+  function jump(event) {
+    const trail = handoffTrail(events, event);
+    if (!trail.length) {
+      render();
+      $("recapContext").textContent = "记录已更新，请重新选择。";
+      return;
+    }
+    sheet.close();
+    showStep(trail, trail.length - 1);
+  }
+  function returnLive() {
+    endTrace();
+    selected = null;
+    focusId = "";
+    seek(null);
+    homeView();
+  }
+  $("traceBack").onclick = () => showStep(trace, step - 1);
+  $("traceNext").onclick = () => showStep(trace, step + 1);
+  $("traceLive").onclick = returnLive;
+  const controls = {
+    jump, save, load, refresh: () => render(),
+    locate(path) { sheet.close(); toggle(true); locate(path); },
+  };
+  function star(task) {
+    const button = scope.createElement("button"), watched = isWatched(task.key);
+    button.className = "watchStar";
+    button.title = watched ? "取消关注" : "关注任务";
+    button.setAttribute("aria-pressed", String(watched));
+    button.setAttribute("aria-label", button.title + " · " + task.row.title);
+    button.innerHTML = icon("M10 2l2.5 5 5.5.8-4 3.9.95 5.5L10 14.6l-4.95 2.6.95-5.5-4-3.9L7.5 7Z");
+    button.onclick = () => {
+      mark("watch", task.key, !watched);
+      render();
+    };
+    return button;
+  }
+  function note(text, css = "") {
+    const p = scope.createElement("p");
+    p.className = "reviewNote " + css;
+    p.textContent = text;
+    body.append(p);
+  }
+  function taskLine(task, subtitle, action, danger = false) {
+    const line = scope.createElement("div");
+    line.className = "reviewLine";
+    const b = scope.createElement("button");
+    b.className = "reviewJump";
+    b.innerHTML = runtimeIcon(task.row) + '<span><b class="cut">' + esc(task.row.title) +
+      '</b><span class="cut' + (danger ? ' urgent' : '') + '">' + esc(subtitle) + '</span></span>';
+    b.title = task.row.title + " · " + subtitle;
+    b.onclick = action;
+    line.append(b, star(task));
+    body.append(line);
+    return line;
+  }
+  function renderChanges(tasks) {
+    const marked = load("marks");
+    const manual = range.value === "marked";
+    const emptyMark = tasks.some(t => !marked[t.key]);
+    const results = manual
+      ? recapChanges(tasks.map(t => ({ ...t, events: t.events.filter(e =>
+          Date.parse(e.time) > (marked[t.key] || cutoff - 1800000)) })), -Infinity, cutoff)
+      : recapChanges(tasks, cutoff - Number(range.value) * 60000, cutoff);
+    const problems = results.filter(c => issue(c.items[0].kind)).length;
+    if (manual && emptyMark) note("未标记的任务先回顾最近 30 分钟。");
+    if (!results.length) {
+      note(tasks.length ? "在可见记录中，这段时间没有新变化。" : "还没有可回顾的任务。", "reviewEmpty");
+      return;
+    }
+    note(results.length + " 个任务有变化" + (problems ? "  ·  " + problems + " 个有异常记录" : "") +
+      "  ·  点按查看交接", "reviewTotals");
+    for (const change of results) {
+      const task = tasks.find(t => t.key === change.key);
+      const first = change.items[0];
+      const extra = change.stale ? "上次快照" : change.partial ? "节选" : "";
+      const summary = item => name(item.path) + " · " + item.kind + "  " + clock(item.event.time);
+      const line = taskLine(task, summary(first) + (extra ? " · " + extra : ""),
+        () => jump(first.event), issue(first.kind));
+      if (change.items.length < 2 && !first.priorFailure) continue;
+      const button = scope.createElement("button");
+      const expanded = expandedTasks.has(change.key);
+      button.className = "reviewExpand";
+      button.setAttribute("aria-expanded", String(expanded));
+      button.setAttribute("aria-label", "查看 " + change.items.length + " 个分支的变化");
+      button.innerHTML = change.items.length + icon("M5 8l5 5 5-5");
+      button.onclick = () => {
+        if (expanded) expandedTasks.delete(change.key);
+        else expandedTasks.add(change.key);
+        render();
+      };
+      line.insertBefore(button, line.lastChild);
+      if (expanded) {
+        for (const item of change.items) {
+          const add = (text, event, alert) => {
+            const b = scope.createElement("button");
+            b.className = "reviewStep" + (alert ? " urgent" : "");
+            b.textContent = text;
+            b.onclick = () => jump(event);
+            body.append(b);
+          };
+          if (item.priorFailure) add(name(item.path) + " · 曾有异常  " + clock(item.priorFailure.time), item.priorFailure, true);
+          add(summary(item), item.event, issue(item.kind));
+        }
+      }
+    }
+  }
+  function renderWatch(tasks) {
+    note("关注后，在当前画布实时查看时提醒失败、中断、回传和完成。");
+    const visible = new Set(tasks.map(t => t.key));
+    const ordered = [...tasks].sort((a,b) => Number(isWatched(b.key)) - Number(isWatched(a.key)));
+    for (const task of ordered) {
+      const text = task.stale ? "上次快照" : task.nodes.length + " 个 Agent";
+      taskLine(task, source(task.row) + " · " + text + (isWatched(task.key) ? " · 已关注" : ""),
+        () => controls.locate(task.prefix + "/root"));
+    }
+    if (cursor !== null) return;
+    for (const row of rows) {
+      const key = taskKey(row);
+      if (!isWatched(key) || visible.has(key)) continue;
+      taskLine({key, row}, "当前画布外 · 打开后接收提醒", () => { sheet.close(); choose(row.id); });
+    }
+    if (!tasks.length) note("当前没有可关注的分支。", "reviewEmpty");
+  }
+  function render() {
+    if (!sheet.open) return;
+    const tasks = tasksHere();
+    const scroll = body.scrollTop;
+    const active = scope.activeElement;
+    const focusables = () => [...body.querySelectorAll("button,select")];
+    const index = body.contains(active) ? focusables().indexOf(active) : -1;
+    cutoff = until();
+    const delivery = tab === "delivery", changes = tab === "changes";
+    $("recapTitle").textContent = changes ? "我离开之后" : delivery ? "交付核对" : "我的关注";
+    for (const key of ["changes", "watch", "delivery"])
+      $(key + "Tab").setAttribute("aria-pressed", String(tab === key));
+    $("recapTools").hidden = !delivery && !changes;
+    const picker = $("deliveryTask");
+    range.hidden = !changes;
+    $("recapMark").hidden = !changes || cursor !== null;
+    $("recapMark").textContent = markedAt && range.value === "marked" ? "已标记 " + clock(markedAt) : "标记看到这里";
+    $("recapMark").disabled = !tasks.some(t => !t.stale);
+    picker.hidden = !delivery || tasks.length < 1;
+    body.replaceChildren();
+    if (changes) renderChanges(tasks);
+    else if (delivery) {
+      const task = tasks.find(t => t.key === selection) || tasks.find(t => t.prefix === currentGroup) || tasks[0];
+      if (task) {
+        const options = tasks.map(t => (t.letter ? t.letter + " · " : "") + t.row.title);
+        if (tasks.length !== picker.options.length || tasks.some((t,i) =>
+          picker.options[i].value !== t.key || picker.options[i].text !== options[i]))
+          picker.replaceChildren(...tasks.map((t,i) => new Option(options[i], t.key)));
+        picker.value = selection = task.key;
+        renderDelivery(body, task, controls);
+      } else note("还没有可核对的任务。", "reviewEmpty");
+    } else renderWatch(tasks);
+    const context = [];
+    if (cursor !== null) context.push("回放至 " + clock(cutoff));
+    if (tasks.some(t => t.stale) || disconnected) context.push("上次快照，状态可能已变化");
+    if (tasks.some(t => t.partial)) context.push("记录有节选");
+    if (overview()) context.push("仅当前总览");
+    if (sessionOnly) context.push("标记仅限当前会话");
+    else context.push("标记仅存此浏览器");
+    $("recapContext").textContent = context.join(" · ");
+    if (index >= 0) focusables()[index]?.focus({preventScroll:true});
+    body.scrollTop = scroll;
+  }
+  function switchTab(key) {
+    tab = key;
+    render();
+    body.scrollTop = 0;
+    reveal(body, 4);
+  }
+  function open(key = "changes") {
+    if (station) return;
+    tips.close();
+    clearNotice();
+    $("chooser").hidden = true;
+    if (playing) { playing = false; timeline(); }
+    markedAt = 0;
+    selection = "";
+    expandedTasks.clear();
+    sheet.showModal();
+    switchTab(key);
+  }
+  for (const key of ["changes", "delivery", "watch"])
+    $(key + "Tab").onclick = () => switchTab(key);
+  $("recapOpen").onclick = () => open();
+  $("recapClose").onclick = () => sheet.close();
+  on(sheet, "click", e => {
+    if (e.target !== sheet) return;
+    const box = sheet.getBoundingClientRect();
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
+      sheet.close();
+  });
+  on(sheet, "close", () => {
+    if (sheet.open) return;
+    body.replaceChildren();
+    $("deliveryTask").replaceChildren();
+    expandedTasks.clear();
+  });
+  range.onchange = () => switchTab("changes");
+  $("deliveryTask").onchange = e => { selection = e.target.value; switchTab("delivery"); };
+  $("recapMark").onclick = () => {
+    if (cursor !== null) return;
+    for (const task of tasksHere()) {
+      if (!task.stale) mark("marks", task.key, cutoff);
+    }
+    markedAt = cutoff;
+    range.value = "marked";
+    render();
+  };
+  if (macHost) {
+    const actions = board.querySelector(".actions");
+    actions.insertBefore($("recapOpen"), $("center"));
+  }
+  // Compare against the last visible snapshot. The task's latest time alone
+  // cannot distinguish simultaneous events or a late result from a sibling.
+  let baseline = false;
+  function clearNotice() {
+    noticeKey = "";
+    clearTimeout(noticeTimer);
+    $("watchNotice").hidden = true;
+    $("watchNotice").textContent = "";
+  }
+  function observe(d) {
+    const ready = baseline;
+    baseline = !scope.hidden && cursor === null && !window.demo;
+    if (!baseline || !ready) return;
+    const incoming = new Map(d.rows.map(r => [r.id, r]));
+    const refs = d.clusters || [{id, key:""}];
+    let latest = null, stillHere = false;
+    for (const ref of refs) {
+      const row = incoming.get(ref.id);
+      if (!row || row.stale || (row.origin === "server" && d.sync?.state !== "已同步")) continue;
+      const key = taskKey(row);
+      if (!isWatched(key)) continue;
+      const previous = overview() ? groups.get(ref.key)?.row : rows.find(r => r.id === ref.id);
+      if (!previous || previous.stale || taskKey(previous) !== key) continue;
+      if (key === noticeKey) stillHere = true;
+      const relevant = e => (e.cluster || "") === ref.key &&
+        ["回传","失败","中断","完成"].includes(e.kind);
+      const prior = events.filter(relevant);
+      const incomingEvents = d.events.filter(relevant);
+      const added = arrivals(prior, incomingEvents);
+      if (!added.length) continue;
+      const changes = recapChanges([{
+        key, events:added, nodes:d.nodes.filter(n => (n.cluster || "") === ref.key),
+      }], -Infinity, Infinity);
+      const item = changes[0]?.items[0];
+      if (!item || ["运行中","有变化"].includes(item.kind)) continue;
+      if (!latest || (issue(item.kind) && !issue(latest.item.kind)))
+        latest = {key, item, row, who:d.nodes.find(n => n.path === item.path)?.nick};
+    }
+    if (noticeKey && !stillHere) clearNotice();
+    if (latest) {
+      const toast = $("watchNotice");
+      clearNotice();
+      noticeKey = latest.key;
+      toast.textContent = "关注 · " + latest.item.kind + " · " + (latest.who || "Agent") + "  " + latest.row.title;
+      toast.hidden = false;
+      reveal(toast, 3);
+      noticeTimer = setTimeout(clearNotice, 6500);
+    }
+  }
+  $("watchNotice").onclick = () => {
+    if (station) { clearNotice(); return; }
+    range.value = "30";
+    open();
+  };
+  on(scope, "visibilitychange", () => { baseline = false; clearNotice(); });
+  signal.addEventListener("abort", clearNotice, {once:true});
+
+  // A station is always a live, read-only canvas. Idle timer ownership stays
+  // with the iPad host. A web page cannot request native wake privileges.
+  $("stationStart").hidden = nativePad;
+  $("stationExit").hidden = nativePad;
+  function stationInfo() {
+    if (!station) return;
+    let active = 0, alerts = 0, stale = disconnected;
+    const current = rows.find(r => r.id === id);
+    const shown = overview() ? [...groups.values()].map(g => g.row) : [current];
+    for (const row of shown) if (row?.stale) stale = true;
+    for (const a of nodes) {
+      if (issue(a.state)) alerts++;
+      if ((agents.get(a.path)?.status ?? a.state) === "运行中") active++;
+    }
+    $("stationTitle").textContent = overview() ? "任务总览" : current?.title || "正在读取任务";
+    $("stationStatus").textContent = (window.demo ? "模拟 · " : "") +
+      (stale ? "上次快照 · 待同步" : active + " 个运行中") +
+      " · " + nodes.length + " 个 Agent";
+    $("stationLock").setAttribute("aria-pressed", String(!overview()));
+    $("stationLock").title = overview() ? "锁定当前任务" : "返回总览";
+    $("stationLock").setAttribute("aria-label", $("stationLock").title);
+    $("stationLock").disabled = overview() && !groups.has(currentGroup);
+    const foot = $("stationFoot");
+    foot.classList.toggle("urgent", !!alerts);
+    const last = events[endIndex - 1];
+    foot.textContent = alerts ? alerts + " 个分支有异常 · 点按定位" :
+      last ? clock(last.time) + "  " + activity(last) : "等待新的活动";
+    foot.disabled = !alerts && !last;
+  }
+  function setStation(enabled) {
+    if (station === enabled) return station;
+    if (enabled && scope.querySelector("dialog[open]:not(#recap)")) return false;
+    if (sheet.open) sheet.close();
+    tips.close();
+    clearNotice();
+    $("chooser").hidden = true;
+    if (enabled) {
+      dockBefore = $("dock").hidden;
+      if (cursor !== null || pendingSeek !== null) seek(null);
+      toggle(true);
+    }
+    station = enabled;
+    board.classList.toggle("station", station);
+    $("stationTop").hidden = $("stationFoot").hidden = !station;
+    if (!enabled) {
+      if (previousView && previousView !== id) choose(previousView);
+      previousView = null;
+      toggle(dockBefore);
+    }
+    if (!enabled) {
+      for (const el of ["stationTitle", "stationStatus", "stationFoot"]) $(el).textContent = "";
+    }
+    stationInfo();
+    camera();
+    invalidate();
+    return station;
+  }
+  window.flowStation = enabled => setStation(enabled === true);
+  $("stationStart").onclick = () => setStation(true);
+  $("stationExit").onclick = () => setStation(false);
+  $("stationLock").onclick = () => {
+    previousView ??= id;
+    $(overview() ? "single" : "swarm").click();
+    toggle(true);
+  };
+  $("stationFoot").onclick = () => {
+    const problems = nodes.filter(a => issue(a.state));
+    const index = problems.findIndex(a => a.path === focusId);
+    const path = problems.length ? problems[(index + 1) % problems.length].path : events[endIndex-1]?.src;
+    if (path) locate(path);
+  };
+  return {
+    get station() { return station; },
+    observe, endTrace,
+    unchanged() { baseline = !scope.hidden && cursor === null && !window.demo; },
+    missingLock() {
+      previousView = null;
+      choose("@all:");
+      toggle(true);
+    },
+    dim(a) {
+      if (trace) return a.path !== selected?.src && a.path !== selected?.dst;
+      return station && a.status === "完成" && hover !== a.path && focusId !== a.path;
+    },
+    connection(ok) {
+      if (disconnected === !ok) return;
+      disconnected = !ok;
+      if (disconnected) { baseline = false; clearNotice(); }
+      stationInfo();
+      if (sheet.open) render();
+    },
+    sync() {
+      const hasAlert = !disconnected && nodes.some(n => issue(agents.get(n.path)?.status));
+      $("recapOpen").classList.toggle("hasAlert", hasAlert);
+      stationInfo();
+      if (sheet.open) render();
+    },
+    reset() {
+      endTrace();
+      if (sheet.open) sheet.close();
+      baseline = false;
+      clearNotice();
+    },
+    escape() {
+      if (!$("agentTip").hidden) return false;
+      if (trace) { returnLive(); return true; }
+      if (station && !nativePad) { setStation(false); return true; }
+      return false;
+    },
+  };
+}
+
   const { bezierPoint } = use("draw-edges");
 const $ = (x) => scope.getElementById(x),
   ctx = $("space").getContext("2d"),
@@ -4294,6 +5309,7 @@ function resize() {
   timeline();
 }
 function toggle(v) {
+  if (!v && board.classList.contains("station")) return;
   if ($("dock").hidden === v) return;
   $("dock").hidden = v;
   if (!v) reveal($("dock"));
@@ -4422,6 +5438,7 @@ function list() {
 for (let key of ["machine", "runtime", "multi", "project", "search"])
   $(key).oninput = list;
 function choose(v) {
+  review.reset();
   if (v === id && rev) {
     $("chooser").hidden = true;
     return;
@@ -4514,7 +5531,9 @@ async function poll() {
     if (signal.aborted) return;
     refreshStatus();
     if (key !== id) return;
+    review.connection(true);
     if (r.status === 304) {
+      review.unchanged();
       if (
         cursor === null &&
         !window.demo &&
@@ -4533,6 +5552,7 @@ async function poll() {
     }
     if (key !== id || signal.aborted) return;
     watchJoins(d, key);
+    review.observe(d);
     if (
       cursor !== null &&
       (d.sync?.state === "查看权限失效" ||
@@ -4544,6 +5564,11 @@ async function poll() {
           )
         : rows.find((r) => r.id === id)?.origin === "server")
     ) {
+      review.reset();
+      tips.close();
+      selected = null;
+      focusId = "";
+      pendingSeek = null;
       pending = null;
       cursor = null;
       playing = false;
@@ -4612,6 +5637,10 @@ async function poll() {
     )
       toggle(true);
     if (!overview() && (!key || !rows.some((r) => r.id === key))) {
+      if (review.station && key) {
+        review.missingLock();
+        return;
+      }
       const rs = list(),
         target =
           rows.find(
@@ -4628,6 +5657,7 @@ async function poll() {
     update();
   } catch (err) {
     if (signal.aborted) return;
+    review.connection(false);
     resetJoins();
     $("status").textContent = "连接中断";
     $("status").style.color = pink;
@@ -4990,8 +6020,10 @@ function update() {
     .join("");
   feed();
   timeline();
+  review.sync();
 }
 function seek(v) {
+  review.endTrace();
   pendingSeek = null;
   packets = [];
   if (v === null && pending) {
@@ -5006,6 +6038,8 @@ function seek(v) {
   scrubbing = false;
 }
 $("play").onclick = () => {
+  if (review.station) return;
+  review.endTrace();
   if (!events.length) return;
   if (!playing && (cursor === null || cursor >= events.length - 1)) {
     cursor = 0;
@@ -5095,6 +6129,7 @@ if (window !== parent || macHost || /FlowScope(Pad|Phone)/.test(navigator.userAg
 $("center").onclick = () => homeView();
 const cv = $("space");
 const tips = installTips(cv);
+const review = installReview();
 cv.onwheel = (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey || drag) return;
@@ -5171,6 +6206,7 @@ cv.onpointerup = (e) => {
   drag = null;
   cv.style.cursor = "grab";
   if (dragged) return;
+  review.endTrace();
   let h = hit(e);
   if (h?.group) {
     selectGroup(h.group);
@@ -5180,6 +6216,7 @@ cv.onpointerup = (e) => {
     currentGroup = agents.get(h.path)?.cluster || currentGroup;
   if (h?.fold && agents.has(h.path)) return foldBranch(h.path);
   if (h?.hex) return tips.show(h.path);
+  if (review.station && h?.e) return locate(h.e.src);
   selected = h?.e || null;
   focusId = h?.path === focusId ? "" : h?.path || "";
   if (h) {
@@ -5201,6 +6238,7 @@ cv.onpointerup = (e) => {
 };
 on(window, "keydown", (e) => {
   if (e.key === "Escape" && !scope.querySelector("dialog[open]")) {
+    if (review.escape()) return;
     const hadTip = !$("agentTip").hidden;
     tips.close();
     if (hadTip) return;
@@ -5209,7 +6247,7 @@ on(window, "keydown", (e) => {
     selected = null;
     update();
   }
-  if (e.code === "Space" && e.target === document.body) {
+  if (e.code === "Space" && e.target === document.body && !review.station) {
     e.preventDefault();
     $("play").click();
   }

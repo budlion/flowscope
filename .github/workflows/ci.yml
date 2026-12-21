@@ -31,7 +31,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-save --no-package-lock --ignore-scripts typescript@5.9.3
       - run: node --check ui/console.js && node --check ui/flow.js && node --check src/bridge.js
-      - run: node tests/graph.cjs && node tests/joins.cjs
+      - run: node tests/graph.cjs && node tests/joins.cjs && node tests/recap.cjs && node tests/delivery.cjs
       - run: node ui/build.cjs && python3 -B ui/demo.py
       - run: git diff --exit-code -- src/index.html plugins/flowscope Demo.html
   mac:

@@ -26,6 +26,16 @@ python3 -B -m unittest discover -s tests -v
 
 Commit the generated HTML, demo and plugin copies together with their sources. When adapting vendor code, keep the license and update docs/UPSTREAM.md. For visual changes check an empty task, a single agent, several branches and a narrow viewport. Attach only synthetic screenshots.
 
+## Check reviews and handoffs
+
+Run the pure tests with Node. For the integration check, make Playwright available to Node and pass the path to a local Chromium executable. The test uses synthetic snapshots, including late events, a dropped connection and loss of access during replay.
+
+```sh
+node tests/recap.cjs
+node tests/delivery.cjs
+node tests/review.cjs "$CHROMIUM"
+```
+
 ## macOS
 
 Build on an Apple Silicon Mac with Xcode 16 or later and its command-line tools.

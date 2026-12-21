@@ -11,6 +11,12 @@ The universal SwiftUI client runs on iOS and iPadOS 17 or newer. It presents the
 
 Use HTTPS with a trusted certificate and configure the hub's public Web origin to match the exact address and port. Plain HTTP is restricted to numeric loopback addresses. For an SSH-only hub, establish a separate tunnel **on the phone or tablet** and connect to `127.0.0.1` on the forwarded port matching the hub's configured Web origin. A Mac's loopback tunnel is private to the Mac.
 
+### Use an iPad as a live display
+
+On iPad, open the offline demo or sign in to a compatible hosted dashboard. Tap **常驻亮屏** in the navigation bar to hide the controls and keep the screen awake while FlowScope is active. Tap **退出常驻** at the top right or press Escape to restore the toolbar and normal Auto-Lock setting. Switching away, reloading, losing the page or signing out ends this mode. Returning to the app never turns it on automatically.
+
+The sign-in screen, older hubs without display support and the iPhone app do not show this native control. The setting is temporary and does not change the server session lifetime. Keep an unattended display out of view of other people.
+
 ### Use one settings file across devices
 
 - On the connection screen, enter a trusted HTTPS hostname or IP and port. Open **iCloud 云盘配置** and choose **保存到 iCloud 云盘**. Select iCloud Drive in Files and save `FlowScope.json`. If the exported file cannot be reopened automatically, choose **关联云盘配置** to select it.
@@ -37,6 +43,12 @@ The shared document contains only the following three fields. The maximum file s
 
 远程连接使用 HTTPS，证书应受设备信任，服务器配置的 Web 来源需与访问地址和端口一致。HTTP 仅允许本机数字回环地址。若服务器仅开放 SSH，请先**在手机或平板上**建立独立的本机端口转发，填写 `127.0.0.1` 和与托管 Web 来源匹配的转发端口。Mac 上的本机隧道无法直接供手机或平板使用。
 
+### 在 iPad 上常驻显示
+
+在 iPad 上打开离线演示，或登录支持常驻模式的服务器。轻点导航栏的「常驻亮屏」可收起工具栏，应用在前台活跃时保持屏幕常亮。点右上角「退出常驻」或按 Esc 可恢复工具栏和原来的自动锁屏设置。切出应用、重新载入、页面失效或退出登录也会结束常驻。返回后需要手动开启。
+
+登录页、不支持常驻的旧服务器和 iPhone 均不显示此原生按钮。常驻设置仅本次生效，服务器会话有效期保持不变。请留意屏幕上的任务信息，避免旁人看到。
+
 ### 多台设备共享一份配置
 
 - 填好可信的 HTTPS 域名或 IP 和端口后，打开「iCloud 云盘配置」，点「保存到 iCloud 云盘」。在系统「文件」窗口里选择 iCloud 云盘并保存 `FlowScope.json`。若系统未自动关联，点「关联云盘配置」重新选择刚才的文件。
@@ -49,7 +61,11 @@ The shared document contains only the following three fields. The maximum file s
 
 From the repository root on macOS with Xcode selected, run the following commands. The file check uses a disposable local folder to test bookmark resolution, updates and conflicts. The WebKit check uses a temporary loopback hub and synthetic data. It exercises macOS WebKit. For mobile interaction checks, run the app on both device families, tap **查看离线演示**, rotate the screen and test the task selector, canvas panning and playback. The launch argument `--demo` opens that fixture directly.
 
+On an iPad with a finite Auto-Lock interval, verify that the display stays awake past that interval in **常驻亮屏**. Leave the app and return. Confirm the toolbar is visible and the display can lock again. Repeat using the exit button and check that sign-out returns to a login form without the native display control.
+
 在仓库根目录运行以下命令。文件测试使用临时本地目录验证书签、更新与冲突处理。WebKit 检查通过 macOS 和临时回环服务器验证演示、登录、改名及退出流程。移动端手势需在设备或模拟器上另行验证。点「查看离线演示」或使用启动参数 `--demo`，在手机和平板上分别测试横竖屏、切换任务、平移和回放。
+
+在启用了定时自动锁屏的 iPad 上打开「常驻亮屏」，等待超过自动锁屏时间，确认屏幕仍亮。切出应用再返回，确认工具栏恢复，系统可再次自动锁屏。再测试「退出常驻」按钮，确认退出登录后的登录页不显示常驻按钮。
 
 ```sh
 ./iPad/Tests/check.sh

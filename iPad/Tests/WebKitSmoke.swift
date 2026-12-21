@@ -14,7 +14,7 @@ final class Probe: NSObject, WKNavigationDelegate {
             do {
                 let probe = Probe()
                 try await probe.exercise()
-                print("WebKit demo, isolated hosted sign-in, rename and logout passed")
+                print("WebKit demo, station toggle, isolated hosted sign-in, rename and logout passed")
                 exit(0)
             } catch {
                 print("WebKit check failed: \((error as NSError).code)")
@@ -54,13 +54,28 @@ final class Probe: NSObject, WKNavigationDelegate {
         throw URLError(.timedOut)
     }
 
+    func verifyStation(_ view: WKWebView) async throws {
+        for enabled in [true, false] {
+            let check = """
+            typeof window.flowStation === 'function' &&
+            window.flowStation(\(enabled)) === \(enabled) &&
+            document.querySelector('main').classList.contains('station') === \(enabled)
+            """
+            guard try await view.evaluateJavaScript(check) as? Bool == true else {
+                print("Station toggle did not match the requested canvas state")
+                throw URLError(.cannotParseResponse)
+            }
+        }
+    }
+
     func exercise() async throws {
         let reader = readLine()!
         let demo = URL(fileURLWithPath: CommandLine.arguments[2])
         let tablet = try await view(url: demo, size: CGSize(width: 820, height: 1060))
         try await wait(tablet, "window.demo === true && document.querySelector('#space').width > 0 && document.querySelector('#status').textContent.includes('演示')", step: "offline demo")
+        try await verifyStation(tablet)
         let phone = try await view(url: server.root, size: CGSize(width: 390, height: 725))
-        try await wait(phone, "!!document.getElementById('token')", step: "reader form")
+        try await wait(phone, "!!document.getElementById('token') && typeof window.flowStation === 'undefined'", step: "reader form")
         _ = try await phone.evaluateJavaScript("token.value='invalid';token.form.requestSubmit()")
         try await wait(phone, "location.pathname==='/login' && !!document.querySelector('#notice').textContent", step: "invalid reader")
         _ = try await phone.evaluateJavaScript("token.value='\(reader)';token.form.requestSubmit()")
@@ -73,6 +88,6 @@ final class Probe: NSObject, WKNavigationDelegate {
         _ = try await phone.evaluateJavaScript("document.querySelector('#newTitle').value='改名示例';document.querySelector('#renameForm').requestSubmit()")
         try await wait(phone, "document.querySelector('#heading').textContent === '改名示例' && !document.querySelector('#rename').open", step: "rename")
         _ = try await phone.evaluateJavaScript("document.querySelector('form[action=\"/logout\"]').requestSubmit()")
-        try await wait(phone, "location.pathname==='/' && !!document.getElementById('token')", step: "logout")
+        try await wait(phone, "location.pathname==='/' && !!document.getElementById('token') && typeof window.flowStation === 'undefined'", step: "logout")
     }
 }

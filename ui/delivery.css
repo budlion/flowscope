@@ -1,0 +1,107 @@
+.deliveryList {
+  --deliveryText:#e7f1ff;
+  --deliveryNote:#aec2da;
+  --deliveryAccent:#80e5ce;
+  --deliveryWarn:#ffc488;
+  --deliveryDanger:#ff99ae;
+  --deliveryLine:#b2c5e226;
+  --deliveryTint:#6ad2be18;
+  color:var(--deliveryText);
+  font-size:13px;
+  line-height:1.4;
+}
+.rack .deliveryList {
+  --deliveryText:#183d35;
+  --deliveryNote:#546a62;
+  --deliveryAccent:#106957;
+  --deliveryWarn:#875020;
+  --deliveryDanger:#ac304f;
+  --deliveryLine:#52695826;
+  --deliveryTint:#2288750f;
+}
+.deliveryList p { font-size:12px; margin:0; padding:7px 0; color:var(--deliveryNote) }
+.deliveryList p.deliveryWarning { color:var(--deliveryWarn) }
+.deliveryRow { padding:7px 0 10px; border-top:1px solid var(--deliveryLine) }
+.deliveryHead { display:flex; align-items:center; gap:8px }
+.deliveryList .deliveryRow button, .deliveryList .deliveryLabel {
+  min-width:0;
+  min-height:38px;
+  padding:0 3px;
+  color:var(--deliveryAccent);
+  border:0;
+  font-weight:550;
+  background:transparent;
+}
+.deliveryList button.deliveryTarget {
+  flex:1;
+  font-size:15px;
+  color:var(--deliveryText);
+  font-weight:650;
+  text-align:left;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.deliveryList .deliveryLabel {
+  border-radius:10px;
+  background:var(--deliveryTint);
+  padding:0 5px;
+  font-size:13px;
+  cursor:pointer;
+  max-width:40%;
+}
+.deliveryState { color:var(--deliveryNote); font-size:12px }
+.deliveryAlert { color:var(--deliveryDanger); font-weight:600 }
+.deliverySteps {
+  display:grid;
+  grid-template-columns:1fr 1fr minmax(86px,1.08fr);
+  align-items:center;
+  gap:3px;
+  margin-top:6px;
+}
+.deliveryList .deliverySteps button {
+  font-size:13px;
+  font-variant-numeric:tabular-nums;
+  text-align:left;
+  line-height:1.45;
+  white-space:nowrap;
+  min-height:44px;
+}
+.deliveryList .deliverySteps button:disabled {
+  color:var(--deliveryNote);
+  font-weight:400;
+  cursor:default;
+}
+.deliverySteps button:not(.deliverySeen) span {
+  display:block;
+  font-size:12px;
+  color:var(--deliveryNote);
+  font-weight:400;
+}
+.deliveryList button.deliverySeen {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+}
+.deliverySeen span {
+  display:grid;
+  place-items:center;
+  width:17px;
+  height:17px;
+  border-radius:50%;
+  border:1px solid currentColor;
+  font:700 12px/1 -apple-system,sans-serif;
+}
+.deliverySeen[aria-pressed=true] span {
+  color:white;
+  background:#11725c;
+  border-color:#11725c;
+}
+.deliveryList .deliveryRow button:enabled:hover { background-color:var(--deliveryTint) }
+.deliveryList .deliveryRow button:focus-visible, .deliveryList select:focus-visible {
+  outline:2px solid var(--deliveryAccent);
+}
+@media (pointer:coarse) {
+  .deliveryList .deliveryRow button, .deliveryList .deliveryLabel { min-height:44px }
+}

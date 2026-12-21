@@ -28,6 +28,14 @@ python3 -I -B src/monitor.py
 
 The browser opens a random loopback URL. Keep the terminal open and use Control-C to stop. Set `CODEX_HOME` for a nonstandard Codex installation. On first use, a large log directory can take a while to index.
 
+## Catch up and check returns
+
+Open the clock button **回顾**. Choose a time window or use **标记看到这里** before stepping away. **近期变化** groups activity by task and prioritizes failures and interruptions. Tap a change to replay recorded handoffs. **返回实时** takes you back to the live canvas.
+
+Star a task in **我的关注** for in-app alerts while it is visible in the foreground. In **交付核对**, pick a task, inspect the latest assignment and reply for each branch, and mark a reply as seen. A new reply clears that check. These controls use the records already on the canvas. The browser keeps review preferences locally when storage is available. Plan on session-only marks in the native apps and embedded views.
+
+For a quieter display, use **常驻**. On [iPad](iPad/README.md), **常驻亮屏** also keeps the screen awake until you exit or switch away.
+
 ## One canvas, multiple tasks
 
 The Mac app, hosted viewer and offline demo open in **总览**. The task view is **对话**. Select a letter to pan to a cluster. Its heading shows the execution source, agent count and latest event. The activity strip jumps to the latest sender. Each cluster has isolated node identities. The overview keeps the selected turn and prioritizes recent active turns, up to four tasks with 128 nodes and 120 recent events each. Timelines use device timestamps. Check clock differences before comparing hosts.
@@ -56,7 +64,7 @@ The reporter names each task before uploading metadata. For example, `Codex · 0
 
 ## Local install
 
-[Mac, iPhone, iPad and Claude Code setup](docs/INSTALL.md) · [Download source](https://github.com/budlion/flowscope/releases/download/v2.5.0/FlowScope-2.5.0-source.zip) · [中文安装指南](INSTALL.zh-CN.md)
+[Mac, iPhone, iPad and Claude Code setup](docs/INSTALL.md) · [Download source](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-source.zip) · [中文安装指南](INSTALL.zh-CN.md)
 
 Unzip the Mac download and run **Install.command**. Select Claude Code or Codex in the task chooser. Both sources are detected by default. No hooks, API keys or MCP registration are needed to view local logs. Use `FLOWSCOPE_RUNTIME=claude` or `FLOWSCOPE_RUNTIME=codex` for a single-source collector.
 
@@ -65,8 +73,8 @@ Unzip the Mac download and run **Install.command**. Select Claude Code or Codex 
 | Surface | Start here | What to expect |
 | --- | --- | --- |
 | Web | Run the command above or double-click `Web.command` on macOS | Canvas, per-agent activity, tool groups, event replay, detachable windows |
-| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/download/v2.5.0/FlowScope-2.5.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
-| iPhone and iPad | [Build for your device](iPad/README.md) or download the [arm64 simulator build](https://github.com/budlion/flowscope/releases/download/v2.5.0/FlowScope-2.5.0-ios-simulator-arm64.zip) | iOS or iPadOS 17+, SwiftUI connection screen, hosted WebKit dashboard and offline demo. Physical devices require signing in Xcode |
+| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| iPhone and iPad | [Build for your device](iPad/README.md) or download the [arm64 simulator build](https://github.com/budlion/flowscope/releases/download/v2.6.0/FlowScope-2.6.0-ios-simulator-arm64.zip) | iOS or iPadOS 17+, SwiftUI connection screen, hosted WebKit dashboard and offline demo. Physical devices require signing in Xcode |
 | Claude Code | Optional Install-Claude.command after Mac installation | Local stdio MCP, user scope, Claude logs only |
 | Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
 | Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |

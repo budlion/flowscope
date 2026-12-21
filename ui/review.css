@@ -1,0 +1,132 @@
+/* Review is a single sheet over the live canvas. */
+#recapOpen, #stationStart, #stationExit, #recapClose, #stationLock {
+  display:inline-flex; align-items:center; justify-content:center;
+  gap:5px; min-width:36px; min-height:36px; padding:0 10px;
+  white-space:nowrap; font:550 13px -apple-system, BlinkMacSystemFont, sans-serif;
+  color:inherit; border-radius:24px;
+}
+#recapOpen { position:relative; flex:none; color:var(--cyan); background:#549c9114 }
+#recapOpen svg { width:19px; height:19px }
+#recapOpen.hasAlert:after {
+  content:""; position:absolute; width:7px; height:7px; right:4px; top:5px;
+  border-radius:50%; background:#df5161; box-shadow:0 0 0 1.5px #fff9;
+}
+#recap, #traceBar, #stationTop, #stationFoot, #watchNotice {
+  --accent:#82e2cb; --ink:#f0f5ff; --hint:#afc1dc; --danger:#ff9fb3;
+  --hairline:#bbd7f327; --tint:#b2c9e91c; --choice:#486079;
+  color:var(--ink); background:#182638f7; border:1px solid #ecf4ff26;
+  box-shadow:0 13px 40px #06101f38,0 2px 5px #121c2c1f;
+  -webkit-backdrop-filter:saturate(1.45) blur(22px);
+  backdrop-filter:saturate(1.45) blur(22px);
+}
+.rack :is(#recap,#traceBar,#stationTop,#stationFoot,#watchNotice) {
+  --accent:#116c59; --ink:#163931; --hint:#586d67; --danger:#b33049;
+  --hairline:#425b531e; --tint:#395f510e; --choice:#fff;
+  background:linear-gradient(145deg,#fffffff7,#f8faf5f4);
+  border-color:#fff; box-shadow:0 10px 34px #163d3218,0 2px 6px #14383114,inset 0 -1px #243b2810;
+}
+#recap {
+  width:min(500px, calc(100vw - 28px)); max-width:none; max-height:min(78dvh,710px);
+  border-radius:28px; padding:18px 20px 12px; overflow:hidden;
+  font:14px/1.4 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+#recap[open] { display:flex; flex-direction:column }
+#recap::backdrop { background:#132b311e }
+#recap h2 { margin:0 auto 0 0; font-size:21px; font-weight:660; letter-spacing:-.03em }
+.recapTitleRow, #recapTabs, #recapTools, .reviewLine, .reviewJump {
+  display:flex; align-items:center; gap:6px; min-width:0;
+}
+#recap button, #recap select { cursor:pointer }
+#recap button:disabled, #traceBar button:disabled { cursor:default; opacity:.55 }
+#recap :is(button,select):focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
+#recap #recapClose { background:var(--tint); color:var(--hint); padding:0; min-width:34px; min-height:34px }
+#recap #stationStart { color:var(--accent) }
+#recapTabs { padding:3px; gap:2px; background:var(--tint); border-radius:26px; margin:15px 0 7px; box-shadow:inset 0 1px 3px #33443e0d }
+#recapTabs button { flex:1; min-height:34px; padding:2px; font-weight:550; border-radius:24px; font-size:13px; color:var(--hint) }
+#recapTabs button[aria-pressed=true] { color:var(--ink); background:var(--choice); box-shadow:0 1px 5px #10231b24,inset 0 0 0 .5px #59756624 }
+#recapTools { justify-content:space-between; padding:2px 0; border-bottom:1px solid var(--hairline) }
+#recapTools select, #recapMark { font-size:13px; font-weight:550; border:0; background:transparent; padding:0 3px; min-height:38px; min-width:0; color:var(--accent); text-overflow:ellipsis }
+#recapTools select { color:var(--ink); max-width:100% }
+#recapMark { flex:none; white-space:nowrap }
+#recapBody { overflow:auto; overscroll-behavior:contain; min-height:60px; scrollbar-width:thin; padding:0 2px 6px }
+#recapContext, .reviewNote { color:var(--hint); margin:0; padding:12px 0 8px; font-size:12px }
+#recapContext { text-align:center; border-top:1px solid var(--hairline); padding-bottom:1px }
+.reviewEmpty { text-align:center; padding:36px 0 }
+.reviewLine { gap:1px; padding:5px 0; border-top:1px solid var(--hairline) }
+.reviewNote + .reviewLine { border-top:none }
+.reviewJump { flex:1; text-align:left; padding:9px 0; gap:11px }
+.reviewJump > span { min-width:0; display:grid; gap:4px }
+.reviewJump img { width:26px; height:26px; flex:none }
+.reviewJump b { font-size:15px; font-weight:600 }
+.reviewJump span span, .reviewStep { font-size:12px; color:var(--hint); font-variant-numeric:tabular-nums }
+#recap .reviewStep { display:block; width:calc(100% - 38px); padding:9px 5px; margin-left:38px; text-align:left; font-size:13px; min-height:36px }
+#recap .urgent, #stationFoot.urgent { color:var(--danger); font-weight:550 }
+.reviewExpand, .watchStar { height:40px; width:40px; color:var(--hint); display:flex; align-items:center; justify-content:center; padding:0; flex:none; border-radius:50%; font-size:13px }
+.reviewExpand[aria-expanded=true] svg { transform:rotate(180deg) }
+.watchStar svg { width:21px; height:21px }
+.watchStar[aria-pressed=true] svg { color:#ca8124; fill:#efa93a }
+#recap :is(.reviewJump,.reviewStep,.watchStar,.reviewExpand):hover { background:var(--tint); color:var(--ink) }
+#traceBar, #stationTop, #stationFoot, #watchNotice {
+  position:absolute; z-index:5; display:flex; gap:5px; align-items:center;
+  border-radius:22px; padding:5px 8px; max-width:calc(100% - 24px);
+}
+#traceBar { top:74px; left:50%; transform:translateX(-50%); width:min(440px,95vw) }
+#traceBar>div, #stationTop>div { flex:1; min-width:0; display:grid; gap:2px }
+#traceBar b, #stationTitle { font-size:14px; font-weight:600 }
+#traceStamp, #stationStatus { font:12px -apple-system,sans-serif; color:var(--hint); font-variant-numeric:tabular-nums }
+#traceBar button { min-height:40px; min-width:34px; padding:0 5px; color:var(--accent) }
+#traceBar #traceLive { font-size:13px; font-weight:550; background:var(--tint); padding:0 10px; border-radius:20px }
+.mac-host #traceBar { top:12px }
+.tracing :is(#title,#now,#legend,.joinBanner) { visibility:hidden }
+#watchNotice, #stationFoot {
+  left:50%; transform:translateX(-50%); text-align:center; min-height:44px;
+  display:block; padding:0 19px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  font-size:14px; color:var(--accent);
+}
+#watchNotice { top:80px }
+.mac-host #watchNotice { top:18px }
+.station :is(header,footer,#title,#dock,#legend,#now,.actions,#chooser,#clusterTabs,#tipInspect) { display:none!important }
+#stationTop { top:12px; left:14px; width:max-content; max-width:min(460px,calc(100% - 154px)); min-height:50px; padding-right:14px }
+#stationStatus { font-size:12px }
+#stationTop #stationLock[aria-pressed=true] { background:var(--tint); color:var(--accent) }
+#stationFoot { bottom:22px; width:max-content; max-width:calc(100% - 32px) }
+#stationExit { background:var(--tint); margin-left:6px }
+@media (max-width:1050px) {
+  #recapOpen span { display:none }
+  #recapOpen { width:40px; padding:0 }
+  .mac-host #now { max-width:calc(100vw - 640px) }
+}
+@media (pointer:coarse) {
+  #recapTabs button, #recapTools select, #recapMark, #recapOpen, #stationLock, #stationExit,
+  #traceBar button, #recap #recapClose, #recap .reviewStep { min-height:44px }
+  #recap #recapClose { min-width:44px }
+  .watchStar, .reviewExpand { width:44px; height:44px }
+}
+@media (max-width:650px) {
+  #recap { margin:auto auto 0; width:100%; max-height:86dvh; border-radius:26px 26px 0 0; padding:13px 15px max(12px,env(safe-area-inset-bottom)) }
+  #recap h2 { font-size:19px }
+  #recapOpen { min-width:34px; width:34px }
+  #recapContext { font-size:11px }
+  #traceBar { gap:2px; padding:3px 5px }
+  #traceBar b { font-size:12px }
+  #traceBar #traceLive { padding-inline:8px; font-size:12px }
+  #stationTop { max-width:calc(100% - 28px) }
+  .pad-station #stationTop { max-width:calc(100% - 145px) }
+}
+@media (max-height:530px) {
+  #recap { max-height:96dvh; padding-block:6px }
+  #recapTabs { margin:4px 0 }
+  #recapContext { padding:4px }
+  #traceBar { top:54px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #recap[open] { animation:reviewIn 210ms cubic-bezier(.22,.75,.23,1) }
+  @keyframes reviewIn { from { opacity:0; transform:translateY(16px) } }
+}
+
+main:has(#watchNotice:not([hidden])) .joinBanner.show { top:134px }
+.mac-host main:has(#watchNotice:not([hidden])) .joinBanner.show { top:72px }
+@media (max-height:440px) {
+  .station #stationTop { top:5px; left:8px; max-width:calc(100% - 150px); min-height:42px; padding:1px 6px }
+  .station #stationFoot { bottom:5px; min-height:38px }
+}

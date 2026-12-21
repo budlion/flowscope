@@ -14,6 +14,10 @@ The current 2.x release line receives fixes. There is no guaranteed response tim
 - Mac downloads use ad hoc signing and lack Apple notarization. Verify the release checksums. If you need a locally built binary, follow CONTRIBUTING.md.
 - The iPhone and iPad app loads the hosted dashboard in a nonpersistent WebKit session. It can optionally remember the server address and port. Sign out on the hosted page to invalidate the session before you disconnect. Check the address before entering a reader key. Use HTTPS or a loopback tunnel on that same device. The simulator archive cannot run on physical devices.
 
+## Local review preferences
+
+The viewer can store opaque task and branch identifiers, timestamps, watch flags, stage labels and reply acknowledgements in the browser's local storage. These preferences omit task names, prompts, paths and credentials. They may outlive a browser sign-out on a shared device. Clear site data to remove them. The viewer sends no review preferences to the hub. In-app alerts are limited to the live canvas in the foreground.
+
 ## Optional synchronization
 
 Reporting requires explicit configuration and startup. The default payload contains pseudonymous identifiers, generated names, topology, counts, timing and activity metadata. Enabling content adds task titles and event text that may be sensitive. Device credentials are write-only for a single device. Reader credentials cover all published devices, including when used for the hosted Web interface. Use a separate instance per trust boundary. With `reporter.json` present, the Mac, local Web and Codex viewers use reported data only, even when reporting is stopped. The separate Claude-only MCP registration explicitly reads local transcripts.

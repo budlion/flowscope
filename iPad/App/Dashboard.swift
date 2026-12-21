@@ -1,6 +1,77 @@
 import SwiftUI
 import WebKit
 
+// Only a native tap can acquire the foreground idle-timer override. A page
+// cannot request it, even when the viewer has an authenticated WebKit session.
+@MainActor
+private final class Station: ObservableObject {
+    enum Mode { case unavailable, ready, entering, active }
+    @Published private(set) var mode = Mode.unavailable
+    private weak var canvas: WKWebView?
+    private var generation = 0
+    private var previousIdleSetting: Bool?
+
+    func attach(_ view: WKWebView, workspace: Workspace) {
+        detach()
+        guard UIDevice.current.userInterfaceIdiom == .pad,
+              let url = view.url, workspace.permits(url) else { return }
+        let check: String
+        switch workspace {
+        case .hosted:
+            guard url.path(percentEncoded: true) == "/view/" else { return }
+            check = "!!document.querySelector('main[data-hosted] #space')"
+        case .demo:
+            check = "window.demo === true && !!document.getElementById('space')"
+        }
+        canvas = view
+        let page = generation
+        view.evaluateJavaScript("typeof window.flowStation === 'function' && \(check)") { [weak self] value, error in
+            guard let self, self.generation == page, error == nil, value as? Bool == true else { return }
+            self.mode = .ready
+        }
+    }
+
+    func enter() {
+        guard mode == .ready, let canvas, !canvas.isLoading,
+              canvas.window?.windowScene?.activationState == .foregroundActive else { return }
+        mode = .entering
+        let page = generation
+        canvas.evaluateJavaScript("window.flowStation(true) === true") { [weak self, weak canvas] value, error in
+            guard let self, self.generation == page else { return }
+            guard error == nil, value as? Bool == true, let canvas, !canvas.isLoading,
+                  canvas.window?.windowScene?.activationState == .foregroundActive else {
+                self.exit()
+                return
+            }
+            self.previousIdleSetting = UIApplication.shared.isIdleTimerDisabled
+            UIApplication.shared.isIdleTimerDisabled = true
+            self.mode = .active
+        }
+    }
+
+    func exit() {
+        guard mode == .entering || mode == .active else { return }
+        generation += 1
+        if let previousIdleSetting {
+            UIApplication.shared.isIdleTimerDisabled = previousIdleSetting
+            self.previousIdleSetting = nil
+        }
+        mode = .ready
+        canvas?.evaluateJavaScript("window.flowStation?.(false)", completionHandler: nil)
+    }
+
+    func detach() {
+        canvas = nil
+        exit()
+        generation += 1
+        if mode != .unavailable { mode = .unavailable }
+    }
+
+    func detach(ifDisplaying view: WKWebView) {
+        if canvas === view { detach() }
+    }
+}
+
 struct Dashboard: View {
     let workspace: Workspace
     let onConnected: (Server) -> Void
@@ -8,12 +79,14 @@ struct Dashboard: View {
     @State private var loading = true
     @State private var problem: String?
     @State private var refresh = 0
+    @StateObject private var station = Station()
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         NavigationStack {
             ZStack {
                 HostedView(workspace: workspace, onConnected: onConnected,
-                           loading: $loading, problem: $problem, refresh: refresh)
+                           loading: $loading, problem: $problem, refresh: refresh, station: station)
                     .opacity(problem == nil ? 1 : 0)
                     .accessibilityHidden(problem != nil)
                     .allowsHitTesting(problem == nil)
@@ -31,11 +104,31 @@ struct Dashboard: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(station.mode == .active ? .hidden : .visible, for: .navigationBar)
+            .overlay(alignment: .topTrailing) {
+                if station.mode == .active {
+                    Button(action: station.exit) {
+                        ViewThatFits(in: .horizontal) {
+                            Label("退出常驻", systemImage: "arrow.down.right.and.arrow.up.left")
+                                .fixedSize(horizontal: true, vertical: false)
+                            Image(systemName: "arrow.down.right.and.arrow.up.left")
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 8).frame(width: 112, height: 44)
+                        .background(.regularMaterial, in: Capsule())
+                    }
+                    .accessibilityLabel("退出常驻")
+                    .keyboardShortcut(.cancelAction)
+                    .padding(10)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(action: disconnect) {
-                        Label(workspace == .demo ? "结束演示" : "断开连接", systemImage: "xmark")
-                    }.keyboardShortcut(.cancelAction)
+                    if station.mode != .active {
+                        Button(action: disconnect) {
+                            Label(workspace == .demo ? "结束演示" : "断开连接", systemImage: "xmark")
+                        }.keyboardShortcut(.cancelAction)
+                    }
                 }
                 ToolbarItem(placement: .principal) {
                     switch workspace {
@@ -48,14 +141,26 @@ struct Dashboard: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    if station.mode == .ready || station.mode == .entering {
+                        Button(action: station.enter) {
+                            Label("常驻亮屏", systemImage: "display").labelStyle(.titleAndIcon)
+                        }
+                        .accessibilityHint("隐藏工具栏，前台保持屏幕常亮")
+                        .disabled(phase != .active || station.mode != .ready || loading || problem != nil)
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button(action: reload) { Label("刷新", systemImage: "arrow.clockwise") }
                         .disabled(loading).keyboardShortcut("r")
                 }
             }
         }
+        .onChange(of: phase) { if phase != .active { station.exit() } }
+        .onDisappear { station.exit() }
     }
 
     private func reload() {
+        station.detach()
         loading = true
         problem = nil
         refresh += 1
@@ -68,6 +173,7 @@ private struct HostedView: UIViewRepresentable {
     @Binding var loading: Bool
     @Binding var problem: String?
     let refresh: Int
+    let station: Station
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -97,6 +203,7 @@ private struct HostedView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        coordinator.parent.station.detach(ifDisplaying: view)
         view.navigationDelegate = nil
         view.stopLoading()
         coordinator.cancel()
@@ -146,6 +253,7 @@ private struct HostedView: UIViewRepresentable {
         }
 
         private func fail(_ message: String) {
+            parent.station.detach()
             parent.problem = message
             parent.loading = false
         }
@@ -181,8 +289,13 @@ private struct HostedView: UIViewRepresentable {
             decisionHandler(.allow)
         }
 
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            parent.station.detach()
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             parent.loading = false
+            if parent.problem == nil { parent.station.attach(webView, workspace: parent.workspace) }
             if case .hosted(let server) = parent.workspace, let url = webView.url,
                server.permits(url) {
                 signedIn = url.path(percentEncoded: true) == "/view/"

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.0
+
+- Open **回顾** to catch up on recent changes or review activity after a manual marker. Revisit up to eight recorded events around a handoff and return to live mode.
+- Star visible tasks for in-app alerts about interruptions, failures, replies and completions. Reconnecting starts a fresh baseline.
+- Check each branch's latest assignment and reply. Label a stage and acknowledge the specific reply locally. A new reply needs a new check.
+- Switch to a simplified live view, pin a task and locate exceptions. On iPad, opt in to keeping the display awake while the app is active.
+- Clear a replay when access is lost and return to the overview if a pinned task disappears. No collector, authentication or data migration changes are required.
+
 ## 2.5.0
 
 - Use compact overview cells, larger runtime icons and six distinct status symbols. Only the running badge animates. The canvas pans at a fixed size.
