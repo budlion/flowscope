@@ -174,6 +174,7 @@ function camera() {
   }
   $("legend").style.right = side + 22 + "px";
   $("toggle").classList.toggle("on", !$("dock").hidden);
+  $("toggle").setAttribute("aria-pressed", String(!$("dock").hidden));
 }
 let glideState = null;
 function glide(change) {
@@ -898,7 +899,6 @@ function update() {
   }
   endIndex = cursor === null ? events.length : cursor + 1;
   const total = historyIndex.paths.get("");
-  $("projectName").textContent = r?.project || "选择对话";
   const runtime = r?.runtime || "";
   const sourceIcon = $("sourceIcon");
   sourceIcon.hidden = !runtime;
@@ -922,7 +922,6 @@ function update() {
       (cursor === null ? "当前进度" : "历史回放")
     : "";
   $("source").hidden = !!(r?.origin || window.demo);
-  if (overview()) $("projectName").textContent = "近期对话 · " + groups.size;
   $("empty").hidden = !!nodes.length;
   $("empty").textContent = r
     ? "正在载入任务…"
@@ -948,6 +947,7 @@ function update() {
   feed();
   timeline();
   review.sync();
+  toolbar.refresh(r);
 }
 function seek(v) {
   review.endTrace();
@@ -1057,6 +1057,7 @@ $("center").onclick = () => homeView();
 const cv = $("space");
 const tips = installTips(cv);
 const review = installReview();
+const toolbar = installToolbar();
 cv.onwheel = (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey || drag) return;

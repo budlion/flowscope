@@ -7,14 +7,39 @@ import WebKit
 private final class Station: ObservableObject {
     enum Mode { case unavailable, ready, entering, active }
     @Published private(set) var mode = Mode.unavailable
+    @Published private(set) var connected = false
+    @Published private(set) var name = ""
+    @Published private(set) var overview = true
+    @Published private(set) var alert = false
     private weak var canvas: WKWebView?
+
+    // Only the native UI can send these commands. The page can update
+    // display text, but cannot request navigation or keep the screen awake.
+    enum Action: String { case task, swarm, single, recapOpen, toggle, finish }
+    func click(_ action: Action) {
+        guard connected else { return }
+        canvas?.evaluateJavaScript("if (!document.querySelector('dialog[open]')) document.getElementById('\(action.rawValue)')?.click()")
+    }
+    func signOut() {
+        guard connected else { return }
+        canvas?.evaluateJavaScript("document.querySelector('form[action=\"/logout\"]')?.requestSubmit()")
+    }
+    func updateTitle(_ message: WKScriptMessage) {
+        guard let canvas, message.webView === canvas, message.frameInfo.isMainFrame,
+              let item = message.body as? [String:Any], let text = item["title"] as? String,
+              let all = item["overview"] as? Bool, let problem = item["alert"] as? Bool else { return }
+        name = String(text.prefix(128))
+        overview = all
+        alert = problem
+        connected = true
+    }
+
     private var generation = 0
     private var previousIdleSetting: Bool?
 
     func attach(_ view: WKWebView, workspace: Workspace) {
         detach()
-        guard UIDevice.current.userInterfaceIdiom == .pad,
-              let url = view.url, workspace.permits(url) else { return }
+        guard let url = view.url, workspace.permits(url) else { return }
         let check: String
         switch workspace {
         case .hosted:
@@ -27,7 +52,8 @@ private final class Station: ObservableObject {
         let page = generation
         view.evaluateJavaScript("typeof window.flowStation === 'function' && \(check)") { [weak self] value, error in
             guard let self, self.generation == page, error == nil, value as? Bool == true else { return }
-            self.mode = .ready
+            view.evaluateJavaScript("window.flowEmbedToolbar?.()", completionHandler: nil)
+            if UIDevice.current.userInterfaceIdiom == .pad { self.mode = .ready }
         }
     }
 
@@ -62,6 +88,10 @@ private final class Station: ObservableObject {
 
     func detach() {
         canvas = nil
+        connected = false
+        name = ""
+        overview = true
+        alert = false
         exit()
         generation += 1
         if mode != .unavailable { mode = .unavailable }
@@ -69,6 +99,28 @@ private final class Station: ObservableObject {
 
     func detach(ifDisplaying view: WKWebView) {
         if canvas === view { detach() }
+    }
+}
+
+private struct BarGlass: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @ViewBuilder func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *), !solid {
+            content.background { Capsule().fill(.ultraThinMaterial).opacity(0.36) }
+                .glassEffect(.clear.interactive(), in: Capsule())
+        } else {
+            fallback(content)
+        }
+        #else
+        fallback(content)
+        #endif
+    }
+
+    private func fallback(_ content: Content) -> some View {
+        content.background(solid ? .thickMaterial : .ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(.primary.opacity(0.10), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.07), radius: 5, y: 2)
     }
 }
 
@@ -92,7 +144,7 @@ struct Dashboard: View {
                     .accessibilityHidden(problem != nil)
                     .allowsHitTesting(problem == nil)
                 if loading {
-                    ProgressView("正在打开画布…").padding(24).background(.regularMaterial, in: .rect(cornerRadius: 20))
+                    ProgressView("正在打开画布…").padding(24).background(.thinMaterial, in: .rect(cornerRadius: 20))
                 } else if let problem {
                     ContentUnavailableView {
                         Label("无法打开画布", systemImage: "network.slash")
@@ -105,7 +157,13 @@ struct Dashboard: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(station.mode == .active ? .hidden : .visible, for: .navigationBar)
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !station.connected && station.mode != .active { topBar }
+            }
+            .overlay(alignment: .top) {
+                if station.connected && station.mode != .active { topBar }
+            }
             .overlay(alignment: .topTrailing) {
                 if station.mode == .active {
                     Button(action: station.exit) {
@@ -116,49 +174,108 @@ struct Dashboard: View {
                         }
                         .font(.subheadline.weight(.medium))
                         .padding(.horizontal, 8).frame(width: 112, height: 44)
-                        .background(.regularMaterial, in: Capsule())
+                        .modifier(BarGlass())
                     }
                     .accessibilityLabel("退出常驻")
                     .keyboardShortcut(.cancelAction)
                     .padding(10)
                 }
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if station.mode != .active {
-                        Button(action: disconnect) {
-                            Label(workspace == .demo ? "结束演示" : "断开连接", systemImage: "xmark")
-                        }.keyboardShortcut(.cancelAction)
-                    }
-                }
-                ToolbarItem(placement: .principal) {
-                    switch workspace {
-                    case .demo:
-                        Label("离线演示", systemImage: "play.circle")
-                    case .hosted(let server):
-                        Label(server.root.absoluteString.dropLast().description,
-                              systemImage: server.root.scheme == "https" ? "lock.fill" : "cable.connector")
-                            .font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if station.mode == .ready || station.mode == .entering {
-                        Button(action: station.enter) {
-                            Label("常驻亮屏", systemImage: "display").labelStyle(.titleAndIcon)
-                        }
-                        .accessibilityHint("隐藏工具栏，前台保持屏幕常亮")
-                        .disabled(phase != .active || station.mode != .ready || loading || problem != nil)
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: reload) { Label("刷新", systemImage: "arrow.clockwise") }
-                        .disabled(loading).keyboardShortcut("r")
-                }
-            }
         }
         .onChange(of: phase) { if phase != .active { station.exit() } }
         .onDisappear { station.exit() }
     }
+
+    private var endpoint: String {
+        switch workspace {
+        case .demo: return "离线演示"
+        case .hosted(let server): return server.title
+        }
+    }
+
+    private func goBack() {
+        if station.connected && !station.overview {
+            station.click(.swarm)
+        } else {
+            disconnect()
+        }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 11) {
+            Button(action: goBack) {
+                Image(systemName: "chevron.left").font(.system(size: 19, weight: .semibold))
+                    .frame(width: 44, height: 44).contentShape(Circle())
+            }
+            .accessibilityLabel(station.connected && !station.overview ? "返回总览" : "返回服务器设置")
+            .keyboardShortcut(.cancelAction)
+            .modifier(BarGlass())
+
+            Button { station.click(.task) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(station.connected ? station.name : "FlowScope")
+                        .font(.headline).truncationMode(.tail)
+                    Text(endpoint).font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
+                }
+                .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .disabled(!station.connected)
+            .accessibilityHint("选择对话")
+
+            HStack(spacing: 0) {
+                if station.connected {
+                    Button { station.click(.recapOpen) } label: {
+                        Image(systemName: "waveform").frame(width: 44, height: 44)
+                            .overlay(alignment: .topTrailing) {
+                                if station.alert {
+                                    Circle().fill(.red).frame(width: 6, height: 6).padding(6)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                    }.accessibilityLabel(station.alert ? "回顾，有异常" : "回顾")
+                }
+                Menu {
+                    if station.connected {
+                        Button("选择任务", systemImage: "list.bullet") { station.click(.task) }
+                        Button(station.overview ? "打开当前对话" : "返回总览",
+                               systemImage: "square.grid.2x2") {
+                            station.click(station.overview ? .single : .swarm)
+                        }
+                        Button("显示或收起活动面板", systemImage: "sidebar.right") { station.click(.toggle) }
+                        Button("切换画布外观", systemImage: "circle.lefthalf.filled") { station.click(.finish) }
+                    }
+                    if station.mode == .ready || station.mode == .entering {
+                        Button("常驻亮屏", systemImage: "display", action: station.enter)
+                            .disabled(phase != .active || station.mode != .ready || loading || problem != nil)
+                    }
+                    Button("刷新", systemImage: "arrow.clockwise", action: reload)
+                        .disabled(loading).keyboardShortcut("r")
+                    Divider()
+                    if station.connected, case .hosted = workspace {
+                        Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right") {
+                            station.signOut()
+                        }
+                    }
+                    Button(workspace == .demo ? "结束演示" : "返回服务器设置",
+                           systemImage: "chevron.backward", action: disconnect)
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("更多操作")
+            }
+            .font(.system(size: 18, weight: .medium)).fixedSize()
+            .padding(.horizontal, station.connected ? 2 : 0).modifier(BarGlass())
+        }
+        .buttonStyle(.plain).tint(.primary).foregroundStyle(.primary)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.horizontal, 14).padding(.vertical, 7)
+        .background {
+            LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.68), .clear],
+                           startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
+        }
+    }
+
 
     private func reload() {
         station.detach()
@@ -188,6 +305,7 @@ private struct HostedView: UIViewRepresentable {
         config.userContentController.addUserScript(WKUserScript(
             source: "document.getElementById('pop')?.setAttribute('hidden', '');",
             injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        config.userContentController.add(context.coordinator, name: "flowTitle")
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.scrollView.contentInsetAdjustmentBehavior = .never
@@ -206,13 +324,20 @@ private struct HostedView: UIViewRepresentable {
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         coordinator.parent.station.detach(ifDisplaying: view)
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "flowTitle")
         view.navigationDelegate = nil
         view.stopLoading()
         coordinator.cancel()
     }
 
     @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        func userContentController(_ controller: WKUserContentController,
+                                   didReceive message: WKScriptMessage) {
+            guard message.name == "flowTitle", let url = message.webView?.url,
+                  parent.workspace.permits(url) else { return }
+            parent.station.updateTitle(message)
+        }
         var parent: HostedView
         private var rulesTask: Task<Void, Never>?
         private var installed = false

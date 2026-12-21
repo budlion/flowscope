@@ -2,6 +2,8 @@
 
 ## 3.0.0-preview.1
 
+- Open recap from the waveform in the compact toolbar. The native mobile title follows the current task while the second line keeps the server visible.
+- Menus, activity sheets and agent tips use frosted surfaces. Reduce Transparency switches to a solid background.
 - Pair a read-only viewer using a short-lived QR invitation or eight digits. Compare the six confirmation digits on the trusted device, approve, and revoke individual grants at any time.
 - Keep the existing shared reader, reporting service, aliases, recaps, handoff replay and iPad station. New viewers cannot rename, report or manage devices.
 - Use a fading stroke on the existing route in live view and replay. Repeated events share one highlight. Local activity tints the fixed bevel. Status glyphs transition with the text.

@@ -154,7 +154,7 @@ struct ConnectionPanel: View {
         .onChange(of:host) {clear()}
         .onChange(of:port) {clear()}
         .onDisappear {op?.cancel();clear()}
-        .sheet(isPresented:$management) { if let server {DeviceCenter(server:server)} }
+        .sheet(isPresented:$management) { if let server { DeviceCenter(server:server).presentationBackground(.ultraThinMaterial) } }
         .fileImporter(isPresented:$importing,allowedContentTypes:[.json]) { result in
             guard case let .success(url)=result, let server else {return}
             do {

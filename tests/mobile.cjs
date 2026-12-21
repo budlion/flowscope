@@ -65,7 +65,7 @@ async function test() {
     await title(a,"Synthetic sample");
     await rename(a,"本机名称");
     await a.reload(); await title(a,"本机名称");
-    await a.tap("#serverSettings"); await a.fill("#serverHost","127.0.0.1"); await a.tap("#serverAdvanced summary"); await a.fill("#serverPort",port);
+    await a.tap("#barMore"); await a.tap("#serverSettings"); await a.fill("#serverHost","127.0.0.1"); await a.tap("#serverAdvanced summary"); await a.fill("#serverPort",port);
     const reader=join(root,"hub","reader.json");
     await a.setInputFiles("#serverFile",reader);
     await a.waitForFunction(()=>document.querySelector("#serverKey").value.length===43);
@@ -114,6 +114,15 @@ async function test() {
     assert.ok((await guest.innerText("#pairNote")).includes(check));
     await admin("approve",{code,check});
     await guest.waitForSelector("#clusterTabs button");
+    await guest.tap("#barMore")
+    await guest.tap("#barMode")
+    await guest.waitForFunction(()=>document.querySelector("#navBack").title==="返回总览")
+    assert(!await guest.isVisible("#renameTask"), "paired viewer is read-only")
+    await guest.tap("#navBack")
+    await guest.waitForSelector("#clusterTabs button")
+    await guest.tap("#barMore")
+    await guest.keyboard.press("Escape")
+    assert.equal(await guest.isVisible("#barMenu"),false)
     const devices=await admin("devices");
     assert.equal(devices.devices.length,1);
     await admin("revoke",{id:devices.devices[0].id});
@@ -127,7 +136,7 @@ async function test() {
     await b.waitForSelector("#agentTip",{state:"hidden"});
     await openTip(b,"tap");
     await inspect(b,"tap");
-    await b.tap("#toggle");
+    await b.tap("#barMore"); await b.tap("#toggle");
     await b.waitForSelector("#dock",{state:"hidden"});
     for (const [width,height] of [[320,568],[375,667],[390,844],[844,390],[768,1024],[1024,768],[1194,834]]) {
       await b.setViewportSize({width,height});
@@ -135,7 +144,9 @@ async function test() {
       const issues=await b.evaluate(()=>{
         const rect=s=>document.querySelector(s).getBoundingClientRect();
         const fit=s=>rect(s).left>=-1 && rect(s).right<=innerWidth+1 && rect(s).bottom<=innerHeight+1;
-        const errors=["#toggle","#live","#play","#task","#now",".actions","#clusterTabs"].filter(s=>!fit(s));
+        const errors=["#navBack","#barMore","#recapOpen","#live","#play","#task","#now",".actions","#clusterTabs"].filter(s=>!fit(s));
+        if(rect("#task").right > rect("#barActions").left || rect("#navBack").right > rect("#task").left) errors.push("toolbar overlap");
+        if(rect("#recapOpen").width<44 || rect("#barMore").width<44) errors.push("small action");
         if(rect("#clusterTabs").right>rect(".actions").left+1) errors.push("cluster overlap");
         const play=rect("#play");
         if (!document.elementFromPoint(play.x+12,play.y+12)?.closest("#play")) errors.push("blocked player");

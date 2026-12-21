@@ -340,7 +340,9 @@ struct Dashboard:View {
                 HStack {
                     Label(arrival,systemImage:"person.badge.plus")
                     Button("关闭",systemImage:"xmark.circle.fill"){m.arrival=nil}.labelStyle(.iconOnly).buttonStyle(.plain)
-                }.padding(.horizontal,16).padding(.vertical,10).background(.regularMaterial,in:Capsule()).padding(.top,12)
+                }.padding(.horizontal,16).padding(.vertical,10).background(.ultraThinMaterial,in:Capsule())
+                    .overlay(Capsule().stroke(.primary.opacity(0.10),lineWidth:0.5))
+                    .shadow(color:.black.opacity(0.08),radius:8,y:3).padding(.top,12)
                     .task(id:arrival) {
                         do {try await Task.sleep(for:.seconds(5))} catch {return}
                         if m.arrival==arrival {m.arrival=nil}
@@ -360,7 +362,10 @@ enum StudioMode:String {
 
 // WKUserContentController retains its handler. Keep only a weak link back to WebKit.
 @MainActor final class CanvasBridge:NSObject,ObservableObject,WKScriptMessageHandler {
-    enum Action:String { case task, center, finish, toggle }
+    enum Action:String { case task, center, finish, toggle, recapOpen }
+    @Published private(set) var headline = "FlowScope"
+    @Published private(set) var subtitle = "连接中"
+    @Published private(set) var hasAlert = false
     @Published private(set) var mode:StudioMode = .overview
     @Published private(set) var ready=false
     weak var view:WKWebView?
@@ -392,8 +397,15 @@ enum StudioMode:String {
 
     func userContentController(_ controller:WKUserContentController, didReceive message:WKScriptMessage) {
         guard let view, message.webView === view, message.frameInfo.isMainFrame,
-              message.name=="flowMode", mode != .inspector,
-              let key=message.body as? String, let value=StudioMode(rawValue:key),
+              message.name=="flowMode", mode != .inspector else {return}
+        if let item=message.body as? [String:Any], let name=item["title"] as? String,
+           let detail=item["detail"] as? String, let alert=item["alert"] as? Bool {
+            headline=String(name.prefix(128))
+            subtitle=String(detail.prefix(160))
+            hasAlert=alert
+            return
+        }
+        guard let key=message.body as? String, let value=StudioMode(rawValue:key),
               value != .inspector else {return}
         if !ready {ready=true}
         if let requested {
@@ -460,7 +472,7 @@ private struct ServerForm: View {
                 } else { ProgressView().padding(36) }
             }
         }.frame(width:424,height:506)
-        .background(.regularMaterial)
+        .presentationBackground(.ultraThinMaterial)
         .task {
             do {info=try JSONDecoder().decode(ServerInfo.self,from:try await request(nil))}
             catch {problem="当前采集器不可用，请重新打开 FlowScope。"}
@@ -543,13 +555,20 @@ struct Studio:View {
     }
     var body:some View {
         windowContent
+            .navigationTitle(inspector ? "FlowScope" : bridge.headline)
+            .navigationSubtitle(inspector ? "检查器" : bridge.subtitle)
             .animation(reduceMotion ? nil : .easeOut(duration:0.16),value:inspector)
             .toolbar {
                 if !inspector {
                     ToolbarItem(placement:.navigation) {
-                        Button("选择对话",systemImage:"text.magnifyingglass"){bridge.click(.task)}
-                            .keyboardShortcut("k").help("搜索或选择对话 (⌘K)")
-                            .disabled(!bridge.ready)
+                        if bridge.mode == .task {
+                            Button("返回总览",systemImage:"chevron.left"){bridge.select(.overview)}
+                                .help("返回总览")
+                        } else {
+                            Button("选择对话",systemImage:"line.3.horizontal"){bridge.click(.task)}
+                                .keyboardShortcut("k").help("搜索或选择对话 (⌘K)")
+                                .disabled(!bridge.ready)
+                        }
                     }
                 }
                 ToolbarItem(placement:.principal) {
@@ -561,37 +580,36 @@ struct Studio:View {
                     .pickerStyle(.segmented).labelsHidden().frame(minWidth:230)
                     .disabled(m.url.isEmpty)
                 }
-                if inspector {
-                    ToolbarItem(placement:.primaryAction) {
-                        Label(m.status,systemImage:"antenna.radiowaves.left.and.right")
-                            .labelStyle(.titleAndIcon).font(.callout).foregroundStyle(.secondary)
+                ToolbarItemGroup(placement:.primaryAction) {
+                    if !inspector {
+                        Button(action:{bridge.click(.recapOpen)}) {
+                            Image(systemName:"waveform").overlay(alignment:.topTrailing) {
+                                if bridge.hasAlert { Circle().fill(.red).frame(width:6,height:6).offset(x:4,y:-2) }
+                            }
+                        }
+                        .help("任务回顾与交付核对").accessibilityLabel("任务回顾")
+                        .disabled(!bridge.ready)
                     }
-                } else {
-                    ToolbarItemGroup(placement:.primaryAction) {
-                        Button("回到主节点",systemImage:"scope"){bridge.click(.center)}
-                            .help("回到主节点").disabled(!bridge.ready)
-                        Button("切换画布外观",systemImage:"circle.lefthalf.filled"){bridge.click(.finish)}
-                            .help("切换瓷白和夜色").disabled(!bridge.ready)
-                        Button("活动侧栏",systemImage:"sidebar.right"){bridge.click(.toggle)}
-                            .keyboardShortcut("i",modifiers:[.command,.option])
-                            .help("显示或隐藏活动侧栏 (⌥⌘I)").disabled(!bridge.ready)
-                    }
-                }
-                #if compiler(>=6.2)
-                if #available(macOS 26.0, *) {
-                    ToolbarSpacer(.fixed,placement:.primaryAction)
-                }
-                #endif
-                ToolbarItem(placement:.primaryAction) {
-                    Button("设备配对与同步",systemImage:"server.rack") {showServer=true}
-                        .keyboardShortcut(",",modifiers:.command)
-                        .disabled(m.url.isEmpty || m.remote)
-                        .help("服务器地址、端口和查看密钥 (⌘,)")
-                }
-                ToolbarItem(placement:.primaryAction) {
-                    Button("打开 Web",systemImage:"safari") {
-                        if let url=URL(string:m.url) {NSWorkspace.shared.open(url)}
-                    }.disabled(m.url.isEmpty).help("在浏览器中打开")
+                    Menu {
+                        if !inspector {
+                            if bridge.mode == .task {
+                                Button("选择对话",systemImage:"text.magnifyingglass"){bridge.click(.task)}
+                                    .keyboardShortcut("k")
+                            }
+                            Button("回到主节点",systemImage:"scope"){bridge.click(.center)}
+                            Button("切换画布外观",systemImage:"circle.lefthalf.filled"){bridge.click(.finish)}
+                            Button("活动侧栏",systemImage:"sidebar.right"){bridge.click(.toggle)}
+                                .keyboardShortcut("i",modifiers:[.command,.option])
+                            Divider()
+                        }
+                        Button("设备配对与同步",systemImage:"server.rack"){showServer=true}
+                            .keyboardShortcut(",",modifiers:.command)
+                            .disabled(m.url.isEmpty || m.remote)
+                        Button("打开 Web",systemImage:"safari"){
+                            if let url=URL(string:m.url) {NSWorkspace.shared.open(url)}
+                        }.disabled(m.url.isEmpty).help("在浏览器中打开")
+                    } label: { Image(systemName:"ellipsis") }
+                    .menuIndicator(.hidden).help("更多操作").accessibilityLabel("更多操作")
                 }
             }
             .sheet(isPresented:$showServer) { ServerForm(monitor:m) }

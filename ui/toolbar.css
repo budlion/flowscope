@@ -1,0 +1,99 @@
+/* One row of controls, floating above the canvas. */
+#toolbar {
+  --glass:linear-gradient(158deg,#7086a34f,#23334866 58%,#a4c8e52b);
+  --gleam:#ffffff36; --shade:#02071045;
+  --edge: #ffffff28;
+  --ink: #edf6fc;
+  --wash: #132036f2;
+  --hover: #accee026;
+  z-index:6; gap:12px; height:64px; padding:8px 16px;
+  color:var(--ink); border:0; box-shadow:none;
+  background:linear-gradient(color-mix(in srgb,var(--wash) 60%,transparent),transparent);
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+}
+.rack #toolbar {
+  --glass:linear-gradient(158deg,#ffffff9e,#f1faf52b 56%,#ffffff70);
+  --gleam:#ffffffed; --shade:#294b461a;
+  --edge:#fffffffa; --ink:#1b2929; --wash:#fbfaf7f5; --hover:#46665c14;
+}
+#toolbar #task {
+  display:flex; flex:1 1 250px; min-width:0; max-width:430px;
+  flex-direction:column; align-items:stretch; justify-content:center;
+  text-align:left; gap:2px; height:46px; padding:0; margin:0;
+  background:none; border:0; box-shadow:none; color:inherit;
+}
+#toolbar #task > * { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:none }
+#toolbar #projectName { font-size:16px; line-height:21px; font-weight:650; letter-spacing:-.2px }
+#barSource { font-size:12px; line-height:16px; font-weight:450; opacity:.62; letter-spacing:.08px }
+#toolbar #navBack, #barActions, #barMenu {
+  background:var(--glass); border:1px solid var(--edge);
+  box-shadow:0 0 0 .5px var(--shade),0 3px 14px var(--shade),
+    inset 0 1px 1px var(--gleam), inset 0 -1.5px 3px var(--shade);
+  -webkit-backdrop-filter:blur(15px) saturate(175%); backdrop-filter:blur(15px) saturate(175%);
+}
+#toolbar #navBack, #barActions, #barActions button {
+  display:inline-flex; align-items:center; justify-content:center;
+  flex:none; border-radius:30px; height:44px; color:inherit; padding:0;
+}
+#toolbar #navBack { width:44px }
+#barActions { gap:0; padding:0 2px }
+#barActions button { width:44px; border:0; box-shadow:none; background:none }
+#barActions button svg, #toolbar #navBack svg { width:21px; height:21px; stroke-width:1.95 }
+#barMore svg { fill:currentColor; stroke:none }
+#barActions #recapOpen.hasAlert:after { right:5px; top:6px; width:6px; height:6px }
+#barMenu {
+  position:absolute; right:14px; top:calc(100% - 3px); width:min(244px,92vw);
+  background:var(--wash); color:inherit; padding:6px; border-radius:22px;
+  max-height:calc(100dvh - 74px); overflow:auto; overscroll-behavior:contain;
+  box-shadow:0 12px 36px #0d282b23,0 0 0 .5px #23354026;
+}
+#barMenu button:not([hidden]) {
+  display:flex; align-items:center; justify-content:flex-start; gap:12px;
+  width:100%; height:44px; padding:0 14px; border-radius:15px;
+  background:none; color:inherit; border:none; box-shadow:none; font-size:14px; font-weight:500;
+}
+#barMenu form { border-top:1px solid #879da432; color:#d5565e }
+#barMenu #finish::before { content:""; width:14px; height:14px; border-radius:50%; border:1.5px solid; background:linear-gradient(90deg,currentColor 50%,transparent 50%) }
+#barActions button:active, #barMore[aria-expanded=true], #barMenu button:not([hidden]):active { background:var(--hover) }
+@media (hover:hover) {
+  #barActions button:hover, #barMenu button:not([hidden]):hover { background:var(--hover) }
+  #toolbar #task:hover, #toolbar #navBack:hover { opacity:.76 }
+}
+@media (min-width:701px) { #barMenu #barMode:not([hidden]) {display:none} }
+@media (max-width:700px) {
+  #toolbar { padding-inline:12px; gap:11px }
+  #toolbar :is(#modes,.stats,.badge,.space) {display:none}
+  #toolbar #task { max-width:none }
+}
+@media (max-width:360px) { #toolbar { padding-inline:8px; gap:8px } #toolbar #projectName {font-size:15px} }
+@media (max-height:530px) { #toolbar { height:52px; padding-block:4px } }
+.nativeToolbar #toolbar { display:none }
+main.nativeToolbar :is(#chooser,#dock,#traceBar,#watchNotice) { top:66px }
+.nativeToolbar .joinBanner { top:68px }
+.nativeToolbar #chooser { max-height:calc(100dvh - 78px) }
+.nativeToolbar:has(#watchNotice:not([hidden])) .joinBanner { top:125px }
+.nativeToolbar dialog[open] { max-height:calc(100dvh - 72px); margin-block:auto; top:58px }
+@media (max-height:540px) {
+  .nativeToolbar dialog[open] { margin:6px auto auto; overflow:auto }
+}
+#toolbar button { -webkit-tap-highlight-color:transparent }
+#title #heading { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+main:not(.overview) #title { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+main:not(.overview) #title :is(.taskTitle,.mono,#signals) { margin:0; min-width:0 }
+main:not(.overview) #title .taskTitle { flex:none; gap:0 }
+main:not(.overview) #title #sourceIcon img { margin:0; width:23px; height:23px }
+@media (max-width:700px) {
+  main:not(.overview) #title .mono { display:none }
+  main:not(.overview) #title { top:64px; gap:6px }
+  main.nativeToolbar:not(.overview) #title { top:62px }
+}
+#toolbar #modes {
+  border:1px solid var(--edge); background:var(--glass);
+  -webkit-backdrop-filter:saturate(175%) blur(15px); backdrop-filter:saturate(175%) blur(15px);
+  box-shadow:inset 0 1px 1px var(--gleam),0 2px 8px var(--shade)
+}
+#barMenu { background:color-mix(in srgb,var(--wash) 82%,transparent) }
+@media (prefers-reduced-transparency:reduce) {
+  #toolbar #navBack, #barActions, #barMenu, #toolbar #modes { background:#182839; -webkit-backdrop-filter:none; backdrop-filter:none }
+  .rack #toolbar #navBack, .rack #barActions, .rack #barMenu, .rack #toolbar #modes { background:#fff }
+}

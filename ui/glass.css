@@ -1,0 +1,52 @@
+/* The canvas supplies the tint. Reading surfaces get a denser backing. */
+body {
+  --frost-reading:#132238bd;
+  --frost-control:#18294294;
+  --frost-solid:#162639;
+  --frost-glint:linear-gradient(148deg,#cae3ff24,transparent 45%,#abcfff0a 78%,#dce9ff15);
+  --frost-edge:#d8edff36;
+  --frost-shine:#eef8ff33;
+  --frost-shadow:#01081745;
+  --frost-line:#02091338;
+}
+body.rack {
+  --frost-reading:#fbfefbad;
+  --frost-control:#faffff63;
+  --frost-solid:#fafbf9;
+  --frost-glint:linear-gradient(148deg,#ffffff88,transparent 45%,#ffffff08 78%,#ffffff40);
+  --frost-edge:#ffffffcc;
+  --frost-shine:#ffffffef;
+  --frost-shadow:#183a3817;
+  --frost-line:#1e403919;
+}
+:root body :is(#recap,#chooser,#dock,#agentTip,#barMenu,dialog.settings) {
+  --pane:var(--frost-reading);
+  --depth:0 14px 34px var(--frost-shadow),0 3px 8px var(--frost-shadow);
+}
+:root body :is(#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
+body #clusterTabs button:not(.chosen) {
+  --pane:var(--frost-control);
+  --depth:0 4px 15px var(--frost-shadow);
+}
+:root body :is(#recap,#chooser,#dock,#agentTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
+body #clusterTabs button:not(.chosen) {
+  border-color:var(--frost-edge);
+  background:var(--frost-glint),var(--pane);
+  -webkit-backdrop-filter:blur(22px) saturate(165%);
+  backdrop-filter:blur(22px) saturate(165%);
+  box-shadow:inset 0 1px 1px var(--frost-shine),inset 0 -1px 2px var(--frost-line),
+    0 0 0 .5px var(--frost-line),var(--depth);
+}
+:root body :is(#recap,dialog.settings)::backdrop { background:#071d281a; -webkit-backdrop-filter:none; backdrop-filter:none }
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  body, body.rack { --frost-control:var(--frost-solid); --frost-reading:var(--frost-solid) }
+  body #toolbar :is(#navBack,#barActions,#modes) { background:var(--frost-solid) }
+}
+@media (prefers-reduced-transparency:reduce), (forced-colors:active) {
+  :root body :is(#recap,#chooser,#dock,#agentTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
+  body #clusterTabs button:not(.chosen), body #toolbar :is(#navBack,#barActions,#modes) {
+    background:var(--frost-solid);
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
+}

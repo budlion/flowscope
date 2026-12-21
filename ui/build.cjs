@@ -28,13 +28,14 @@ const page = fs
   .replace("/*REVIEW*/", () => ["delivery.js", "review.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
   .replace("/*RECAP*/", () => fs.readFileSync("recap.js", "utf8"))
   .replace("/*JOINS*/", () => fs.readFileSync("joins.js", "utf8"))
-  .replace("/*CONSOLE_CSS*/", () => ["console.css", "joins.css", "tooltip.css","review.css","delivery.css"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
+  .replace("/*CONSOLE_CSS*/", () => ["console.css", "joins.css", "tooltip.css","review.css","delivery.css","toolbar.css","glass.css"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
   .replace("/*CONSOLE_JS*/", () => fs.readFileSync("console.js", "utf8"))
   .replace("/*ENGINE*/", () => lib)
   .replace("/*GRAPH*/", () => fs.readFileSync("graph.js", "utf8"))
   .replace("/*HIVE*/", () => fs.readFileSync("overview.js", "utf8"))
   .replace("/*WORKSPACE*/", () => fs.readFileSync("workspace.js", "utf8"))
   .replace("/*TOOLTIP*/", () => fs.readFileSync("tooltip.js", "utf8"))
+  .replace("/*TOOLBAR*/", () => fs.readFileSync("toolbar.js", "utf8"))
   .replace("/*FLOW*/", () => fs.readFileSync("flow.js", "utf8"));
 fs.writeFileSync("../src/index.html", page);
 for (const f of ["monitor.py", "fs_sync.py", "index.html", "bridge.js"])

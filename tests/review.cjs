@@ -27,6 +27,12 @@ async function exercise(browser) {
     await inside("#recapOpen");
     await tap("#recapOpen");
     await inside("#recap");
+    const surface = await p.locator("#recap").evaluate(el => {
+      const s=getComputedStyle(el);
+      return [s.backdropFilter, s.backgroundColor];
+    });
+    assert.match(surface[0], /blur/);
+    assert.match(surface[1], /^rgba/);
     assert.match(await p.innerText("#recapBody"), /2 个任务有变化/);
     assert.match(await p.locator(".reviewJump").first().innerText(), /失败/);
     await tap(".reviewExpand");

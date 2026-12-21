@@ -4,7 +4,15 @@ import WebKit
 
 @main
 @MainActor
-final class Probe: NSObject, WKNavigationDelegate {
+final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+    private var receivedOverview = false
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "flowTitle", message.frameInfo.isMainFrame,
+              let fields = message.body as? [String:Any], fields["overview"] as? Bool == true,
+              fields["title"] as? String == "任务总览" else { return }
+        receivedOverview = true
+    }
+
     let server = Server(address: "127.0.0.1", port: CommandLine.arguments[1])!
 
     static func main() {
@@ -36,6 +44,7 @@ final class Probe: NSObject, WKNavigationDelegate {
     func view(url: URL, size: CGSize) async throws -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(self, name: "flowTitle")
         config.applicationNameForUserAgent = size.width < 500 ? "FlowScopePhone" : "FlowScopePad"
         let view = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: config)
         view.navigationDelegate = self
@@ -73,7 +82,12 @@ final class Probe: NSObject, WKNavigationDelegate {
         let demo = URL(fileURLWithPath: CommandLine.arguments[2])
         let tablet = try await view(url: demo, size: CGSize(width: 820, height: 1060))
         try await wait(tablet, "window.demo === true && document.querySelector('#space').width > 0 && document.querySelector('#status').textContent.includes('演示')", step: "offline demo")
+        try await wait(tablet, "window.flowEmbedToolbar?.() === true && !document.querySelector('#toolbar').offsetHeight", step: "use one native toolbar")
+        try await wait(tablet, "document.querySelector('#recapOpen').click(), document.querySelector('#recap').open", step: "native review")
+        _ = try await tablet.evaluateJavaScript("document.querySelector('#recapClose').click()")
         try await verifyStation(tablet)
+        guard receivedOverview else { throw URLError(.cannotParseResponse) }
+        tablet.configuration.userContentController.removeScriptMessageHandler(forName:"flowTitle")
         let phone = try await view(url: server.root, size: CGSize(width: 390, height: 725))
         try await wait(phone, "!!document.getElementById('token') && typeof window.flowStation === 'undefined'", step: "reader form")
         _ = try await phone.evaluateJavaScript("token.value='invalid';token.form.requestSubmit()")
@@ -89,5 +103,6 @@ final class Probe: NSObject, WKNavigationDelegate {
         try await wait(phone, "document.querySelector('#heading').textContent === '改名示例' && !document.querySelector('#rename').open", step: "rename")
         _ = try await phone.evaluateJavaScript("document.querySelector('form[action=\"/logout\"]').requestSubmit()")
         try await wait(phone, "location.pathname==='/' && !!document.getElementById('token') && typeof window.flowStation === 'undefined'", step: "logout")
+        phone.configuration.userContentController.removeScriptMessageHandler(forName:"flowTitle")
     }
 }

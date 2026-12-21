@@ -15,7 +15,7 @@ Use HTTPS with a trusted certificate and configure the hub's public Web origin t
 
 ### Use an iPad as a live display
 
-On iPad, open the offline demo or sign in to a compatible hosted dashboard. Tap **常驻亮屏** in the navigation bar to hide the controls and keep the screen awake while FlowScope is active. Tap **退出常驻** at the top right or press Escape to restore the toolbar and normal Auto-Lock setting. Switching away, reloading, losing the page or signing out ends this mode. Returning to the app never turns it on automatically.
+On iPad, open the offline demo or sign in to a compatible hosted dashboard. Tap the ellipsis and choose **常驻亮屏** to hide the controls and keep the screen awake while FlowScope is active. Tap **退出常驻** at the top right or press Escape to restore the toolbar and normal Auto-Lock setting. Switching away, reloading, losing the page or signing out ends this mode. Returning to the app never turns it on automatically.
 
 The sign-in screen, older hubs without display support and the iPhone app do not show this native control. The setting is temporary and does not change the server session lifetime. Keep an unattended display out of view of other people.
 
@@ -47,7 +47,7 @@ The shared document contains only the following three fields. The maximum file s
 
 ### 在 iPad 上常驻显示
 
-在 iPad 上打开离线演示，或登录支持常驻模式的服务器。轻点导航栏的「常驻亮屏」可收起工具栏，应用在前台活跃时保持屏幕常亮。点右上角「退出常驻」或按 Esc 可恢复工具栏和原来的自动锁屏设置。切出应用、重新载入、页面失效或退出登录也会结束常驻。返回后需要手动开启。
+在 iPad 上打开离线演示，或登录支持常驻模式的服务器。轻点顶部「…」里的「常驻亮屏」可收起工具栏，应用在前台活跃时保持屏幕常亮。点右上角「退出常驻」或按 Esc 可恢复工具栏和原来的自动锁屏设置。切出应用、重新载入、页面失效或退出登录也会结束常驻。返回后需要手动开启。
 
 登录页、不支持常驻的旧服务器和 iPhone 均不显示此原生按钮。常驻设置仅本次生效，服务器会话有效期保持不变。请留意屏幕上的任务信息，避免旁人看到。
 

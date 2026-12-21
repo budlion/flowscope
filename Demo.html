@@ -1212,6 +1212,159 @@ main:has(#watchNotice:not([hidden])) .joinBanner.show { top:134px }
   .deliveryList .deliveryRow button, .deliveryList .deliveryLabel { min-height:44px }
 }
 
+/* One row of controls, floating above the canvas. */
+#toolbar {
+  --glass:linear-gradient(158deg,#7086a34f,#23334866 58%,#a4c8e52b);
+  --gleam:#ffffff36; --shade:#02071045;
+  --edge: #ffffff28;
+  --ink: #edf6fc;
+  --wash: #132036f2;
+  --hover: #accee026;
+  z-index:6; gap:12px; height:64px; padding:8px 16px;
+  color:var(--ink); border:0; box-shadow:none;
+  background:linear-gradient(color-mix(in srgb,var(--wash) 60%,transparent),transparent);
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+}
+.rack #toolbar {
+  --glass:linear-gradient(158deg,#ffffff9e,#f1faf52b 56%,#ffffff70);
+  --gleam:#ffffffed; --shade:#294b461a;
+  --edge:#fffffffa; --ink:#1b2929; --wash:#fbfaf7f5; --hover:#46665c14;
+}
+#toolbar #task {
+  display:flex; flex:1 1 250px; min-width:0; max-width:430px;
+  flex-direction:column; align-items:stretch; justify-content:center;
+  text-align:left; gap:2px; height:46px; padding:0; margin:0;
+  background:none; border:0; box-shadow:none; color:inherit;
+}
+#toolbar #task > * { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:none }
+#toolbar #projectName { font-size:16px; line-height:21px; font-weight:650; letter-spacing:-.2px }
+#barSource { font-size:12px; line-height:16px; font-weight:450; opacity:.62; letter-spacing:.08px }
+#toolbar #navBack, #barActions, #barMenu {
+  background:var(--glass); border:1px solid var(--edge);
+  box-shadow:0 0 0 .5px var(--shade),0 3px 14px var(--shade),
+    inset 0 1px 1px var(--gleam), inset 0 -1.5px 3px var(--shade);
+  -webkit-backdrop-filter:blur(15px) saturate(175%); backdrop-filter:blur(15px) saturate(175%);
+}
+#toolbar #navBack, #barActions, #barActions button {
+  display:inline-flex; align-items:center; justify-content:center;
+  flex:none; border-radius:30px; height:44px; color:inherit; padding:0;
+}
+#toolbar #navBack { width:44px }
+#barActions { gap:0; padding:0 2px }
+#barActions button { width:44px; border:0; box-shadow:none; background:none }
+#barActions button svg, #toolbar #navBack svg { width:21px; height:21px; stroke-width:1.95 }
+#barMore svg { fill:currentColor; stroke:none }
+#barActions #recapOpen.hasAlert:after { right:5px; top:6px; width:6px; height:6px }
+#barMenu {
+  position:absolute; right:14px; top:calc(100% - 3px); width:min(244px,92vw);
+  background:var(--wash); color:inherit; padding:6px; border-radius:22px;
+  max-height:calc(100dvh - 74px); overflow:auto; overscroll-behavior:contain;
+  box-shadow:0 12px 36px #0d282b23,0 0 0 .5px #23354026;
+}
+#barMenu button:not([hidden]) {
+  display:flex; align-items:center; justify-content:flex-start; gap:12px;
+  width:100%; height:44px; padding:0 14px; border-radius:15px;
+  background:none; color:inherit; border:none; box-shadow:none; font-size:14px; font-weight:500;
+}
+#barMenu form { border-top:1px solid #879da432; color:#d5565e }
+#barMenu #finish::before { content:""; width:14px; height:14px; border-radius:50%; border:1.5px solid; background:linear-gradient(90deg,currentColor 50%,transparent 50%) }
+#barActions button:active, #barMore[aria-expanded=true], #barMenu button:not([hidden]):active { background:var(--hover) }
+@media (hover:hover) {
+  #barActions button:hover, #barMenu button:not([hidden]):hover { background:var(--hover) }
+  #toolbar #task:hover, #toolbar #navBack:hover { opacity:.76 }
+}
+@media (min-width:701px) { #barMenu #barMode:not([hidden]) {display:none} }
+@media (max-width:700px) {
+  #toolbar { padding-inline:12px; gap:11px }
+  #toolbar :is(#modes,.stats,.badge,.space) {display:none}
+  #toolbar #task { max-width:none }
+}
+@media (max-width:360px) { #toolbar { padding-inline:8px; gap:8px } #toolbar #projectName {font-size:15px} }
+@media (max-height:530px) { #toolbar { height:52px; padding-block:4px } }
+.nativeToolbar #toolbar { display:none }
+main.nativeToolbar :is(#chooser,#dock,#traceBar,#watchNotice) { top:66px }
+.nativeToolbar .joinBanner { top:68px }
+.nativeToolbar #chooser { max-height:calc(100dvh - 78px) }
+.nativeToolbar:has(#watchNotice:not([hidden])) .joinBanner { top:125px }
+.nativeToolbar dialog[open] { max-height:calc(100dvh - 72px); margin-block:auto; top:58px }
+@media (max-height:540px) {
+  .nativeToolbar dialog[open] { margin:6px auto auto; overflow:auto }
+}
+#toolbar button { -webkit-tap-highlight-color:transparent }
+#title #heading { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+main:not(.overview) #title { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+main:not(.overview) #title :is(.taskTitle,.mono,#signals) { margin:0; min-width:0 }
+main:not(.overview) #title .taskTitle { flex:none; gap:0 }
+main:not(.overview) #title #sourceIcon img { margin:0; width:23px; height:23px }
+@media (max-width:700px) {
+  main:not(.overview) #title .mono { display:none }
+  main:not(.overview) #title { top:64px; gap:6px }
+  main.nativeToolbar:not(.overview) #title { top:62px }
+}
+#toolbar #modes {
+  border:1px solid var(--edge); background:var(--glass);
+  -webkit-backdrop-filter:saturate(175%) blur(15px); backdrop-filter:saturate(175%) blur(15px);
+  box-shadow:inset 0 1px 1px var(--gleam),0 2px 8px var(--shade)
+}
+#barMenu { background:color-mix(in srgb,var(--wash) 82%,transparent) }
+@media (prefers-reduced-transparency:reduce) {
+  #toolbar #navBack, #barActions, #barMenu, #toolbar #modes { background:#182839; -webkit-backdrop-filter:none; backdrop-filter:none }
+  .rack #toolbar #navBack, .rack #barActions, .rack #barMenu, .rack #toolbar #modes { background:#fff }
+}
+
+/* The canvas supplies the tint. Reading surfaces get a denser backing. */
+body {
+  --frost-reading:#132238bd;
+  --frost-control:#18294294;
+  --frost-solid:#162639;
+  --frost-glint:linear-gradient(148deg,#cae3ff24,transparent 45%,#abcfff0a 78%,#dce9ff15);
+  --frost-edge:#d8edff36;
+  --frost-shine:#eef8ff33;
+  --frost-shadow:#01081745;
+  --frost-line:#02091338;
+}
+body.rack {
+  --frost-reading:#fbfefbad;
+  --frost-control:#faffff63;
+  --frost-solid:#fafbf9;
+  --frost-glint:linear-gradient(148deg,#ffffff88,transparent 45%,#ffffff08 78%,#ffffff40);
+  --frost-edge:#ffffffcc;
+  --frost-shine:#ffffffef;
+  --frost-shadow:#183a3817;
+  --frost-line:#1e403919;
+}
+:root body :is(#recap,#chooser,#dock,#agentTip,#barMenu,dialog.settings) {
+  --pane:var(--frost-reading);
+  --depth:0 14px 34px var(--frost-shadow),0 3px 8px var(--frost-shadow);
+}
+:root body :is(#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
+body #clusterTabs button:not(.chosen) {
+  --pane:var(--frost-control);
+  --depth:0 4px 15px var(--frost-shadow);
+}
+:root body :is(#recap,#chooser,#dock,#agentTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
+body #clusterTabs button:not(.chosen) {
+  border-color:var(--frost-edge);
+  background:var(--frost-glint),var(--pane);
+  -webkit-backdrop-filter:blur(22px) saturate(165%);
+  backdrop-filter:blur(22px) saturate(165%);
+  box-shadow:inset 0 1px 1px var(--frost-shine),inset 0 -1px 2px var(--frost-line),
+    0 0 0 .5px var(--frost-line),var(--depth);
+}
+:root body :is(#recap,dialog.settings)::backdrop { background:#071d281a; -webkit-backdrop-filter:none; backdrop-filter:none }
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  body, body.rack { --frost-control:var(--frost-solid); --frost-reading:var(--frost-solid) }
+  body #toolbar :is(#navBack,#barActions,#modes) { background:var(--frost-solid) }
+}
+@media (prefers-reduced-transparency:reduce), (forced-colors:active) {
+  :root body :is(#recap,#chooser,#dock,#agentTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
+  body #clusterTabs button:not(.chosen), body #toolbar :is(#navBack,#barActions,#modes) {
+    background:var(--frost-solid);
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
+}
+
 </style>
 <main><canvas id="space" tabindex="0" aria-label="Agent 画布。拖动平移，按回车查看已定位的 Agent。" aria-haspopup="dialog" aria-controls="agentTip"></canvas>
 <section id="agentTip" role="dialog" aria-labelledby="tipName" hidden>
@@ -1225,7 +1378,21 @@ main:has(#watchNotice:not([hidden])) .joinBanner.show { top:134px }
     <button type="button" id="tipInspect">查看详情</button>
   </div>
 </section>
-<header><svg class="logo" viewBox="0 0 32 32"><path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg><strong>FlowScope</strong><span class="divider"></span><button class="row" id="task"><b id="projectName">选择对话</b><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><span class="space"></span><div class="stats" id="stats"></div><span class="divider"></span><span class="badge" id="status">连接中</span><div id="modes" role="group" aria-label="视图"><button id="swarm" title="在一张画布中查看多个对话">总览</button><button id="single" title="查看选中的对话">对话</button></div><button id="serverSettings" hidden type="button" title="服务器连接" aria-label="服务器连接"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="6" rx="2"/><rect x="2" y="11" width="16" height="6" rx="2"/><path d="M5 6h2m-2 8h2"/></svg></button><button id="finish" aria-label="拟物主题">拟物</button><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button><button id="recapOpen" title="我离开之后 · 关注与交付核对" aria-label="打开任务回顾" aria-haspopup="dialog"><svg viewBox="0 0 20 20"><path d="M2 4v4h4M2.5 8a7.5 7.5 0 1 1 .9 6M10 6v4l3 1.8"/></svg><span>回顾</span></button><button id="toggle" title="活动面板" data-icon="M3 3h14v14H3z M12 3v14"></button></header>
+<header id="toolbar">
+  <button id="navBack" type="button" aria-label="选择任务"></button>
+  <button id="task" type="button" title="选择任务"><b id="projectName">FlowScope</b><span id="barSource"></span></button>
+  <span class="space"></span><div class="stats" id="stats"></div><span class="badge" id="status">连接中</span>
+  <div id="modes" role="group" aria-label="视图"><button id="swarm" title="在一张画布中查看多个对话">总览</button><button id="single" title="查看选中的对话">对话</button></div>
+  <div id="barActions">
+    <button id="recapOpen" type="button" title="任务回顾与交付核对" aria-label="打开任务回顾" aria-haspopup="dialog" data-icon="M2 8v4 M6 4v12 M10 1.5v17 M14 6v8 M18 8.5v3"></button>
+    <button id="barMore" type="button" title="更多操作" aria-label="更多操作" aria-controls="barMenu" aria-expanded="false"><svg viewBox="0 0 20 20" fill="currentColor" stroke="none"><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="16" cy="10" r="1.7"/></svg></button>
+  </div>
+  <div id="barMenu" role="group" aria-label="画布操作" hidden>
+    <button id="barMode" data-icon="M3 3h5v5H3z M12 3h5v5h-5z M3 12h5v5H3z M12 12h5v5h-5z"></button>
+    <button id="toggle" title="活动面板" data-icon="M3 3h14v14H3z M12 3v14"></button>
+    <button id="serverSettings" hidden type="button" title="服务器连接" aria-label="服务器连接"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="6" rx="2"/><rect x="2" y="11" width="16" height="6" rx="2"/><path d="M5 6h2m-2 8h2"/></svg></button><button id="finish" aria-label="拟物主题">拟物</button><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button>
+  </div>
+</header>
 <div id="title"><div class="taskTitle"><span id="sourceIcon" hidden></span><h1 class="cut" id="heading"></h1><button id="renameTask" class="pencil" hidden aria-label="修改任务名称" title="修改任务名称" data-icon="M12.5 4.5l3 3M3 17l3.5-.5L17 6q1-1 0-2l-1-1q-1-1-2 0L3.5 13.5Z"></button></div><div class="mono"><span id="start"></span><span id="source">本地只读</span></div><div id="signals" aria-label="按状态定位可见 Agent"></div></div>
 <div id="chooser" class="panel" hidden><select id="machine" aria-label="执行设备" style="width:100%;margin-bottom:10px" hidden></select><select aria-label="会话来源" id="runtime" style="width:100%;margin-bottom:10px"><option value="all">全部来源</option><option value="codex">Codex</option><option value="claude">Claude Code</option></select><div class="row"><select id="project" style="max-width:62%"><option value="all">全部项目</option></select><label class="sub"><input type="checkbox" id="multi"> 仅多 Agent</label></div><input type="search" id="search" placeholder="搜索任务、项目、目录"><div id="tasks"></div></div>
 <div id="empty">正在索引本地会话…</div>
@@ -4931,10 +5098,6 @@ function installReview() {
     range.value = "marked";
     render();
   };
-  if (macHost) {
-    const actions = board.querySelector(".actions");
-    actions.insertBefore($("recapOpen"), $("center"));
-  }
   // Compare against the last visible snapshot. The task's latest time alone
   // cannot distinguish simultaneous events or a late result from a sibling.
   let baseline = false;
@@ -5104,7 +5267,96 @@ function installReview() {
   };
 }
 
-  const { bezierPoint } = use("draw-edges");
+  // The Apple hosts can opt in after checking the loaded page. Only short
+// display strings leave the board. Web content never invokes native actions.
+function installToolbar() {
+  const menu = $("barMenu"), more = $("barMore"), back = $("navBack");
+  const title = $("projectName"), subtitle = $("barSource");
+  const mobile = window.webkit?.messageHandlers?.flowTitle;
+  let lastTitle = "", native = macHost, lastMode;
+  const caption = (button, value) => {
+    if (!button) return;
+    let label = button.querySelector("span");
+    if (!label) {
+      label = scope.createElement("span");
+      button.append(label);
+    }
+    label.textContent = value;
+  };
+  caption($("pop"), "在独立窗口打开");
+  caption($("serverSettings"), "设备配对与同步");
+  caption(menu.querySelector("form button"), "退出登录");
+  function close(returnFocus = false) {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    more.setAttribute("aria-expanded", "false");
+    if (returnFocus) more.focus({preventScroll:true});
+  }
+  more.onclick = () => {
+    if (!menu.hidden) return close();
+    tips.close();
+    $("chooser").hidden = true;
+    caption($("toggle"), $("dock").hidden ? "显示活动面板" : "收起活动面板");
+    caption($("barMode"), overview() ? "打开当前对话" : "返回总览");
+    $("finish").textContent = rack ? "切换到夜色" : "切换到瓷白";
+    $("finish").setAttribute("aria-label", $("finish").textContent);
+    menu.hidden = false;
+    more.setAttribute("aria-expanded", "true");
+    reveal(menu, -4);
+    if (more.matches(":focus-visible"))
+      [...menu.querySelectorAll("button")].find(b=>b.offsetWidth)?.focus({preventScroll:true});
+  };
+  on(menu,"click",e=>{ if (e.target.closest("button")) close(); });
+  on(scope,"pointerdown",e=>{ if (!menu.contains(e.target) && !more.contains(e.target)) close(); });
+  on(scope,"focusin",e=>{ if (e.target !== more && !menu.contains(e.target)) close(); });
+  on(window,"keydown",e=>{
+    if (!menu.hidden && e.key === "Escape") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      close(true);
+    }
+  },{capture:true});
+  $("barMode").onclick = () => $(overview() ? "single" : "swarm").click();
+  back.onclick = () => $(overview() ? "task" : "swarm").click();
+
+  function refresh(row) {
+    const all = overview();
+    if (all !== lastMode) {
+      lastMode = all;
+      back.setAttribute("aria-label",all ? "选择任务" : "返回总览");
+      back.title = back.getAttribute("aria-label");
+      back.innerHTML = icon(all
+        ? "M3 5h14M3 10h14M3 15h9" : "M12.6 3.5 6 10l6.6 6.5");
+    }
+    const head = all ? "任务总览" : row?.title || "选择对话";
+    const place = all ? groups.size+" 个对话" : row ? [source(row), row.deviceLabel || row.project].filter(Boolean).join(" · ") : "";
+    const origin = window.demo ? "离线演示" : board.dataset.hosted ? location.host : syncInfo?.mode === "server" ? "服务器" : "本机";
+    const detail = [place, cursor !== null ? "历史回放" : all || !row?.deviceLabel ? origin : ""].filter(Boolean).join(" · ");
+    if (title.textContent !== head) {
+      title.textContent = head;
+      reveal(title,2);
+    }
+    if (subtitle.textContent !== detail) subtitle.textContent = detail;
+    if (!native) return;
+    const model = {title:head.slice(0,128), detail:detail.slice(0,160), overview:all, alert:$("recapOpen").classList.contains("hasAlert")};
+    const next = JSON.stringify(model);
+    if (next !== lastTitle) {
+      lastTitle = next;
+      (mobile || window.webkit?.messageHandlers?.flowMode)?.postMessage(model);
+    }
+  }
+  if (mobile && /FlowScope(Pad|Phone)/.test(navigator.userAgent)) {
+    window.flowEmbedToolbar = () => {
+      native = true;
+      board.classList.add("nativeToolbar");
+      refresh(rows.find(r=>r.id === id));
+      return true;
+    };
+  }
+  return {refresh};
+}
+
+const { bezierPoint } = use("draw-edges");
 const $ = (x) => scope.getElementById(x),
   ctx = $("space").getContext("2d"),
   esc = (s) =>
@@ -5280,6 +5532,7 @@ function camera() {
   }
   $("legend").style.right = side + 22 + "px";
   $("toggle").classList.toggle("on", !$("dock").hidden);
+  $("toggle").setAttribute("aria-pressed", String(!$("dock").hidden));
 }
 let glideState = null;
 function glide(change) {
@@ -6004,7 +6257,6 @@ function update() {
   }
   endIndex = cursor === null ? events.length : cursor + 1;
   const total = historyIndex.paths.get("");
-  $("projectName").textContent = r?.project || "选择对话";
   const runtime = r?.runtime || "";
   const sourceIcon = $("sourceIcon");
   sourceIcon.hidden = !runtime;
@@ -6028,7 +6280,6 @@ function update() {
       (cursor === null ? "当前进度" : "历史回放")
     : "";
   $("source").hidden = !!(r?.origin || window.demo);
-  if (overview()) $("projectName").textContent = "近期对话 · " + groups.size;
   $("empty").hidden = !!nodes.length;
   $("empty").textContent = r
     ? "正在载入任务…"
@@ -6054,6 +6305,7 @@ function update() {
   feed();
   timeline();
   review.sync();
+  toolbar.refresh(r);
 }
 function seek(v) {
   review.endTrace();
@@ -6163,6 +6415,7 @@ $("center").onclick = () => homeView();
 const cv = $("space");
 const tips = installTips(cv);
 const review = installReview();
+const toolbar = installToolbar();
 cv.onwheel = (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey || drag) return;

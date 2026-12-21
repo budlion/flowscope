@@ -32,7 +32,7 @@ The browser opens a random loopback URL. Keep the terminal open and use Control-
 
 ## Catch up and check returns
 
-Open the clock button **回顾**. Choose a time window or use **标记看到这里** before stepping away. **近期变化** groups activity by task and prioritizes failures and interruptions. Tap a change to replay recorded handoffs. **返回实时** takes you back to the live canvas.
+Open **回顾** with the waveform button. The title opens the task picker. View controls are under the ellipsis on small screens. Choose a time window or use **标记看到这里** before stepping away. **近期变化** groups activity by task and prioritizes failures and interruptions. Tap a change to replay recorded handoffs. **返回实时** takes you back to the live canvas.
 
 Star a task in **我的关注** for in-app alerts while it is visible in the foreground. In **交付核对**, pick a task, inspect the latest assignment and reply for each branch, and mark a reply as seen. A new reply clears that check. These controls use the records already on the canvas. The browser keeps review preferences locally when storage is available. Plan on session-only marks in the native apps and embedded views.
 
@@ -51,7 +51,7 @@ Each state has a distinct symbol. Only the three bars inside a running agent’s
 [Set up private sync and hosted Web](docs/Sync.md) · [Manage the reporter](docs/Service.md) · [iPhone and iPad setup](iPad/README.md)
 
 1. On the computer running Codex or Claude Code, configure the reporter and run `./flowscope service enable --now`. This starts reporting and enables startup at login. The default snapshot omits prompts and working directory paths.
-2. On Mac, press `⌘,` or choose **服务器连接** in the local Web toolbar. Check the address and connect. Enter a pairing code or import an existing reader in Advanced. A computer with `reporter.json` shows only server snapshots, even during an outage. A separate viewer can combine local and remote tasks with `./flowscope client hybrid`.
+2. On Mac, press `⌘,` or choose **… → 设备配对与同步** in the local Web toolbar. Check the address and connect. Enter a pairing code or import an existing reader in Advanced. A computer with `reporter.json` shows only server snapshots, even during an outage. A separate viewer can combine local and remote tasks with `./flowscope client hybrid`.
 3. On iPhone and iPad, try the built-in offline demo or connect to the hosted Web dashboard for live updates and replay. Use HTTPS or an SSH tunnel running on the phone or tablet. The app reads no local session logs. For touch access without the app, open the hosted page in a mobile browser.
 
 ### Name a task
@@ -85,7 +85,7 @@ The Mac app uses an ad hoc signature and lacks Apple notarization. macOS may blo
 
 ## Canvas and playback
 
-On a phone or tablet, drag the background with one finger to pan, tap a hexagon and choose **查看详情** to open its activity, or drag the timeline to scrub. Nodes stay at their original size. On narrow screens the activity panel overlays the canvas. Use the toolbar's **活动面板** button to close it.
+On a phone or tablet, drag the background with one finger to pan, tap a hexagon and choose **查看详情** to open its activity, or drag the timeline to scrub. Nodes stay at their original size. On narrow screens the activity panel overlays the canvas. Use **… → 收起活动面板** to close it.
 
 On macOS the native toolbar follows system appearance. The canvas theme is independent. The native inspector only polls while open.
 

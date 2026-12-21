@@ -321,10 +321,6 @@ function installReview() {
     range.value = "marked";
     render();
   };
-  if (macHost) {
-    const actions = board.querySelector(".actions");
-    actions.insertBefore($("recapOpen"), $("center"));
-  }
   // Compare against the last visible snapshot. The task's latest time alone
   // cannot distinguish simultaneous events or a late result from a sibling.
   let baseline = false;
