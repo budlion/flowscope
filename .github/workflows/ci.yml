@@ -42,6 +42,8 @@ jobs:
           persist-credentials: false
       - run: ./build.command
       - run: codesign --verify --strict --deep FlowScope.app
+      - run: ./iPad/Tests/check.sh
+      - run: xcodebuild -project iPad/FlowScope.xcodeproj -scheme FlowScope -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
   agent-workflow:
     runs-on: ubuntu-latest
     steps:

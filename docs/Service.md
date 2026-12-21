@@ -4,7 +4,7 @@
 
 ## 使用方法
 
-只查看本地 Agent 时，直接使用 `./flowscope client local` 和 `./flowscope web`。本地查看独立于上报进程。以下操作适用于需要向服务器发送快照的执行设备。
+尚未配置上报时，可以用 `./flowscope client local` 和 `./flowscope web` 只看本机。配置目录中有 `reporter.json` 时，Mac、本地 Web 和 Codex 插件只从服务器读取已上报的数据，还需配置 `reader.json`。暂停或卸载服务会保留配置。要恢复本机直读，请参考[同步指南](Sync.zh-CN.md)。
 
 在这台设备的日志所属账户下操作。把源码包放在长期保留且后台进程有权读取的目录中。使用服务器为这台设备单独签发的 `reporter-laptop.json`，其中 `laptop` 为示例设备 ID。配置中的回环地址要求本机运行服务器或已建立隧道。跨设备直连时，在配置命令后加 `--url https://sync.example.org`，换成你的 HTTPS 服务地址。
 
@@ -15,7 +15,7 @@
 ./flowscope service status
 ```
 
-`configure` 保存配置，默认只上报元数据。需要限制范围时加 `--project` 和项目的绝对工作目录，可重复指定。需要传送任务标题及事件文本时才显式加 `--include-content`。重新配置时应重新列出所有需要的范围和选项。更换配置前先执行 `./flowscope service stop`，确认后再执行 `./flowscope service start`。每个账户仅管理一个上报服务。
+`configure` 保存配置，默认上报全部可读取项目的元数据。上报前按运行时、开始时间和短标识为任务命名，不读取本地别名作为上报名称。每次快照优先覆盖不同运行时和工作目录，最多 128 个任务、2 MiB。启用正文时只选最近 20 个任务。需要限制范围时加 `--project` 和项目的绝对工作目录，可重复指定。需要传送任务标题及事件文本时才显式加 `--include-content`。重新配置时应重新列出所有需要的范围和选项。更换配置前先执行 `./flowscope service stop`，确认后再执行 `./flowscope service start`。每个账户仅管理一个上报服务。
 
 | 命令后缀 | 行为 |
 | --- | --- |
@@ -34,9 +34,11 @@
 
 ## Usage
 
-Local viewing works independently with `./flowscope client local` and `./flowscope web`. For publishing, run the four commands above under the account that owns the logs. Keep the source tree in a stable location readable by the user service. Import the device-specific file issued by your server. A loopback URL needs a local server or tunnel. For direct access, append `--url https://sync.example.org` to the configure command, substituting your HTTPS origin.
+Without a reporter configuration, view local logs with `./flowscope client local` and `./flowscope web`. When `reporter.json` exists, Mac, local Web and the Codex plugin use only server snapshots and need `reader.json`. Stopping or uninstalling the service leaves this setting intact. See [source selection and recovery](Sync.md).
 
-The default is metadata only. Repeat `--project` with exact working directories to restrict collection for upload. Only add `--include-content` when titles and event text may be shared. Stop before reconfiguring, specify all desired options again, then start. One reporter service is managed per user.
+For publishing, run the four commands above under the account that owns the logs. Keep the source tree in a stable location readable by the user service. Import the device-specific file issued by your server. A loopback URL needs a local server or tunnel. For direct access, append `--url https://sync.example.org` to the configure command, substituting your HTTPS origin.
+
+The default is metadata from all readable projects. The reporter generates names before upload using the runtime, start time and a short identifier. Local aliases stay on the viewing computer. Snapshots prioritize coverage across runtimes and working directories, up to 128 tasks and 2 MiB. Content mode selects the latest 20 tasks. Repeat `--project` with exact working directories to restrict collection for upload. Only add `--include-content` when titles and event text may be shared. Stop before reconfiguring, specify all desired options again, then start. One reporter service is managed per user.
 
 | Command after `./flowscope service` | Effect |
 | --- | --- |

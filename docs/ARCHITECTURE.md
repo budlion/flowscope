@@ -11,7 +11,7 @@ flowchart LR
   E --> H[MCP Apps widget or text summary]
 ```
 
-The [optional sync path](Sync.md) adds a per-device reporter, a private SQLite relay, an authenticated server-hosted Web viewer and a background reader for desktop, local Web and Codex. Local-only viewers do not open any sync connection. The reporter always uses the local store, preventing replication loops.
+The [optional sync path](Sync.md) adds a per-device reporter, a private SQLite relay, an authenticated server-hosted Web viewer and a background reader for desktop, local Web and Codex. Local-only viewers do not open any sync connection. The reporter always reads the original local store. On the same machine, the presence of `reporter.json` forces the Mac, local Web and Codex viewers into server mode. They never fall back to raw logs during outages. The universal iPhone and iPad client uses SwiftUI for connection settings and WebKit for the hosted dashboard or bundled demo.
 
 ## Collection
 
@@ -22,6 +22,8 @@ The Mac window owns the collector input pipe. Closing the window signals the col
 ## Identity and inference
 
 The store walks parent thread IDs to the root and groups records by root thread and root turn. If the root turn ID is absent, it uses the turn ID or timestamp. Agent paths provide structural parent links. Delivered agent messages provide directional links. These two kinds of evidence are distinct. Sender and recipient labels do not establish that an encrypted message was understood or acted upon.
+
+The reporter assigns a stable title before sending metadata using the runtime, start time and a short task identifier. Local display names are stored separately in `task-names.json`. An opt-in shared name uses a device ID and task ID as its SQLite key. The server overlays names on reads and updates the cache validator on edits. Retries still compare the original reporter digest and sequence. Both local and shared changes leave session logs intact.
 
 ## Claude Code
 
@@ -40,7 +42,7 @@ Each hexagon shows the latest tool call. The side panel lists earlier calls. Too
 | src/monitor.py | Parser, snapshots, web endpoint, SSH transport and MCP tools |
 | src/flowscope.py, src/fs_service.py | CLI and service management |
 | src/fs_reporter.py, src/fs_server.py | Bounded outbox, authentication and latest snapshots |
-| src/fs_hosted.py, src/fs_sync.py | Hosted sessions, sync client and local deduplication |
+| src/fs_hosted.py, src/fs_sync.py | Hosted sessions, sync client, source selection and local names |
 | ui/overview.js, ui/workspace.js | Cluster layout, live activity, single-view startup |
 | src/remote_mcp.py | Optional loopback HTTP transport |
 | ui/page.html, ui/flow.js | Layout, interactions, selection, replay |
@@ -48,6 +50,7 @@ Each hexagon shows the latest tool call. The side panel lists earlier calls. Too
 | ui/console.js | Canvas paths, hexagons, particle animation and focus |
 | ui/vendor | Adapted upstream canvas primitives |
 | src/FlowScope.swift | Mac lifecycle, WebKit host, native inspector |
+| iPad/ | SwiftUI and WebKit viewer for iPhone and iPad |
 | src/bridge.js | MCP Apps postMessage bridge |
 | .agents/plugins and plugins/flowscope | Local Codex marketplace and plugin |
 

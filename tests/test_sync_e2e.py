@@ -1,5 +1,7 @@
 """Run the CLI and MCP over one transient, loopback-only relay and two fake homes."""
 import json
+import http.client
+from urllib.parse import urlsplit
 import os
 from pathlib import Path
 import subprocess
@@ -47,9 +49,9 @@ class SyncJourney(unittest.TestCase):
                     parent_thread_id='session', agent_path='/root/PRIVATE')))) +
                 event('task_started', turn_id='sub', root_turn_id='turn'))
 
-    def start(self):
+    def start(self, allow_renaming=False):
         try:
-            self.relay = fs_server.SyncServer(self.hub / 'server.sqlite3', getattr(self, 'port', 0))
+            self.relay = fs_server.SyncServer(self.hub / 'server.sqlite3', getattr(self, 'port', 0), allow_renaming=allow_renaming)
         except PermissionError:
             self.skipTest('Loopback networking is not available')
         self.port = self.relay.server_port
@@ -98,10 +100,15 @@ class SyncJourney(unittest.TestCase):
         self.connect('desk', 'lab')
         hybrid, _ = self.mcp(local_id)
         self.assertEqual(len(hybrid['rows']), 2)
-        self.assertEqual({r['origin'] for r in hybrid['rows']}, {'local', 'server'})
-        remote, = [r for r in hybrid['rows'] if r['origin'] == 'server']
-        self.assertEqual(remote['device'], 'lab')
-        self.assertEqual(hybrid['nodes'][1]['path'], '/root/PRIVATE')
+        self.assertEqual(hybrid['sync']['mode'], 'server')
+        self.assertEqual({r['origin'] for r in hybrid['rows']}, {'server'})
+        remote, = [r for r in hybrid['rows'] if r['device'] == 'lab']
+        self.assertNotIn('PRIVATE', json.dumps(hybrid))
+        command = json.dumps(dict(jsonrpc='2.0', id=1, method='tools/call',
+                                  params=dict(name='flow_data', arguments={}))) + '\n'
+        result = self.cli('desk','--stdio-local',stdin=command)
+        self.assertNotIn('PRIVATE',result)
+        self.assertEqual(json.loads(result)['result']['_meta']['snapshot']['sync']['mode'], 'server')
         self.cli('desk', 'client', 'server')
         cloud, summary = self.mcp(remote['id'])
         self.assertEqual({r['device'] for r in cloud['rows']}, {'desk', 'lab'})
@@ -111,10 +118,114 @@ class SyncJourney(unittest.TestCase):
         edge, = [e for e in cloud['events'] if e['dst']]
         self.assertEqual(edge['dst'], cloud['nodes'][1]['path'])
         self.stop()
+        self.cli('desk', 'client', 'local', status=2)
+        offline, _ = self.mcp(local_id)
+        self.assertEqual(offline['rows'], [])
+        self.assertEqual(offline['sync']['mode'], 'server')
+        (self.base / 'desk/config/reporter.json').unlink()
         self.cli('desk', 'client', 'local')
         local, _ = self.mcp(local_id)
         self.assertEqual(local['rows'], initial['rows'])
         self.assertEqual(local['nodes'], initial['nodes'])
+
+
+    def test_aliases_update_without_a_new_snapshot(self):
+        self.stop()
+        self.start(allow_renaming=True)
+        self.connect('desk')
+        with patch.dict(os.environ, self.env('desk')):
+            a, b = [fs_sync.ClientStore(None, 'all', {'mode':'server'}) for _ in range(2)]
+            for viewer in (a, b):
+                viewer.pull()
+                viewer.scan()
+            old = b.rev
+            row, = a.rows
+            self.assertTrue(row['canRename'])
+            edit = dict(id=row['id'], name='跨端同步')
+            self.assertEqual(fs_sync.exchange(a.reader, rename=edit)[0], 200)
+            b.pull()
+            b.scan()
+            self.assertGreater(b.rev, old)
+            self.assertEqual(b.rows[0]['title'], edit['name'])
+            self.assertTrue(b.rows[0]['renamed'])
+            self.cli('desk', 'report', '--once')
+            a.pull()
+            a.scan()
+            self.assertEqual(a.rows[0]['title'], edit['name'])
+            self.assertEqual(fs_sync.exchange(b.reader, rename=dict(edit,name=''))[0], 200)
+            a.pull()
+            a.scan()
+            self.assertEqual(a.rows[0]['title'], row['title'])
+
+    def test_local_names_are_private_and_survive_reopening(self):
+        with patch.dict(os.environ, self.env('desk')), patch.multiple(
+                monitor, HOME=self.base/'desk/codex', CLAUDE_HOME=self.base/'desk/claude', RUNTIME='all'):
+            names = fs_sync.LocalNames()
+            store = monitor.Store(names)
+            store.scan()
+            orig, = store.rows
+            names.save(orig['id'], '本机别名')
+            store.scan()
+            self.assertEqual(store.rows[0]['title'], '本机别名')
+            self.assertEqual(names.path.stat().st_mode & 0o777, 0o600)
+            reopened = monitor.Store(fs_sync.LocalNames())
+            reopened.scan()
+            self.assertEqual(reopened.rows[0]['title'], '本机别名')
+            reporter = monitor.Store()
+            reporter.scan()
+            self.assertEqual(reporter.rows[0]['title'], orig['title'])
+            names.save(orig['id'], '')
+            reopened.scan()
+            self.assertEqual(reopened.rows[0]['title'], orig['title'])
+            for invalid in ['   ', None, 'x'*65, 'a\nb', '\u202eexample']:
+                with self.assertRaises(ValueError):
+                    fs_sync.task_name(invalid)
+
+    def test_settings_on_local_viewer(self):
+        self.connect('desk')
+        self.cli('desk','client','server','--host','127.0.0.1','--port',str(self.port))
+        cfgdir=self.base/'desk/config'
+        reader=(cfgdir/'reader.json').read_bytes()
+        saved=json.loads(reader)
+        with patch.dict(os.environ,self.env('desk')):
+            fs_sync.write_config('tunnel',dict(host='relay.example.org',port=8768,local_port=self.port))
+            self.assertEqual(fs_sync.endpoint('relay.example.org',8768),self.url)
+            self.assertEqual(fs_sync.endpoint('relay.example.org',8443),'https://relay.example.org:8443')
+            self.assertEqual(fs_sync.endpoint('::1',8768),'http://[::1]:8768')
+            for bad,port in [('example.org/a',443),('u@host',443),('http://x',443),('a',0),('a',True),('a',65536)]:
+                with self.assertRaises(ValueError):fs_sync.endpoint(bad,port)
+            with patch.object(monitor.Store,'scan',side_effect=AssertionError('local scan')):
+                cl=fs_sync.ClientStore(monitor.Store(),'all',{'mode':'hybrid'})
+                cl.pull();cl.scan()
+                self.assertIsNone(cl.local)
+                self.assertEqual(cl.rows[0]['origin'],'server')
+        p=subprocess.Popen([sys.executable,'-I','-B',str(SRC/'monitor.py'),'--native'],
+                           env=self.env('desk'),stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+        try:
+            endpoint=urlsplit(p.stdout.readline().strip())
+            def call(body=None,origin=None,path='connection'):
+                c=http.client.HTTPConnection(endpoint.hostname,endpoint.port,timeout=5)
+                headers={'X-FlowScope':'settings','Content-Type':'application/json'}
+                if origin:headers['Origin']=origin
+                c.request('GET' if body is None else 'POST',endpoint.path+path,
+                          json.dumps(body) if body is not None else None,headers)
+                r=c.getresponse()
+                data=r.read();c.close()
+                return r.status,data
+            code,data=call()
+            self.assertEqual(code,200)
+            self.assertNotIn(saved['token'].encode(),data)
+            self.assertEqual(json.loads(data)['transport'],'SSH')
+            inputs=dict(host='relay.example.org',port=8768,save=False)
+            self.assertEqual(call(inputs,origin='https://elsewhere.invalid')[0],403)
+            self.assertEqual(call(dict(inputs,host='elsewhere.invalid'))[0],400)
+            self.assertEqual(call(dict(inputs,token='a'*43,save=True))[0],400)
+            self.assertEqual(reader,(cfgdir/'reader.json').read_bytes())
+            self.assertEqual(call(inputs)[0],200)
+            self.assertEqual(call(dict(inputs,save=True))[0],200)
+            self.assertEqual(json.loads(call(path='?')[1])['sync']['mode'],'server')
+        finally:
+            p.stdin.close();p.wait(timeout=6);p.stdout.close()
 
     def test_disconnect_queue_restart_and_revocation(self):
         self.connect('lab')

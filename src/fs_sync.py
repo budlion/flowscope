@@ -7,6 +7,7 @@ import re
 import tempfile
 import threading
 import time
+import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -37,6 +38,72 @@ def write_config(name, value):
             tmp.unlink(missing_ok=True)
 
 
+def task_name(value):
+    """Only an explicit empty string resets a title. Keep labels on one line."""
+    if not isinstance(value, str):
+        raise ValueError('Invalid name')
+    if value == '':
+        return ''
+    name = unicodedata.normalize('NFC', value).strip()
+    if (not 1 <= len(name) <= 64 or
+            any(not ch.isprintable() and ch != '\u200d' for ch in value) or
+            not name.strip(' \u200d')):
+        raise ValueError('Invalid name')
+    return name
+
+
+class LocalNames:
+    """Viewer-only aliases. The reporter always uses the unmodified log store."""
+    def __init__(self):
+        self.path = config_dir() / 'task-names.json'
+        self.version = None
+        self.names = {}
+
+    def read(self):
+        try:
+            data = json.loads(self.path.read_bytes())
+        except FileNotFoundError:
+            return {}
+        if not isinstance(data, dict):
+            raise ValueError('Invalid task names')
+        return {key: task_name(value) for key, value in data.items()}
+
+    def changed(self):
+        try:
+            stat = self.path.stat()
+            version = stat.st_ino, stat.st_mtime_ns
+        except FileNotFoundError:
+            version = None
+        except OSError:
+            return False
+        if self.version == version:
+            return False
+        try:
+            self.names = self.read()
+        except (OSError, ValueError, RecursionError):
+            return False
+        self.version = version
+        return True
+
+    def apply(self, row):
+        row['canRename'] = True
+        name = self.names.get(task_id(row['id']))
+        if name:
+            row.update(title=name, renamed=True)
+
+    def save(self, uid, name):
+        import fcntl
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with self.path.with_suffix('.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            names = self.read()
+            key = task_id(uid)
+            names.pop(key, None)
+            if name:
+                names[key] = name
+            write_config('task-names', names)
+
+
 def validate(name, cfg):
     if not isinstance(cfg, dict):
         raise ValueError('Expected a configuration object')
@@ -65,13 +132,19 @@ def load_config(name):
     return validate(name, json.loads((config_dir()/(name+'.json')).read_bytes()))
 
 
-def exchange(config, payload=None, etag=''):
+def exchange(config, payload=None, etag='', *, rename=None):
     """No redirects or proxy environment. Never give a renderer credentials."""
     u = urlsplit(validate('reporter' if payload is not None else 'reader', config)['url'])
     typ = http.client.HTTPSConnection if u.scheme == 'https' else http.client.HTTPConnection
     conn = typ(u.hostname, u.port, timeout=5)
     headers = {'Authorization': 'Bearer '+config['token'], 'Accept': 'application/json'}
     body = None
+    path = '/v1/snapshots'
+    if rename is not None:
+        if payload is not None:
+            raise ValueError('Ambiguous operation')
+        path = '/v1/task-name'
+        payload = rename
     if payload is not None:
         body = json.dumps(payload, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
         if len(body) > 2*1024*1024:
@@ -80,7 +153,7 @@ def exchange(config, payload=None, etag=''):
     elif etag:
         headers['If-None-Match'] = etag
     try:
-        conn.request('POST' if body else 'GET', '/v1/snapshots', body, headers)
+        conn.request('POST' if body else 'GET', path, body, headers)
         response = conn.getresponse()
         status = response.status
         raw = response.read(MAX_RESPONSE+1)
@@ -114,7 +187,8 @@ def decode(body, runtime):
             if runtime != 'all' and r['runtime'] != runtime:
                 continue
             detail = dev['details'][uid]
-            if (not all(isinstance(r[k], str) for k in ('runtime','project','title','cwd','start','last'))
+            if (any(type(r.get(field, False)) is not bool for field in ('canRename','renamed')) or
+                not all(isinstance(r[k], str) for k in ('runtime','project','title','cwd','start','last'))
                 or not isinstance(r['count'], int) or not isinstance(r['active'], bool)
                 or not isinstance(detail['nodes'], list) or not isinstance(detail['events'], list)
                 or any(not all(isinstance(n[k], str) for k in ('path','state','last','start','nick','model'))
@@ -128,14 +202,116 @@ def decode(body, runtime):
     return result
 
 
+
+def reporter_here():
+    # Even an unreadable writer config must not silently reveal local transcripts.
+    return (config_dir() / 'reporter.json').exists()
+
+
+def client_settings():
+    if reporter_here():
+        return {'mode': 'server'}
+    if (config_dir() / 'client.json').exists():
+        return load_config('client')
+    return {}
+
+
+def tunnel():
+    """Managed separately from the viewer. Only map the configured exact destination."""
+    try:
+        c = json.loads((config_dir() / 'tunnel.json').read_bytes())
+        if (isinstance(c['host'], str) and c['host'] and
+                all(type(c[k]) is int and 1 <= c[k] <= 65535 for k in ('port','local_port'))):
+            return c
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+
+def endpoint(host, port):
+    import ipaddress
+    if not isinstance(host, str) or type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError('请输入服务器地址和 1 至 65535 之间的端口')
+    host = host.strip().lower()
+    if host.startswith('[') and host.endswith(']') and ':' in host:
+        host = host[1:-1]
+    try:
+        if '%' in host:
+            raise ValueError()
+        ip = ipaddress.ip_address(host)
+        host = str(ip)
+        address = '['+host+']' if ip.version == 6 else host
+    except ValueError:
+        if (not host.isascii() or len(host)>253 or
+            not all(re.fullmatch('[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', p) for p in host.split('.'))):
+            raise ValueError('请填写域名或 IP，不要加协议或路径') from None
+        address = host
+    link = tunnel()
+    if link and host == link['host'] and port == link['port']:
+        return 'http://127.0.0.1:' + str(link['local_port'])
+    if host in ('127.0.0.1','::1'):
+        return 'http://' + address + ':' + str(port)
+    return 'https://' + address + ('' if port == 443 else ':' + str(port))
+
+
+def connection_info():
+    info = dict(host='', port=443, transport='HTTPS', saved=False, reporter=reporter_here())
+    try:
+        url = urlsplit(load_config('reader')['url'])
+        host, port = url.hostname, url.port or (443 if url.scheme=='https' else 80)
+        link = tunnel()
+        if link and host == '127.0.0.1' and url.scheme == 'http' and port == link['local_port']:
+            return dict(info, host=link['host'], port=link['port'], transport='SSH', saved=True)
+        return dict(info, host=host, port=port, transport='HTTPS' if url.scheme=='https' else '本机回环', saved=True)
+    except (OSError, ValueError):
+        return info
+
+
+def reader_for(host, port, token=''):
+    url = endpoint(host, port)
+    if not isinstance(token, str):
+        raise ValueError('查看密钥格式无效')
+    if not token:
+        try:
+            old = load_config('reader')
+        except (OSError, ValueError):
+            old = {}
+        # Never send a saved credential to a different destination.
+        if old.get('url') != url:
+            raise ValueError('新地址需要对应的查看密钥或 reader.json')
+        return old
+    if not re.fullmatch(r'[A-Za-z0-9_-]{43}', token):
+        raise ValueError('请使用 reader.json 内的查看密钥')
+    return {'url':url, 'token':token}
+
+
+def verified_reader(host, port, token=''):
+    reader = reader_for(host, port, token)
+    try:
+        status, body, _ = exchange(reader)
+        if status in (401,403):
+            raise PermissionError()
+        if status != 200:
+            raise OSError()
+        total = len(decode(body, 'all'))
+    except PermissionError:
+        raise ValueError('服务器拒绝了查看密钥，请检查 reader.json') from None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
+        raise ValueError('无法验证服务器，请检查地址、端口、证书或 SSH 隧道') from None
+    return reader, total
+
+
 class ClientStore:
     """Only the network worker performs HTTP. Collection and UI use the last complete result."""
     def __init__(self, local, runtime, settings):
+        self.writer_path = config_dir() / 'reporter.json'
         self.local, self.runtime = local, runtime
         self.mode, self.home = settings['mode'], settings.get('this_device','')
+        if self.mode == 'server' or self.home or reporter_here():
+            self.local, self.mode = None, 'server'
         self.remote = {}
         self.rows = []
         self._signature = None
+        self._last_devices = None
         self.rev = 0
         self._etag = ''
         self._incoming = ('连接中', {})
@@ -144,13 +320,6 @@ class ClientStore:
         self._worker = None
         try:
             self.reader = load_config('reader')
-            if not self.home:
-                try:
-                    writer = load_config('reporter')
-                    if writer['url'] == self.reader['url']:
-                        self.home = writer['device']
-                except (OSError, ValueError):
-                    pass
         except (OSError, ValueError):
             self.reader = None
             self._incoming = ('缺少有效的查看配置', {})
@@ -191,25 +360,24 @@ class ClientStore:
 
     def scan(self):
         rows = []
+        if self.local and self.writer_path.exists():
+            self.local, self.mode = None, 'server'
+            self._signature = None
         if self.local:
             self.local.scan()
         state, devices = self._incoming
         now = time.time()
         signature = (self.local.rev if self.local else 0, state, tuple(
             (key, label, seq, seen, now-seen > 48) for key,(label,seen,seq,_,_) in devices.items()))
-        if self._signature == signature:
+        if self._last_devices is devices and self._signature == signature:
             return
-        local_ids = set()
         if self.local:
             for row in self.local.rows:
-                local_ids.add(task_id(row['id']))
                 rows.append(dict(row, origin='local', deviceLabel='本机'))
         remote = {}
         for key,(label,seen,seq,items,details) in devices.items():
             for row in items:
                 raw = row['id']
-                if key == self.home and raw in local_ids:
-                    continue
                 uid = 'sync.' + key + '.' + raw
                 rows.append(dict(row, id=uid, origin='server', device=key,
                                  deviceLabel=label or key, stale=state!='已同步' or now-seen>48,
@@ -219,6 +387,7 @@ class ClientStore:
         self.rows = sorted(rows, key=lambda r:r['last'], reverse=True)
         self.remote = remote
         self._signature = signature
+        self._last_devices = devices
         self.rev += 1
 
     def detail(self, uid):

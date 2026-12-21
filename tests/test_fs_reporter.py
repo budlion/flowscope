@@ -72,6 +72,8 @@ class ReporterTests(unittest.TestCase):
         self.assertEqual(remote['box'][-1], first['details'])
         self.assertNotIn('HIDDEN', json.dumps(first))
         self.assertEqual([r['runtime'] for r in first['rows']], ['codex', 'claude'])
+        self.assertRegex(first['rows'][0]['title'], r'^Codex · 01-02 12:00 · [a-f0-9]{6}$')
+        self.assertRegex(first['rows'][1]['title'], r'^Claude · 01-01 00:00 · [a-f0-9]{6}$')
         task = first['details'][reporter.task_id('HIDDEN_a')]
         self.assertEqual(len(task['nodes']), 2)
         edge = next(e for e in task['events'] if e['dst'])
@@ -147,6 +149,21 @@ class ReporterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             service.tick(0)
         exchange.assert_not_called()
+
+    def test_quiet_projects_survive_a_busy_runtime(self):
+        with self.log.open('a') as out:
+            for n in range(30):
+                out.write(line('task_started', turn_id=str(n)))
+                out.write(line('task_complete', turn_id=str(n)))
+        store = reporter.monitor.Store()
+        store.scan()
+        payload, omitted = reporter.snapshot(store, 'box', None, False)
+        self.assertIn('claude', {r['runtime'] for r in payload['rows']})
+        self.assertIn('codex', {r['runtime'] for r in payload['rows']})
+        self.assertNotIn('HIDDEN', json.dumps(payload))
+        self.assertLessEqual(len(reporter.encoded(payload)), reporter.MAX_BYTES)
+        self.assertEqual(len(payload['rows']) + omitted, len(store.rows))
+        fs_server.validate(dict(payload,seq=1))
 
     @patch.object(reporter, 'exchange', side_effect=accepted)
     def test_limits(self, exchange):

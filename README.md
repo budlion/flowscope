@@ -8,11 +8,11 @@
 
 [中文说明](README.zh-CN.md) · [Download](https://github.com/budlion/flowscope/releases/latest) · [How it works](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
-FlowScope reads local Codex and Claude Code sessions and draws a live, interactive graph. Select a node to see its activity, follow an arrow to inspect a message, or scrub through the task to revisit a handoff. The current interface is in Simplified Chinese.
+FlowScope turns Codex and Claude Code sessions into a live graph. Read local logs or connect to your private server from Mac, iPhone, iPad or a browser. Select a node to see its activity, follow an arrow to inspect a message, or scrub through the task to revisit a handoff. The current interface is in Simplified Chinese.
 
 ![FlowScope showing a three-level team of eight agents exchanging messages during a simulated search feature rollout](Motion.gif)
 
-*The screenshot and offline demo use synthetic data. Project filters are populated from local working directories.*
+*The preview and offline demo use synthetic data. Local project filters use working directories. The default server view uses aliases.*
 
 ## Try it in a minute
 
@@ -34,13 +34,21 @@ The Mac app, hosted viewer and offline demo open in **总览**. The task view is
 
 Small, fixed-size cells have separate role labels, status text and indicator lights. Changing lines fade in place. Scrubbing and Reduce Motion use immediate updates. The Mac app has a native toolbar, a SwiftUI inspector, ⌘K for task selection and ⌥⌘I for activity.
 
-## Optional sync and hosted Web
+## Connect other devices
 
-[Set up a private server, browser access or local and remote viewing](docs/Sync.md). [Manage a per-user reporter](docs/Service.md) using `./flowscope service start` or `./flowscope service enable --now`. Local viewing works without credentials or a running reporter. The hosted dashboard only displays reported snapshots.
+[Set up private sync and hosted Web](docs/Sync.md) · [Manage the reporter](docs/Service.md) · [iPhone and iPad setup](iPad/README.md)
+
+1. On the computer running Codex or Claude Code, configure the reporter and run `./flowscope service enable --now`. This starts reporting and enables startup at login. The default snapshot omits prompts and working directory paths.
+2. On Mac, press `⌘,` or choose **服务器连接** in the local Web toolbar. Enter the server host and port, import `reader.json`, test and save. A computer with `reporter.json` shows only server snapshots, even during an outage. A separate viewer can combine local and remote tasks with `./flowscope client hybrid`.
+3. On iPhone and iPad, try the built-in offline demo or connect to the hosted Web dashboard for live updates and replay. Use HTTPS or an SSH tunnel running on the phone or tablet. The app reads no local session logs. For touch access without the app, open the hosted page in a mobile browser.
+
+### Name a task
+
+The reporter names each task before uploading metadata. For example, `Codex · 05-21 09:30 · 3f8b61` uses the runtime, start time and a short ID. Open the task chooser and tap the pencil to rename a task. Choose **恢复默认** to reset it. Local names stay on your computer. For shared names the server administrator must enable `--allow-renaming`. All readers can then edit the same names and subsequent reports preserve them. [Details and permissions](docs/Sync.md#4c-name-a-task)
 
 ## Local install
 
-[Mac installer and Claude Code setup](docs/INSTALL.md) · [中文安装指南](INSTALL.zh-CN.md)
+[Mac, iPhone, iPad and Claude Code setup](docs/INSTALL.md) · [Download source](https://github.com/budlion/flowscope/releases/download/v2.5.0/FlowScope-2.5.0-source.zip) · [中文安装指南](INSTALL.zh-CN.md)
 
 Unzip the Mac download and run **Install.command**. Select Claude Code or Codex in the task chooser. Both sources are detected by default. No hooks, API keys or MCP registration are needed to view local logs. Use `FLOWSCOPE_RUNTIME=claude` or `FLOWSCOPE_RUNTIME=codex` for a single-source collector.
 
@@ -49,18 +57,21 @@ Unzip the Mac download and run **Install.command**. Select Claude Code or Codex 
 | Surface | Start here | What to expect |
 | --- | --- | --- |
 | Web | Run the command above or double-click `Web.command` on macOS | Canvas, per-agent activity, tool groups, event replay, detachable windows |
-| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.4.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/download/v2.5.0/FlowScope-2.5.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| iPhone and iPad | [Build for your device](iPad/README.md) or download the [arm64 simulator build](https://github.com/budlion/flowscope/releases/download/v2.5.0/FlowScope-2.5.0-ios-simulator-arm64.zip) | iOS or iPadOS 17+, SwiftUI connection screen, hosted WebKit dashboard and offline demo. Physical devices require signing in Xcode |
 | Claude Code | Optional Install-Claude.command after Mac installation | Local stdio MCP, user scope, Claude logs only |
 | Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
 | Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |
 
-The Mac app is ad hoc signed and **not notarized**. macOS may block a downloaded build. You can [build it from source](CONTRIBUTING.md) or use Web mode. The Git repository contains source and prebuilt HTML. The compiled app is distributed separately under Releases.
+The Mac app uses an ad hoc signature and lacks Apple notarization. macOS may block a downloaded build. You can [build it from source](CONTRIBUTING.md) or use Web mode. The Git repository contains source and prebuilt HTML. The compiled app is distributed separately under Releases.
 
 ## Canvas and playback
 
+On a phone or tablet, drag the background with one finger to pan, tap a hexagon to open its activity, or drag the timeline to scrub. Nodes stay at their original size. On narrow screens the activity panel overlays the canvas. Use the toolbar's **活动面板** button to close it.
+
 On macOS the native toolbar follows system appearance. The canvas theme is independent. The native inspector only polls while open.
 
-Choose **瓷白** for porcelain hexagons or **夜色** for dark mode. The viewer respects reduced motion. Newly received messages travel along directed paths. Tool calls and local progress pulse at the source. Only the offline demo loops sample events.
+On wider screens, choose **瓷白** for porcelain hexagons or **夜色** for dark mode. The viewer respects reduced motion. Newly received messages travel along directed paths. Tool calls and local progress pulse at the source. Only the offline demo loops sample events.
 
 Use **暂停实时** to freeze and **跟随实时** to catch up. Play starts an event-ordered replay. Collapse a subtree with the minus sign at the bottom of a hexagon. Its external traffic rolls up to the visible ancestor. **定位 Agent** expands and centers a node by full path. Solid lines show ownership, dashed lines show other directions of communication.
 
@@ -84,7 +95,7 @@ Keyboard shortcuts work when the canvas page has focus. Click an empty part of t
 
 ## Before connecting real sessions
 
-The collector reads `sessions/**/rollout-*.jsonl` and `session_index.jsonl` under the Codex home directory, plus transcripts and subagent metadata in the Claude Code projects directory under `CLAUDE_CONFIG_DIR` (default `~/.claude`). It does not change those logs. Project filters affect display only. Anyone with access to the viewer or its MCP tools may see session titles, paths, progress text and messages. Do not share the live URL. See [security and privacy](SECURITY.md).
+In local mode the collector reads `sessions/**/rollout-*.jsonl` and `session_index.jsonl` under the Codex home directory, plus transcripts and subagent metadata in the Claude Code projects directory under `CLAUDE_CONFIG_DIR` (default `~/.claude`). It does not change those logs. Project filters affect display only. Anyone with access to the viewer or its MCP tools may see session titles, paths, progress text and messages. Do not share the live URL. See [security and privacy](SECURITY.md).
 
 Log formats vary. Encrypted messages can show a sender, recipient and timestamp without a readable body. Missing records can leave gaps. FlowScope cannot automatically access hosted Codex tasks.
 

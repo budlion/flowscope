@@ -672,3 +672,126 @@ header #swarm {
     animation: none !important;
   }
 }
+
+#serverSettings[hidden], .settings:not([open]) { display:none }
+.settings {
+  color-scheme: dark;
+  color: #edf5fc;
+  background: #1f2935f7;
+  border: 1px solid #ffffff36;
+  border-radius: 23px;
+  padding: 24px;
+  width: min(444px, calc(100vw - 24px));
+  box-shadow: 0 18px 75px #00111c40, inset 0 1px 1px #ffffff44;
+}
+.rack .settings { color-scheme: light; color:#213c39; background:#f9fbfaf7 }
+.settings::backdrop { background: #05142340; backdrop-filter: blur(5px) }
+.settings h2 { margin:0 0 6px; font-size:20px; letter-spacing:-.3px }
+.settings p, .settings output { font-size:13px; line-height:1.55; margin:0; opacity:.86 }
+.settings output { display:block; margin:12px 0; min-height:21px }
+.settings output.invalid { color:#fc8c79 }
+.rack .settings output.invalid { color:#ac291e }
+.settings label { display:block; margin-top:16px; font-weight:550; font-size:13px; min-width:0 }
+.settings input:not([hidden]) {
+  display:block; width:100%; margin-top:6px; padding:10px;
+  border:1px solid #8295a352; background:#8099a213; font-weight:400;
+}
+.settings button { background: #8395991f; font-size:13px; border-radius:18px; padding:8px 12px }
+.settings button:hover { filter:brightness(1.1); border-color:#809b9d66 }
+.settings #serverImport { margin-top:10px }
+.settings :is(#serverSave, #renameSave) { background:#127669; color:white; font-weight:600 }
+.settings button:disabled { opacity:.5; cursor:default }
+.serverFields { display:grid; grid-template-columns: minmax(0,1fr) 88px; gap:12px }
+.serverButtons { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+@media (prefers-reduced-motion: no-preference) {
+  .settings[open] { animation: serverIn .18s ease-out }
+  @keyframes serverIn { from { opacity:0; transform:translateY(6px) } }
+}
+
+.taskTitle, .taskItem { display:flex; align-items:center; min-width:0; gap:4px }
+.taskTitle { margin-bottom:4px }
+#heading { margin:0; min-width:0 }
+#tasks .openTask { flex:1; min-width:0 }
+#tasks .pencil, #renameTask {
+  flex:none; width:36px; height:36px; padding:0; border-radius:50%;
+  position:relative; color:var(--cyan); background:#8ca69e1c;
+  pointer-events:auto; text-align:center;
+}
+#tasks .pencil:hover, #renameTask:hover { background:#8ca69e38 }
+.settings { max-height:90dvh; overflow-y:auto }
+#rename .serverButtons { gap:4px }
+#rename .serverButtons button { padding-inline:11px }
+#rename .serverButtons #restoreName { background:transparent; color:var(--cyan); padding-inline:2px }
+@media (pointer:coarse) {
+  button, select, input, summary { touch-action:manipulation }
+  input, select, dialog.settings input { font-size:16px }
+  header #pop { display:none }
+  header .badge { white-space:nowrap; max-width:none }
+  .rack header, .rack footer {
+    background:#fafcfbf5;
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
+  #task, header #toggle, #finish, #serverSettings, #modes button,
+  #dock nav button, .settings button, .settings input, #chooser select, #search,
+  footer button, .actions button, .actions select, #tasks .pencil, #renameTask {
+    min-height:44px; min-width:44px
+  }
+  .overview #clusterTabs button { width:44px; height:44px }
+  .overview #clusterTabs { bottom:108px }
+  #chooser { max-height:calc(100dvh - 82px); overscroll-behavior:contain }
+  #dock #feed { overscroll-behavior:contain }
+  #scrub, #tick { touch-action:none; min-height:44px }
+  #now { padding-inline:13px }
+}
+@media (pointer:coarse) and (max-width:1050px) {
+  header .logo, header strong, header .divider { display:none }
+  header { gap:5px; padding:0 10px }
+  header #task { max-width:28vw; padding-inline:6px }
+  header #task b { min-width:0 }
+  .overview .actions { bottom:91px; right:12px }
+  .overview #clusterTabs { bottom:96px; left:12px }
+  #now { bottom:153px; max-width:94vw }
+}
+@media (max-width:650px) {
+  header .badge, header .logo, header .divider, header #finish { display:none }
+  header { padding-inline:6px; gap:3px }
+  header #task { flex:1; min-width:0; max-width:unset; padding-inline:4px; gap:3px }
+  header .space { display:none }
+  header #modes { flex:none; padding:2px }
+  header #modes button { padding:3px 6px }
+  header form { flex:none; margin:0 }
+  header form button { width:40px; height:44px }
+  #title { top:75px; left:14px; right:14px; max-width:none }
+  #heading { font-size:17px }
+  #title .mono { font-size:10px; gap:4px }
+  #start { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  #chooser { left:8px; width:calc(100vw - 16px); padding:12px; z-index:7 }
+  #dock, .overview #dock { top:68px; bottom:88px; width:calc(100vw - 20px); z-index:5 }
+  footer, .rack footer { gap:0; left:6px; right:6px; padding-inline:4px }
+  footer button, footer #live { padding-inline:3px; white-space:nowrap }
+  footer #scrub { min-width:32px; margin-inline:4px }
+  footer #live { min-width:42px }
+  .overview #clusterTabs { left:7px; gap:1px }
+  .overview .actions { right:7px; gap:0 }
+  .overview .actions #tools, .overview .actions .divider { display:none }
+  .overview #locate { width:86px; font-size:13px; padding-inline:4px }
+  #now .cut { flex:1 }
+  #now b { max-width:31vw }
+  #empty { left:10%; right:10% }
+  dialog.settings { padding:18px }
+}
+@media (max-width:374px) {
+  .overview #clusterTabs button { width:36px }
+  .overview #locate { width:76px }
+  #stepBack, #stepNext { min-width:35px }
+}
+@media (max-height:520px) {
+  header { height:52px }
+  #title { top:58px }
+  #title .mono, #signals, #now, #legend { display:none }
+  footer, .rack footer { bottom:4px; height:54px }
+  .overview #clusterTabs, .overview .actions, .actions { bottom:64px }
+  #chooser, #dock, .overview #dock { top:56px; bottom:60px; max-height:none }
+  #chooser { bottom:6px }
+}

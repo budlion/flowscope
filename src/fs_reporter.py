@@ -12,7 +12,8 @@ import monitor
 from fs_sync import DEVICE, config_dir, exchange, load_config, task_id, write_config
 
 
-MAX_ROWS = 20
+RECENT_ROWS = 20
+MAX_ROWS = 128
 MAX_NODES = 128
 MAX_EVENTS = 300
 MAX_BYTES = 2 * 1024 * 1024
@@ -46,6 +47,14 @@ def project_paths(paths):
     return {os.path.normpath(p) for p in paths}
 
 
+def default_title(row, uid):
+    # Reproducible across retries, even when agents join the task later.
+    runtime = 'Claude' if row['runtime'] == 'claude' else 'Codex'
+    start = stamp(row['start'])
+    when = start[5:10] + ' ' + start[11:16] if start else '任务'
+    return f'{runtime} · {when} · {uid[:6]}'
+
+
 def task_snapshot(row, detail, include_content, budget):
     """Project an allowlist of fields. Labels do not depend on discovery order."""
     uid = task_id(row["id"])
@@ -67,7 +76,7 @@ def task_snapshot(row, detail, include_content, budget):
         return aliases[path]
 
     out = dict(id=uid, runtime=row['runtime'], project=project, cwd=project,
-               title=content(row['title']) if include_content else '任务 ' + uid[:8],
+               title=(content(row['title']).strip() if include_content else '') or default_title(row, uid),
                start=stamp(row['start']), last=stamp(row['last']),
                count=row['count'], active=row['active'], truncated=False)
     nodes, events = [], []
@@ -112,16 +121,31 @@ def task_snapshot(row, detail, include_content, budget):
 def snapshot(store, device, projects, include_content):
     result = dict(device=device, rows=[], details={})
     left = MAX_BYTES - 256
-    eligible = 0
-    for row in store.rows:
-        if projects is not None and os.path.normpath(row["cwd"]) not in projects:
-            continue
-        eligible += 1
-        if len(result["rows"]) >= MAX_ROWS or left < 2048:
-            continue
+    rows = [r for r in store.rows if projects is None or os.path.normpath(r["cwd"]) in projects]
+    eligible = len(rows)
+    # Keep the opt-in content window unchanged. In metadata mode, reserve room
+    # for quieter projects and runtimes even when one workspace is very busy.
+    candidates = {}
+    if not include_content:
+        seen = set()
+        for row in rows:
+            group = row['runtime'], row['cwd']
+            if group not in seen:
+                seen.add(group)
+                candidates[row['id']] = row
+        for row in rows:
+            if row['active']:
+                candidates[row['id']] = row
+    for row in rows[:RECENT_ROWS]:
+        candidates[row['id']] = row
+    selected = list(candidates.values())[:MAX_ROWS]
+    for index, row in enumerate(selected):
+        if left < 2048:
+            break
+        reserve = 0 if include_content else 4096 * (len(selected)-index-1)
         try:
             task = task_snapshot(row, store.detail(row["id"]), include_content,
-                                 min(384 * 1024, left))
+                                 min(384 * 1024, left - reserve))
         except (ValueError, KeyError, TypeError, AttributeError):
             # A malformed task should not prevent others from reporting.
             continue
@@ -131,6 +155,7 @@ def snapshot(store, device, projects, include_content):
         result['rows'].append(entry)
         result['details'][entry['id']] = data
         left -= len(encoded(entry)) + len(encoded(data)) + len(entry['id']) + 8
+    result['rows'].sort(key=lambda r:r['last'],reverse=True)
     return result, eligible - len(result['rows'])
 
 

@@ -2,6 +2,7 @@ import WebKit
 import Combine
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 struct TaskRow:Decodable,Identifiable {
     let id,project,cwd,title,start,last,runtime:String
@@ -42,8 +43,9 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
 @MainActor final class Monitor:ObservableObject {
     @Published var data=Snapshot(rev:0,rows:[],nodes:[],events:[])
     @Published var selected=""
-    @Published var status="正在读取本地会话…"
+    @Published var status="正在连接数据源…"
     @Published var url=""
+    @Published var sourceGeneration=0
     @Published var runtime=""
     @Published var directory=""
     @Published var multi=false
@@ -53,8 +55,9 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
     @Published var highlighted:Event?
     let remote:Bool = {
         let env=ProcessInfo.processInfo.environment
-        if !(env["FLOWSCOPE_SSH"] ?? "").isEmpty {return true}
         let dir=URL(fileURLWithPath:env["FLOWSCOPE_CONFIG_DIR"] ?? NSHomeDirectory()+"/.config/flowscope")
+        if FileManager.default.fileExists(atPath:dir.appendingPathComponent("reporter.json").path) {return false}
+        if !(env["FLOWSCOPE_SSH"] ?? "").isEmpty {return true}
         if let b=try? Data(contentsOf:dir.appendingPathComponent("client.json")),
            let c=try? JSONDecoder().decode([String:String].self,from:b) {return c["mode"]=="ssh"}
         return FileManager.default.fileExists(atPath:dir.appendingPathComponent("ssh-host").path)
@@ -388,7 +391,151 @@ struct FlowCanvas:NSViewRepresentable {
     }
 }
 
+private struct ServerInfo: Decodable {
+    let host, transport: String
+    let port: Int
+    let reporter, saved: Bool
+}
+
+private struct ServerForm: View {
+    @ObservedObject var monitor: Monitor
+    @Environment(\.dismiss) private var dismiss
+    @State private var address = ""
+    @State private var port = "443"
+    @State private var key = ""
+    @State private var message = ""
+    @State private var success = false
+    @State private var working = false
+    @State private var current: ServerInfo?
+    @State private var operation: Task<Void, Never>?
+    private var same: Bool {
+        current?.saved == true && current?.host == address.lowercased() && current?.port == Int(port)
+    }
+    private var transport: String {
+        if same { return current?.transport ?? "HTTPS" }
+        return ["127.0.0.1", "::1"].contains(address) ? "本机回环" : "HTTPS"
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 17) {
+            HStack(spacing: 12) {
+                Image(systemName:"server.rack").font(.title).foregroundStyle(.tint)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("服务器连接").font(.title2.bold())
+                    Text(current?.reporter == true ? "本机已配置上报，仅显示服务器收到的快照。" : "使用查看密钥连接 FlowScope 服务器。")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading) {
+                        Text("服务器地址")
+                        TextField("域名或 IP", text:$address)
+                    }
+                    VStack(alignment: .leading) {
+                        Text("服务端口")
+                        TextField("443", text:$port).monospacedDigit()
+                    }.frame(width:92)
+                }
+                Label(transport == "SSH" ? "通过本机 SSH 隧道访问此地址" : "连接方式 · " + transport,
+                      systemImage:transport == "SSH" ? "lock.shield" : "network")
+                    .font(.caption).foregroundStyle(.secondary)
+                Divider()
+                Text("查看密钥")
+                HStack {
+                    SecureField(same ? "留空使用已保存的密钥" : "reader.json 中的 token", text:$key)
+                    Button("导入文件…") { importKey() }
+                }
+            }.textFieldStyle(.roundedBorder).controlSize(.large).disabled(working)
+            HStack {
+                if working { ProgressView().controlSize(.small) }
+                if !message.isEmpty {
+                    Label(message, systemImage:success ? "checkmark.circle.fill":"exclamationmark.circle")
+                        .foregroundStyle(success ? Color.green : Color.orange).font(.callout).fixedSize(horizontal:false,vertical:true)
+                } else {
+                    Text("更改查看地址不会修改上报目的地。").font(.callout).foregroundStyle(.secondary)
+                }
+            }.frame(minHeight:22)
+            HStack {
+                Button("测试连接") { connect(false) }.disabled(working)
+                Spacer()
+                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction).disabled(working)
+                Button("连接并保存") { connect(true) }.keyboardShortcut(.defaultAction).disabled(working)
+            }
+        }
+        .padding(25).frame(width:470)
+        .interactiveDismissDisabled(working)
+        .task {
+            working=true
+            defer { working=false }
+            do {
+                let data = try await request(nil)
+                let info = try JSONDecoder().decode(ServerInfo.self, from:data)
+                current=info
+                address=info.host
+                port=String(info.port)
+            } catch { message="当前连接不支持配置，请检查采集器。" }
+        }
+        .onChange(of:address) { _,_ in message="" }
+        .onChange(of:port) { _,_ in message="" }
+        .onChange(of:key) { _,_ in message="" }
+        .onDisappear { operation?.cancel(); key="" }
+    }
+    private func importKey() {
+        let panel=NSOpenPanel()
+        panel.allowedContentTypes=[.json]
+        panel.canChooseDirectories=false
+        guard panel.runModal() == .OK, let url=panel.url else {return}
+        guard let size=try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize, size<=8192,
+              let data=try? Data(contentsOf:url),
+              let json=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+              json["device"] == nil, let token=json["token"] as? String, token.count==43
+        else { success=false; message="请选择查看端 reader.json，无需上报密钥。";return }
+        key=token
+    }
+    private func request(_ body: Data?) async throws -> Data {
+        guard !monitor.url.isEmpty, let url=URL(string:monitor.url+"connection") else {throw URLError(.badURL)}
+        var request=URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:10)
+        request.setValue("settings",forHTTPHeaderField:"X-FlowScope")
+        if let body {
+            request.httpMethod="POST"
+            request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+            request.httpBody=body
+        }
+        let (data, _)=try await URLSession.shared.data(for:request)
+        return data
+    }
+    private func connect(_ save:Bool) {
+        guard let number=Int(port), (1...65535).contains(number), !address.isEmpty else {
+            success=false; message="请输入服务器地址和有效端口。";return
+        }
+        working=true; success=false; message=""
+        operation = Task {
+            defer { working=false }
+            do {
+                let body=try JSONSerialization.data(withJSONObject:["host":address,"port":number,"token":key,"save":save])
+                let data=try await request(body)
+                let result=try JSONSerialization.jsonObject(with:data) as? [String:Any]
+                if Task.isCancelled {return}
+                guard let count=result?["devices"] as? Int else {
+                    message=result?["error"] as? String ?? "连接失败，原配置未变。"; return
+                }
+                success=true;message="已连接，收到 \(count) 台设备的快照。"
+                if save {
+                    monitor.pick("")
+                    monitor.releaseSnapshot()
+                    monitor.sourceGeneration += 1
+                    monitor.status="正在同步服务器…"
+                    monitor.directory="";monitor.query=""
+                    dismiss()
+                }
+            } catch { message="无法连接，请检查服务器或 SSH 隧道。" }
+        }
+    }
+}
+
 struct Studio:View {
+    @State private var showServer = false
     @StateObject private var m=Monitor()
     @StateObject private var bridge=CanvasBridge()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -399,7 +546,7 @@ struct Studio:View {
             if inspector && !m.url.isEmpty {
                 Dashboard(m:m)
             } else if !m.url.isEmpty, let url=URL(string:m.url+(bridge.mode == .task ? "#task":"")) {
-                FlowCanvas(url:url,bridge:bridge)
+                FlowCanvas(url:url,bridge:bridge).id(m.sourceGeneration)
             } else {
                 VStack(spacing:16){ProgressView();Text(m.status)}
                     .frame(maxWidth:.infinity,maxHeight:.infinity)
@@ -461,11 +608,18 @@ struct Studio:View {
                 }
                 #endif
                 ToolbarItem(placement:.primaryAction) {
+                    Button("服务器连接",systemImage:"server.rack") {showServer=true}
+                        .keyboardShortcut(",",modifiers:.command)
+                        .disabled(m.url.isEmpty || m.remote)
+                        .help("服务器地址、端口和查看密钥 (⌘,)")
+                }
+                ToolbarItem(placement:.primaryAction) {
                     Button("打开 Web",systemImage:"safari") {
                         if let url=URL(string:m.url) {NSWorkspace.shared.open(url)}
                     }.disabled(m.url.isEmpty).help("在浏览器中打开")
                 }
             }
+            .sheet(isPresented:$showServer) { ServerForm(monitor:m) }
             .task { await m.start() }
             .onDisappear { m.stop() }
     }

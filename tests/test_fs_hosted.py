@@ -32,8 +32,8 @@ class HostedTest(unittest.TestCase):
             self.addCleanup(guard.stop)
         self.start()
 
-    def start(self, origin=None):
-        self.server = fs_server.SyncServer(self.db, 0, origin)
+    def start(self, origin=None, allow_renaming=False):
+        self.server = fs_server.SyncServer(self.db, 0, origin, allow_renaming=allow_renaming)
         self.origin = self.server.web.origin
         self.addCleanup(self.server.server_close)
         worker = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
@@ -129,6 +129,40 @@ class HostedTest(unittest.TestCase):
             cookie = h["Set-Cookie"].split(";")[0]
             self.assertEqual(self.request("/view/?", Cookie=cookie)[0], 401)
 
+    def test_authenticated_rename_updates_all_viewers(self):
+        path = "/view/task-name"
+        change = json.dumps(dict(id="sync.station.t", name="检查新布局"))
+        headers = {"X-FlowScope": "rename", "Content-Type": "application/json"}
+        cookie = self.login().split(";")[0]
+        self.assertEqual(self.request(path, change, Origin=self.origin, Cookie=cookie, **headers)[0], 403)
+        self.start(allow_renaming=True)
+        row = dict(id="t", runtime="codex", title="默认", project="", active=True,
+                   cwd="", start="", last="", count=1)
+        agent = dict(path="/root", tools=0, state="运行中", start="", last="", nick="", model="")
+        packet = dict(device="station", seq=1, rows=[row], details={"t": dict(nodes=[agent], events=[])})
+        self.assertEqual(self.request("/v1/snapshots", json.dumps(packet), **{
+            "Authorization": "Bearer " + self.writer, "Content-Type": "application/json"})[0], 200)
+        viewer = self.login().split(";")[0]
+        editor = self.login().split(";")[0]
+        url = "/view/?%40all%3A"
+        tag = self.request(url, Cookie=viewer)[1]["ETag"]
+        self.assertEqual(self.request(path, change, Origin=self.origin, **headers)[0], 401)
+        self.assertEqual(self.request(path, change, Cookie=editor, Origin=self.origin)[0], 403)
+        self.assertEqual(self.request(path, change, Cookie=editor, **headers)[0], 403)
+        self.assertEqual(self.request(path, change, Cookie=editor, Origin="https://wrong.invalid", **headers)[0], 403)
+        headers.update(Origin=self.origin, Cookie=editor)
+        self.assertEqual(self.request(path, change, **headers)[0], 200)
+        status, h, raw = self.request(url, Cookie=viewer, **{"If-None-Match": tag})
+        self.assertEqual(status, 200)
+        self.assertNotEqual(h["ETag"], tag)
+        task = json.loads(raw)["rows"][0]
+        self.assertEqual(task["title"], "检查新布局")
+        self.assertTrue(task["renamed"] and task["canRename"])
+        api = self.request("/v1/snapshots", Authorization="Bearer " + self.reader)
+        self.assertEqual(json.loads(api[2])["devices"][0]["rows"][0]["title"], task["title"])
+        fs_server.rotate_reader(self.root)
+        self.assertEqual(self.request(path, change, **headers)[0], 401)
+
     def test_session_limit(self):
         with patch.object(fs_hosted, "MAX_SESSIONS", 2):
             oldest = self.login().split(";")[0]
@@ -142,6 +176,13 @@ class HostedTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fs_hosted.external_origin(bad)
         self.start("https://sync.example.org")
+        via = {"Host": "sync.example.org", "X-Forwarded-Proto": "http"}
+        code, headers, page = self.request("/", **via)
+        self.assertEqual((code, headers.get("Location"), page), (308, self.origin + "/", b""))
+        self.assertEqual(self.request("/login", b"", **via)[0], 403)
+        self.assertEqual(self.request("/v1/snapshots", **via)[0], 403)
+        via["X-Forwarded-Proto"] = "https"
+        self.assertIn("Strict-Transport-Security", self.request("/", **via)[1])
         self.assertEqual(self.request("/")[0], 403)
         self.assertIn("; Secure", self.login(Host="sync.example.org"))
 

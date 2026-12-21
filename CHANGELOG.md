@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.0
+
+- Connect from iPhone and iPad using the SwiftUI app or a mobile browser. The app includes the offline demo and uses the hosted Web dashboard for live updates and replay.
+- Verify and save a server host, port and reader key from Mac (`⌘,`), local Web or `./flowscope client server --host … --port … --reader …`.
+- View only reported snapshots on a computer with `reporter.json`. A server outage never switches that viewer to local logs. Hybrid mode remains available on a separate viewer.
+- Give tasks stable names before upload without using prompts or paths in metadata mode. Select up to 128 tasks per metadata snapshot across projects and runtimes. Content sharing stays opt-in and capped at 20 recent tasks. The 2 MiB cap still applies.
+- Edit or reset local names without touching the logs. Start the server with `--allow-renaming` to let all readers edit shared names that persist across subsequent reports.
+
+**Upgrading from the last public release (2.2.0).** This release includes the 2.3 and 2.4 changes below. Reinstall the Mac app and any Codex plugin, and redeploy direct SSH with `Remote.command` if used. For an existing private sync installation, back up the stopped server database and private configuration, restart the updated server with the same configuration directory, then restart reporters and viewers. Import the reader on each reporting computer used for viewing. See [sync and migration](docs/Sync.md) and [installation and checksum verification](docs/INSTALL.md). Physical iPhone and iPad installs require Xcode signing.
+
 ## 2.4.0
 
 - Put up to four tasks on one canvas with per-task activity, a shared timeline, fixed 142 × 164 CSS pixel hit areas and independently animated text lines.

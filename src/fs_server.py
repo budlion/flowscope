@@ -2,6 +2,7 @@
 import argparse
 import sys
 from contextlib import closing
+from functools import partial
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -20,11 +21,16 @@ MAX_DEVICES = 8
 MAX_SEQ = 2**63 - 1
 DEVICE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 PATH = "/v1/snapshots"
+NAME_PATH = "/v1/task-name"
+MAX_NAMES = 512  # Per device. Keep active rows first when dropping old aliases.
 
-# The empty device ID is reserved for the read-only credential.
+# The empty device ID is reserved for the reader credential.
 SCHEMA = """CREATE TABLE peers(
     device TEXT PRIMARY KEY, label TEXT NOT NULL, key_hash BLOB UNIQUE NOT NULL,
     seq INTEGER NOT NULL DEFAULT 0, digest BLOB, validator BLOB, packet BLOB
+)"""
+NAME_SCHEMA = """CREATE TABLE IF NOT EXISTS task_names(
+    device TEXT NOT NULL, uid TEXT NOT NULL, name TEXT NOT NULL, UNIQUE(device,uid)
 )"""
 
 
@@ -87,8 +93,10 @@ def revoke_device(root, device):
     if not DEVICE_ID.fullmatch(device):
         raise ValueError("Invalid device ID")
     with closing(connect(root / "server.sqlite3")) as db, db:
+        db.execute(NAME_SCHEMA)  # An older relay may not have been restarted yet.
         if not db.execute("DELETE FROM peers WHERE device=?", (device,)).rowcount:
             raise ValueError("Unknown device")
+        db.execute("DELETE FROM task_names WHERE device=?", (device,))
 
 
 def rotate_reader(root, port=PORT):
@@ -189,31 +197,84 @@ def publish(db, device, key, raw):
     return 200, {"seq": seq}
 
 
-def read_all(db, key, previous):
+def rename_task(db, key, raw):
+    from fs_sync import task_name
+    data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+    require(isinstance(data, dict) and set(data) == {"id", "name"} and isinstance(data["id"], str))
+    match = re.fullmatch(r"sync\.([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_.-]{1,256})", data["id"])
+    require(match)
+    device, uid = match.groups()
+    name = task_name(data["name"])
+    # Recheck the reader and task with writers excluded. The reporter packet,
+    # digest, sequence and heartbeat must stay intact for idempotent retries.
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM peers WHERE device='' AND key_hash=?", (key,)).fetchone():
+            return 401
+        row = db.execute("SELECT packet FROM peers WHERE device=? AND seq>0", (device,)).fetchone()
+        if not row:
+            return 404
+        active = tuple(json.loads(row[0])["details"])
+        if uid not in active:
+            return 404
+        if name:
+            db.execute("INSERT OR REPLACE INTO task_names(device,uid,name) VALUES (?,?,?)",
+                       (device, uid, name))
+            slots = ",".join("?" for _ in active)
+            db.execute(f"""DELETE FROM task_names WHERE rowid IN (
+                SELECT rowid FROM task_names WHERE device=?
+                ORDER BY uid IN ({slots}) DESC, rowid DESC LIMIT -1 OFFSET ?)""",
+                       (device, *active, MAX_NAMES))
+        else:
+            db.execute("DELETE FROM task_names WHERE device=? AND uid=?", (device, uid))
+        db.execute("UPDATE peers SET validator=? WHERE device=?", (secrets.token_bytes(32), device))
+    return 200
+
+
+def project_names(packet, names, allow_renaming):
+    if not names and not allow_renaming:
+        return packet
+    snapshot = json.loads(packet)
+    for row in snapshot["rows"]:
+        if allow_renaming:
+            row["canRename"] = True
+        if row["id"] in names:
+            row.update(title=names[row["id"]], renamed=True)
+    return encode(snapshot)
+
+
+def read_all(db, key, previous, *, allow_renaming=False):
     # The tag and bodies must come from the same database snapshot. A cache hit
     # never deserializes packets. Release SQLite before writing to a slow client.
     with db:
         db.execute("BEGIN")
         if not db.execute("SELECT 1 FROM peers WHERE device='' AND key_hash=?", (key,)).fetchone():
             return 401, None, None
-        tag = '"' + sha256(b"".join(d for d, in db.execute(
+        tag = '"' + sha256(bytes([allow_renaming]) + b"".join(d for d, in db.execute(
             "SELECT validator FROM peers WHERE seq>0 ORDER BY device"))).hexdigest() + '"'
         if tag == previous:
             return 304, None, tag
-        packets = db.execute("SELECT packet FROM peers WHERE seq>0 ORDER BY device")
-        return 200, b'{"devices":[' + b",".join(packet for packet, in packets) + b"]}", tag
+        packets = db.execute("SELECT device, packet FROM peers WHERE seq>0 ORDER BY device").fetchall()
+        names = {}
+        for device, uid, name in db.execute("SELECT device,uid,name FROM task_names"):
+            names.setdefault(device, {})[uid] = name
+    result = (project_names(packet, names.get(device, {}), allow_renaming) for device, packet in packets)
+    return 200, b'{"devices":[' + b",".join(result) + b"]}", tag
 
 
 class SyncServer(ThreadingHTTPServer):
-    def __init__(self, database, port=PORT, web_origin=None):
+    def __init__(self, database, port=PORT, web_origin=None, allow_renaming=False):
         if __name__ == "__main__":
             sys.path.insert(0, str(Path(__file__).resolve().parent))
         from fs_hosted import Hosted, external_origin
         origin = external_origin(web_origin)
         self.database = database
+        self.allow_renaming = allow_renaming
+        self.read_all = partial(read_all, allow_renaming=allow_renaming)
         with closing(connect(database)) as db:
             if db.execute("SELECT 1 FROM peers WHERE device=''").fetchone() is None:
                 raise ValueError("Initialize the server first")
+            db.execute(NAME_SCHEMA)
         self.slots = threading.BoundedSemaphore(8)
         self.lock = threading.Lock()
         self.requests = {}
@@ -266,9 +327,38 @@ class Handler(BaseHTTPRequestHandler):
         if body:
             self.wfile.write(body)
 
+    def json_body(self, limit):
+        if len(self.headers.get_all("Content-Type", [])) != 1 or self.headers.get_content_type() != "application/json":
+            return 415, None
+        lengths = self.headers.get_all("Content-Length", [])
+        if len(lengths) != 1 or not re.fullmatch("[0-9]{1,12}", lengths[0]):
+            return 411, None
+        size = int(lengths[0])
+        if size > limit:
+            return 413, None
+        raw = self.rfile.read(size)
+        require(len(raw) == size)
+        return None, raw
+
+    def rename(self, db, key):
+        if not self.server.allow_renaming:
+            return 403
+        if not key:
+            return 401
+        if not self.server.allowed("task:rename"):
+            return 429
+        error, raw = self.json_body(4096)
+        return error or rename_task(db, key, raw)
+
     def serve(self):
-        if self.path != PATH:
-            return self.server.web.route(self, connect, read_all)
+        # Only a trusted reverse proxy may reach this loopback process. Keep
+        # insecure requests away from the sign-in form and the API.
+        if self.server.web.secure and self.headers.get_all("X-Forwarded-Proto", ["https"]) != ["https"]:
+            if self.command == "GET" and self.path == "/" and self.headers.get("Host") == self.server.web.host:
+                return self.server.web.reply(self, 308, location=self.server.web.origin + "/")
+            return self.reply(403)
+        if self.path not in (PATH, NAME_PATH):
+            return self.server.web.route(self, connect, self.server.read_all)
         if "Origin" in self.headers or "Transfer-Encoding" in self.headers:
             return self.reply(403)
         auth = self.headers.get_all("Authorization", [])
@@ -281,22 +371,19 @@ class Handler(BaseHTTPRequestHandler):
             if not account:
                 return self.reply(401)
             device = account[0]
+            if self.path == NAME_PATH:
+                if device or not writing:
+                    return self.reply(403)
+                return self.reply(self.rename(db, key), {})
             if bool(device) != writing:
                 return self.reply(403)
             if not self.server.allowed(device):
                 return self.reply(429)
             if not writing:
-                return self.reply(*read_all(db, key, self.headers.get("If-None-Match")))
-            if self.headers.get_content_type() != "application/json":
-                return self.reply(415)
-            lengths = self.headers.get_all("Content-Length", [])
-            if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,12}", lengths[0]):
-                return self.reply(411)
-            size = int(lengths[0])
-            if size > MAX_BODY:
-                return self.reply(413)
-            raw = self.rfile.read(size)
-            require(len(raw) == size)
+                return self.reply(*self.server.read_all(db, key, self.headers.get("If-None-Match")))
+            error, raw = self.json_body(MAX_BODY)
+            if error:
+                return self.reply(error)
             return self.reply(*publish(db, device, key, raw))
 
     def do_GET(self):
@@ -319,6 +406,8 @@ def main(argv=None):
         sub = commands.add_parser(action)
         if action == "serve":
             sub.add_argument("--web-origin", help="HTTPS origin, requires trusted reverse proxy")
+            sub.add_argument("--allow-renaming", action="store_true",
+                             help="Allow authenticated readers to change shared task display names")
         if action != "revoke-device":
             sub.add_argument("--port", type=int, default=PORT)
         if action in ("init", "add-device", "revoke-device"):
@@ -342,7 +431,7 @@ def main(argv=None):
                                   init=args.command == "init"):
                 print("Created", path)
             return
-        with SyncServer(root / "server.sqlite3", args.port, args.web_origin) as server:
+        with SyncServer(root / "server.sqlite3", args.port, args.web_origin, args.allow_renaming) as server:
             print(f"FlowScope Web {server.web.origin}/", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:

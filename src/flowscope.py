@@ -13,6 +13,8 @@ def setup(action, args):
     if action == 'client':
         p.add_argument('mode', choices=[*sync.MODES,'status'])
         p.add_argument('--reader', type=Path, help='Import the reader credential JSON')
+        p.add_argument('--host', help='Server name or IP without a URL scheme')
+        p.add_argument('--port', type=int, help='Server port (default 443)')
         p.add_argument('--this-device', help='Device ID of this machine on the server')
     else:
         p.add_argument('reporter', type=Path, help='Import reporter-DEVICE.json')
@@ -20,6 +22,27 @@ def setup(action, args):
         p.add_argument('--include-content', action='store_true')
     p.add_argument('--url', help='Override origin for the imported credential')
     opts = p.parse_args(args)
+    if action=='client':
+        if opts.host is not None or opts.port is not None:
+            if not opts.host or opts.url or opts.mode != 'server':
+                p.error('Use client server --host NAME [--port PORT] without --url')
+            cfg = json.loads(opts.reader.read_bytes()) if opts.reader else {}
+            if not isinstance(cfg,dict) or 'device' in cfg:
+                p.error('Expected a reader credential')
+            reader, total = sync.verified_reader(opts.host, opts.port if opts.port is not None else 443, cfg.get('token',''))
+            sync.write_config('reader',reader)
+            sync.write_config('client',{'mode':'server'})
+            print('Client: server, devices:',total)
+            return 0
+        if sync.reporter_here():
+            if opts.mode=='status':
+                print('server')
+                return 0
+            if opts.mode in ('local','ssh'):
+                p.error('This computer is configured as a reporter. Use server mode.')
+            opts.mode='server'
+        if opts.mode=='hybrid' and opts.this_device:
+            opts.mode='server'
     if action=='client' and opts.mode in ('status','local','ssh'):
         if opts.mode=='status':
             path = sync.config_dir()/'client.json'
@@ -34,6 +57,8 @@ def setup(action, args):
     if not isinstance(cfg,dict) or (name=='reader' and 'device' in cfg):
         p.error('Use the correct reader or reporter credential file')
     if opts.url:
+        if action == 'client' and not opts.reader and opts.url.rstrip('/') != cfg.get('url'):
+            p.error('Provide the reader credential for the new server')
         cfg['url'] = opts.url
     sync.validate(name,cfg)
     if name=='reader':

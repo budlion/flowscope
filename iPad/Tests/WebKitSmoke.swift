@@ -1,0 +1,78 @@
+// macOS WebKit integration probe. Uses only the disposable loopback hub in webkit.py.
+import AppKit
+import WebKit
+
+@main
+@MainActor
+final class Probe: NSObject, WKNavigationDelegate {
+    let server = Server(address: "127.0.0.1", port: CommandLine.arguments[1])!
+
+    static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        Task {
+            do {
+                let probe = Probe()
+                try await probe.exercise()
+                print("WebKit demo, isolated hosted sign-in, rename and logout passed")
+                exit(0)
+            } catch {
+                print("WebKit check failed: \((error as NSError).code)")
+                exit(1)
+            }
+        }
+        app.run()
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url, url.isFileURL || server.permits(url) else {
+            print("Unexpected navigation")
+            exit(1)
+        }
+        decisionHandler(.allow)
+    }
+
+    func view(url: URL, size: CGSize) async throws -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.applicationNameForUserAgent = size.width < 500 ? "FlowScopePhone" : "FlowScopePad"
+        let view = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: config)
+        view.navigationDelegate = self
+        view.configuration.userContentController.add(try await OriginRules.make(for: url))
+        if url.isFileURL { view.loadFileURL(url, allowingReadAccessTo: url) }
+        else { view.load(URLRequest(url: url)) }
+        return view
+    }
+
+    func wait(_ view: WKWebView, _ js: String, step: String) async throws {
+        for _ in 0..<80 {
+            try await Task.sleep(nanoseconds: 100_000_000)
+            if let result = try? await view.evaluateJavaScript(js) as? Bool, result { return }
+        }
+        print("Timeout at \(step)")
+        throw URLError(.timedOut)
+    }
+
+    func exercise() async throws {
+        let reader = readLine()!
+        let demo = URL(fileURLWithPath: CommandLine.arguments[2])
+        let tablet = try await view(url: demo, size: CGSize(width: 820, height: 1060))
+        try await wait(tablet, "window.demo === true && document.querySelector('#space').width > 0 && document.querySelector('#status').textContent.includes('演示')", step: "offline demo")
+        let phone = try await view(url: server.root, size: CGSize(width: 390, height: 725))
+        try await wait(phone, "!!document.getElementById('token')", step: "reader form")
+        _ = try await phone.evaluateJavaScript("token.value='invalid';token.form.requestSubmit()")
+        try await wait(phone, "location.pathname==='/login' && !!document.querySelector('#notice').textContent", step: "invalid reader")
+        _ = try await phone.evaluateJavaScript("token.value='\(reader)';token.form.requestSubmit()")
+        try await wait(phone, "location.pathname==='/view/' && !!document.querySelector('main[data-hosted]')", step: "authenticated view")
+        try await wait(phone, "document.querySelector('#status').textContent.includes('已同步')", step: "snapshot")
+        _ = try await phone.evaluateJavaScript("document.querySelector('#single').click()")
+        try await wait(phone, "document.querySelector('#heading').textContent === '示例任务' && !document.querySelector('#renameTask').hidden", step: "open task")
+        _ = try await phone.evaluateJavaScript("document.querySelector('#renameTask').click()")
+        try await wait(phone, "document.querySelector('#rename').open", step: "editor")
+        _ = try await phone.evaluateJavaScript("document.querySelector('#newTitle').value='改名示例';document.querySelector('#renameForm').requestSubmit()")
+        try await wait(phone, "document.querySelector('#heading').textContent === '改名示例' && !document.querySelector('#rename').open", step: "rename")
+        _ = try await phone.evaluateJavaScript("document.querySelector('form[action=\"/logout\"]').requestSubmit()")
+        try await wait(phone, "location.pathname==='/' && !!document.getElementById('token')", step: "logout")
+    }
+}

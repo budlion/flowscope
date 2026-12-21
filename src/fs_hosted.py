@@ -1,4 +1,4 @@
-"""Read-only browser view of the relay. No local log access or credentials on disk."""
+"""Browser view of relay snapshots. No local log access or credentials on disk."""
 from contextlib import closing
 from hashlib import sha256
 import json
@@ -80,10 +80,11 @@ LOGOUT = """<form method="post" action="/logout" style="margin:0">
 </button></form>"""
 
 
-def dashboard_html():
+def dashboard_html(allow_renaming=False):
     page = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
     return (page.replace("<main>", '<main data-hosted="true">', 1)
-            .replace("本地只读", "服务器只读").replace("正在索引本地会话", "正在读取服务器快照")
+            .replace("本地只读", "服务器快照" if allow_renaming else "服务器只读")
+            .replace("正在索引本地会话", "正在读取服务器快照")
             .replace('<button id="finish"', LOGOUT + '<button id="finish"', 1))
 
 
@@ -168,6 +169,8 @@ class Hosted:
             body = body.replace("<script>", f'<script nonce="{nonce}">', 1).encode()
         req.send_response(code)
         req.send_header("Cache-Control", "private, no-store")
+        if self.secure:
+            req.send_header("Strict-Transport-Security", "max-age=86400")
         req.send_header("Referrer-Policy", "same-origin")
         req.send_header("X-Content-Type-Options", "nosniff")
         req.send_header("X-Frame-Options", "DENY")
@@ -242,6 +245,10 @@ class Hosted:
         with closing(connect(req.server.database)) as db:
             if write and req.path == "/login":
                 return self.login(req, db, sid)
+            if write and req.path == "/view/task-name":
+                if h.get_all("X-FlowScope") != ["rename"]:
+                    return self.reply(req, 403)
+                return self.reply(req, req.rename(db, self.session(sid)), b"{}")
             path, query, uid = req.path.partition("?")
             if write or path != "/view/":
                 return self.reply(req, 404)
@@ -255,7 +262,7 @@ class Hosted:
                     return self.reply(req, 401)
                 return self.reply(req, 303, location="/")
             if not query:
-                return self.reply(req, 200, dashboard_html(), html=True)
+                return self.reply(req, 200, dashboard_html(req.server.allow_renaming), html=True)
             tag = f'"{snapshot.rev}"'
             if h.get("If-None-Match") == tag:
                 return self.reply(req, 304, etag=tag)

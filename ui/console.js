@@ -140,7 +140,7 @@ function layout() {
     paths.some((p, i) => picker.options[i + 1]?.value !== p)
   )
     picker.replaceChildren(
-      new Option("定位 Agent", ""),
+      new Option(width < 651 ? "定位" : "定位 Agent", ""),
       ...paths.map((p) => new Option(prettyPath(p), p)),
     );
   picker.value = "";

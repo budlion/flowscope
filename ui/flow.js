@@ -200,6 +200,7 @@ function resize() {
   width = board.clientWidth;
   height = board.clientHeight;
   if (!width || !height) return;
+  if ($("locate").length) $("locate").options[0].text = width < 651 ? "定位" : "定位 Agent";
   const native = devicePixelRatio || 1;
   const d = Math.max(
     native,
@@ -231,12 +232,74 @@ $("task").onclick = () => {
   if (!$("chooser").hidden) {
     list();
     reveal($("chooser"), -6);
-    $("search").focus();
+    if (!matchMedia("(pointer: coarse)").matches) $("search").focus();
   }
 };
 function source(r) {
   return r?.runtime === "claude" ? "Claude Code" : "Codex";
 }
+const editable = (r) => r?.canRename === true && !!(board.dataset.hosted || board.dataset.view);
+const editor = $("rename"), titleField = $("newTitle"), renameResult = $("renameResult");
+let editing = null, savingName = false;
+function editTitle(r) {
+  if (!editable(r) || savingName) return;
+  editing = r;
+  $("renameScope").textContent = r.origin === "server"
+    ? "名称将同步给这台服务器的所有查看者。请勿填写敏感信息。"
+    : "仅在这台设备显示，原始会话保持不变。";
+  $("restoreName").hidden = !r.renamed;
+  titleField.value = r.title;
+  renameResult.textContent = "";
+  editor.showModal();
+  titleField.focus();
+  titleField.select();
+}
+$("renameTask").onclick = () => editTitle(rows.find((r) => r.id === id));
+$("renameCancel").onclick = () => editor.close();
+editor.oncancel = (e) => { if (savingName) e.preventDefault(); };
+editor.onclose = () => { editing = null; titleField.value = ""; };
+async function saveTitle(reset) {
+  if (!editing || savingName) return;
+  const name = reset ? "" : titleField.value.normalize("NFC").trim();
+  const error = (message) => {
+    renameResult.classList.add("invalid");
+    renameResult.textContent = message;
+  };
+  if (!reset && (!name || [...name].length > 64))
+    return error("请输入 1 至 64 个字符。");
+  savingName = true;
+  const fields = editor.querySelectorAll("button,input");
+  fields.forEach((el) => el.disabled = true);
+  renameResult.classList.remove("invalid");
+  renameResult.textContent = "正在保存…";
+  const headers = {"Content-Type":"application/json", "X-FlowScope":"rename"};
+  if (board.dataset.view) headers["X-FlowScope-View"] = board.dataset.view;
+  try {
+    const res = await fetch("task-name", {
+      method:"POST", headers, signal, redirect:"error",
+      body:JSON.stringify({id:editing.id, name}),
+    });
+    if (res.status === 401 && board.dataset.hosted) return location.replace("/");
+    if (!res.ok) {
+      return error(({
+        400:"请使用 1 至 64 个可见字符。",
+        403:"当前没有改名权限。",
+        404:"快照中已没有这个任务。",
+        409:"连接已更改，请刷新页面后再试。",
+        429:"请稍后再试。",
+      })[res.status] || "未能保存，请检查连接并重试。");
+    }
+    editor.close();
+    poll();
+  } catch {
+    error("未能确认保存结果，请检查连接。");
+  } finally {
+    savingName = false;
+    fields.forEach((el) => el.disabled = false);
+  }
+}
+$("renameForm").onsubmit = (e) => { e.preventDefault(); saveTitle(false); };
+$("restoreName").onclick = () => saveTitle(true);
 function list() {
   const q = $("search").value.toLowerCase(),
     rs = rows.filter(
@@ -252,7 +315,7 @@ function list() {
     rs
       .map(
         (r) =>
-          '<button class="' +
+          '<div class="taskItem"><button class="openTask ' +
           (r.id === id ? "on" : "") +
           '"><b>' +
           esc(r.title) +
@@ -266,12 +329,18 @@ function list() {
           r.count +
           " Agent　" +
           esc(r.project) +
-          "</small></button>",
+          "</small></button>" +
+          (editable(r) ? '<button class="pencil" title="修改任务名称" aria-label="修改任务名称 · ' +
+            esc(r.title) + '">' + $("renameTask").innerHTML + '</button>' : "") + "</div>",
       )
       .join("") || "<p>没有匹配的任务</p>";
   $("tasks")
-    .querySelectorAll("button")
-    .forEach((b, i) => (b.onclick = () => choose(rs[i].id)));
+    .querySelectorAll(".taskItem")
+    .forEach((item, i) => {
+      item.firstElementChild.onclick = () => choose(rs[i].id);
+      const edit = item.querySelector(".pencil");
+      if (edit) edit.onclick = () => editTitle(rs[i]);
+    });
   return rs;
 }
 for (let key of ["machine", "runtime", "multi", "project", "search"])
@@ -401,6 +470,23 @@ async function poll() {
       packets = [];
     }
     if (cursor !== null) {
+      // Keep replay frozen while labels and their permissions follow the server.
+      const incoming = new Map(d.rows.map((row) => [row.id, row]));
+      let changed = false;
+      for (const row of rows) {
+        const next = incoming.get(row.id);
+        if (next && (row.title !== next.title || row.renamed !== next.renamed ||
+                     row.canRename !== next.canRename)) {
+          row.title = next.title;
+          row.renamed = next.renamed;
+          row.canRename = next.canRename;
+          changed = true;
+        }
+      }
+      if (changed) {
+        if (!$("chooser").hidden) list();
+        update();
+      }
       pending = d;
       return;
     }
@@ -775,7 +861,11 @@ function update() {
   endIndex = cursor === null ? events.length : cursor + 1;
   const total = historyIndex.paths.get("");
   $("projectName").textContent = r?.project || "选择对话";
-  $("heading").textContent = r?.title || "";
+  $("renameTask").hidden = !editable(r);
+  if ($("heading").textContent !== (r?.title || "")) {
+    $("heading").textContent = r?.title || "";
+    reveal($("heading"), 3);
+  }
   $("heading").title = r?.title || "";
   $("start").title = r?.stale ? "上次上报 " + date(r.seen * 1000) : "";
   $("start").textContent = r
@@ -911,7 +1001,7 @@ if (macHost) {
   document.documentElement.classList.add("mac-host");
   board.querySelector(".actions").prepend($("status"));
 }
-if (window !== parent || macHost) $("pop").hidden = true;
+if (window !== parent || macHost || /FlowScope(Pad|Phone)/.test(navigator.userAgent)) $("pop").hidden = true;
 
 $("center").onclick = () => homeView();
 const cv = $("space");
@@ -1028,7 +1118,7 @@ cv.onpointerup = (e) => {
       });
 };
 on(window, "keydown", (e) => {
-  if (e.key === "Escape") {
+  if (e.key === "Escape" && !scope.querySelector("dialog[open]")) {
     $("chooser").hidden = true;
     focusId = "";
     selected = null;

@@ -18,8 +18,8 @@ footer{position:absolute;bottom:20px;left:22px;right:22px;height:69px;padding:0 
 /*CONSOLE_CSS*/
 </style>
 <main><canvas id="space"></canvas>
-<header><svg class="logo" viewBox="0 0 32 32"><path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg><strong>FlowScope</strong><span class="divider"></span><button class="row" id="task"><b id="projectName">选择对话</b><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><span class="space"></span><div class="stats" id="stats"></div><span class="divider"></span><span class="badge" id="status">连接中</span><div id="modes" role="group" aria-label="视图"><button id="swarm" title="在一张画布中查看多个对话">总览</button><button id="single" title="查看选中的对话">对话</button></div><button id="finish" aria-label="拟物主题">拟物</button><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button><button id="toggle" title="活动面板" data-icon="M3 3h14v14H3z M12 3v14"></button></header>
-<div id="title"><h1 class="cut" id="heading"></h1><div class="mono"><span id="start"></span><span id="source">本地只读</span></div><div id="signals" aria-label="按状态定位可见 Agent"></div></div>
+<header><svg class="logo" viewBox="0 0 32 32"><path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg><strong>FlowScope</strong><span class="divider"></span><button class="row" id="task"><b id="projectName">选择对话</b><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><span class="space"></span><div class="stats" id="stats"></div><span class="divider"></span><span class="badge" id="status">连接中</span><div id="modes" role="group" aria-label="视图"><button id="swarm" title="在一张画布中查看多个对话">总览</button><button id="single" title="查看选中的对话">对话</button></div><button id="serverSettings" hidden type="button" title="服务器连接" aria-label="服务器连接"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="6" rx="2"/><rect x="2" y="11" width="16" height="6" rx="2"/><path d="M5 6h2m-2 8h2"/></svg></button><button id="finish" aria-label="拟物主题">拟物</button><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button><button id="toggle" title="活动面板" data-icon="M3 3h14v14H3z M12 3v14"></button></header>
+<div id="title"><div class="taskTitle"><h1 class="cut" id="heading"></h1><button id="renameTask" class="pencil" hidden aria-label="修改任务名称" title="修改任务名称" data-icon="M12.5 4.5l3 3M3 17l3.5-.5L17 6q1-1 0-2l-1-1q-1-1-2 0L3.5 13.5Z"></button></div><div class="mono"><span id="start"></span><span id="source">本地只读</span></div><div id="signals" aria-label="按状态定位可见 Agent"></div></div>
 <div id="chooser" class="panel" hidden><select id="machine" aria-label="执行设备" style="width:100%;margin-bottom:10px" hidden></select><select aria-label="会话来源" id="runtime" style="width:100%;margin-bottom:10px"><option value="all">全部来源</option><option value="codex">Codex</option><option value="claude">Claude Code</option></select><div class="row"><select id="project" style="max-width:62%"><option value="all">全部项目</option></select><label class="sub"><input type="checkbox" id="multi"> 仅多 Agent</label></div><input type="search" id="search" placeholder="搜索任务、项目、目录"><div id="tasks"></div></div>
 <div id="empty">正在索引本地会话…</div>
 <div class="actions"><button id="center" aria-label="回到主 Agent" title="回到主 Agent · Home" data-icon="M10 2v4 M10 14v4 M2 10h4 M14 10h4 M16 10a6 6 0 1 1-12 0a6 6 0 1 1 12 0"></button><button id="tools" class="on" title="显示最近工具" data-icon="M3 4l6 6-6 6 M11 16h6"></button><select id="locate" aria-label="定位 Agent"><option>定位 Agent</option></select></div>
@@ -28,7 +28,31 @@ footer{position:absolute;bottom:20px;left:22px;right:22px;height:69px;padding:0 
 <div id="legend"><span style="--c:#3588b6">消息</span><span style="--c:#9269c3">派工</span><span style="--c:#15876f">回传</span><span style="--c:#c77b2d">工具</span></div>
 <aside id="dock" class="panel"><nav><button>通信</button><button>工具</button><button>全部</button></nav><div class="row" id="context"></div><div id="feed"></div></aside>
 <footer><button id="stepBack" title="上一事件 · ←" data-icon="M5 4v12M15 4l-8 6 8 6z"></button><button id="play" title="播放 / 暂停"></button><button id="stepNext" title="下一事件 · →" data-icon="M15 4v12M5 4l8 6-8 6z"></button><span id="elapsed" class="mono"></span><div title="按事件顺序拖动 · 紫色派工，蓝色消息，绿色回传或进展，橙色工具" id="scrub"><div id="bars"></div><i id="head"></i><input aria-label="事件回放" id="tick" type="range" min="0" max="1"></div><time id="clock"></time><button id="speed">1×</button><button class="on" id="live">跟随实时</button></footer>
-</main><script>
+</main>
+<dialog id="rename" class="settings" aria-labelledby="renameTitle">
+  <form id="renameForm" autocomplete="off">
+    <h2 id="renameTitle">修改任务名称</h2>
+    <p id="renameScope"></p>
+    <label>任务名称<input id="newTitle" required maxlength="128" enterkeyhint="done" placeholder="输入 1 至 64 个字符"></label>
+    <output id="renameResult" role="status" aria-live="polite"></output>
+    <div class="serverButtons"><button type="button" id="restoreName">恢复默认</button><span class="space"></span><button type="button" id="renameCancel">取消</button><button id="renameSave" type="submit">保存</button></div>
+  </form>
+</dialog>
+<dialog id="connection" class="settings" aria-labelledby="connectionTitle">
+  <form id="connectionForm" autocomplete="off">
+    <h2 id="connectionTitle">服务器连接</h2>
+    <p id="connectionMode">只显示服务器收到的快照。</p>
+    <div class="serverFields">
+      <label>服务器地址<input id="serverHost" required placeholder="域名或 IP" maxlength="253" spellcheck="false" autocapitalize="none"></label>
+      <label>服务端口<input id="serverPort" required type="number" min="1" max="65535" value="443"></label>
+    </div>
+    <label>查看密钥<input id="serverKey" type="password" autocomplete="off" maxlength="43" placeholder="reader.json 中的 token"></label>
+    <input type="file" hidden id="serverFile" accept=".json,application/json">
+    <button type="button" id="serverImport">导入 reader.json…</button>
+    <output id="connectionResult" role="status" aria-live="polite"></output>
+    <div class="serverButtons"><button id="serverTest" type="button">测试连接</button><span class="space"></span><button id="serverCancel" type="button">取消</button><button id="serverSave" type="submit">连接并保存</button></div>
+  </form>
+</dialog><script>
 /*ENGINE*/
 /*GRAPH*/
 function mountBoard(initialKey){

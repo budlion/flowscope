@@ -300,7 +300,8 @@ class TitleIndex(Log):
 class Store:
     CACHE_BYTES=8*1024*1024
     CACHE_ENTRIES=12
-    def __init__(self):
+    def __init__(self, names=None):
+        self.names=names
         self.claude={};self.files={};self.cache={};self.rev=0;self.index=TitleIndex(HOME/'session_index.jsonl')
     def scan(self):
         dirty=False
@@ -326,6 +327,7 @@ class Store:
         for path in paths:
             try:dirty=self.files.setdefault(path,Log(path)).update() or dirty
             except OSError:continue
+        if self.names and self.names.changed():dirty=True
         if dirty or not self.rev:
             self.rev+=1;self.cache={}
             logs={f.id:f for f in self.files.values() if f.id and not f.skip}
@@ -359,6 +361,8 @@ class Store:
             for row,group in claude_groups(self.claude.values()):
                 self.groups[row['id']]=group
                 self.rows.append(row)
+            if self.names:
+                for row in self.rows:self.names.apply(row)
             self.rows.sort(key=lambda r:r['last'],reverse=True)
     def detail(self,uid):
         nodes=[];events=[]
@@ -426,7 +430,7 @@ def mcp(req,store):
     out=dict(jsonrpc='2.0',id=req['id'])
     if method=='initialize':
         v=p.get('protocolVersion')
-        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.4.0'),capabilities=dict(tools={},resources={}))
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.5.0'),capabilities=dict(tools={},resources={}))
     elif method=='tools/list':result=dict(tools=TOOLS)
     elif method=='ping':result={}
     elif method=='resources/list':result=dict(resources=[RESOURCE])
@@ -476,23 +480,29 @@ def lines(store,raw=False):
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2.4.0/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2.5.0/src/monitor.py '+mode]
 
 def run():
     import subprocess
-    store=Store()
-    if '--pipe' in sys.argv:return lines(store,True)
-    if '--stdio-local' in sys.argv:return lines(store)
+    if '--pipe' in sys.argv:return lines(Store(),True)
+    if '--stdio-local' in sys.argv:
+        # Keep the standalone SSH helper independent of the sync package.
+        root=Path(os.environ.get('FLOWSCOPE_CONFIG_DIR') or Path.home()/'.config/flowscope')
+        if not (root/'reporter.json').exists():return lines(Store())
+        sys.argv.append('--stdio')
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import fs_sync
     config=fs_sync.config_dir()/'ssh-host'
     hostalias=os.environ.get('FLOWSCOPE_SSH','') or (config.read_text().strip() if config.exists() else '')
-    if (fs_sync.config_dir()/'client.json').exists() and not os.environ.get('FLOWSCOPE_SSH'):
-        settings=fs_sync.load_config('client')
+    settings=fs_sync.client_settings()
+    if settings and (fs_sync.reporter_here() or not os.environ.get('FLOWSCOPE_SSH')):
         if settings['mode']!='ssh':hostalias=''
         elif not hostalias:raise ValueError('Choose a host with Remote.command')
-        if settings['mode'] in ('server','hybrid'):
-            store=fs_sync.ClientStore(store if settings['mode']=='hybrid' else None,RUNTIME,settings).start()
+    if not hostalias and settings.get('mode') in ('server','hybrid'):
+        local=Store(fs_sync.LocalNames()) if settings['mode']=='hybrid' and not settings.get('this_device') else None
+        store=fs_sync.ClientStore(local,RUNTIME,settings).start()
+    else:
+        store=Store(None if hostalias else fs_sync.LocalNames())
     if '--stdio' in sys.argv:
         if hostalias:
             cmd=ssh(hostalias,'--stdio-local')
@@ -504,10 +514,97 @@ def run():
     remote=subprocess.Popen(ssh(hostalias,'--pipe'),stdin=subprocess.PIPE,stdout=subprocess.PIPE) if hostalias else None
     lock=threading.Lock()
     token=secrets.token_urlsafe(24)
-    page=Path(__file__).with_name('index.html').read_text().replace('本地只读','SSH 远程只读' if remote else '本地只读').encode()
+    view=secrets.token_urlsafe(12)
+    template=Path(__file__).with_name('index.html').read_text()
+    def page():
+        if remote:
+            return template.replace('本地只读','SSH 远程只读').encode()
+        html=template.replace('<main>', f'<main data-settings="true" data-view="{view}">', 1)
+        if isinstance(store,fs_sync.ClientStore) and store.mode=='server':
+            html=html.replace('本地只读','服务器快照').replace('正在索引本地会话','正在读取上报快照')
+        return html.encode()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
+        def valid_connection_request(self, path='connection', action='settings'):
+            return (not remote and self.path == base+path and
+                    self.headers.get_all('Host') == [host] and
+                    self.headers.get_all('X-FlowScope') == [action] and
+                    self.headers.get('Sec-Fetch-Site','none') in ('none','same-origin') and
+                    self.headers.get('Origin','http://'+host) == 'http://'+host)
+        def connection_reply(self, code, **obj):
+            data=json.dumps(obj,ensure_ascii=False).encode()
+            self.send_response(code)
+            self.send_header('Content-Type','application/json; charset=utf-8')
+            self.send_header('Cache-Control','no-store')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Content-Length',str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        def rename(self, values):
+            if set(values) != {'id','name'} or not isinstance(values['id'],str):
+                return self.connection_reply(400)
+            uid=values['id']
+            name=fs_sync.task_name(values['name'])
+            with lock:
+                if self.headers.get_all('X-FlowScope-View') != [view]:
+                    return self.connection_reply(409)
+                row=next((r for r in store.rows if r['id']==uid),None)
+                if not row or not row.get('canRename'):
+                    return self.connection_reply(403)
+                if row.get('origin')!='server':
+                    local=store.local if isinstance(store,fs_sync.ClientStore) else store
+                    if fs_sync.reporter_here() or not local or not local.names:
+                        return self.connection_reply(403)
+                    local.names.save(uid,name)
+                    store.scan()
+                    return self.connection_reply(200)
+                reader=store.reader
+            # Never block unrelated snapshot polls on a network operation.
+            code,_,_=fs_sync.exchange(reader,rename=dict(id=uid,name=name))
+            return self.connection_reply(code if code in (200,400,401,403,404,409,429) else 502)
+        def do_POST(self):
+            nonlocal store,view
+            rename=self.valid_connection_request('task-name','rename')
+            if not rename and not self.valid_connection_request():
+                self.send_error(403)
+                return
+            lengths=self.headers.get_all('Content-Length',[])
+            if ('Transfer-Encoding' in self.headers or self.headers.get_content_type()!='application/json'
+                or len(lengths)!=1 or not re.fullmatch('[1-9][0-9]{0,3}',lengths[0]) or int(lengths[0])>8192):
+                self.send_error(400)
+                return
+            try:
+                values=json.loads(self.rfile.read(int(lengths[0])))
+                if not isinstance(values,dict):raise ValueError()
+                if rename:
+                    try:return self.rename(values)
+                    except OSError:return self.connection_reply(503)
+                if type(values.get('save')) is not bool:raise ValueError()
+            except (ValueError,RecursionError):
+                return self.connection_reply(400,error='请检查连接参数')
+            try:
+                reader,total=fs_sync.verified_reader(values.get('host'),values.get('port'),values.get('token',''))
+            except ValueError as err:
+                return self.connection_reply(400,error=str(err))
+            if values['save']:
+                settings={'mode':'server'}
+                try:
+                    with lock:
+                        fs_sync.write_config('reader',reader)
+                        fs_sync.write_config('client',settings)
+                        previous=store
+                        view=secrets.token_urlsafe(12)
+                        store=fs_sync.ClientStore(None,RUNTIME,settings).start()
+                        store.rev=previous.rev
+                        store.scan()
+                        if isinstance(previous,fs_sync.ClientStore):
+                            previous.close()
+                except OSError:
+                    return self.connection_reply(500,error='无法写入查看配置')
+            self.connection_reply(200,devices=total)
         def do_GET(self):
+            if self.valid_connection_request():
+                return self.connection_reply(200,**fs_sync.connection_info())
             if self.headers.get('Host')!=host or self.path.split('?')[0]!=base or self.headers.get('Sec-Fetch-Site')=='cross-site':
                 self.send_error(404);return
             mime='text/html'
@@ -530,7 +627,7 @@ def run():
                             self.send_response(304);self.end_headers();return
                         data=dashboard(store,uid)
                 mime='application/json'
-            else:data=page
+            else:data=page()
             self.send_response(200)
             if mime=='application/json':self.send_header('ETag',tag)
             self.send_header('Content-Type',mime+'; charset=utf-8')
@@ -542,10 +639,17 @@ def run():
     server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
     host='127.0.0.1:'+str(server.server_port);base='/'+token+'/'
     url='http://'+host+base
+    shutdown=threading.Event()
     def watch():
-        while True:
-            time.sleep(1)
-            with lock:store.scan()
+        nonlocal store,view
+        while not shutdown.wait(1):
+            with lock:
+                if not isinstance(store,fs_sync.ClientStore) and fs_sync.reporter_here():
+                    before=store.rev
+                    view=secrets.token_urlsafe(12)
+                    store=fs_sync.ClientStore(None,RUNTIME,{'mode':'server'}).start()
+                    store.rev=before
+                store.scan()
     if not remote:
         store.scan()
         threading.Thread(target=watch,daemon=True).start()
@@ -556,6 +660,8 @@ def run():
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:
+        shutdown.set()
+        server.server_close()
         if remote:remote.terminate()
         if isinstance(store,fs_sync.ClientStore):store.close()
 if __name__=='__main__':run()

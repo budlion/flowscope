@@ -23,3 +23,9 @@ reporter*.json
 reporter.lock
 client.json
 server.sqlite3*
+tunnel.json
+task-names.json
+task-names.lock
+xcuserdata/
+DerivedData/
+*.xcuserstate
