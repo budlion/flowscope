@@ -97,13 +97,18 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
 struct Graph:View {
     @ObservedObject var m:Monitor
     let events:[Event]
+    let playing:Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var began=Date.distantPast
+    @State private var frozen:TimeInterval=0
     var body:some View {
         let nodes=m.data.nodes.filter{m.cursor==nil || $0.start <= (events.last?.time ?? "")}
         let depth={ (a:Agent) in max(0,a.path.split(separator:"/").count-1) }
         let levels=Dictionary(grouping:nodes,by:depth)
         let height=CGFloat(levels.values.map{$0.count}.max() ?? 1)*132+20
         let width=CGFloat((levels.keys.max() ?? 0)+1)*282-46
-        let link=m.highlighted ?? (m.cursor==nil ? events.last{!$0.dst.isEmpty} : events.last)
+        let link=m.highlighted ?? events.last
+        let moving=playing || m.cursor==nil
         let point={ (n:Agent) -> CGPoint in
             let column=levels[depth(n)] ?? []
             let i=column.firstIndex{$0.id==n.id} ?? 0
@@ -112,6 +117,8 @@ struct Graph:View {
         GeometryReader{box in
             ScrollView([.horizontal,.vertical]){
                 ZStack(alignment:.topLeading){
+                    TimelineView(.animation(minimumInterval:1.0/30,paused:reduceMotion || !moving)){ timeline in
+                    let phase=min(1.0,max(0.0,(moving ? timeline.date.timeIntervalSince(began):frozen)/0.72))
                     Canvas { context,size in
                         func draw(_ a:CGPoint,_ b:CGPoint,_ color:Color,_ active:Bool){
                             let dir:CGFloat=b.x>a.x ? 1 : -1
@@ -119,7 +126,7 @@ struct Graph:View {
                             let q=CGPoint(x:b.x+(a.x==b.x ? -96 : -dir*96),y:b.y+(active ? 13:0))
                             let x=a.x==b.x ? p.x-54 : (p.x+q.x)/2
                             var path=Path();path.move(to:p);path.addCurve(to:q,control1:CGPoint(x:x,y:p.y),control2:CGPoint(x:x,y:q.y))
-                            context.stroke(path,with:.color(color),style:StrokeStyle(lineWidth:active ? 2.6:1.7,dash:active ? [6,4]:[]))
+                            context.stroke(path,with:.color(color),style:StrokeStyle(lineWidth:active ? 2.6:1.7,dash:active ? [6,4]:[],dashPhase:active && !reduceMotion ? -phase*100:0))
                             let d:CGFloat=a.x==b.x ? 1:dir
                             var tip=Path();tip.move(to:q);tip.addLine(to:CGPoint(x:q.x-d*9,y:q.y-5));tip.addLine(to:CGPoint(x:q.x-d*9,y:q.y+5));tip.closeSubpath();context.fill(tip,with:.color(color))
                         }
@@ -128,6 +135,15 @@ struct Graph:View {
                             if let a=nodes.first(where:{$0.path==parent}){draw(point(a),point(n),teal.opacity(0.68),false)}
                         }
                         if let e=link,let a=nodes.first(where:{$0.path==e.src}),let b=nodes.first(where:{$0.path==e.dst}){draw(point(a),point(b),.orange,true)}
+                        if !reduceMotion, phase<1,let e=link,let a=nodes.first(where:{$0.path==e.src}){
+                            let p=point(a)
+                            let rect=CGRect(x:p.x-99,y:p.y-54,width:198,height:108).insetBy(dx:-8*phase,dy:-8*phase)
+                            context.stroke(Path(roundedRect:rect,cornerRadius:18),with:.color(Color.orange.opacity(1-phase)),lineWidth:3)
+                        }
+                    }}
+                    .onChange(of:events.count){_,_ in began=Date();frozen=0}
+                    .onChange(of:moving){_,running in
+                        if running {began=Date().addingTimeInterval(-frozen)} else {frozen=Date().timeIntervalSince(began)}
                     }
                     ForEach(nodes){ n in
                         let root=n.path=="/root"
@@ -235,7 +251,7 @@ struct Dashboard:View {
                     }.padding(18)
                     Divider()
                     HStack{Text("协作拓扑").bold();Spacer();Text("━ 委派").foregroundStyle(teal);Text("➜ 选中或最近通信").foregroundStyle(.orange)}.padding(14)
-                    Graph(m:m,events:ev)
+                    Graph(m:m,events:ev,playing:playing)
                     Divider()
                     HStack{
                         Button(playing ? "暂停":"回放"){if !playing && (m.cursor ?? Int.max)>=m.data.events.count-1{m.cursor=0};m.highlighted=nil;playing.toggle()}

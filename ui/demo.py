@@ -27,10 +27,21 @@ for t,i,j,msg in [
  (185,0,1,'请再确认一下清空搜索后焦点的位置。')]:
  add(t,i,'回传' if t in [138,157] else '消息',msg,j)
 for t,i in [(139,3),(158,2)]:add(t,i,'完成','已完成')
+paths.extend(['/root/search_ui/keyboard','/root/search_ui/layout','/root/query_api/cache','/root/test_suite/fixtures'])
+for i,parent in enumerate([1,1,2,3],4):
+ add(i*10,parent,'派工',['验证焦点切换','检查窄屏布局','检查缓存命中','准备测试样例'][i-4],i)
+ add(i*10+1,i,'启动','开始执行')
+ add(i*10+4,i,'工具',['Test · Tab','Read · Grid.css','Test · Query','Edit · Fixture'][i-4])
+add(112,7,'消息','样例已就绪，可以检查键盘导航。',4)
+add(117,4,'回传','键盘导航正常。',1)
+add(126,5,'回传','窄屏布局检查完毕。',1)
+add(135,7,'回传','测试数据已更新。',3)
+add(146,6,'回传','缓存命中验证通过。',2)
+for i,t in enumerate([118,127,147,136],4):add(t,i,'完成','已完成')
 events.sort(key=lambda e:e['time'])
-for i,e in enumerate(events):e.update(context=[64000,37000,52000,27000][paths.index(e['src'])]+i*130,limit=128000)
-nodes=[dict(path=p,nick=['','Atlas','Iris','Echo'][i],state='完成' if i>1 else '运行中',start=at(12*i),last=at(185),model='Codex',tools=0) for i,p in enumerate(paths)]
-data=dict(rows=[dict(project='Example / Search',id='demo',cwd='demo',title='全局搜索 · 接口联调与交互验证',start=at(0),count=4)],nodes=nodes,events=events,rev=1)
+for i,e in enumerate(events):e.update(context=[64000,37000,52000,27000,12000,15000,26000,14000][paths.index(e['src'])]+i*130,limit=128000)
+nodes=[dict(path=p,nick=['','Atlas','Iris','Echo','','','',''][i],state='完成' if i>1 else '运行中',start=at((12 if i<4 else 10)*i),last=at(185),model='Codex',tools=0) for i,p in enumerate(paths)]
+data=dict(rows=[dict(project='Example / Search',id='demo',cwd='demo',title='全局搜索 · 接口联调与交互验证',start=at(0),count=len(paths))],nodes=nodes,events=events,rev=1)
 base=Path(__file__).resolve().parent.parent
 s=(base/'src/index.html').read_text().replace('/*BOOT*/ startLocal()',"""window.demo=true;$('source').textContent='模拟数据';$('pop').hidden=true;localRead=async()=>({ok:true,json:async()=>"""+'('+json.dumps(data,ensure_ascii=False)+')'+""" });poll()""")
 (base/'Demo.html').write_text(s)

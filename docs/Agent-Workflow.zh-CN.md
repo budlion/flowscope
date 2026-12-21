@@ -25,7 +25,7 @@
 | 专岗 | 调用名 | 重点 |
 | --- | --- | --- |
 | 日志采集 | flowscope-collector-specialist | Codex 和 Claude Code 的父子归属、增量写入和异步回传 |
-| 可视化 | flowscope-visualization-specialist | 拟物和经典视图、节点命中、缩放与回放一致性 |
+| 可视化 | flowscope-visualization-specialist | 瓷白和夜色视图、节点命中、缩放与回放一致性 |
 | 协议集成 | flowscope-protocol-specialist | MCP 工具、嵌入界面、SSH 与客户端兼容 |
 | 隐私安全 | flowscope-security-compliance | 日志最小化、访问边界、安装与发布风险 |
 | 性能 | flowscope-performance-engineer | 首次索引、增量延迟、内存、空闲重绘 |

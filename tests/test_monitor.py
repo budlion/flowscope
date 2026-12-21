@@ -38,6 +38,17 @@ class CollectorTest(unittest.TestCase):
         self.store = monitor.Store()
         self.store.scan()
 
+    def test_nested_threads_without_paths(self):
+        for uid, parent in [('leaf','branch'),('branch','root')]:
+            source = dict(subagent=dict(thread_spawn=dict(parent_thread_id=parent)))
+            self.log.with_name("rollout-"+uid+".jsonl").write_text(
+                line("session_meta", id=uid, source=source) +
+                line("task_started", turn_id=uid, root_turn_id="a"))
+        self.store.scan()
+        detail = self.store.detail("root_a")
+        self.assertIn("/root/branch/leaf", [n["path"] for n in detail["nodes"]])
+        self.assertIn("/root/branch/leaf", [e["src"] for e in detail["events"]])
+
     def append(self, text):
         with self.log.open("a") as out:
             out.write(text)
@@ -102,7 +113,7 @@ class CollectorTest(unittest.TestCase):
 
     def test_theme_and_plugin_bootstrap(self):
         html = monitor.widget()
-        self.assertIn("renderDial", html)
+        self.assertIn("drawCard", html)
         self.assertIn("prefers-reduced-motion", html)
         self.assertIn("ui/initialize", html)
         self.assertNotIn("/*BOOT*/", html)

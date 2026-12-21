@@ -27,7 +27,7 @@ The collector does not ingest hidden thinking blocks, raw tool results or the de
 
 ## Display
 
-The viewer groups recent calls by label. Tool counts count calls, not successes. The last recorded context size divided by the model window is an estimate for the current context. A running node with no recorded activity for five minutes is shown as quiet in the canvas. Replay uses event order and fixed playback steps, not wall-clock speed.
+Each card shows the latest tool call. The side panel lists earlier calls. Tool counts count calls, not successes. The last recorded context size divided by the model window is an estimate for the current context. A running node with no recorded activity for five minutes is shown as quiet in the canvas. Replay uses event order and fixed playback steps, not wall-clock speed.
 
 ## Code map
 
@@ -36,7 +36,13 @@ The viewer groups recent calls by label. Tool counts count calls, not successes.
 | src/monitor.py | Parser, snapshots, web endpoint, SSH transport and MCP tools |
 | src/remote_mcp.py | Optional loopback HTTP transport |
 | ui/page.html, ui/flow.js | Layout, interactions, selection, replay |
+| ui/graph.js | Ownership tree, message aggregation, branch folding and event differences |
+| ui/console.js | Canvas paths, cards, particle animation and focus |
 | ui/vendor | Adapted upstream canvas primitives |
 | src/FlowScope.swift | Mac lifecycle, WebKit host, native inspector |
 | src/bridge.js | MCP Apps postMessage bridge |
 | .agents/plugins and plugins/flowscope | Local Codex marketplace and plugin |
+
+## Motion and history
+
+The viewer compares snapshots as multisets of time, source, destination, kind and text. This preserves duplicate records and late arrivals. A paused timeline holds the original snapshot and saves only the latest incoming snapshot until live following resumes. The graph retains every recorded event. Animation displays at most 48 new events per update and 96 simultaneous effects. Very dense graphs may still have overlapping message paths. Collapse branches or jump to a full path to isolate an agent.

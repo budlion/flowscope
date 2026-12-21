@@ -23,6 +23,7 @@ const page = fs
   .replace("/*CONSOLE_CSS*/", () => fs.readFileSync("console.css", "utf8"))
   .replace("/*CONSOLE_JS*/", () => fs.readFileSync("console.js", "utf8"))
   .replace("/*ENGINE*/", () => lib)
+  .replace("/*GRAPH*/", () => fs.readFileSync("graph.js", "utf8"))
   .replace("/*FLOW*/", () => fs.readFileSync("flow.js", "utf8"));
 fs.writeFileSync("../src/index.html", page);
 for (const f of ["monitor.py", "index.html", "bridge.js"])

@@ -1,14 +1,13 @@
-// The dial is a readout of context usage. It does not change agent settings.
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 let rack = true;
 try {
-  rack = localStorage.getItem("flowscope.finish") !== "flat";
+  rack = localStorage.getItem("flowscope.porcelain") !== "flat";
 } catch {}
-const angles = new Map();
+
 function applyFinish() {
   document.body.classList.toggle("rack", rack);
-  $("finish").textContent = rack ? "拟物" : "经典";
-  $("finish").title = rack ? "切换到经典主题" : "切换到拟物主题";
+  $("finish").textContent = rack ? "瓷白" : "夜色";
+  $("finish").title = rack ? "切换到夜色主题" : "切换到瓷白主题";
   $("finish").setAttribute("aria-pressed", String(rack));
   resize();
 }
@@ -16,7 +15,7 @@ function installConsole() {
   $("finish").onclick = () => {
     rack = !rack;
     try {
-      localStorage.setItem("flowscope.finish", rack ? "rack" : "flat");
+      localStorage.setItem("flowscope.porcelain", rack ? "rack" : "flat");
     } catch {}
     applyFinish();
   };
@@ -45,133 +44,324 @@ function installConsole() {
   });
   applyFinish();
 }
-function renderDial(c, a, t, pct) {
-  const radius = a.isMain ? 56 : 39;
-  const col = a.color;
-  const selectedNode = focusId === a.id || hover === a.id;
-  const tau = Math.PI * 2;
-  const circle = (r, fill) => {
-    c.beginPath();
-    c.arc(0, 0, r, 0, tau);
-    c.fillStyle = fill;
-    c.fill();
-  };
-  const metal = (...colors) => {
-    const g = c.createLinearGradient(-24, -54, 20, 54);
-    colors.forEach((v, i) => g.addColorStop(i / (colors.length - 1), v));
-    return g;
-  };
-  const arc = (r, start, end, w, color) => {
-    c.beginPath();
-    c.arc(0, 0, r, start, end);
-    c.strokeStyle = color;
-    c.lineWidth = w;
-    c.stroke();
-  };
-  c.save();
-  c.translate(a.x, a.y);
-  c.scale(radius / 56, radius / 56);
-  c.shadowOffsetY = 6;
-  c.shadowBlur = 10;
-  c.shadowColor = "#000d";
-  circle(60, metal("#08090a", "#232526", "#676a69"));
-  c.shadowOffsetY = 0;
-  c.shadowBlur = 0;
-  circle(58, "#0a0c0e");
-  circle(54, metal("#363a3b", "#1a1c1d"));
-  const start = Math.PI * 0.75,
-    range = 1.5 * Math.PI;
-  const prev = angles.get(a.id) ?? pct ?? 0;
-  const value = reduced.matches
-    ? (pct ?? 0)
-    : prev + ((pct ?? 0) - prev) * 0.32;
-  angles.set(a.id, value);
-  for (let i = 0; i <= 40; i++) {
-    const p = start + (range * i) / 40;
-    const lit = pct !== null && i <= value * 40;
-    arc(52, p - 0.018, p + 0.018, i % 5 ? 4 : 8, lit ? col : "#6a7172");
-  }
-  if (selectedNode) {
-    c.shadowBlur = 10;
-    c.shadowColor = col;
-    arc(59, 0, tau, 2, col);
-    c.shadowBlur = 0;
-  }
-  c.shadowColor = "#000";
-  c.shadowBlur = 6;
-  c.shadowOffsetY = 3;
-  circle(44, "#0a0d0c");
-  c.shadowBlur = 0;
-  c.shadowOffsetY = 0;
-  const alloy =
-    c.createConicGradient?.(-1.2, 0, 0) ??
-    c.createLinearGradient(-32, -32, 32, 32);
-  [
-    "#e6e6de",
-    "#979a98",
-    "#535756",
-    "#a9aead",
-    "#f7f7ee",
-    "#7f8383",
-    "#505453",
-    "#e6e6de",
-  ].forEach((v, i) => alloy.addColorStop(i / 7, v));
-  circle(42, alloy);
-  for (let i = 0; i < 80; i++)
-    arc(40, (i * tau) / 80, (i * tau) / 80 + 0.026, 4, "#141615a6");
-  circle(37, metal("#f7f7ef", "#686d6e", "#c8c9c2"));
-  circle(35, alloy);
-  for (let r = 25; r < 35; r += 1.4) arc(r, 0, tau, 0.5, "#0002");
-  circle(25, metal("#464c50", "#fff"));
-  circle(23, metal("#141619", "#353a3d"));
-  if (pct !== null) {
-    c.save();
-    c.rotate(start + range * value);
-    c.strokeStyle = "#161919";
-    c.lineWidth = 5;
-    c.lineCap = "round";
-    c.beginPath();
-    c.moveTo(28, 0);
-    c.lineTo(39, 0);
-    c.stroke();
-    c.strokeStyle = col;
-    c.lineWidth = 2.5;
-    c.stroke();
-    c.restore();
-  }
-  const live = a.status === "运行中";
-  const light = live && !reduced.matches ? 0.76 + 0.22 * Math.sin(3 * t) : 1;
-  c.fillStyle = col;
-  c.textAlign = "center";
-  c.textBaseline = "middle";
-  c.shadowColor = col;
-  c.shadowBlur = 6 * light;
-  c.font = "bold 15px Menlo, monospace";
-  c.fillText(pct === null ? "—" : Math.round(pct * 100) + "%", 0, 0);
-  c.translate(0, 51);
-  circle(5, "#080b0a");
-  c.globalAlpha = light;
-  circle(3.2, col);
-  c.restore();
+let motion = 0,
+  packets = [],
+  graph,
+  folded = new Set(),
+  lastDemo = -2000,
+  demoIndex = 0;
+function animateEvents(batch) {
+  if (reduced.matches) return;
+  const burst = batch.slice(-48);
+  burst.forEach((e, i) =>
+    packets.push({ e, start: motion + i * Math.min(75, 450 / burst.length) }),
+  );
+  packets = packets.slice(-96);
 }
-function cable(c, from, to) {
-  if (!from || !to) return;
-  const p = computeControlPoints(from.x, from.y, to.x, to.y);
-  if (!p) return;
+let snapLayout = false;
+function layout() {
+  snapLayout = cursor !== null && !playing;
+  const previous = agents;
+  graph = projectGraph(nodes, active, cursor === null, folded);
+  agents = graph.visible;
+  edges = graph.edges;
+  for (const a of agents.values()) {
+    const old = previous.get(a.path);
+    a.fromX = old?.px ?? a.x;
+    a.fromY = old?.py ?? a.y;
+    a.since = motion;
+    if (
+      !window.demo &&
+      cursor === null &&
+      a.status === "运行中" &&
+      Date.now() - Date.parse(a.last) > 300000
+    )
+      a.status = "静默";
+  }
+  worldW = graph.w;
+  worldH = graph.h;
+  const picker = $("locate"),
+    paths = [...graph.representative.keys()];
+  if (
+    picker.length !== paths.length + 1 ||
+    paths.some((p, i) => picker.options[i + 1]?.value !== p)
+  )
+    picker.replaceChildren(
+      new Option("定位 Agent", ""),
+      ...paths.map((p) => new Option(p, p)),
+    );
+  picker.value = "";
+  camera();
+}
+function locate(path) {
+  if (!path) return;
+  for (const p of folded) if (path.startsWith(p + "/")) folded.delete(p);
+  focusId = path;
+  selected = null;
+  panel = "全部";
+  update();
+  const a = agents.get(path);
+  if (!a) return;
+  zoom = Math.max(1, 1 / base);
+  dx = -a.x * base * zoom;
+  dy = -a.y * base * zoom;
+  camera();
+}
+function route(a, b) {
+  const sign = Math.sign(b.px - a.px);
+  if (!sign) {
+    const side = a.py < b.py ? 1 : -1,
+      x = a.px + side * 106;
+    return [x, a.py, x + side * 64, a.py, x + side * 64, b.py, x, b.py];
+  }
+  const x = a.px + sign * 106,
+    u = b.px - sign * 106,
+    y = a.py + sign * 10,
+    v = b.py + sign * 10;
+  if (Math.abs(a.depth - b.depth) > 1) {
+    const lane = -sign * (graph.h / 2 - 28),
+      l = x + sign * 58,
+      r = u - sign * 58;
+    return [
+      x,
+      y,
+      l,
+      y,
+      l,
+      y,
+      l,
+      lane,
+      l,
+      lane,
+      r,
+      lane,
+      r,
+      lane,
+      r,
+      v,
+      r,
+      v,
+      u,
+      v,
+    ];
+  }
+  return [x, y, (x + u) / 2, y, (x + u) / 2, v, u, v];
+}
+function point(p, t) {
+  if (p.length > 8) {
+    const section = Math.min(2, Math.floor(t * 3));
+    return point(p.slice(section * 6, section * 6 + 8), t * 3 - section);
+  }
+  return [
+    bezierPoint(t, p[0], p[2], p[4], p[6]),
+    bezierPoint(t, p[1], p[3], p[5], p[7]),
+  ];
+}
+function dot(x, y, r, fill) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+function box(x, y, w, h, r, fill, stroke) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+  }
+}
+function jewel(x, y, r, col) {
+  const g = ctx.createRadialGradient(x - r * 0.32, y - r * 0.45, 1, x, y, r);
+  g.addColorStop(0, "#ffffff");
+  g.addColorStop(0.32, col + "90");
+  g.addColorStop(0.82, col);
+  g.addColorStop(1, col + "ac");
+  ctx.save();
+  ctx.shadowColor = col + "65";
+  ctx.shadowBlur = r * 0.42 * scale;
+  ctx.shadowOffsetY = r * 0.28 * scale;
+  dot(x, y, r, g);
+  ctx.restore();
+  dot(x - r * 0.29, y - r * 0.43, r * 0.17, "#ffffffed");
+}
+function drawCard(a, t, hot) {
+  const col = ["失败", "中断"].includes(a.status)
+    ? pink
+    : [mint, purple, cyan, gold][a.depth % 4];
+  const c = ctx,
+    x = a.px,
+    y = a.py;
+  const main = rack ? "#243d37" : "#eef6ff",
+    sub = rack ? "#586e66" : "#bad0e7";
   c.save();
-  c.beginPath();
-  c.moveTo(from.x, from.y);
-  c.bezierCurveTo(p.cp1x, p.cp1y, p.cp2x, p.cp2y, to.x, to.y);
-  c.shadowColor = "#000a";
-  c.shadowBlur = 3;
-  c.shadowOffsetY = 3;
-  c.lineWidth = 6;
-  c.strokeStyle = "#080a0b";
-  c.stroke();
-  c.shadowBlur = 0;
-  c.shadowOffsetY = 0;
-  c.strokeStyle = "#33383a";
-  c.lineWidth = 4;
-  c.stroke();
+  c.translate(x, y);
+  const highlight =
+    hot ||
+    hover === a.path ||
+    focusId === a.path ||
+    (selected && [selected.src, selected.dst].includes(a.path));
+  if (highlight) box(-111, -53, 222, 106, 25, col + "24", col);
+  c.shadowColor = rack ? "#54452e36" : "#0008";
+  c.shadowBlur = 16 * scale;
+  c.shadowOffsetY = 9 * scale;
+  box(-106, -45, 212, 96, 21, rack ? "#d9d4c8" : "#101933");
+  c.shadowColor = "transparent";
+  const g = c.createLinearGradient(0, -48, 0, 48);
+  g.addColorStop(0, rack ? "#ffffff" : "#253754");
+  g.addColorStop(1, rack ? "#f7f4eb" : "#142239");
+  box(-106, -48, 212, 96, 21, g, rack ? "#fff" : "#526580");
+  const running = a.status === "运行中";
+  if (running && !reduced.matches) {
+    const phase = (t / 1900 + a.depth * 0.2) % 1;
+    c.globalAlpha = 1 - phase;
+    dot(-76, -15, 16 + phase * 11, col + "63");
+    c.globalAlpha = 1;
+  }
+  jewel(-76, -15, 15, col);
+  function label(str, x, y, size, weight, ink, max) {
+    c.font =
+      weight + " " + size + "px -apple-system, BlinkMacSystemFont, sans-serif";
+    c.fillStyle = ink;
+    let s = String(str);
+    if (c.measureText(s).width > max) {
+      while (s.length && c.measureText(s + "…").width > max) s = s.slice(0, -1);
+      s += "…";
+    }
+    c.fillText(s, x, y);
+  }
+  label(name(a.path), -50, -17, 16, 650, main, 119);
+  const pct = a.usage?.limit
+    ? " · " +
+      Math.min(100, Math.round((a.usage.context / a.usage.limit) * 100)) +
+      "%"
+    : "";
+  label(a.status + pct, -50, 2, 12, 500, sub, 128);
+  if (a.children.length || a.hidden) {
+    box(69, -34, 26, 26, 13, col + "1b");
+    c.textAlign = "center";
+    label(
+      a.hidden ? "+" + a.hidden : "−",
+      82,
+      -16,
+      a.hidden ? 11 : 18,
+      600,
+      col,
+      25,
+    );
+    c.textAlign = "left";
+  }
+  box(-92, 13, 184, 24, 10, rack ? "#ecebe380" : "#0d193484");
+  const tool = showTools && a.tool;
+  label(
+    tool ? "›  " + tool.text : a.nick || a.model || a.path,
+    -83,
+    30,
+    12,
+    500,
+    sub,
+    163,
+  );
   c.restore();
+  hits.push({ x, y, w: 212, h: 96, path: a.path });
+  if (tool) hits.push({ x, y: y + 25, w: 184, h: 24, e: tool });
+  if (a.children.length || a.hidden)
+    hits.push({ x: x + 82, y: y - 21, w: 30, h: 30, path: a.path, fold: true });
+}
+function paint(t) {
+  const c = ctx,
+    d = cv.width / width;
+  c.setTransform(d, 0, 0, d, 0, 0);
+  c.clearRect(0, 0, width, height);
+  hits = [];
+  if (!graph) return;
+  c.translate(ox, oy);
+  c.scale(scale, scale);
+  c.lineCap = "round";
+  for (const a of agents.values()) {
+    const f =
+      reduced.matches || snapLayout
+        ? 1
+        : 1 - Math.pow(1 - Math.min(1, (t - a.since) / 360), 3);
+    a.px = a.fromX + (a.x - a.fromX) * f;
+    a.py = a.fromY + (a.y - a.fromY) * f;
+  }
+  const hot = new Set();
+  for (const { a, b, e, tree, count } of edges) {
+    const p = route(a, b),
+      col = e ? color(e) : rack ? "#93a29c" : "#74869d";
+    const lit =
+      (e && selected === e) || (focusId && [a.path, b.path].includes(focusId));
+    c.globalAlpha = lit ? 1 : focusId ? 0.18 : tree ? 0.74 : 0.58;
+    c.beginPath();
+    c.moveTo(...p.slice(0, 2));
+    for (let j = 2; j < p.length; j += 6) c.bezierCurveTo(...p.slice(j, j + 6));
+    c.strokeStyle = col;
+    c.lineWidth = lit ? 3 : 2;
+    if (!tree) c.setLineDash([4, 5]);
+    c.stroke();
+    c.setLineDash([]);
+    if (e) {
+      const [x, y] = point(p, 0.64),
+        [u, v] = point(p, 0.63);
+      c.save();
+      c.translate(x, y);
+      c.rotate(Math.atan2(y - v, x - u));
+      c.beginPath();
+      c.moveTo(-5, -5);
+      c.lineTo(2, 0);
+      c.lineTo(-5, 5);
+      c.stroke();
+      c.restore();
+      const [mx, my] = point(p, 0.38);
+      if (count > 1 && scale > 0.6) {
+        dot(mx, my, 10, rack ? "#fffcf5" : "#162132");
+        c.textAlign = "center";
+        c.font = "600 11px sans-serif";
+        c.fillStyle = col;
+        c.fillText(count, mx, my + 4);
+        c.textAlign = "left";
+      }
+      hits.push({ x: mx, y: my, w: 25, h: 25, e });
+    }
+    c.globalAlpha = 1;
+  }
+  packets = packets.filter((p) => t - p.start < 1300);
+  for (const { e, start } of packets) {
+    const a = graph.representative.get(e.src),
+      b = graph.representative.get(e.dst) || a;
+    if (!a || t < start || reduced.matches) continue;
+    const f = (t - start) / 1300,
+      col = color(e);
+    hot.add((f < 0.55 ? a : b).path);
+    if (a !== b && f < 0.78) {
+      const p = route(a, b);
+      for (let i = 14; i >= 0; i--) {
+        const k = f / 0.78 - i * 0.012;
+        if (k < 0) continue;
+        const [x, y] = point(p, k);
+        if (i) dot(x, y, 6 - i * 0.32, col + "78");
+        else jewel(x, y, 9, col);
+      }
+    } else {
+      const k = a === b ? f : (f - 0.78) / 0.22;
+      c.globalAlpha = 1 - k;
+      c.lineWidth = 3;
+      c.strokeStyle = col;
+      c.beginPath();
+      c.roundRect(
+        b.px - 109 - k * 20,
+        b.py - 51 - k * 20,
+        218 + k * 40,
+        102 + k * 40,
+        24 + k * 15,
+      );
+      c.stroke();
+      c.globalAlpha = 1;
+    }
+  }
+  for (const a of agents.values()) drawCard(a, t, hot.has(a.path));
 }

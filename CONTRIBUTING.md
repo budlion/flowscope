@@ -38,3 +38,5 @@ codesign --verify --strict --deep FlowScope.app
 The generated bundle is ignored by Git. Use the tagged release for compiled downloads. Contributions are submitted under Apache-2.0.
 
 For role assignments, acceptance checks and handoffs, see the [agent workflow](docs/Agent-Workflow.md). Run `python3 -I scripts/agents.py check` to check both sets of profiles.
+
+Run `node tests/graph.cjs` for the 101-node graph. With a Chromium browser and motion enabled, run `python3 tests/motion.py /path/to/chrome` to compare rendered pixels in simulated live, paused and replay states.

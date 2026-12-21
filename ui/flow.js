@@ -1,7 +1,4 @@
-const { drawAgents } = use("draw-agents"),
-  { drawEdges, computeControlPoints, bezierPoint } = use("draw-edges"),
-  { drawParticles, buildEdgeMap } = use("draw-particles"),
-  { drawToolCalls } = use("draw-tool-calls");
+const { bezierPoint } = use("draw-edges");
 const $ = (x) => document.getElementById(x),
   ctx = $("space").getContext("2d"),
   esc = (s) =>
@@ -10,11 +7,11 @@ const clock = (s) => new Date(s).toTimeString().slice(0, 8),
   date = (s) => new Date(s).toLocaleString("sv-SE").slice(0, 19),
   name = (p) => (p === "/root" ? "主 Agent" : p.split("/").pop()),
   icon = (d) => '<svg viewBox="0 0 20 20"><path d="' + d + '"/></svg>';
-const cyan = "#74d5ff",
-  purple = "#b19aff",
-  mint = "#5ce5be",
-  gold = "#ffc174",
-  pink = "#fb93b8";
+const cyan = "#3588b6",
+  purple = "#9269c3",
+  mint = "#15876f",
+  gold = "#c77b2d",
+  pink = "#dc5379";
 const color = (e) =>
   e.dst
     ? e.kind === "回传"
@@ -30,7 +27,8 @@ const color = (e) =>
 document
   .querySelectorAll("[data-icon]")
   .forEach((b) => (b.innerHTML = icon(b.dataset.icon)));
-let rows = [],
+let pending = null,
+  rows = [],
   id = "",
   rev = 0,
   nodes = [],
@@ -57,10 +55,7 @@ let width = 0,
   drag = null,
   dragged = false,
   agents = new Map(),
-  tools = new Map(),
   edges = [],
-  links = [],
-  linksMap = new Map(),
   hits = [],
   busy = false;
 const small = () => innerWidth <= 840;
@@ -73,8 +68,8 @@ function fit() {
 function camera() {
   const side = $("dock").hidden || small() ? 0 : $("dock").offsetWidth + 24;
   const w = width - side,
-    h = height - 228;
-  base = Math.max(0.32, Math.min(w / worldW, h / worldH, 1.6));
+    h = height - 318;
+  base = Math.max(0.001, Math.min(w / worldW, Math.max(85, h) / worldH, 1.35));
   scale = base * zoom;
   ox = w / 2 + dx;
   oy = height / 2 + 15 + dy;
@@ -148,7 +143,9 @@ function list() {
 for (let key of ["runtime", "multi", "project", "search"])
   $(key).oninput = list;
 function choose(v) {
-  angles.clear();
+  folded.clear();
+  packets = [];
+  pending = null;
   id = v;
   rev = 0;
   events = [];
@@ -180,6 +177,11 @@ async function poll() {
     if (key !== id || r.status === 304) return;
     const d = await r.json();
     if (key !== id) return;
+    if (cursor !== null) {
+      pending = d;
+      return;
+    }
+    if (rev) animateEvents(arrivals(events, d.events));
     rows = d.rows;
     nodes = d.nodes;
     events = d.events;
@@ -230,425 +232,37 @@ function startLocal() {
   poll();
   setInterval(poll, 1100);
 }
-function layout() {
-  agents.clear();
-  tools.clear();
-  links = [];
-  edges = [];
-  const visible = nodes.filter(
-    (n) => cursor === null || n.start <= active.at(-1)?.time,
-  );
-  const count = visible.length - 1,
-    big = count > 4;
-  const narrow = width < 630 && count > 0 && count <= 4;
-  worldW = big ? Math.max(980, Math.ceil(count / 2) * 258) : 950;
-  worldH = big ? 650 : 535;
-  if (narrow) {
-    worldW = 560;
-    worldH = 745;
-  }
-  const positions = [
-    [],
-    [[280, 0]],
-    [
-      [-277, 0],
-      [277, 0],
-    ],
-    [
-      [-278, -95],
-      [278, -95],
-      [0, 140],
-    ],
-    [
-      [-270, -122],
-      [270, -122],
-      [-270, 116],
-      [270, 116],
-    ],
-  ];
-  const own = new Map(),
-    stats = new Map();
-  for (const e of active) {
-    if (!own.has(e.src)) own.set(e.src, []);
-    own.get(e.src).push(e);
-    if (e.dst) {
-      const key = e.src + "|" + e.dst;
-      let l = stats.get(key) || { id: key, from: e.src, to: e.dst, n: 0 };
-      l.n++;
-      l.e = e;
-      stats.set(key, l);
-    }
-  }
-  const current =
-    selected ||
-    (cursor === null
-      ? [...stats.values()]
-          .sort((a, b) => a.e.time.localeCompare(b.e.time))
-          .at(-1)?.e
-      : active.at(-1));
-  visible.forEach((n, i) => {
-    let x = 0,
-      y = count === 3 ? -32 : 0;
-    if (!i && count === 1) x = -180;
-    if (i && big) {
-      let cols = Math.ceil(count / 2),
-        row = i > cols ? 1 : 0;
-      x = (((i - 1) % cols) - ((row ? count - cols : cols) - 1) / 2) * 254;
-      y = row ? 174 : -174;
-    } else if (i) [x, y] = positions[count][i - 1];
-    if (narrow) {
-      if (!i) {
-        x = 0;
-        y = -40;
-      } else
-        [x, y] = [
-          [0, -260],
-          [-146, 160],
-          [146, 160],
-          [160, -185],
-        ][i - 1];
-    }
-    const all = own.get(n.path) || [],
-      calls = all.filter((e) => e.kind === "工具"),
-      last = all.filter((e) => !e.dst).at(-1);
-    let status =
-      cursor === null
-        ? n.state
-        : ["完成", "中断", "失败"].includes(last?.kind)
-          ? last.kind
-          : "运行中";
-    if (
-      !window.demo &&
-      status === "运行中" &&
-      cursor === null &&
-      Date.now() - Date.parse(n.last) > 300000
-    )
-      status = "静默";
-    const col =
-      status === "失败" || status === "中断"
-        ? pink
-        : !i
-          ? cyan
-          : status === "完成"
-            ? mint
-            : purple;
-    const context = all.findLast((e) => e.context);
-    const a = {
-      ...n,
-      id: n.path,
-      x,
-      y,
-      isMain: !i,
-      name: name(n.path),
-      runtime: rows.find((r) => r.id === id)?.runtime || "codex",
-      state:
-        status === "运行中"
-          ? "thinking"
-          : status === "完成"
-            ? "complete"
-            : "idle",
-      status,
-      color: col,
-      opacity: 1,
-      scale: i ? 1.45 : 1.57,
-      externalLabel: true,
-      calls,
-      context,
-    };
-    agents.set(n.path, a);
-    if (showTools) {
-      let spots;
-      if (big) spots = i ? [[0, y > 0 ? 126 : -90]] : [];
-      else if (!i)
-        spots =
-          count === 4
-            ? [[0, -151]]
-            : count === 3
-              ? [[0, -187]]
-              : count === 0
-                ? [
-                    [-218, -105],
-                    [218, -105],
-                    [0, 170],
-                  ]
-                : [
-                    [-84, -157],
-                    [84, 166],
-                  ];
-      else if (count === 3 && i === 3)
-        spots = [
-          [-201, 39],
-          [201, 39],
-        ];
-      else if (count === 4) spots = [[x < 0 ? -101 : 101, y < 0 ? -91 : 112]];
-      else
-        spots = [
-          [x < 0 ? -69 : 69, -101],
-          [x < 0 ? -101 : 101, 135],
-        ];
-      if (narrow) spots = i ? [[0, y < 0 ? -79 : 123]] : [];
-      const grouped = new Map();
-      for (let e of calls) {
-        let k = e.text.trim();
-        if (!grouped.has(k)) grouped.set(k, { e, n: 0 });
-        let g = grouped.get(k);
-        g.n++;
-        g.e = e;
-      }
-      const groups = Array.from(grouped.values()).sort((a, b) =>
-        b.e.time.localeCompare(a.e.time),
-      );
-      spots.forEach(([u, v], j) => {
-        let g = groups[j];
-        if (!g) return;
-        const tid = n.path + "#" + j,
-          caption =
-            g.e.text
-              .replace(/  +/, " · ")
-              .replace(/^(Read|Edit|Test) · /, "$1 ") +
-            (g.n > 1 ? " ×" + g.n : "");
-        tools.set(tid, {
-          id: tid,
-          x: x + u,
-          y: y + v,
-          caption,
-          opacity: 1,
-          color: gold,
-          state: "complete",
-          e: g.e,
-        });
-        edges.push({
-          id: tid,
-          from: n.path,
-          to: tid,
-          type: "tool",
-          color: gold,
-        });
-      });
-    }
-  });
-  for (const n of agents.values()) {
-    let parent = n.id.slice(0, n.id.lastIndexOf("/"));
-    if (agents.has(parent) && !stats.has(parent + "|" + n.id))
-      edges.push({
-        id: "branch" + n.id,
-        from: parent,
-        to: n.id,
-        color: "#7a8cab",
-      });
-  }
-  for (const l of stats.values()) {
-    if (!agents.has(l.from) || !agents.has(l.to)) continue;
-    const ret = l.to === l.from.slice(0, l.from.lastIndexOf("/"));
-    l.color = ret ? mint : l.e.kind === "派工" ? purple : cyan;
-    l.hot = current?.src === l.from && current?.dst === l.to;
-    links.push(l);
-    edges.push(l);
-  }
-  linksMap = buildEdgeMap(edges);
-  camera();
-}
-function paint(t) {
-  const c = ctx,
-    d = Math.min(devicePixelRatio || 1, 2);
-  c.setTransform(d, 0, 0, d, 0, 0);
-  c.clearRect(0, 0, width, height);
-  let rand = 43;
-  if (!rack)
-    for (let i = 0; i < Math.min(1400, (width * height) / 1000); i++) {
-      rand = (rand * 16807) % 2147483647;
-      let x = (rand / 2147483647) * width;
-      rand = (rand * 16807) % 2147483647;
-      let y = (rand / 2147483647) * height;
-      c.fillStyle = i % 11 === 0 ? "#84aff065" : "#8cabe12b";
-      c.fillRect(x, y, i % 11 === 0 ? 1.7 : 1, i % 11 === 0 ? 1.7 : 1);
-    }
-  c.translate(ox, oy);
-  c.scale(scale, scale);
-  hits = [];
-  const orbit = (x, y, r, start, end, col, w) => {
-    c.strokeStyle = col;
-    c.lineWidth = w;
-    c.beginPath();
-    c.arc(x, y, r, start, end);
-    c.stroke();
-  };
-  const text = (s, x, y, col, font) => {
-    c.font = font;
-    c.fillStyle = col;
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillText(s, x, y);
-  };
-  const pill = (s, x, y, col, chosen = false) => {
-    c.font = "500 12px -apple-system, sans-serif";
-    let w = c.measureText(s).width + 19;
-    c.fillStyle = rack
-      ? chosen
-        ? "#33403f"
-        : "#171c1e"
-      : chosen
-        ? "#1e3446"
-        : "#101929";
-    c.strokeStyle = col + (chosen ? "cb" : "58");
-    c.lineWidth = 1;
-    c.beginPath();
-    c.roundRect(x - w / 2, y - 11, w, 22, 8);
-    c.fill();
-    c.stroke();
-    text(s, x, y, col, c.font);
-    return w;
-  };
-  for (let a of agents.values()) {
-    let r = a.isMain ? 132 : 94;
-    let g = c.createRadialGradient(a.x, a.y, 0, a.x, a.y, r);
-    g.addColorStop(0, a.color + "25");
-    g.addColorStop(1, a.color + "00");
-    c.fillStyle = g;
-    c.fillRect(a.x - r, a.y - r, 2 * r, 2 * r);
-  }
-  const hot = links.filter((l) => l.hot);
-  if (rack)
-    for (const edge of edges)
-      cable(
-        c,
-        agents.get(edge.from),
-        agents.get(edge.to) || tools.get(edge.to),
-      );
-  drawEdges(c, edges, agents, tools, new Set(hot.map((l) => l.id)), t);
-  const parts = [];
-  for (let l of links) {
-    let a = agents.get(l.from),
-      b = agents.get(l.to),
-      p = computeControlPoints(a.x, a.y, b.x, b.y);
-    if (!p) continue;
-    const at = (k) => [
-      bezierPoint(k, a.x, p.cp1x, p.cp2x, b.x),
-      bezierPoint(k, a.y, p.cp1y, p.cp2y, b.y),
-    ];
-    let [x, y] = at(0.68),
-      [u, v] = at(0.67);
-    c.save();
-    c.translate(x, y);
-    c.rotate(Math.atan2(y - v, x - u));
-    c.fillStyle = l.color;
-    c.beginPath();
-    c.moveTo(5, 0);
-    c.lineTo(-4, -3.5);
-    c.lineTo(-4, 3.5);
-    c.fill();
-    c.restore();
-    if (
-      !reduced.matches &&
-      l.hot &&
-      (playing ||
-        window.demo ||
-        (!selected &&
-          cursor === null &&
-          Date.now() - Date.parse(l.e.time) < 6000))
-    ) {
-      parts.push({
-        id: "flow-" + l.id,
-        edgeId: l.id,
-        color: l.color,
-        progress: (t * 0.56) % 1,
-        size: 3.6,
-      });
-    }
-    if (agents.size <= 5 || l.hot) {
-      let [px, py] = at(0.5);
-      const s = l.n > 1 ? l.n + " 条" : l.e.kind;
-      hits.push({
-        x: px,
-        y: py,
-        w: pill(s, px, py, l.color, l.hot),
-        h: 24,
-        e: l.e,
-      });
-    }
-  }
-  c.save();
-  drawParticles(c, parts, linksMap, agents, tools, t);
-  c.restore();
-  if (!rack) drawAgents(c, agents, focusId, hover, false, t, "");
-  for (let a of agents.values()) {
-    const { x, y, color: col } = a,
-      r = a.isMain ? 56 : 39;
-    if (!rack) orbit(x, y, r, 0, Math.PI * 2, col + "37", 1);
-    const pct = a.context?.limit
-      ? Math.min(1, a.context.context / a.context.limit)
-      : null;
-    if (rack) renderDial(c, a, t, pct);
-    else if (pct !== null)
-      orbit(x, y, r, -Math.PI / 2, -Math.PI / 2 + 6.283 * pct, col, 3);
-    else orbit(x, y, r, -2.43, -0.71, col, 2.4);
-    if (!rack && a.isMain)
-      for (let i = 0; i < 48; i++)
-        orbit(
-          x,
-          y,
-          r + 6,
-          i * 0.1309,
-          i * 0.1309 + 0.018,
-          col + "6e",
-          i % 6 ? 2 : 4,
-        );
-    let label = a.isMain ? "主 Agent" : a.name;
-    if (label.length > 26) label = label.slice(0, 24) + "…";
-    const above = a.isMain && agents.size === 4 && width >= 630;
-    let ty = above ? y - r - 44 : y + r + 21;
-    c.shadowColor = "#080e1b";
-    c.shadowBlur = 6;
-    if (agents.size > 5) {
-      c.fillStyle = "#0b1426e8";
-      c.beginPath();
-      c.roundRect(x - 105, ty - 11, 210, 45, 10);
-      c.fill();
-    }
-    text(
-      label,
-      x,
-      ty,
-      "#edf5ff",
-      "600 " + (a.isMain ? 17 : 15) + "px -apple-system,sans-serif",
-    );
-    text(
-      a.status +
-        "  ·  " +
-        a.calls.length +
-        " 工具" +
-        (!rack && pct !== null ? "  ·  " + Math.round(pct * 100) + "%" : ""),
-      x,
-      ty + 21,
-      col,
-      "12px -apple-system,sans-serif",
-    );
-    c.shadowBlur = 0;
-    if (a.nick && agents.size <= 5 && !(agents.size === 4 && y > 100))
-      text(a.nick, x, y - r - 17, "#a5b9d2", "12px Menlo,monospace");
-    hits.push({ x, y: y + 15, w: 132, h: r * 2 + 60, path: a.id });
-  }
-  drawToolCalls(c, tools, t, null);
-  for (let a of tools.values())
-    hits.push({ x: a.x, y: a.y, w: 150, h: 31, e: a.e });
-}
-let prev = 0,
+let lastFrame = 0,
+  prev = 0,
   dirtyUntil = 0;
 function invalidate() {
   dirtyUntil = performance.now() + 700;
 }
 function frame(ts) {
-  const recent =
-    active.length && Date.now() - Date.parse(active.at(-1).time) < 6000;
-  const animated = !reduced.matches && (window.demo || recent || playing);
-  const alive =
-    !reduced.matches &&
+  const running = cursor === null || playing;
+  if (running && !document.hidden && !reduced.matches)
+    motion += Math.min(90, ts - (lastFrame || ts));
+  lastFrame = ts;
+  if (
+    window.demo &&
     cursor === null &&
-    nodes.some((a) => a.state === "运行中");
-  const rate = animated || ts < dirtyUntil ? 32 : alive ? 95 : 1000;
+    active.length &&
+    !reduced.matches &&
+    motion - lastDemo > 1350
+  ) {
+    const demo = active.filter((e) => e.dst).slice(-10);
+    if (demo.length) animateEvents([demo[demoIndex++ % demo.length]]);
+    lastDemo = motion;
+  }
+  const rate =
+    ts < dirtyUntil || (running && !reduced.matches && packets.length)
+      ? 15
+      : running && !reduced.matches && nodes.some((a) => a.state === "运行中")
+        ? 48
+        : 1000;
   if (!document.hidden && ts - prev >= rate) {
     prev = ts;
-    paint(reduced.matches ? 0 : ts / 1000);
+    paint(motion);
   }
   requestAnimationFrame(frame);
 }
@@ -716,6 +330,19 @@ function timeline() {
   $("play").innerHTML = icon(
     playing ? "M5 4h3v12H5zM12 4h3v12h-3z" : "M6 3l10 7L6 17z",
   );
+  $("live").textContent =
+    cursor === null
+      ? window.demo
+        ? "暂停演示"
+        : "暂停实时"
+      : window.demo
+        ? "返回演示"
+        : "跟随实时";
+  $("play").title = playing
+    ? "暂停回放"
+    : cursor === null || cursor === events.length - 1
+      ? "从头播放"
+      : "继续播放";
   $("live").className = cursor === null ? "on" : "";
 }
 function feed() {
@@ -819,6 +446,12 @@ function update() {
   timeline();
 }
 function seek(v) {
+  packets = [];
+  if (v === null && pending) {
+    animateEvents(arrivals(events, pending.events));
+    ({ rows, nodes, events, rev } = pending);
+    pending = null;
+  }
   cursor = v;
   playing = false;
   selected = null;
@@ -826,8 +459,18 @@ function seek(v) {
 }
 $("play").onclick = () => {
   if (!events.length) return;
-  if (cursor === null || cursor >= events.length - 1) cursor = 0;
-  playing = !playing;
+  if (!playing && (cursor === null || cursor >= events.length - 1)) {
+    cursor = 0;
+    packets = [];
+    animateEvents([events[0]]);
+  }
+  if (playing) {
+    playing = false;
+    timeline();
+    return;
+  }
+  lastStep = performance.now();
+  playing = true;
   selected = null;
   update();
 };
@@ -837,15 +480,29 @@ $("speed").onclick = () => {
 };
 let lastStep = 0;
 setInterval(() => {
-  if (playing && performance.now() - lastStep >= 440 / speed) {
+  if (
+    playing &&
+    performance.now() - lastStep >=
+      (cursor === events.length - 1 ? 1350 : 900 / speed)
+  ) {
     lastStep = performance.now();
     if (cursor >= events.length - 1) playing = false;
-    else cursor++;
+    else {
+      cursor++;
+      animateEvents([events[cursor]]);
+    }
     update();
   }
 }, 45);
 $("tick").oninput = (e) => seek(+e.target.value);
-$("live").onclick = () => seek(null);
+$("live").onclick = () => {
+  if (cursor === null && events.length) {
+    cursor = events.length - 1;
+    playing = false;
+    timeline();
+  } else seek(null);
+};
+$("locate").onchange = (e) => locate(e.target.value);
 document.querySelectorAll("nav button").forEach(
   (b) =>
     (b.onclick = () => {
@@ -869,7 +526,7 @@ if (window !== parent || navigator.userAgent.includes("FlowScopeMac"))
   $("pop").hidden = true;
 $("zoom").onclick = $("fit").onclick = fit;
 function magnify(k, x = ox, y = oy) {
-  const z = Math.max(0.44, Math.min(4, zoom * k));
+  const z = Math.max(0.44, Math.min(Math.max(4, 2 / base), zoom * k));
   dx += (x - ox) * (1 - z / zoom);
   dy += (y - oy) * (1 - z / zoom);
   zoom = z;
@@ -922,6 +579,14 @@ cv.onpointerup = (e) => {
   drag = null;
   if (dragged) return;
   let h = hit(e);
+  if (h?.fold) {
+    if (folded.has(h.path)) folded.delete(h.path);
+    else folded.add(h.path);
+    focusId = "";
+    fit();
+    update();
+    return;
+  }
   selected = h?.e || null;
   focusId = h?.path === focusId ? "" : h?.path || "";
   if (h) {

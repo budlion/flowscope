@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0
+
+- Added porcelain and night themes, moving messages, activity ripples, live freeze and event replay.
+- Layered ownership trees support branch folding, full-path navigation and directed cross-branch messages.
+- Added fallback parent paths for nested Codex threads and improved Claude delegation timestamps.
+- Added project profiles for Codex and Claude Code, five development workflows and profile validation.
+
 ## 2.2.0
 
 - Discover Claude Code and Codex sessions together. Filter by source in the canvas and native inspector.

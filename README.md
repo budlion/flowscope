@@ -10,7 +10,7 @@
 
 FlowScope reads local Codex and Claude Code sessions and draws a live, interactive graph. Select a node to see its activity, follow an arrow to inspect a message, or scrub through the task to revisit a handoff. The current interface is in Simplified Chinese.
 
-![FlowScope showing an orchestrator and three agents exchanging messages during a simulated search feature rollout](Preview.png)
+![FlowScope showing a three-level team of eight agents exchanging messages during a simulated search feature rollout](Motion.gif)
 
 *The screenshot and offline demo use synthetic data. Project filters are populated from local working directories.*
 
@@ -39,16 +39,20 @@ Unzip the Mac download and run **Install.command**. Select Claude Code or Codex 
 | Surface | Start here | What to expect |
 | --- | --- | --- |
 | Web | Run the command above or double-click `Web.command` on macOS | Canvas, per-agent activity, tool groups, event replay, detachable windows |
-| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.2.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
 | Claude Code | Optional Install-Claude.command after Mac installation | Local stdio MCP, user scope, Claude logs only |
 | Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
 | Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |
 
 The Mac app is ad hoc signed and **not notarized**. macOS may block a downloaded build. You can [build it from source](CONTRIBUTING.md) or use Web mode. The Git repository contains source and prebuilt HTML. The compiled app is distributed separately under Releases.
 
-## Console or classic
+## Canvas and playback
 
-The default console uses metal dials, a status light and a physical-style scrubber. A dial reads context usage. It does not adjust an agent. Select **拟物** in the header to switch to the classic hexagons. The browser saves the choice when storage is available. Reduced motion follows the system preference.
+Choose **瓷白** for warm porcelain or **夜色** for dark mode. The viewer respects reduced motion. Newly received messages travel along directed paths. Tool calls and local progress pulse at the source. Only the offline demo loops sample events.
+
+Use **暂停实时** to freeze and **跟随实时** to catch up. Play starts an event-ordered replay. Collapse a subtree with the minus sign. Its external traffic rolls up to the visible ancestor. **定位 Agent** expands and centers a node by full path. Solid lines show ownership, dashed lines show other directions of communication.
+
+See the [developer workflow](docs/Agent-Workflow.md) for 15 roles, five workflows and four modes in Codex and Claude Code. Profiles do not launch agents automatically.
 
 | Key | Action |
 | --- | --- |

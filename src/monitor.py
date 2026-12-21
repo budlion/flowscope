@@ -53,6 +53,7 @@ class Log:
             sp=sub.get('thread_spawn',{})
             self.skip=bool(sub and not sp)
             self.parent=sp.get('parent_thread_id') or ''
+            self.inferred=bool(self.parent and not sp.get("agent_path"))
             self.pathName=sp.get('agent_path') or ('/root/'+p['id'][:12] if self.parent else '/root')
             self.nick=sp.get('agent_nickname') or ''
             self.cwd=p.get('cwd','')
@@ -266,6 +267,7 @@ def claude_groups(files):
                              by_agent.get((root.session,call.get('agent'))))
                     sub = child.turns[0].copy() if child and child.turns else dict(
                         start=call['start'],last=call['start'],events=[],state='运行中',calls=[])
+                    sub["start"]=min(sub["start"],call["start"])
                     role = re.sub(r'[^\w.-]+','_',call['role']) or 'agent'
                     dest = f'{path}/{role}-{i}'
                     events.append(dict(time=call['start'],kind='派工',src=path,dst=dest,text=call['desc']))
@@ -313,9 +315,19 @@ class Store:
             groups={}
             for f in logs.values():
                 root=f
+                chain=[]
                 for _ in range(24):
                     if root.parent not in logs:break
+                    chain.append(root)
                     root=logs[root.parent]
+                path=root.pathName
+                for child in reversed(chain):
+                    path=path+'/'+child.id[:12] if child.inferred else child.pathName
+                if path!=f.pathName:
+                    for turn in f.turns.values():
+                        for event in turn['events']:
+                            if event['src']==f.pathName:event['src']=path
+                    f.pathName=path
                 for key,a in f.turns.items():
                     groups.setdefault((root.id,key),[]).append((f,a))
             self.groups={};self.rows=[]
@@ -366,7 +378,7 @@ def mcp(req,store):
     out=dict(jsonrpc='2.0',id=req['id'])
     if method=='initialize':
         v=p.get('protocolVersion')
-        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.2.0'),capabilities=dict(tools={},resources={}))
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.3.0'),capabilities=dict(tools={},resources={}))
     elif method=='tools/list':result=dict(tools=TOOLS)
     elif method=='ping':result={}
     elif method=='resources/list':result=dict(resources=[RESOURCE])
@@ -413,7 +425,7 @@ def lines(store,raw=False):
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2.2/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2.3/src/monitor.py '+mode]
 
 def run():
     import subprocess
