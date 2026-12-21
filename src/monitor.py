@@ -297,6 +297,15 @@ class TitleIndex(Log):
         self.names[p['id']]=p['thread_name']
 
 
+def agent_name(task, path):
+    """Stable per task, independent of the discovery order and raw log nickname."""
+    import hashlib
+    tag = hashlib.sha256((task+'\0'+path).encode('utf-8')).digest()
+    first = '星云青远霁清向沐晓明亦知若辰南千风晴初安夏北溪望秋冬长微景林海凌'
+    last = '舟川屿岚羽澜墨野月禾辰帆光言山桐宁歌松白竹石雨泉鹿蓝枫树然尘溪桥'
+    return first[tag[0] % len(first)] + last[tag[1] % len(last)] + ' · ' + tag[2:4].hex().upper()
+
+
 class Store:
     CACHE_BYTES=8*1024*1024
     CACHE_ENTRIES=12
@@ -367,7 +376,7 @@ class Store:
     def detail(self,uid):
         nodes=[];events=[]
         for f,a in self.groups.get(uid,[]):
-            nodes.append(dict(path=f.pathName,nick=f.nick,role=f.role,model=a.get('model') or '',state=a['state'],last=a['last'],start=a['start'],tools=sum(e['kind']=='工具' for e in a['events'])))
+            nodes.append(dict(path=f.pathName,nick=f.nick or agent_name(uid,f.pathName),role=f.role,model=a.get('model') or '',state=a['state'],last=a['last'],start=a['start'],tools=sum(e['kind']=='工具' for e in a['events'])))
             events.extend(a['events'])
         events.sort(key=lambda e:e['time'])
         return dict(nodes=nodes,events=events)
@@ -634,7 +643,7 @@ def run():
             self.send_header('Content-Length',str(len(data)))
             self.send_header('Cache-Control','no-store')
             self.send_header('Referrer-Policy','no-referrer')
-            self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+            self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
             self.end_headers();self.wfile.write(data)
     server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
     host='127.0.0.1:'+str(server.server_port);base='/'+token+'/'

@@ -5,13 +5,12 @@ const $ = (x) => scope.getElementById(x),
     String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 const clock = (s) => new Date(s).toTimeString().slice(0, 8),
   date = (s) => new Date(s).toLocaleString("sv-SE").slice(0, 19),
-  name = (p) =>
-    p.endsWith("/root")
+  name = (p) => aliases.get(p) || (p.endsWith("/root")
       ? "主 Agent"
       : p
           .split("/")
           .pop()
-          .replace(/^agent-([a-f0-9]{6})[a-f0-9]{6}$/, "Agent · $1"),
+          .replace(/^agent-([a-f0-9]{6})[a-f0-9]{6}$/, "Agent · $1")),
   icon = (d) => '<svg viewBox="0 0 20 20"><path d="' + d + '"/></svg>';
 const cyan = "#3588b6",
   purple = "#9269c3",
@@ -41,6 +40,19 @@ const color = (e) =>
 scope
   .querySelectorAll("[data-icon]")
   .forEach((b) => (b.innerHTML = icon(b.dataset.icon)));
+const appImages = {};
+for (const runtime of ["claude","codex"]) {
+  const t = scope.createElement("template");
+  t.innerHTML = brands[runtime];
+  const img = new Image();
+  img.onload = () => invalidate();
+  img.src = t.content.firstElementChild.src;
+  appImages[runtime] = img;
+}
+function runtimeIcon(row) {
+  return row?.runtime === "claude" ? brands.claude : brands.codex;
+}
+let aliases = new Map();
 let syncInfo = null;
 let pending = null,
   rows = [],
@@ -318,7 +330,7 @@ function list() {
           '<div class="taskItem"><button class="openTask ' +
           (r.id === id ? "on" : "") +
           '"><b>' +
-          esc(r.title) +
+          runtimeIcon(r) + esc(r.title) +
           '</b><small class="cut">' +
           source(r) +
           " · " +
@@ -350,6 +362,8 @@ function choose(v) {
     $("chooser").hidden = true;
     return;
   }
+  resetJoins();
+  aliases.clear();
   const wasOverview = overview();
   glideState = null;
   folded.clear();
@@ -419,6 +433,7 @@ function acceptSnapshot(d) {
   syncInfo = d.sync || null;
   refreshStatus();
   nodes = d.nodes;
+  aliases = new Map(nodes.filter(n => n.nick).map(n => [n.path, n.nick]));
   rev = d.rev;
 }
 async function poll() {
@@ -453,6 +468,7 @@ async function poll() {
       refreshStatus();
     }
     if (key !== id || signal.aborted) return;
+    watchJoins(d, key);
     if (
       cursor !== null &&
       (d.sync?.state === "查看权限失效" ||
@@ -548,6 +564,7 @@ async function poll() {
     update();
   } catch (err) {
     if (signal.aborted) return;
+    resetJoins();
     $("status").textContent = "连接中断";
     $("status").style.color = pink;
     console.warn(err);
@@ -861,6 +878,13 @@ function update() {
   endIndex = cursor === null ? events.length : cursor + 1;
   const total = historyIndex.paths.get("");
   $("projectName").textContent = r?.project || "选择对话";
+  const runtime = r?.runtime || "";
+  const sourceIcon = $("sourceIcon");
+  sourceIcon.hidden = !runtime;
+  if (sourceIcon.dataset.runtime !== runtime) {
+    sourceIcon.dataset.runtime = runtime;
+    sourceIcon.innerHTML = runtime ? runtimeIcon(r) : "";
+  }
   $("renameTask").hidden = !editable(r);
   if ($("heading").textContent !== (r?.title || "")) {
     $("heading").textContent = r?.title || "";

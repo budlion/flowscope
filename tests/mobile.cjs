@@ -94,6 +94,30 @@ async function test() {
     await b.tap("#stepBack");
     await rename(a,"回放中改名"); await title(b,"回放中改名");
     await b.tap("#renameTask"); await b.tap("#restoreName"); await title(a,original);
+    await b.bringToFront();
+    await b.waitForFunction(()=>document.querySelector("#sourceIcon img")?.naturalWidth>0);
+    assert.equal(await b.locator(".joinBanner.show").count(),0);
+    const addAgent = number => {
+      const child = [
+        {type:"session_meta",payload:{type:"session_meta",id:"child"+number,
+          source:{subagent:{thread_spawn:{parent_thread_id:"demo",agent_path:"/root/person"+number, agent_role:"worker"}}}}},
+        {type:"event_msg",payload:{type:"task_started",root_turn_id:"turn",turn_id:"sub"+number}},
+      ];
+      fs.writeFileSync(join(logs,"rollout-child"+number+".jsonl"),child.map(evt=>JSON.stringify({
+        timestamp:"2026-02-02T11:11:0"+number+"Z",...evt})).join("\n")+"\n");
+      run("writer","report","--once");
+    };
+    addAgent(1);
+    await b.waitForSelector(".joinBanner.show");
+    assert.match(await b.innerText(".joinWho"),/[A-F0-9]{4}/);
+    assert.match(await b.innerText("#start"),/历史回放/);
+    if (process.env.FLOW_TEST_OUTPUT)
+      await b.screenshot({path:join(process.env.FLOW_TEST_OUTPUT,"join.png")});
+    await b.tap(".joinOpen");
+    await b.waitForFunction(()=>document.querySelector("#start").textContent.includes("当前进度"));
+    addAgent(2);
+    await b.tap(".joinBanner.show .joinClose");
+    assert.equal(await b.locator(".joinBanner.show").count(),0);
     assert.deepEqual(errors,[]);
     console.log("Mobile viewports, connection, local and shared names, replay and reset OK");
   } finally {await browser.close()}

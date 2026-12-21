@@ -46,6 +46,11 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
     @Published var status="正在连接数据源…"
     @Published var url=""
     @Published var sourceGeneration=0
+    @Published var arrival:String?
+    func agentLabel(_ path:String) -> String {
+        guard let nick=data.nodes.first(where:{$0.path==path})?.nick,!nick.isEmpty else {return label(path)}
+        return nick
+    }
     @Published var runtime=""
     @Published var directory=""
     @Published var multi=false
@@ -69,7 +74,7 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
     var events:[Event] {cursor.map{Array(data.events.prefix($0+1))} ?? data.events}
     func pick(_ key:String){
         if selected==key{return}
-        selected=key;focus="";cursor=nil;highlighted=nil
+        selected=key;focus="";cursor=nil;highlighted=nil;arrival=nil
         data=Snapshot(rev:0,rows:data.rows,nodes:[],events:[])
     }
     func reconcile(){if !rows.contains(where:{$0.id==selected}){pick(rows.first?.id ?? "")}}
@@ -104,6 +109,7 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
         releaseSnapshot()
     }
     func releaseSnapshot() {
+        arrival=nil
         data=Snapshot(rev:0,rows:[],nodes:[],events:[])
         highlighted=nil
     }
@@ -125,6 +131,16 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
             if (res as? HTTPURLResponse)?.statusCode==304{return}
             let snap=try JSONDecoder().decode(Snapshot.self,from:bytes)
             if !directory.isEmpty && !snap.rows.contains(where:{$0.cwd==directory}){directory=""}
+            if let old=current, let updated=snap.rows.first(where:{$0.id==key}),
+                !data.nodes.isEmpty, old.stale != true, updated.stale != true,
+                updated.count > old.count, status != "查看端连接中断" {
+                let known=Set(data.nodes.map(\.path))
+                let joined=snap.nodes.filter{!known.contains($0.path) && $0.path != "/root"}
+                if let first=joined.first {
+                    let name=first.nick.isEmpty ? label(first.path) : first.nick
+                    arrival=joined.count == 1 ? name+" 已加入" : name+" 等 \(joined.count) 位 Agent 已加入"
+                }
+            }
             data=snap
             if let sync=snap.sync {status=(sync.mode=="hybrid" ? "本机 + 服务器":"服务器")+" · "+sync.state}
             else {status=remote ? "SSH 已连接":"本地已连接"}
@@ -195,7 +211,7 @@ struct Graph:View {
                         }label:{
                             VStack(alignment:.leading,spacing:8){
                                 HStack{Text(n.role?.isEmpty == false ? (n.role ?? "") : (root ? "主控":"子 Agent")).font(.caption).lineLimit(1).opacity(0.8);Spacer();Text("● "+state).font(.caption).foregroundStyle(state=="运行中" ? Color.orange:(root ? .mint:teal))}
-                                Text(label(n.path)).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                                Text(n.nick.isEmpty ? label(n.path) : n.nick).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
                                 Text("\(n.model)  ·  \(own.filter{$0.kind=="工具"}.count) 工具").font(.caption).opacity(0.8)
                             }.padding(14).frame(width:192,height:102).foregroundStyle(root ? Color.white:Color.primary).background(root ? ink:Color(nsColor:.controlBackgroundColor),in:RoundedRectangle(cornerRadius:14)).overlay(RoundedRectangle(cornerRadius:14).stroke(m.focus==n.path ? Color.mint:Color.secondary.opacity(0.2),lineWidth:m.focus==n.path ? 3:1)).shadow(color:.black.opacity(0.06),radius:5,y:3)
                         }.buttonStyle(.plain).position(point(n)).help(n.path)
@@ -217,7 +233,7 @@ struct Feed:View {
         VStack(alignment:.leading,spacing:12){
             HStack{Text("活动记录").font(.headline);Spacer();Button("全部节点"){m.focus="";m.highlighted=nil}}
             Picker("",selection:$filter){ForEach(["通信","工具","全部"],id:\.self){Text($0)}}.labelsHidden().pickerStyle(.segmented)
-            Text((m.focus.isEmpty ? "所有节点":label(m.focus))+" · \(entries.count) 条").font(.caption).foregroundStyle(.secondary)
+            Text((m.focus.isEmpty ? "所有节点":m.agentLabel(m.focus))+" · \(entries.count) 条").font(.caption).foregroundStyle(.secondary)
             Divider()
             if entries.isEmpty{Text("暂无这类记录").foregroundStyle(.secondary)}
             ScrollView{
@@ -229,7 +245,7 @@ struct Feed:View {
                         }label:{
                             VStack(alignment:.leading,spacing:7){
                                 HStack{Text(e.kind).foregroundStyle(teal).bold();Text(stamp(e.time)).monospacedDigit().foregroundStyle(.secondary);Spacer();Image(systemName:expanded.contains(e.id) ? "chevron.up":"chevron.down")}.font(.caption)
-                                Text(label(e.src)+(e.dst.isEmpty ? "":" → "+label(e.dst))).bold().multilineTextAlignment(.leading)
+                                Text(m.agentLabel(e.src)+(e.dst.isEmpty ? "":" → "+m.agentLabel(e.dst))).bold().multilineTextAlignment(.leading)
                                 if !expanded.contains(e.id){Text(e.text).lineLimit(2).foregroundStyle(.secondary).multilineTextAlignment(.leading)}
                             }.contentShape(Rectangle())
                         }.buttonStyle(.plain)
@@ -266,8 +282,11 @@ struct Dashboard:View {
                 set:{if let key=$0 {m.pick(key)}}
             )){r in
                 VStack(alignment:.leading,spacing:5){
-                    Text((r.runtime=="claude" ? "Claude · ":"Codex · ")+(r.deviceLabel ?? r.project)+(r.stale==true ? " · 上次快照":""))
-                        .font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)
+                    HStack(spacing:5) {
+                        Image(r.runtime=="claude" ? "claude" : "codex").resizable().frame(width:16,height:16).accessibilityHidden(true)
+                        Text((r.runtime=="claude" ? "Claude · ":"Codex · ")+(r.deviceLabel ?? r.project)+(r.stale==true ? " · 上次快照":""))
+                            .font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)
+                    }
                     Text(r.title).lineLimit(2)
                     Text("\(stamp(r.start,true))　·　\(r.count) Agent")
                         .font(.caption).foregroundStyle(.secondary)
@@ -307,6 +326,18 @@ struct Dashboard:View {
             Divider()
             Feed(m:m,events:ev).id(m.selected).frame(width:306)
         }.frame(minHeight:580)
+        .overlay(alignment:.top) {
+            if let arrival=m.arrival {
+                HStack {
+                    Label(arrival,systemImage:"person.badge.plus")
+                    Button("关闭",systemImage:"xmark.circle.fill"){m.arrival=nil}.labelStyle(.iconOnly).buttonStyle(.plain)
+                }.padding(.horizontal,16).padding(.vertical,10).background(.regularMaterial,in:Capsule()).padding(.top,12)
+                    .task(id:arrival) {
+                        do {try await Task.sleep(for:.seconds(5))} catch {return}
+                        if m.arrival==arrival {m.arrival=nil}
+                    }
+            }
+        }
         .task(id:m.selected) { await m.followSelection() }
         .onDisappear { m.releaseSnapshot() }
         .onChange(of:m.selected){_,_ in playing=false}.onReceive(pulse){_ in
@@ -406,6 +437,7 @@ private struct ServerForm: View {
     @State private var message = ""
     @State private var success = false
     @State private var working = false
+    @State private var cloudBusy = false
     @State private var current: ServerInfo?
     @State private var operation: Task<Void, Never>?
     private var same: Bool {
@@ -446,7 +478,11 @@ private struct ServerForm: View {
                     SecureField(same ? "留空使用已保存的密钥" : "reader.json 中的 token", text:$key)
                     Button("导入文件…") { importKey() }
                 }
-            }.textFieldStyle(.roundedBorder).controlSize(.large).disabled(working)
+            }.textFieldStyle(.roundedBorder).controlSize(.large).disabled(working || cloudBusy)
+            if current != nil {
+                CloudControls(host:$address,port:$port,busy:$cloudBusy,onImport:{key=""})
+                    .disabled(working)
+            }
             HStack {
                 if working { ProgressView().controlSize(.small) }
                 if !message.isEmpty {
@@ -457,10 +493,10 @@ private struct ServerForm: View {
                 }
             }.frame(minHeight:22)
             HStack {
-                Button("测试连接") { connect(false) }.disabled(working)
+                Button("测试连接") { connect(false) }.disabled(working || cloudBusy)
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction).disabled(working)
-                Button("连接并保存") { connect(true) }.keyboardShortcut(.defaultAction).disabled(working)
+                Button("连接并保存") { connect(true) }.keyboardShortcut(.defaultAction).disabled(working || cloudBusy)
             }
         }
         .padding(25).frame(width:470)
@@ -506,6 +542,7 @@ private struct ServerForm: View {
         return data
     }
     private func connect(_ save:Bool) {
+        guard !cloudBusy, !working else {return}
         guard let number=Int(port), (1...65535).contains(number), !address.isEmpty else {
             success=false; message="请输入服务器地址和有效端口。";return
         }

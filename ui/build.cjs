@@ -18,9 +18,14 @@ for (let file of fs
   lib +=
     'mods["' + file.slice(0, -3) + '"]=(exports,require)=>{' + out + "};\n";
 }
+const {codex, claude, flowscope} = require("./brands/build.cjs");
 const page = fs
   .readFileSync("page.html", "utf8")
-  .replace("/*CONSOLE_CSS*/", () => fs.readFileSync("console.css", "utf8"))
+  .replace("<!--BRAND_LICENSE-->", () => "<!-- Lobe Icons\n" + fs.readFileSync("brands/LICENSE", "utf8") + "\n-->")
+  .replace("/*BRANDS*/", () => "const brands = " + JSON.stringify({codex,claude}) + ";")
+  .replace("APPICON", () => flowscope)
+  .replace("/*JOINS*/", () => fs.readFileSync("joins.js", "utf8"))
+  .replace("/*CONSOLE_CSS*/", () => ["console.css", "joins.css"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
   .replace("/*CONSOLE_JS*/", () => fs.readFileSync("console.js", "utf8"))
   .replace("/*ENGINE*/", () => lib)
   .replace("/*GRAPH*/", () => fs.readFileSync("graph.js", "utf8"))

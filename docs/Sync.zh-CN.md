@@ -71,13 +71,21 @@ ssh -N -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes -L 127.0.0.1:876
 - 默认只上报元数据。上报端在发送前按运行时、开始时间和短标识生成任务名，名称不含提示词或路径。时间、状态、节点关系、计数和代号仍可能用于关联活动。只有明确接受共享原任务标题和事件正文时才使用 `--include-content`。基础遮盖不能清除所有秘密。
 - 在每台新增执行机上重复配置前，先在服务器执行 `./flowscope server add-device --device studio --label "工作站"`，分发对应的 `reporter-studio.json`。不同执行机不能共用同一个上报身份。
 
+#### 共享短摘要
+
+先停止上报服务。执行 `./flowscope configure "$HOME/.config/flowscope-import/reporter-laptop.json" --summaries`，保留原来的项目和地址参数，再执行 `./flowscope service start`。重新配置时省略 `--summaries` 可恢复默认元数据模式。也支持前台 `report --once --summaries`。摘要与 `--include-content` 互斥。
+
+上报端从任务标题、进展与通信中匹配固定词表，最多提取一个动作和两个主题。摘要可能不完全准确，所有查看者都能看到这些工作主题。未匹配的正文会省略，摘要不会包含原文片段、命令、工具参数和输出。Agent 显示名根据任务和节点路径生成，在同一任务中保持稳定，跨任务可能不同。
+
+在 Mac 或 iOS 的连接设置里使用「iCloud 云盘配置」保存或关联同一文件。文件只有版本、HTTPS 地址和端口。打开设置或返回前台时会重新读取，确认地址后再连接。改写已关联文件需要确认，不会修改上报目的地。请单独保管查看和上报凭据。
+
 ### 4A. 使用托管 Web、iPhone 或 iPad
 
 在服务器本机或已完成上述转发的查看端打开 [FlowScope 登录页](http://127.0.0.1:8768/)。使用准确的主机与端口。点击「选择 reader.json」并选择服务器签发的查看文件，或在密码框中输入文件里的 `token`。凭据通过同源表单提交，不要拼在 URL 中。上报凭据不能登录。`/view/` 只读取服务器数据库，不扫描服务器或浏览器所在设备的会话目录。
 
 - 登录会话在内存中保存 30 分钟，最多 32 个，超出时淘汰最早的会话。点击工具栏退出按钮注销。服务器重启或轮换查看密钥后需要重新登录。
 - 若通过 HTTPS 访问网页，在服务器用 `./flowscope server serve --web-origin https://sync.example.org` 启动，用实际浏览器源替换示例域名，不加结尾斜线。该选项将网页限制为一个 HTTPS 源，API 仍在回环地址接收请求。
-- 反代需额外转发 `GET /`、`GET /view/`（保留查询字符串）、`POST /login` 和 `POST /logout`。若开启共享改名，还需转发 `POST /view/task-name` 并保留 `X-FlowScope`。保留原始 `Host`、`Origin`、Cookie 和安全响应头。使用独立的 HTTPS 域名，不记录请求正文、Cookie、敏感查询参数。
+- 反代需额外转发 `GET /apple-touch-icon.png`、`GET /`、`GET /view/`（保留查询字符串）、`POST /login` 和 `POST /logout`。若开启共享改名，还需转发 `POST /view/task-name` 并保留 `X-FlowScope`。保留原始 `Host`、`Origin`、Cookie 和安全响应头。使用独立的 HTTPS 域名，不记录请求正文、Cookie、敏感查询参数。
 - 在 iPhone 和 iPad 上填写 HTTPS 域名和端口，轻点「连接服务器」后在托管页面登录。如果使用私有回环服务，先在手机或平板上单独建立 SSH 本地转发，再填写 `127.0.0.1` 和端口 `8768`。Mac 上的回环隧道只能在那台 Mac 上使用。
 - 移动端「记住服务器地址和端口」只保存连接地址与端口。断开连接前请在托管页面先退出登录，结束服务端会话。还没有服务器时，可以点「查看离线演示」体验操作。
 

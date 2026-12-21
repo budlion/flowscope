@@ -47,6 +47,66 @@ def project_paths(paths):
     return {os.path.normpath(p) for p in paths}
 
 
+# Emit only predefined terms. Even a short verbatim excerpt could leak a secret.
+TOPICS = (
+    ("移动端", r"iphone|ipad|ios\b|移动端|手机|平板"),
+    ("桌面端", r"macos|swiftui|桌面|客户端"),
+    ("网页", r"web\b|browser|浏览器|网页|前端"),
+    ("界面", r"界面|配色|布局|样式|图标|layout|design|icon"),
+    ("交互", r"动画|交互|动效|触控|回放|animation|motion|replay"),
+    ("多 Agent 协作", r"agent|智能体|子任务|协作|派工"),
+    ("数据同步", r"同步|上报|共享|icloud|sync\b|reporter"),
+    ("访问控制", r"权限|授权|登录|鉴权|认证|auth|login|permission"),
+    ("网络连接", r"域名|网络|证书|隧道|dns\b|https|tunnel"),
+    ("服务端", r"服务端|服务器|后端|server|backend|api\b"),
+    ("数据存储", r"数据库|持久化|存储|sqlite|database|storage"),
+    ("配置", r"配置|设置|config|setting"),
+    ("性能", r"流畅|卡顿|性能|内存|缓存|performance|memory|cache"),
+    ("兼容性", r"兼容|适配|compatib"),
+    ("文档", r"文档|说明|readme|documentation"),
+    ("测试", r"测试|验证|用例|回归|test|validation"),
+    ("版本发布", r"发布|发版|上线|release|deploy"),
+    ("代码质量", r"重构|审查|review|refactor"),
+)
+ACTIONS = (
+    ("修复", r"修复|修正|解决|fix|correct"),
+    ("排查", r"排查|调查|定位|diagnos|debug|investigat"),
+    ("优化", r"优化|改进|提升|improv|optimi"),
+    ("开发", r"实现|新增|支持|开发|implement|add\b"),
+    ("更新", r"修改|变更|更新|调整|update|chang"),
+    ("核验", r"验证|检查|核对|verify|check"),
+    ("构建", r"构建|编译|build|compile"),
+    ("部署", r"部署|deploy"),
+)
+TOPICS = [(label,re.compile(pattern,re.I)) for label,pattern in TOPICS]
+ACTIONS = [(label,re.compile(pattern,re.I)) for label,pattern in ACTIONS]
+EXCLUDE = re.compile(r"\x60[^\x60\n]*\x60|https?://\S+|(?:^|\s)[~/]\S+|"
+                     r"^[ \t]*(?:[$>#]|sudo |git |npm |python[3]? |curl |ssh |docker ).*$",re.M)
+
+
+def summary(text):
+    # Report subject and intent only. Never infer success from keywords.
+    if not isinstance(text,str) or not text:
+        return ''
+    clean = EXCLUDE.sub(' ',text[:1600].split(chr(96)*3,1)[0])
+    def labels(vocabulary):
+        found = [(match.start(),label) for label,pattern in vocabulary
+                 if (match:=pattern.search(clean))]
+        return [label for _,label in sorted(found)]
+    topics = labels(TOPICS)[:2]
+    actions = labels(ACTIONS)[:1]
+    return ' · '.join(actions + (['、'.join(topics)] if topics else []))
+
+
+def event_summary(kind, text):
+    if kind == '工具':
+        return '工具调用 · 已隐藏详情'
+    if kind in ('派工','消息','回传','进展','任务'):
+        topic = summary(text)
+        return '摘要 · ' + topic if topic else kind + ' · 已省略原文'
+    return kind
+
+
 def default_title(row, uid):
     # Reproducible across retries, even when agents join the task later.
     runtime = 'Claude' if row['runtime'] == 'claude' else 'Codex'
@@ -55,7 +115,7 @@ def default_title(row, uid):
     return f'{runtime} · {when} · {uid[:6]}'
 
 
-def task_snapshot(row, detail, include_content, budget):
+def task_snapshot(row, detail, include_content, budget, summaries=False):
     """Project an allowlist of fields. Labels do not depend on discovery order."""
     uid = task_id(row["id"])
     project = '项目 ' + task_id(row['cwd'])[:8] if row["cwd"] else '未标注项目'
@@ -79,6 +139,10 @@ def task_snapshot(row, detail, include_content, budget):
                title=(content(row['title']).strip() if include_content else '') or default_title(row, uid),
                start=stamp(row['start']), last=stamp(row['last']),
                count=row['count'], active=row['active'], truncated=False)
+    if summaries:
+        topic = summary(row['title'])
+        if topic:
+            out['title'] = '摘要 · ' + topic + ' · ' + uid[:6]
     nodes, events = [], []
     data = dict(nodes=nodes, events=events)
     # Leave room for array separators, the detail key and the truncation label.
@@ -87,7 +151,8 @@ def task_snapshot(row, detail, include_content, budget):
         if node['path'] != '/root' and not node['path'].startswith('/root/'):
             continue
         state = node['state'] if node['state'] in STATES else '未知'
-        item = dict(path=alias(node['path']), nick='', model='', state=state,
+        item = dict(path=alias(node['path']), nick=monitor.agent_name(row['id'],node['path']),
+                    model='', state=state,
                     last=stamp(node['last']), start=stamp(node['start']), tools=node['tools'])
         # Only public, generic role names may cross the metadata-only boundary.
         if node.get("role") in ("worker", "explorer", "reviewer", "general-purpose", "default"):
@@ -103,7 +168,8 @@ def task_snapshot(row, detail, include_content, budget):
         kind = event['kind'] if event['kind'] in KINDS else '未知'
         item = dict(time=stamp(event['time']), kind=kind,
                     src=alias(event['src']), dst=alias(event['dst']),
-                    text=content(event['text']) if include_content else '正文未同步')
+                    text=(event_summary(kind,event['text']) if summaries else
+                          content(event['text']) if include_content else '正文未同步'))
         for key in ('context', 'limit'):
             if type(event.get(key)) is int and 0 <= event[key] <= MAX_SEQ:
                 item[key] = event[key]
@@ -118,7 +184,7 @@ def task_snapshot(row, detail, include_content, budget):
     return out, data
 
 
-def snapshot(store, device, projects, include_content):
+def snapshot(store, device, projects, include_content, summaries=False):
     result = dict(device=device, rows=[], details={})
     left = MAX_BYTES - 256
     rows = [r for r in store.rows if projects is None or os.path.normpath(r["cwd"]) in projects]
@@ -145,7 +211,7 @@ def snapshot(store, device, projects, include_content):
         reserve = 0 if include_content else 4096 * (len(selected)-index-1)
         try:
             task = task_snapshot(row, store.detail(row["id"]), include_content,
-                                 min(384 * 1024, left - reserve))
+                                 min(384 * 1024, left - reserve), summaries)
         except (ValueError, KeyError, TypeError, AttributeError):
             # A malformed task should not prevent others from reporting.
             continue
@@ -160,7 +226,7 @@ def snapshot(store, device, projects, include_content):
 
 
 class Reporter:
-    def __init__(self, config, include_content=False, projects=None):
+    def __init__(self, config, include_content=False, projects=None, summaries=False):
         self.config = dict(config)
         device = config['device']
         if not isinstance(device, str) or not DEVICE.fullmatch(device):
@@ -168,6 +234,11 @@ class Reporter:
         if type(config.get("include_content", False)) is not bool:
             raise ValueError("include_content must be boolean")
         self.include_content = include_content or config.get("include_content", False)
+        if type(config.get('summaries',False)) is not bool:
+            raise ValueError('summaries must be boolean')
+        self.summaries = summaries or config.get('summaries',False)
+        if self.summaries and self.include_content:
+            raise ValueError('Summary mode cannot include full content')
         self.projects = project_paths(config['projects']) if 'projects' in config else None
         if projects is not None:
             requested = project_paths(projects)
@@ -226,7 +297,7 @@ class Reporter:
         self.store.scan()
         if self.store.rev != self.revision:
             latest, omitted = snapshot(self.store, self.config['device'],
-                                       self.projects, self.include_content)
+                                       self.projects, self.include_content, self.summaries)
             self.state['omitted'] = omitted
             if latest != self.current:
                 self.current = latest
@@ -249,7 +320,9 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="flowscope report")
     parser.add_argument('--once', action='store_true', help="send one snapshot and exit")
     parser.add_argument('--project', action='append', help="exact absolute working directory (repeatable)")
-    parser.add_argument('--include-content', action='store_true',
+    content_mode = parser.add_mutually_exclusive_group()
+    content_mode.add_argument('--summaries',action='store_true',help='send only local topic and action labels')
+    content_mode.add_argument('--include-content', action='store_true',
                         help="also send titles and event text, which may contain private information")
     args = parser.parse_args(argv)
     try:
@@ -261,7 +334,7 @@ def main(argv):
             except BlockingIOError:
                 print("A reporter is already running.", file=sys.stderr)
                 return 2
-            reporter = Reporter(config, args.include_content, args.project)
+            reporter = Reporter(config, args.include_content, args.project, args.summaries)
             previous = None
             while True:
                 result = reporter.tick(time.monotonic())

@@ -464,7 +464,7 @@ function drawCell(a, t, hot) {
     116,
   );
   const tool = showTools && a.tool;
-  const info = tool ? tool.text : a.nick || a.model || "";
+  const info = tool ? tool.text : a.model || "";
   label(info, 36, 12, 500, sub, 99);
   if (a.children.length || a.hidden) {
     dot(0, 58, 11.5, rack ? "#fffefa" : "#101d31");

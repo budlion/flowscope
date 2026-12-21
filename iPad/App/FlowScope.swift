@@ -21,10 +21,11 @@ private struct Home: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("lastHost") private var lastHost = ""
     @AppStorage("lastPort") private var lastPort = ""
-    @State private var host = ""
-    @State private var port = "443"
-    @State private var remember = false
+    @State private var host = UserDefaults.standard.string(forKey: "lastHost") ?? ""
+    @State private var port = UserDefaults.standard.string(forKey: "lastPort") ?? "443"
+    @State private var remember = !(UserDefaults.standard.string(forKey: "lastHost") ?? "").isEmpty
     @State private var error = false
+    @State private var cloudBusy = false
     @State private var workspace: Workspace? =
         CommandLine.arguments.contains("--demo") ? .demo : nil
 
@@ -45,12 +46,6 @@ private struct Home: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: workspace)
-        .onAppear {
-            guard !lastHost.isEmpty else { return }
-            host = lastHost
-            port = lastPort
-            remember = true
-        }
     }
 
     private var form: some View {
@@ -82,7 +77,7 @@ private struct Home: View {
                                 .font(.headline).frame(maxWidth: .infinity, minHeight: 32)
                         }
                         .buttonStyle(.borderedProminent).controlSize(.large)
-                        .disabled(host.isEmpty || port.isEmpty)
+                        .disabled(cloudBusy || host.isEmpty || port.isEmpty)
                         if Server.isLoopback(host) {
                             Label("本机回环使用 HTTP。请先在此设备上启动隧道。", systemImage: "cable.connector")
                                 .font(.footnote).foregroundStyle(.secondary)
@@ -90,6 +85,8 @@ private struct Home: View {
                             Label("通过 HTTPS 连接，在服务器登录页输入查看密钥。", systemImage: "lock")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
+                        Divider()
+                        CloudControls(host: $host, port: $port, busy: $cloudBusy)
                     }
                     .padding(22)
                     .background(.regularMaterial, in: .rect(cornerRadius: 26))
@@ -101,7 +98,7 @@ private struct Home: View {
                     } label: {
                         Label("查看离线演示", systemImage: "play.circle").font(.headline)
                             .frame(minHeight: 44)
-                    }
+                    }.disabled(cloudBusy)
                 }
                 .frame(maxWidth: 426)
                 .padding(20)
@@ -139,6 +136,7 @@ private struct Home: View {
     }
 
     private func connect() {
+        guard !cloudBusy else { return }
         focus = nil
         guard let server = Server(address: host, port: port) else { error = true; return }
         workspace = .hosted(server)

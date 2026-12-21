@@ -71,13 +71,21 @@ For HTTPS, append `--url https://sync.example.org` to `configure`. Use the match
 - Before sending metadata, the reporter names each task from its runtime, start time and a short identifier. Names omit prompts and paths. Timing, status, graph relationships, counts and pseudonymous IDs may still correlate activity. Use `--include-content` only when original task titles and event text may be shared. Basic masking cannot remove every secret.
 - For another device, run `./flowscope server add-device --device studio --label "Workstation"` on the server, transfer `reporter-studio.json` and repeat this setup. Give each execution host a different identity.
 
+#### Share short summaries
+
+Stop the reporter before reconfiguring it. Run `./flowscope configure "$HOME/.config/flowscope-import/reporter-laptop.json" --summaries`, repeating any project and URL options, then `./flowscope service start`. Omit `--summaries` when reconfiguring to return to metadata. A foreground `report --once --summaries` also supports this mode. It is mutually exclusive with `--include-content`.
+
+The local rules map task titles, progress and communication to at most one action and two topics. These labels are approximate. They may reveal what people are working on and are visible to every reader. Unknown text is omitted. The wire format carries no quotes, tool arguments, command or tool output in this mode. Reported agent names are pseudonyms scoped to a task and agent path. The same agent in another task can have another name.
+
+For Mac and iOS, use the iCloud Drive menu in the connection settings to save or link a profile. It carries a version, HTTPS host and port only. The app rechecks the linked file when opening settings and on foreground return. Review the address before connecting. Updating the linked file requires confirmation. This does not reconfigure the reporter. Never put reader or reporter credentials in that document.
+
 ### 4A. Use the hosted Web viewer, iPhone or iPad
 
 On the server or through the tunnel above, open the [FlowScope login page](http://127.0.0.1:8768/) using the exact host and port shown. Choose the issued `reader.json` file or enter its `token` in the password field. Credentials are submitted using a same-origin form. Keep them out of URLs. Reporter credentials cannot sign in. The `/view/` page reads the server database only. It never scans logs on the server or browser device.
 
 - Server sessions live in memory for 30 minutes. The server keeps up to 32 sessions, evicting the oldest first. Use the sign-out button in the toolbar. Restarting the server or rotating the reader key requires a fresh sign-in.
 - To publish the viewer behind HTTPS, start the server using `./flowscope server serve --web-origin https://sync.example.org`, substituting your browser origin without a trailing slash. This limits Web access to one HTTPS origin. The API continues listening on loopback.
-- Also proxy `GET /`, `GET /view/` including its query string, `POST /login` and `POST /logout`. With shared names enabled, also proxy `POST /view/task-name` and preserve `X-FlowScope`. Keep the original `Host`, `Origin`, cookies and security response headers. Use a dedicated HTTPS host and exclude bodies, cookies and sensitive query strings from logs.
+- Also proxy `GET /apple-touch-icon.png`, `GET /`, `GET /view/` including its query string, `POST /login` and `POST /logout`. With shared names enabled, also proxy `POST /view/task-name` and preserve `X-FlowScope`. Keep the original `Host`, `Origin`, cookies and security response headers. Use a dedicated HTTPS host and exclude bodies, cookies and sensitive query strings from logs.
 - On iPhone and iPad, enter the HTTPS host and port, tap **连接服务器** and sign in on the hosted page. For a private loopback server, first establish a separate SSH forward on the mobile device itself. Use `127.0.0.1` and port `8768` on that device. A Mac's loopback tunnel is accessible only on that Mac.
 - The mobile app's **记住服务器地址和端口** saves the destination only. Sign out on the hosted page to end the server session before disconnecting. With **查看离线演示**, you can try the controls without a server.
 

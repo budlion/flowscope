@@ -1,6 +1,8 @@
 """Browser view of relay snapshots. No local log access or credentials on disk."""
 from contextlib import closing
 from hashlib import sha256
+import base64
+from functools import lru_cache
 import json
 from pathlib import Path
 import re
@@ -18,6 +20,9 @@ MAX_SESSIONS = 32
 LOGIN = """<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FlowScope · 登录</title>
+<link rel="icon" href="/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="FlowScope">
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;color:#223e37;
@@ -80,8 +85,16 @@ LOGOUT = """<form method="post" action="/logout" style="margin:0">
 </button></form>"""
 
 
+@lru_cache(maxsize=1)
+def app_icon():
+    page = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+    data = re.search(r'<link rel="icon" type="image/png" href="data:image/png;base64,([A-Za-z0-9+/=]+)">', page)
+    return base64.b64decode(data[1],validate=True) if data else b""
+
+
 def dashboard_html(allow_renaming=False):
     page = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+    page = page.replace("<style>", '<link rel="apple-touch-icon" href="/apple-touch-icon.png"><style>',1)
     return (page.replace("<main>", '<main data-hosted="true">', 1)
             .replace("本地只读", "服务器快照" if allow_renaming else "服务器只读")
             .replace("正在索引本地会话", "正在读取服务器快照")
@@ -178,7 +191,7 @@ class Hosted:
         req.send_header("Cross-Origin-Opener-Policy", "same-origin")
         req.send_header("Content-Security-Policy",
                         "default-src 'none'; frame-ancestors 'none'; form-action 'self'; "
-                        "base-uri 'none'; style-src 'unsafe-inline'; connect-src 'self'; "
+                        "base-uri 'none'; img-src 'self' data:; style-src 'unsafe-inline'; connect-src 'self'; "
                         f"script-src 'nonce-{nonce}'")
         if cookie is not None:
             age = LIFETIME if cookie else 0
@@ -228,6 +241,16 @@ class Hosted:
         write = req.command == "POST"
         if h.get_all("Host", []) != [self.host] or "Transfer-Encoding" in h:
             return self.reply(req, 403)
+        if not write and req.path in ("/apple-touch-icon.png","/favicon.ico"):
+            icon = app_icon()
+            req.send_response(200 if icon else 404)
+            req.send_header("Content-Type","image/png")
+            req.send_header("X-Content-Type-Options","nosniff")
+            req.send_header("Content-Length",str(len(icon)))
+            req.send_header("Cache-Control","public, max-age=86400")
+            req.end_headers()
+            req.wfile.write(icon)
+            return
         # Public, static sign-in page. Never include any session or device data.
         if not write and req.path == "/":
             return self.reply(req, 200, LOGIN.replace("ERROR_TEXT", ""), html=True)

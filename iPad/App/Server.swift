@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 
 /// Keep addresses separate from credentials. Only the hosted page handles the reader.
@@ -12,34 +11,11 @@ struct Server: Equatable {
     }
 
     init?(address: String, port: String) {
-        var host = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !host.contains("%"), host.utf8.count <= 253, host.utf8.allSatisfy({ $0 < 128 && $0 > 32 }),
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let host = CloudProfile.canonicalHost(trimmed, allowLocal: true),
               port.range(of: #"^[0-9]{1,5}\z"#, options: .regularExpression) != nil,
               let number = Int(port), (1...65535).contains(number) else { return nil }
-        host = host.lowercased()
-        let authority: String
-        if host.contains(":") {
-            if host.first == "[", host.last == "]" { host = String(host.dropFirst().dropLast()) }
-            var address = in6_addr()
-            guard inet_pton(AF_INET6, host, &address) == 1 else { return nil }
-            var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
-            guard inet_ntop(AF_INET6, &address, &buffer, socklen_t(buffer.count)) != nil else { return nil }
-            host = String(cString: buffer)
-            authority = "[\(host)]"
-        } else {
-            var address = in_addr()
-            if inet_pton(AF_INET, host, &address) != 1 {
-                // Reject shorthand numeric addresses that WebKit might reinterpret as IPv4.
-                let labels = host.components(separatedBy: ".")
-                guard let last = labels.last,
-                      last.range(of: #"^([0-9]+|0x[0-9a-f]+)$"#, options: .regularExpression) == nil,
-                      labels.allSatisfy({
-                          $0.range(of: #"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"#,
-                                   options: .regularExpression) != nil
-                      }) else { return nil }
-            }
-            authority = host
-        }
+        let authority = host.contains(":") ? "[\(host)]" : host
         let local = Self.isLoopback(host)
         let scheme = local ? "http" : "https"
         let suffix = number == (local ? 80 : 443) ? "" : ":\(number)"

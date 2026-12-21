@@ -10,8 +10,11 @@
 		44358D596A623E79A78D3440 /* Server.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD9D184906C1B8DFCC78DE00 /* Server.swift */; };
 		984D93544F88A1DE6885E344 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EBB029C3E0C9CE61679335F8 /* Assets.xcassets */; };
 		A03689A2C423D3578C528F20 /* Demo.html in Resources */ = {isa = PBXBuildFile; fileRef = 53D9B854B0D4177A5832FA0D /* Demo.html */; };
+		B39E02C27855FC5C5F89748A /* CloudControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 911860BF49A6D96A1B2339A0 /* CloudControls.swift */; };
+		BB97C97666C732992CD5BFD8 /* CloudProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = E257837C6D8DEC6E620E8264 /* CloudProfile.swift */; };
 		BF7CCF6CE0F9602CC97325AD /* FlowScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = B83BB2D610762A65F232D1B5 /* FlowScope.swift */; };
 		C6D43C84F75A981439FF28B6 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2448E294B5F1A87AA3B9FB0D /* Dashboard.swift */; };
+		E0105B4D4588E6C6150ADEB9 /* LinkedProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BC26C0B29A2778F07BBC9B7 /* LinkedProfile.swift */; };
 		F9FF316D9C2A97CB69FB69CD /* OriginRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5965A4AC0E603A806B1CBD26 /* OriginRules.swift */; };
 /* End PBXBuildFile section */
 
@@ -20,9 +23,12 @@
 		4CC448E28008A3DCF3B36824 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		53D9B854B0D4177A5832FA0D /* Demo.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = Demo.html; sourceTree = "<group>"; };
 		5965A4AC0E603A806B1CBD26 /* OriginRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriginRules.swift; sourceTree = "<group>"; };
+		911860BF49A6D96A1B2339A0 /* CloudControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudControls.swift; sourceTree = "<group>"; };
+		9BC26C0B29A2778F07BBC9B7 /* LinkedProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkedProfile.swift; sourceTree = "<group>"; };
 		AD9D184906C1B8DFCC78DE00 /* Server.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Server.swift; sourceTree = "<group>"; };
 		B83BB2D610762A65F232D1B5 /* FlowScope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowScope.swift; sourceTree = "<group>"; };
 		C9996D8CF817C58F9CDBD3E0 /* FlowScope.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FlowScope.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E257837C6D8DEC6E620E8264 /* CloudProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudProfile.swift; sourceTree = "<group>"; };
 		EBB029C3E0C9CE61679335F8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -40,9 +46,12 @@
 			isa = PBXGroup;
 			children = (
 				EBB029C3E0C9CE61679335F8 /* Assets.xcassets */,
+				911860BF49A6D96A1B2339A0 /* CloudControls.swift */,
+				E257837C6D8DEC6E620E8264 /* CloudProfile.swift */,
 				2448E294B5F1A87AA3B9FB0D /* Dashboard.swift */,
 				B83BB2D610762A65F232D1B5 /* FlowScope.swift */,
 				4CC448E28008A3DCF3B36824 /* Info.plist */,
+				9BC26C0B29A2778F07BBC9B7 /* LinkedProfile.swift */,
 				5965A4AC0E603A806B1CBD26 /* OriginRules.swift */,
 				AD9D184906C1B8DFCC78DE00 /* Server.swift */,
 			);
@@ -137,8 +146,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B39E02C27855FC5C5F89748A /* CloudControls.swift in Sources */,
+				BB97C97666C732992CD5BFD8 /* CloudProfile.swift in Sources */,
 				C6D43C84F75A981439FF28B6 /* Dashboard.swift in Sources */,
 				BF7CCF6CE0F9602CC97325AD /* FlowScope.swift in Sources */,
+				E0105B4D4588E6C6150ADEB9 /* LinkedProfile.swift in Sources */,
 				F9FF316D9C2A97CB69FB69CD /* OriginRules.swift in Sources */,
 				44358D596A623E79A78D3440 /* Server.swift in Sources */,
 			);

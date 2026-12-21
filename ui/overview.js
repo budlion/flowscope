@@ -8,8 +8,8 @@ const prettyPath = (p) =>
   overview()
     ? (groups.get(p.split("/")[0])?.letter || "") +
       " · " +
-      p.slice(p.indexOf("/"))
-    : p;
+      (aliases.get(p) || p.slice(p.indexOf("/")))
+    : aliases.get(p) || p;
 function switchMode(was) {
   const enabled = overview();
   window.webkit?.messageHandlers?.flowMode?.postMessage(
@@ -239,21 +239,11 @@ function paintGroups() {
     c.fillText(g.letter, cx, -9);
     c.font = "500 12px -apple-system, BlinkMacSystemFont, sans-serif";
     c.fillStyle = rack ? "#526860" : "#b8cee1";
-    c.fillText(
-      shortLabel(
-        c,
-        source(g.row) +
-          "   /   " +
-          machine(g.row) +
-          "   /   " +
-          g.count +
-          " Agent" +
-          (g.partial ? " · 节选" : ""),
-        353,
-      ),
-      0,
-      15,
-    );
+    const meta = shortLabel(c, source(g.row) + "   /   " + machine(g.row) +
+      "   /   " + g.count + " Agent" + (g.partial ? " · 节选" : ""), 321);
+    const app = appImages[g.row.runtime];
+    if (app?.naturalWidth) c.drawImage(app, -c.measureText(meta).width / 2 - 10, 3, 15, 15);
+    c.fillText(meta, 9, 15);
     if (g.latest) {
       c.fillStyle = accent;
       c.font = "500 12px -apple-system, BlinkMacSystemFont, sans-serif";

@@ -86,6 +86,32 @@ class ReporterTests(unittest.TestCase):
         self.assertIsNone(service.state['pending'])
 
     @patch.object(reporter, 'exchange', side_effect=accepted)
+    def test_local_summaries_and_stable_names(self, exchange):
+        with self.log.open("a") as log:
+            log.write(line("message",role="assistant",content=[
+                dict(text="修复手机布局，路径 /PRIVATE_HOME/conf，发给 person@example.org，授权值 HIDDEN")]))
+            log.write(line("function_call",name="PRIVATE_COMMAND",arguments="cat /PRIVATE_HOME/key"))
+        self.config["summaries"]=True
+        service=reporter.Reporter(self.config)
+        self.assertTrue(service.tick(0))
+        payload=exchange.call_args.args[1]
+        fs_server.validate(payload)
+        data=payload['details'][reporter.task_id('HIDDEN_a')]
+        names=[n['nick'] for n in data["nodes"]]
+        self.assertTrue(all(names))
+        self.assertEqual(len(set(names)),2)
+        self.assertIn("摘要 · 修复 · 移动端、界面",[e["text"] for e in data["events"]])
+        self.assertEqual({e["text"] for e in data["events"] if e["kind"]=="工具"},{"工具调用 · 已隐藏详情"})
+        for value in ["PRIVATE", "HIDDEN", "person@", "手机布局", "授权值"]:
+            self.assertNotIn(value,json.dumps(payload,ensure_ascii=False))
+        self.assertEqual(reporter.summary("unrecognized secret"), "")
+        self.assertEqual(reporter.summary("curl https://example.org/config"), "")
+        self.assertTrue(reporter.Reporter(self.config).tick(16))
+        self.assertEqual(names,[n["nick"] for n in exchange.call_args.args[1]["details"][reporter.task_id("HIDDEN_a")]["nodes"]])
+        with self.assertRaises(ValueError):
+            reporter.Reporter(self.config,include_content=True)
+
+    @patch.object(reporter, 'exchange', side_effect=accepted)
     def test_scope_and_content_require_explicit_opt_in(self, exchange):
         with redirect_stderr(StringIO()):
             self.assertEqual(reporter.main(['--once', '--project', '/HIDDEN',

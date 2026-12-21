@@ -44,6 +44,12 @@ Small, fixed-size cells have separate role labels, status text and indicator lig
 
 ### Name a task
 
+**Share a connection.** In server settings on Mac, iPhone or iPad, save `FlowScope.json` to iCloud Drive and link the same file from each device. It carries the HTTPS host and port only. Import the reader credential separately. Confirm updates to the linked file when the address changes.
+
+**Follow new agents.** Runtime icons distinguish Codex and Claude. The reporter assigns each agent a stable display name. Tap a join notification to locate that agent in the live graph. Historical replay never triggers a join.
+
+**Optional summaries.** Configure the reporter with `--summaries` to share short action and topic labels inferred locally. Unrecognized content is omitted. No prose excerpts, commands or tool output enter summaries. See [reporting modes](docs/Sync.md).
+
 The reporter names each task before uploading metadata. For example, `Codex · 05-21 09:30 · 3f8b61` uses the runtime, start time and a short ID. Open the task chooser and tap the pencil to rename a task. Choose **恢复默认** to reset it. Local names stay on your computer. For shared names the server administrator must enable `--allow-renaming`. All readers can then edit the same names and subsequent reports preserve them. [Details and permissions](docs/Sync.md#4c-name-a-task)
 
 ## Local install

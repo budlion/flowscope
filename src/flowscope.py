@@ -19,7 +19,9 @@ def setup(action, args):
     else:
         p.add_argument('reporter', type=Path, help='Import reporter-DEVICE.json')
         p.add_argument('--project', action='append', type=Path)
-        p.add_argument('--include-content', action='store_true')
+        mode=p.add_mutually_exclusive_group()
+        mode.add_argument('--summaries', action='store_true',help='Local topic summaries without raw text')
+        mode.add_argument('--include-content', action='store_true')
     p.add_argument('--url', help='Override origin for the imported credential')
     opts = p.parse_args(args)
     if action=='client':
@@ -71,8 +73,9 @@ def setup(action, args):
         if opts.project:
             clean['projects']=[str(path.resolve()) for path in opts.project]
         clean['include_content']=opts.include_content
+        if opts.summaries: clean['summaries']=True
         sync.write_config(name, clean)
-        print('Reporter configured. '+('Includes content.' if opts.include_content else 'Metadata only.'))
+        print('Reporter configured. '+('Includes content.' if opts.include_content else 'Local summaries only.' if opts.summaries else 'Metadata only.'))
     return 0
 
 

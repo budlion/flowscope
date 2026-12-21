@@ -62,6 +62,14 @@ class HostedTest(unittest.TestCase):
         self.assertNotIn(self.reader, cookie)
         return cookie
 
+    def test_home_screen_icon_is_public_and_static(self):
+        code, headers, icon = self.request("/apple-touch-icon.png")
+        self.assertEqual(code, 200)
+        self.assertEqual(headers["Content-Type"], "image/png")
+        self.assertTrue(icon.startswith(b"\x89PNG"))
+        self.assertEqual(int.from_bytes(icon[16:20], "big"), 180)
+        self.assertIsNone(headers.get("Set-Cookie"))
+
     def test_only_reader_can_view(self):
         self.assertEqual(self.request("/view/")[0], 303)
         self.assertEqual(self.request("/view/?")[0], 401)

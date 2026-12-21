@@ -29,3 +29,71 @@ for url in ["http://sync.example.org/", "https://sync.example.org:8443/",
 }
 precondition(!Workspace.demo.permits(server.root))
 print("FlowScope iOS endpoint and navigation checks passed")
+
+let profile = CloudProfile(host: "Sync.Example.org", port: 443)!
+precondition(String(decoding: profile.data, as: UTF8.self) == #"{"version":1,"host":"sync.example.org","port":443}"#)
+precondition(CloudProfile(data: profile.data) == profile)
+let formatted = Data(#" { "port" : 443, "version" : 1, "host" : "sync.example.org" } "#.utf8)
+precondition(CloudProfile(data: formatted) == profile)
+for host in ["192.168.1.1", "10.0.0.8", "server.local", "sync.example.org", "2001:db8::1", "[fd00::1]"] {
+    let sample = CloudProfile(host: host, port: 65535)!
+    precondition(CloudProfile(data: sample.data) == sample)
+}
+for host in ["127.0.0.1", "127.1.2.3", "::1", "[::1]", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1",
+             "::ffff:7f00:1", "127.1", "0x7f000001", "127.0x", "127.0.0.0x", "0177.0.0.1", "0.0.0.0", "::", "localhost",
+             "localhost.localdomain", "alias.localhost", "text", "sync.example.org:443", "foo@bar.test",
+             "https://sync.example.org/", "x/y", "user.example.org?token", " a.b", "1.2.3.999"] {
+    precondition(CloudProfile(host: host, port: 443) == nil, host)
+}
+for value in ["true", "false", "443.0", "443e0", "0", "65536", "-1", "\"443\"", "null"] {
+    precondition(CloudProfile(data: Data(#"{"version":1,"host":"sync.example.org","port":\#(value)}"#.utf8)) == nil)
+}
+for malformed in [
+    #"{"version":true,"host":"a.b","port":443}"#, #"{"version":2,"host":"a.b","port":443}"#,
+    #"{"version":1,"host":"a.b","token":"no","port":443}"#,
+    #"{"version":1,"host":"a.b","host":"b.c","port":443}"#,
+    #"{"version":1,"host":"a.b","port":443,}"#, #"{"host":"a.b","port":443}"#
+] {
+    precondition(CloudProfile(data: Data(malformed.utf8)) == nil)
+}
+precondition(CloudProfile(data: profile.data + Data(repeating: 32, count: 2048 - profile.data.count)) == profile)
+precondition(CloudProfile(data: profile.data + Data(repeating: 32, count: 2049 - profile.data.count)) == nil)
+print("FlowScope shared profile validation passed")
+
+// A disposable directory exercises coordinated updates and stale-write rejection
+// without touching an account, a real bookmark or an iCloud container.
+func verifyLinkedFile() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appendingPathComponent("FlowScope.json")
+    try profile.data.write(to: file)
+    let linked = try LinkedProfile.open(file)
+    let reopened = try LinkedProfile.reload(linked.bookmark)
+    precondition(reopened.profile == profile)
+    let other = CloudProfile(host: "relay.example.org", port: 9443)!
+    try other.data.write(to: file)
+    do {
+        _ = try reopened.update(to: profile)
+        preconditionFailure("A concurrent change must not be overwritten")
+    } catch LinkedProfile.Failure.conflict {}
+    let synced = try LinkedProfile.reload(linked.bookmark)
+    precondition(synced.profile == other)
+    let saved = try synced.update(to: profile)
+    let reloaded = try LinkedProfile.reload(saved.bookmark)
+    precondition(reloaded.profile == profile)
+    let bytes = try Data(contentsOf: file)
+    precondition(bytes == profile.data)
+    try Data(repeating: 32, count: 2049).write(to: file)
+    do {
+        _ = try LinkedProfile.open(file)
+        preconditionFailure("Oversized files must be refused")
+    } catch LinkedProfile.Failure.invalid {}
+}
+do {
+    try verifyLinkedFile()
+    print("FlowScope shared file reload and conflict checks passed")
+} catch {
+    print("Shared file check failed. Verify access to the temporary folder and file coordination service.")
+    exit(1)
+}
