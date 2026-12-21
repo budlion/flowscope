@@ -48,11 +48,9 @@ let width = 0,
   height = 0,
   ox = 0,
   oy = 0,
-  scale = 1,
-  base = 1,
   dx = 0,
   dy = 0,
-  zoom = 1,
+  anchorPath = "",
   drag = null,
   dragged = false,
   agents = new Map(),
@@ -61,26 +59,37 @@ let width = 0,
   busy = false;
 const small = () => innerWidth <= 840;
 $("dock").hidden = small();
-function fit() {
-  zoom = 1;
+// All world coordinates are CSS pixels. Only the backing store uses device pixels.
+function centerOn(path) {
+  anchorPath = path;
   dx = dy = 0;
   camera();
+  invalidate();
+}
+function panTo(x, y) {
+  ox += x - dx;
+  oy += y - dy;
+  dx = x;
+  dy = y;
+  invalidate();
 }
 function camera() {
   const side = $("dock").hidden || small() ? 0 : $("dock").offsetWidth + 24;
-  const w = width - side,
-    h = height - 318;
-  base = Math.max(0.001, Math.min(w / worldW, Math.max(85, h) / worldH, 1.35));
-  scale = base * zoom;
-  ox = w / 2 + dx;
-  oy = height / 2 + 15 + dy;
-  $("zoom").textContent = Math.round(zoom * 100) + "%";
+  const w = width - side;
+  const root = agents.get("/root") || agents.values().next().value;
+  // Initially center the graph, unless that would put the root off screen.
+  const anchor =
+    agents.get(anchorPath) ||
+    (root &&
+    (Math.abs(root.x) + 100 > w / 2 || Math.abs(root.y) + 200 > height / 2)
+      ? root
+      : null);
+  ox = w / 2 + dx - (anchor?.x ?? 0);
+  oy = height / 2 + dy - (anchor?.y ?? 0);
   $("legend").style.right = side + 22 + "px";
   $("toggle").classList.toggle("on", !$("dock").hidden);
 }
-let pixelRatio = 1,
-  worldW = 940,
-  worldH = 520;
+let pixelRatio = 1;
 function resize() {
   width = innerWidth;
   height = innerHeight;
@@ -169,7 +178,7 @@ function choose(v) {
   focusId = "";
   limit = 24;
   $("chooser").hidden = true;
-  fit();
+  centerOn("");
   update();
   poll();
 }
@@ -638,47 +647,45 @@ $("pop").onclick = () =>
 const macHost = navigator.userAgent.includes("FlowScopeMac");
 if (macHost) document.documentElement.classList.add("mac-host");
 if (window !== parent || macHost) $("pop").hidden = true;
-$("zoom").onclick = $("fit").onclick = fit;
-function magnify(k, x = ox, y = oy) {
-  const z = Math.max(0.44, Math.min(Math.max(4, 2 / base), zoom * k));
-  dx += (x - ox) * (1 - z / zoom);
-  dy += (y - oy) * (1 - z / zoom);
-  zoom = z;
-  camera();
-}
-$("plus").onclick = () => magnify(1.2);
-$("minus").onclick = () => magnify(1 / 1.2);
+$("center").onclick = () => centerOn("/root");
 const cv = $("space");
 cv.onwheel = (e) => {
   e.preventDefault();
-  magnify(Math.exp(-e.deltaY * 0.0016), e.clientX, e.clientY);
+  if (e.ctrlKey || e.metaKey || drag) return;
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1;
+  if (e.shiftKey && !e.deltaX) panTo(dx - e.deltaY * unit, dy);
+  else panTo(dx - e.deltaX * unit, dy - e.deltaY * unit);
+  hover = "";
 };
+for (const gesture of ["gesturestart", "gesturechange"])
+  cv.addEventListener(gesture, (e) => e.preventDefault(), { passive: false });
 const hit = (e) =>
   hits.findLast(
     (h) =>
-      Math.abs((e.clientX - ox) / scale - h.x) < h.w / 2 &&
-      Math.abs((e.clientY - oy) / scale - h.y) < h.h / 2 &&
+      Math.abs(e.clientX - ox - h.x) < h.w / 2 &&
+      Math.abs(e.clientY - oy - h.y) < h.h / 2 &&
       (!h.hex ||
-        Math.abs((e.clientX - ox) / scale - h.x) / Math.sqrt(3) +
-          Math.abs((e.clientY - oy) / scale - h.y) <=
+        Math.abs(e.clientX - ox - h.x) / Math.sqrt(3) +
+          Math.abs(e.clientY - oy - h.y) <=
           102),
   );
 cv.onpointerdown = (e) => {
+  if (!e.isPrimary || e.button !== 0) return;
   document.activeElement?.blur();
   cv.setPointerCapture(e.pointerId);
-  drag = [e.clientX, e.clientY, dx, dy];
+  drag = [e.clientX, e.clientY, dx, dy, e.pointerId];
   dragged = false;
   $("chooser").hidden = true;
+  cv.style.cursor = "grabbing";
 };
 cv.onpointermove = (e) => {
   if (drag) {
+    if (e.pointerId !== drag[4]) return;
     const x = e.clientX - drag[0],
       y = e.clientY - drag[1];
     if (Math.hypot(x, y) > 3) dragged = true;
     if (dragged) {
-      dx = drag[2] + x;
-      dy = drag[3] + y;
-      camera();
+      panTo(drag[2] + x, drag[3] + y);
     }
     return;
   }
@@ -688,20 +695,32 @@ cv.onpointermove = (e) => {
   cv.title = h?.path
     ? h.path +
       " · " +
-      agents.get(h.path).model +
+      (agents.get(h.path)?.model || "") +
       " · 百分比为最近一次上下文占用估计"
     : h?.e?.text || "";
 };
-cv.onpointercancel = () => (drag = null);
+cv.onpointercancel = (e) => {
+  if (e.pointerId === drag?.[4]) {
+    drag = null;
+    cv.style.cursor = "grab";
+  }
+};
 cv.onpointerup = (e) => {
+  if (!drag || e.pointerId !== drag[4]) return;
   drag = null;
+  cv.style.cursor = "grab";
   if (dragged) return;
   let h = hit(e);
-  if (h?.fold) {
+  if (h?.fold && agents.has(h.path)) {
     if (folded.has(h.path)) folded.delete(h.path);
     else folded.add(h.path);
     focusId = "";
-    fit();
+    // Keep the branch under the pointer while its children relayout.
+    const branch = agents.get(h.path);
+    const x = ox + branch.px,
+      y = oy + branch.py;
+    centerOn(h.path);
+    panTo(x - ox - branch.x, y - oy - branch.y);
     update();
     return;
   }

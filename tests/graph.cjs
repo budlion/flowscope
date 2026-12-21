@@ -46,7 +46,7 @@ const cells = projectGraph(
 assert.ok(cells.hive);
 assert.equal(cells.visible.size, 7);
 for (const n of cells.visible.values()) {
-  if (n.depth) assert.ok(Math.abs(Math.hypot(n.x, n.y) - 258) < 0.01);
+  if (n.depth) assert.ok(Math.abs(Math.hypot(n.x, n.y) - 228) < 0.01);
 }
 assert.equal(graph.hive, false);
 

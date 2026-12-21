@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.5
+
+- Keep honeycomb nodes at their default size during replay, live updates, resizing and branch folding. Pan by dragging, scrolling or using a trackpad. Home returns to the root agent.
+
 ## 2.3.4
 
 - Match the native macOS title bar and canvas header across both system appearances and canvas themes.

@@ -207,8 +207,9 @@ function packHive(root) {
       queue.push({ ...pos, node: child });
     });
   }
-  const xs = queue.map(({ q, r }) => (q + r / 2) * 258),
-    ys = queue.map(({ r }) => r * 129 * Math.sqrt(3));
+  const pitch = 228;
+  const xs = queue.map(({ q, r }) => (q + r / 2) * pitch),
+    ys = queue.map(({ r }) => r * (pitch / 2) * Math.sqrt(3));
   const l = Math.min(...xs),
     r = Math.max(...xs),
     t = Math.min(...ys),

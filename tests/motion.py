@@ -36,10 +36,10 @@ let first=pixels();motion+=320
 check(first!==pixels(),'replay')
 $('play').click()
 let paused=pixels();frame(3000);frame(3100);check(paused===pixels(),'pause')
-seek(null);window.demo=true;toggle(true);fit()
+seek(null);window.demo=true;toggle(true);centerOn("")
 folded.add('/root/search_ui');update();check(agents.size===6,'collapse')
 locate('/root/search_ui/layout');check(agents.size===8,'locate')
-focusId='';fit();update()
+focusId='';centerOn("");update()
 motion+=500;packets=[];let frames=[]
 $('finish').click()
 check(!rack && pixels().length>1000,'night mode')
@@ -56,6 +56,41 @@ $("tick").value=1
 $("tick").dispatchEvent(new Event("input"))
 $("tick").dispatchEvent(new Event("change"))
 check(cursor===1&&endIndex===2,"last change")
+// Fixed world units across replay, large sessions, panel toggles, and DPR.
+const fixed=()=>{
+ paint(motion)
+ const matrix=ctx.getTransform()
+ check(Math.abs(matrix.a*width/cv.width-1)<.0001&&Math.abs(matrix.d*height/cv.height-1)<.0001,"unexpected canvas scaling")
+ check(hits.some(h=>h.hex&&h.w===177&&h.h===204),"default cell size")
+}
+fixed()
+check(!$("zoom")&&!$("plus")&&!$("minus"),"no zoom controls")
+const wheel=opts=>cv.dispatchEvent(new WheelEvent("wheel",{...opts,cancelable:true,bubbles:true}))
+const beforePan=[ox,oy]
+wheel({deltaX:45,deltaY:-60})
+check(ox===beforePan[0]-45&&oy===beforePan[1]+60,"trackpad")
+wheel({shiftKey:true,deltaY:2,deltaMode:1})
+check(ox===beforePan[0]-77&&oy===beforePan[1]+60,"horizontal scroll")
+wheel({deltaY:100,ctrlKey:true})
+check(ox===beforePan[0]-77&&oy===beforePan[1]+60,"pinch ignored")
+fixed()
+toggle(false);fixed();toggle(true);fixed()
+seek(0);$("center").click();fixed()
+check(ox===width/2&&oy===height/2,"center")
+seek(null);fixed()
+const f=hits.find(h=>h.fold&&h.path==="/root/search_ui")
+const press={clientX:ox+f.x,clientY:oy+f.y,pointerId:1}
+drag=[press.clientX,press.clientY,dx,dy,1]
+cv.onpointerup(press);fixed()
+const moved=hits.find(h=>h.fold&&h.path===f.path)
+check(folded.has(f.path)&&Math.abs(ox+moved.x-press.clientX)<1&&Math.abs(oy+moved.y-press.clientY)<1,"stable fold")
+folded.clear()
+nodes=[nodes[0],...Array.from({length:100},(_,i)=>({...nodes[0],path:"/root/worker"+i}))]
+update();locate("/root/worker99");motion+=500;fixed()
+check(hit({clientX:width/2,clientY:height/2}).path==="/root/worker99","locate at 100%")
+check(hits.filter(h=>h.hex).length<10,"offscreen cells culled")
+$("center").click();fixed()
+check(hit({clientX:width/2,clientY:height/2}).path==="/root","return to root")
 document.title='PASS'
 }catch(e){document.title='FAIL '+e.message}
 },600)
@@ -74,4 +109,4 @@ if __name__ == '__main__':
             '--dump-dom', page.as_uri()], timeout=45)
         if b'<title>PASS</title>' not in result:
             raise SystemExit(result.split(b'<title>')[-1].split(b'</title>')[0][:150])
-        print('Canvas motion, freeze, resume, replay, focus and night theme passed')
+        print('Canvas motion, freeze, resume, replay, focus, fixed-size pan, 101 nodes and night theme passed')

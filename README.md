@@ -16,7 +16,7 @@ FlowScope reads local Codex and Claude Code sessions and draws a live, interacti
 
 ## Try it in a minute
 
-**No logs needed.** Download [Demo.html](https://github.com/budlion/flowscope/releases/latest/download/Demo.html) and open it in a modern browser. Press Space for replay, drag the canvas to pan and scroll to zoom.
+**No logs needed.** Download [Demo.html](https://github.com/budlion/flowscope/releases/latest/download/Demo.html) and open it in a modern browser. Press Space for replay, drag to pan or scroll vertically and horizontally. Hold Shift while scrolling to pan sideways. Hexagons stay at their default size.
 
 **For your own sessions**, use a machine running Codex or Claude Code with Python 3.10 or newer. The web viewer uses the Python standard library and ships with a prebuilt UI.
 
@@ -39,7 +39,7 @@ Unzip the Mac download and run **Install.command**. Select Claude Code or Codex 
 | Surface | Start here | What to expect |
 | --- | --- | --- |
 | Web | Run the command above or double-click `Web.command` on macOS | Canvas, per-agent activity, tool groups, event replay, detachable windows |
-| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.4-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.5-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
 | Claude Code | Optional Install-Claude.command after Mac installation | Local stdio MCP, user scope, Claude logs only |
 | Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
 | Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |
@@ -60,7 +60,7 @@ See the [developer workflow](docs/Agent-Workflow.md) for 15 roles, five workflow
 | --- | --- |
 | Space | Play or pause |
 | Left / right | Previous / next event |
-| Home | Fit the graph |
+| Home | Center the root agent |
 | Esc | Clear the current selection |
 
 Keyboard shortcuts work when the canvas page has focus. Click an empty part of the canvas after using a form control.

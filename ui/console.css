@@ -110,7 +110,7 @@
 #stepNext {
   padding: 5px;
 }
-@media (max-width: 1160px) {
+@media (max-width: 1160px), (max-height: 874px) {
   #legend {
     display: none;
   }

@@ -301,6 +301,7 @@ struct FlowCanvas:NSViewRepresentable {
         config.applicationNameForUserAgent="FlowScopeMac"
         config.websiteDataStore = .nonPersistent()
         let view=WKWebView(frame:.zero,configuration:config)
+        view.allowsMagnification=false
         view.underPageBackgroundColor = .windowBackgroundColor
         view.load(URLRequest(url:url))
         return view

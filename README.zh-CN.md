@@ -8,11 +8,11 @@
 
 ## 快速体验
 
-下载 [离线演示](https://github.com/budlion/flowscope/releases/latest/download/Demo.html)，用浏览器打开。演示包含虚构的搜索功能开发任务，不会读取本机日志。按空格回放，拖动画布平移，滚轮缩放。
+下载 [离线演示](https://github.com/budlion/flowscope/releases/latest/download/Demo.html)，用浏览器打开。演示包含虚构的搜索功能开发任务，不会读取本机日志。按空格回放，拖动或滚动画布平移，按住 Shift 滚轮横移。蜂窝节点始终保持默认尺寸。
 
 ## 本地安装
 
-[下载 Mac 安装包](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.4-macos-arm64.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
+[下载 Mac 安装包](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.5-macos-arm64.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
 
 解压后双击 **Install.command**。默认读取本机 Codex 与 Claude Code 两种来源。在左上角选择「全部来源」切换。查看本地日志无需 MCP。另附可选的 Install-Claude.command，供希望在 Claude Code 内调用 FlowScope 工具的用户安装。
 
@@ -30,7 +30,7 @@ python3 -I -B src/monitor.py
 
 | 入口 | 使用方式 |
 | --- | --- |
-| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.4-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
+| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.5-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
 | Web | 执行上方命令，或在 Mac 双击 Web.command |
 | Codex | 保留完整源码目录，执行 Install-Plugin.command。新开对话输入「使用 FlowScope 查看最新任务，项目选 all」。宿主需支持 MCP Apps 才能显示内嵌画布 |
 | 远程 | 在已建立 SSH 信任的机器之间按[远程指南](docs/REMOTE.md)配置。默认不开公网端口 |
@@ -45,12 +45,12 @@ Mac 的标题栏和下方工具区使用相同底色，跟随系统浅色或深�
 
 - 实时收到新消息时，光点沿箭头移动。工具调用和本地进展会在节点周围产生波纹。只有演示会循环展示模拟消息。
 - 点击「暂停实时」冻结画面，点击「跟随实时」接收最新快照。播放键从头回放，播放中再次点击即可暂停。拖动时间轴或用左右键逐条查看。回放按事件顺序推进，速度与原任务耗时无关。
-- 点击六边形底部的减号折叠分支。折叠后跨分支通信汇总到可见祖先。左下角「定位 Agent」按完整路径展开和居中，Home 恢复全图。点击节点筛选记录，点击工具行查看最近一次调用。百分比是最近一次上下文占用估计。
+- 点击六边形底部的减号折叠分支。折叠后跨分支通信汇总到可见祖先。左下角「定位 Agent」按完整路径展开和居中，Home 回到主 Agent。点击节点筛选记录，点击工具行查看最近一次调用。百分比是最近一次上下文占用估计。
 - 紫色代表派工，蓝色代表消息，绿色代表回传，橙色代表工具。实线显示父子关系，虚线显示其他方向的通信。反向通信单独计数。
 
 开发者可查看[多 Agent 协作指南](docs/Agent-Workflow.zh-CN.md)。仓库为 Codex 和 Claude Code 提供 15 个角色、5 条工作流程和 4 种工作模式。角色配置不会自动启动 Agent。
 
-点击画布空白处后，按 ← 或 → 逐事件回看，空格播放或暂停，Home 将图形缩放至窗口，Esc 取消选择。
+点击画布空白处后，按 ← 或 → 逐事件回看，空格播放或暂停，Home 将主 Agent 移至画布中央，Esc 取消选择。
 
 ## 看图与回放
 

@@ -18,7 +18,7 @@ Inspect a synthetic graph, active event index, viewport and selected node.
 
 ## Work
 
-Exercise 1, 4 and 10 nodes, sibling messages, offscreen labels, zoom, pan and replay. Test both finishes. Verify cursor, edges, counts and feed refer to the same prefix.
+Exercise 1, 4 and 10 nodes, sibling messages, offscreen labels, fixed-size nodes, pan and replay. Test both finishes. Verify cursor, edges, counts and feed refer to the same prefix.
 
 ## Return
 

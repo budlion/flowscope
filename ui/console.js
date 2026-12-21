@@ -39,7 +39,7 @@ function installConsole() {
     }
     if (e.key === "Home") {
       e.preventDefault();
-      fit();
+      centerOn("/root");
     }
   });
   applyFinish();
@@ -73,10 +73,15 @@ function layout() {
   );
   agents = graph.visible;
   edges = graph.edges;
+  // Keep an explicitly located or folded node stationary during a relayout.
+  const anchor = agents.get(anchorPath),
+    prior = previous.get(anchorPath);
+  const shiftX = anchor && prior?.px != null ? anchor.x - prior.px : 0;
+  const shiftY = anchor && prior?.py != null ? anchor.y - prior.py : 0;
   for (const a of agents.values()) {
     const old = previous.get(a.path);
-    a.fromX = old?.px ?? a.x;
-    a.fromY = old?.py ?? a.y;
+    a.fromX = old?.px != null ? old.px + shiftX : a.x;
+    a.fromY = old?.py != null ? old.py + shiftY : a.y;
     a.since = motion;
     if (!snapLayout && (a.fromX !== a.x || a.fromY !== a.y))
       layoutUntil = motion + 370;
@@ -88,8 +93,6 @@ function layout() {
     )
       a.status = "静默";
   }
-  worldW = graph.w;
-  worldH = graph.h;
   const picker = $("locate"),
     paths = [...graph.representative.keys()];
   if (
@@ -110,12 +113,7 @@ function locate(path) {
   selected = null;
   panel = "全部";
   update();
-  const a = agents.get(path);
-  if (!a) return;
-  zoom = Math.max(1, 1 / base);
-  dx = -a.x * base * zoom;
-  dy = -a.y * base * zoom;
-  camera();
+  if (agents.has(path)) centerOn(path);
 }
 function route(a, b) {
   if (graph.hive) {
@@ -220,8 +218,8 @@ function jewel(x, y, r, col) {
   g.addColorStop(1, col + "ac");
   ctx.save();
   ctx.shadowColor = col + "65";
-  ctx.shadowBlur = r * 0.42 * scale;
-  ctx.shadowOffsetY = r * 0.28 * scale;
+  ctx.shadowBlur = r * 0.42;
+  ctx.shadowOffsetY = r * 0.28;
   dot(x, y, r, g);
   ctx.restore();
   dot(x - r * 0.29, y - r * 0.43, r * 0.17, "#ffffffed");
@@ -237,8 +235,7 @@ function drawCell(a, t, hot) {
     sub = rack ? "#40594f" : "#bad0e7";
   c.save();
   const density = cv.width / width;
-  const align = (v, o) =>
-    (Math.round((o + v * scale) * density) / density - o) / scale;
+  const align = (v, o) => Math.round((o + v) * density) / density - o;
   c.translate(align(x, ox), align(y, oy));
   const highlight =
     hot ||
@@ -254,8 +251,8 @@ function drawCell(a, t, hot) {
     c.stroke();
   }
   c.shadowColor = rack ? "#44371c40" : "#0009";
-  c.shadowBlur = 15 * scale;
-  c.shadowOffsetY = 8 * scale;
+  c.shadowBlur = 15;
+  c.shadowOffsetY = 8;
   hex(0, 4, 102);
   c.fillStyle = rack ? "#ccc6b6" : "#081021";
   c.fill();
@@ -341,7 +338,6 @@ function paint(t) {
   hits = [];
   if (!graph) return;
   c.translate(ox, oy);
-  c.scale(scale, scale);
   c.lineCap = "round";
   for (const a of agents.values()) {
     const f =
@@ -379,7 +375,7 @@ function paint(t) {
       c.stroke();
       c.restore();
       const [mx, my] = point(p, 0.38);
-      if (count > 1 && scale > 0.6) {
+      if (count > 1) {
         dot(mx, my, 10, rack ? "#fffcf5" : "#162132");
         c.textAlign = "center";
         c.font = "600 11px sans-serif";
@@ -421,8 +417,8 @@ function paint(t) {
   }
   for (const a of agents.values()) {
     if (
-      Math.abs(ox + scale * a.px - width / 2) > width / 2 + 125 * scale ||
-      Math.abs(oy + scale * a.py - height / 2) > height / 2 + 125 * scale
+      Math.abs(ox + a.px - width / 2) > width / 2 + 125 ||
+      Math.abs(oy + a.py - height / 2) > height / 2 + 125
     )
       continue;
     drawCell(a, t, hot.has(a.path));
