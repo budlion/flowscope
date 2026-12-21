@@ -1,11 +1,29 @@
-const fs=require('fs'),ts=require('typescript')
-process.chdir(__dirname)
-let lib='const mods={},cache={};function use(n){n=n.split("/").pop();if(!cache[n]){cache[n]={};mods[n](cache[n],use)}return cache[n]}\n'
-for(let file of fs.readdirSync('vendor').filter(f=>f.endsWith('.ts')).sort()){
- const src=fs.readFileSync('vendor/'+file,'utf8')
- const out=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,removeComments:true}}).outputText
- lib+='mods["'+file.slice(0,-3)+'"]=(exports,require)=>{'+out+'};\n'
+const fs = require("fs"),
+  ts = require("typescript");
+process.chdir(__dirname);
+let lib =
+  'const mods={},cache={};function use(n){n=n.split("/").pop();if(!cache[n]){cache[n]={};mods[n](cache[n],use)}return cache[n]}\n';
+for (let file of fs
+  .readdirSync("vendor")
+  .filter((f) => f.endsWith(".ts"))
+  .sort()) {
+  const src = fs.readFileSync("vendor/" + file, "utf8");
+  const out = ts.transpileModule(src, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+      removeComments: true,
+    },
+  }).outputText;
+  lib +=
+    'mods["' + file.slice(0, -3) + '"]=(exports,require)=>{' + out + "};\n";
 }
-const page=fs.readFileSync('page.html','utf8').replace('/*ENGINE*/',()=>lib).replace('/*FLOW*/',()=>fs.readFileSync('flow.js','utf8'))
-fs.writeFileSync('../src/index.html',page)
-for(const f of ['monitor.py','index.html','bridge.js'])fs.copyFileSync('../src/'+f,'../plugins/flowscope/'+f)
+const page = fs
+  .readFileSync("page.html", "utf8")
+  .replace("/*CONSOLE_CSS*/", () => fs.readFileSync("console.css", "utf8"))
+  .replace("/*CONSOLE_JS*/", () => fs.readFileSync("console.js", "utf8"))
+  .replace("/*ENGINE*/", () => lib)
+  .replace("/*FLOW*/", () => fs.readFileSync("flow.js", "utf8"));
+fs.writeFileSync("../src/index.html", page);
+for (const f of ["monitor.py", "index.html", "bridge.js"])
+  fs.copyFileSync("../src/" + f, "../plugins/flowscope/" + f);

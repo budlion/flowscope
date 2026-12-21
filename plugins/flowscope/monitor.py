@@ -154,7 +154,7 @@ RESOURCE=dict(uri=URI,name='FlowScope',mimeType=MIME)
 def widget():
     page=Path(__file__).with_name('index.html').read_text()
     bridge=Path(__file__).with_name('bridge.js').read_text()
-    return page.replace('/*BOOT*/startLocal()',bridge).replace('/*READ*/localRead(key)','embedded(key)').replace('本地只读','插件只读')
+    return page.replace('/*BOOT*/ startLocal()',bridge).replace('/*READ*/ localRead(key)','embedded(key)').replace('本地只读','插件只读')
 
 def tool(name,description,props,ui=None):
     obj=dict(name=name,description=description,inputSchema=dict(type='object',properties=props,additionalProperties=False),annotations=dict(readOnlyHint=True,destructiveHint=False,openWorldHint=False))
@@ -169,7 +169,7 @@ def mcp(req,store):
     out=dict(jsonrpc='2.0',id=req['id'])
     if method=='initialize':
         v=p.get('protocolVersion')
-        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.0.0'),capabilities=dict(tools={},resources={}))
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.1.0'),capabilities=dict(tools={},resources={}))
     elif method=='tools/list':result=dict(tools=TOOLS)
     elif method=='ping':result={}
     elif method=='resources/list':result=dict(resources=[RESOURCE])
@@ -212,7 +212,7 @@ def lines(store,raw=False):
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2.1/src/monitor.py '+mode]
 
 def run():
     import subprocess

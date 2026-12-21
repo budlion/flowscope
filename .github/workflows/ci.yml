@@ -1,5 +1,9 @@
 name: CI
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -26,7 +30,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save --no-package-lock --ignore-scripts typescript@5.9.3
-      - run: node --check ui/flow.js && node --check src/bridge.js
+      - run: node --check ui/console.js && node --check ui/flow.js && node --check src/bridge.js
       - run: node ui/build.cjs && python3 -B ui/demo.py
       - run: git diff --exit-code -- src/index.html plugins/flowscope Demo.html
   mac:

@@ -32,5 +32,5 @@ for i,e in enumerate(events):e.update(context=[64000,37000,52000,27000][paths.in
 nodes=[dict(path=p,nick=['','Atlas','Iris','Echo'][i],state='完成' if i>1 else '运行中',start=at(12*i),last=at(185),model='Codex',tools=0) for i,p in enumerate(paths)]
 data=dict(rows=[dict(project='Example / Search',id='demo',cwd='demo',title='全局搜索 · 接口联调与交互验证',start=at(0),count=4)],nodes=nodes,events=events,rev=1)
 base=Path(__file__).resolve().parent.parent
-s=(base/'src/index.html').read_text().replace('/*BOOT*/startLocal()',"""window.demo=true;$('source').textContent='模拟数据';$('pop').hidden=true;localRead=async()=>({ok:true,json:async()=>"""+'('+json.dumps(data,ensure_ascii=False)+')'+""" });poll()""")
+s=(base/'src/index.html').read_text().replace('/*BOOT*/ startLocal()',"""window.demo=true;$('source').textContent='模拟数据';$('pop').hidden=true;localRead=async()=>({ok:true,json:async()=>"""+'('+json.dumps(data,ensure_ascii=False)+')'+""" });poll()""")
 (base/'Demo.html').write_text(s)

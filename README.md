@@ -33,11 +33,24 @@ The browser opens a random loopback URL. Keep the terminal open and use Control-
 | Surface | Start here | What to expect |
 | --- | --- | --- |
 | Web | Run the command above or double-click `Web.command` on macOS | Canvas, per-agent activity, tool groups, event replay, detachable windows |
-| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.0.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.1.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
 | Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
 | Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |
 
 The Mac app is ad hoc signed and **not notarized**. macOS may block a downloaded build. You can [build it from source](CONTRIBUTING.md) or use Web mode. The Git repository contains source and prebuilt HTML. The compiled app is distributed separately under Releases.
+
+## Console or classic
+
+The default console uses metal dials, a status light and a physical-style scrubber. A dial reads context usage. It does not adjust an agent. Select **拟物** in the header to switch to the classic hexagons. The browser saves the choice when storage is available. Reduced motion follows the system preference.
+
+| Key | Action |
+| --- | --- |
+| Space | Play or pause |
+| Left / right | Previous / next event |
+| Home | Fit the graph |
+| Esc | Clear the current selection |
+
+Keyboard shortcuts work when the canvas page has focus. Click an empty part of the canvas after using a form control.
 
 ## Read the graph
 

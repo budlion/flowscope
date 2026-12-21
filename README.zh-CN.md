@@ -24,12 +24,18 @@ python3 -I -B src/monitor.py
 
 | 入口 | 使用方式 |
 | --- | --- |
-| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.0.0-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
+| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.1.0-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
 | Web | 执行上方命令，或在 Mac 双击 Web.command |
 | Codex | 保留完整源码目录，执行 Install-Plugin.command。新开对话输入「使用 FlowScope 查看最新任务，项目选 all」。宿主需支持 MCP Apps 才能显示内嵌画布 |
 | 远程 | 在已建立 SSH 信任的机器之间按[远程指南](docs/REMOTE.md)配置。默认不开公网端口 |
 
 Mac 应用为本地临时签名，未经 Apple 公证。若系统拦截，可选择 Web 版或使用 Xcode 命令行工具在源码根目录执行 `./build.command`。
+
+## 拟物与经典主题
+
+默认显示拟物控制台。金属表盘显示上下文占用估计，指示灯反映节点状态。点击右上角「拟物」切换经典六边形视图。浏览器允许存储时会记住选择。动效遵循系统的「减少动态效果」设置。
+
+点击画布空白处后，按 ← 或 → 逐事件回看，空格播放或暂停，Home 将图形缩放至窗口，Esc 取消选择。
 
 ## 看图与回放
 

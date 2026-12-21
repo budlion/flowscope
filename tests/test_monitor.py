@@ -88,3 +88,19 @@ class CollectorTest(unittest.TestCase):
         for file in ("index.html", "monitor.py", "bridge.js"):
             self.assertEqual((ROOT / "src" / file).read_bytes(),
                              (ROOT / "plugins/flowscope" / file).read_bytes())
+
+    def test_generic_filter(self):
+        def task(project):
+            req = dict(id=1, method="tools/call",
+                       params=dict(name="show_flow", arguments=dict(project=project)))
+            return monitor.mcp(req, self.store)["result"]["_meta"]["task_id"]
+        self.assertEqual(task("EXAMPLE"), "root_a")
+        self.assertEqual(task("missing"), "")
+
+    def test_theme_and_plugin_bootstrap(self):
+        html = monitor.widget()
+        self.assertIn("renderDial", html)
+        self.assertIn("prefers-reduced-motion", html)
+        self.assertIn("ui/initialize", html)
+        self.assertNotIn("/*BOOT*/", html)
+        self.assertNotIn("/*READ*/", html)

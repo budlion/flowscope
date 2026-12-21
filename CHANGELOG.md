@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0
+
+- Added a console theme with context gauges, illuminated keys, cable traces and a time slider. The original hexagonal graph remains available.
+- Added previous and next event controls, keyboard stepping, Home to fit and reduced-motion support.
+- Added an isolated remote script directory for this release. Run Remote.command again on upgrade.
+
 ## 2.0.0
 
 First public release.

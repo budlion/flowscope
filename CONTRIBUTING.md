@@ -15,7 +15,7 @@ Open Demo.html to check replay without reading any sessions. For a live test, po
 
 ## Rebuild the bundled UI
 
-Use Node 22 and TypeScript 5.9.3. Edit ui/page.html and ui/flow.js, the Python collector under src, or src/bridge.js. Do not edit the generated plugin copies or HTML directly.
+Use Node 22 and TypeScript 5.9.3. Edit ui/page.html, ui/flow.js and ui/console.{css,js}, the Python collector under src, or src/bridge.js. Do not edit the generated plugin copies or HTML directly.
 
 ```sh
 npm install --no-save --no-package-lock --ignore-scripts typescript@5.9.3
