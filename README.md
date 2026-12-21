@@ -1,0 +1,57 @@
+# FlowScope
+
+[![CI](https://github.com/budlion/flowscope/actions/workflows/ci.yml/badge.svg)](https://github.com/budlion/flowscope/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/budlion/flowscope)](https://github.com/budlion/flowscope/releases/latest)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+**See which Codex agents worked on a task, who sent a message, and when a result came back.**
+
+[中文说明](README.zh-CN.md) · [Download](https://github.com/budlion/flowscope/releases/latest) · [How it works](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
+
+FlowScope reads local Codex sessions and draws a live, interactive graph. Select a node to see its activity, follow an arrow to inspect a message, or scrub through the task to revisit a handoff. The current interface is in Simplified Chinese.
+
+![FlowScope showing an orchestrator and three agents exchanging messages during a simulated search feature rollout](Preview.png)
+
+*The screenshot and offline demo use synthetic data. Project filters are populated from local working directories.*
+
+## Try it in a minute
+
+**No Codex logs needed.** Download [Demo.html](https://github.com/budlion/flowscope/releases/latest/download/Demo.html) and open it in a modern browser. Press Space for replay, drag the canvas to pan and scroll to zoom.
+
+**For your own sessions**, use a machine running Codex with Python 3.10 or newer. The web viewer uses the Python standard library and ships with a prebuilt UI.
+
+```sh
+git clone https://github.com/budlion/flowscope.git
+cd flowscope
+python3 -I -B src/monitor.py
+```
+
+The browser opens a random loopback URL. Keep the terminal open and use Control-C to stop. Set `CODEX_HOME` for a nonstandard Codex installation. On first use, a large log directory can take a while to index.
+
+## Pick a way to run
+
+| Surface | Start here | What to expect |
+| --- | --- | --- |
+| Web | Run the command above or double-click `Web.command` on macOS | Canvas, per-agent activity, tool groups, event replay, detachable windows |
+| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.0.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
+| Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |
+
+The Mac app is ad hoc signed and **not notarized**. macOS may block a downloaded build. You can [build it from source](CONTRIBUTING.md) or use Web mode. The Git repository contains source and prebuilt HTML. The compiled app is distributed separately under Releases.
+
+## Read the graph
+
+- Select the project name in the upper left to switch tasks. Search by title, project or working directory. The current task stays selected as new ones appear.
+- Arrows point to recipients. Purple marks delegation, green marks child-to-parent traffic, and blue marks other messages. A count combines messages in one direction. Gold labels group recent tool calls.
+- Select a node or label, then open a record in the right panel. Use **定位到此刻** to jump to that event. **跟随实时** resumes the latest view.
+- The bottom strip follows event order. Replay speed ranges from 1× to 8×. Context percentages use the latest available token count and window size. They are estimates, not cost figures.
+
+## Before connecting real sessions
+
+The collector reads `sessions/**/rollout-*.jsonl` and `session_index.jsonl` under the Codex home directory. It does not change those logs. Project filters affect display only. Anyone with access to the viewer or its MCP tools may see session titles, paths, progress text and messages. Do not share the live URL. See [security and privacy](SECURITY.md).
+
+Log formats vary. Encrypted messages can show a sender, recipient and timestamp without a readable body. Missing records can leave gaps. FlowScope cannot automatically access hosted Codex tasks.
+
+## Credits and license
+
+FlowScope is an independent derivative of the canvas in [DFearing/multi-agent-flow](https://github.com/DFearing/multi-agent-flow), based on [Simon Patole’s Agent Flow](https://github.com/patoles/agent-flow). See the [source map and modifications](docs/UPSTREAM.md), [NOTICE](NOTICE) and [Apache 2.0 license](LICENSE). FlowScope is not an official OpenAI product.

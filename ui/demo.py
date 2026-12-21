@@ -1,0 +1,36 @@
+from pathlib import Path
+from datetime import datetime,timedelta
+import json
+start=datetime(2026, 12, 21, 17, 16, 44)
+def at(n):return (start+timedelta(seconds=n)).isoformat()
+paths=['/root','/root/search_ui','/root/query_api','/root/test_suite']
+events=[]
+def add(t,i,k,msg,j=None):
+ e=dict(time=at(t),src=paths[i],dst='' if j==None else paths[j],kind=k,text=msg)
+ events.append(e)
+for i in range(4):
+ add(i*12,i,'启动','开始执行')
+ if i:add(i*12,0,'派工',['','添加搜索栏和键盘导航。','接入查询接口，处理空结果。','添加搜索回归用例。'][i],i)
+for t in range(4,180,2):
+ i=(t//2+t//7)%4
+ if i*12>t or (i==3 and t>135) or (i==2 and t>155) or t%19<3:continue
+ add(t,i,'工具',[['list_agents','send_message','wait_agent'],['Read · Search.tsx','Edit · Input.tsx','Test · Focus'],['Read · Query.py','Test · API','Edit · Cache.py'],['Read · Cases.json','Test · Search','Edit · Cases.json']][i][t%3])
+for t,i,j,msg in [
+ (51,1,0,'搜索栏支持键盘导航了，正在接入接口。'),
+ (71,0,3,'请覆盖空查询和网络重试。'),
+ (96,3,1,'已补充空结果样例，可以验证提示文案。'),
+ (109,2,0,'查询接口已接通，正在验证缓存。'),
+ (130,0,1,'请在窄窗口下检查结果列表。'),
+ (138,3,0,'搜索回归测试通过，覆盖了空结果和超时重试。'),
+ (157,2,0,'接口联调完成，重复查询会使用缓存。'),
+ (177,1,0,'窄屏布局已调整，键盘焦点保持在选中行。'),
+ (185,0,1,'请再确认一下清空搜索后焦点的位置。')]:
+ add(t,i,'回传' if t in [138,157] else '消息',msg,j)
+for t,i in [(139,3),(158,2)]:add(t,i,'完成','已完成')
+events.sort(key=lambda e:e['time'])
+for i,e in enumerate(events):e.update(context=[64000,37000,52000,27000][paths.index(e['src'])]+i*130,limit=128000)
+nodes=[dict(path=p,nick=['','Atlas','Iris','Echo'][i],state='完成' if i>1 else '运行中',start=at(12*i),last=at(185),model='Codex',tools=0) for i,p in enumerate(paths)]
+data=dict(rows=[dict(project='Example / Search',id='demo',cwd='demo',title='全局搜索 · 接口联调与交互验证',start=at(0),count=4)],nodes=nodes,events=events,rev=1)
+base=Path(__file__).resolve().parent.parent
+s=(base/'src/index.html').read_text().replace('/*BOOT*/startLocal()',"""window.demo=true;$('source').textContent='模拟数据';$('pop').hidden=true;localRead=async()=>({ok:true,json:async()=>"""+'('+json.dumps(data,ensure_ascii=False)+')'+""" });poll()""")
+(base/'Demo.html').write_text(s)

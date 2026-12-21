@@ -1,0 +1,297 @@
+import WebKit
+import Combine
+import SwiftUI
+import AppKit
+
+struct TaskRow:Decodable,Identifiable {
+    let id,project,cwd,title,start,last:String
+    let count:Int
+    let active:Bool
+}
+struct Agent:Decodable,Identifiable {
+    let path,nick,model,state,last,start:String
+    let tools:Int
+    var id:String {path}
+}
+struct Event:Decodable,Identifiable {
+    let time,kind,src,dst,text:String
+    var id:String {time+src+kind+dst+String(text.prefix(18))}
+}
+struct Snapshot:Decodable {
+    let rev:Int
+    let rows:[TaskRow]
+    let nodes:[Agent]
+    let events:[Event]
+}
+let teal=Color(red:0.04,green:0.49,blue:0.44)
+let ink=Color(red:0.08,green:0.24,blue:0.25)
+let iso:ISO8601DateFormatter = {
+    let f=ISO8601DateFormatter();f.formatOptions=[.withInternetDateTime,.withFractionalSeconds];return f
+}()
+func stamp(_ s:String,_ full:Bool=false)->String {
+    guard let t=iso.date(from:s) else {return String(s.prefix(19))}
+    return full ? t.formatted(.dateTime.month(.twoDigits).day().hour().minute()) : t.formatted(date:.omitted,time:.standard)
+}
+func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separator:"/").last ?? "")}
+
+@MainActor final class Monitor:ObservableObject {
+    @Published var data=Snapshot(rev:0,rows:[],nodes:[],events:[])
+    @Published var selected=""
+    @Published var status="正在读取本地会话…"
+    @Published var url=""
+    @Published var directory=""
+    @Published var multi=false
+    @Published var query=""
+    @Published var focus=""
+    @Published var cursor:Int?
+    @Published var highlighted:Event?
+    let remote=FileManager.default.fileExists(atPath:NSHomeDirectory()+"/.config/flowscope/ssh-host") || ProcessInfo.processInfo.environment["FLOWSCOPE_SSH"] != nil
+    let child=Process(), input=Pipe(),output=Pipe()
+    var loading=false
+    var rows:[TaskRow] {data.rows.filter{(directory.isEmpty || $0.cwd==directory) && (!multi || $0.count>1) && (query.isEmpty || ($0.project+$0.title+$0.cwd).localizedCaseInsensitiveContains(query))}}
+    var current:TaskRow? {data.rows.first{$0.id==selected}}
+    var events:[Event] {cursor.map{Array(data.events.prefix($0+1))} ?? data.events}
+    func pick(_ key:String){
+        if selected==key{return}
+        selected=key;focus="";cursor=nil;highlighted=nil
+        data=Snapshot(rev:0,rows:data.rows,nodes:[],events:[])
+        Task{await refresh()}
+    }
+    func reconcile(){if !rows.contains(where:{$0.id==selected}){pick(rows.first?.id ?? "")}}
+    func start(){
+        guard url.isEmpty,!child.isRunning else{return}
+        guard let py=["/opt/homebrew/bin/python3","/usr/local/bin/python3","/usr/bin/python3"].first(where:{FileManager.default.isExecutableFile(atPath:$0)}),let script=Bundle.main.path(forResource:"monitor",ofType:"py") else{status="缺少 Python 3 或采集器";return}
+        child.executableURL=URL(fileURLWithPath:py)
+        child.arguments=["-I","-B",script,"--native"]
+        child.standardInput=input;child.standardOutput=output
+        do{try child.run()}catch{status=error.localizedDescription;return}
+        let f=output.fileHandleForReading
+        Task{
+            let bytes=await Task.detached{f.availableData}.value
+            let address=String(decoding:bytes,as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
+            guard address.hasPrefix("http://127.0.0.1:") else{status="采集器启动失败，请检查 Python 3";return}
+            url=address
+            while !Task.isCancelled {
+                await refresh()
+                try? await Task.sleep(nanoseconds:1_100_000_000)
+            }
+        }
+    }
+    func refresh() async {
+        let key=selected
+        guard !url.isEmpty,!loading,let endpoint=URL(string:url+"?"+key) else{return}
+        loading=true;defer{loading=false}
+        do {
+            var req=URLRequest(url:endpoint,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:6)
+            if data.rev>0{req.setValue("\"\(data.rev)\"",forHTTPHeaderField:"If-None-Match")}
+            let (bytes,res)=try await URLSession.shared.data(for:req)
+            guard key==selected else{return}
+            if (res as? HTTPURLResponse)?.statusCode==304{status=remote ? "SSH 已连接":"本地已连接";return}
+            let snap=try JSONDecoder().decode(Snapshot.self,from:bytes)
+            if !directory.isEmpty && !snap.rows.contains(where:{$0.cwd==directory}){directory=""}
+            data=snap;status=remote ? "SSH 已连接":"本地已连接";reconcile()
+        }catch{status=remote ? "SSH 连接中断":"本地连接中断"}
+    }
+}
+struct Graph:View {
+    @ObservedObject var m:Monitor
+    let events:[Event]
+    var body:some View {
+        let nodes=m.data.nodes.filter{m.cursor==nil || $0.start <= (events.last?.time ?? "")}
+        let depth={ (a:Agent) in max(0,a.path.split(separator:"/").count-1) }
+        let levels=Dictionary(grouping:nodes,by:depth)
+        let height=CGFloat(levels.values.map{$0.count}.max() ?? 1)*132+20
+        let width=CGFloat((levels.keys.max() ?? 0)+1)*282-46
+        let link=m.highlighted ?? (m.cursor==nil ? events.last{!$0.dst.isEmpty} : events.last)
+        let point={ (n:Agent) -> CGPoint in
+            let column=levels[depth(n)] ?? []
+            let i=column.firstIndex{$0.id==n.id} ?? 0
+            return CGPoint(x:118+CGFloat(depth(n))*282,y:height/2+CGFloat(2*i-column.count+1)*66)
+        }
+        GeometryReader{box in
+            ScrollView([.horizontal,.vertical]){
+                ZStack(alignment:.topLeading){
+                    Canvas { context,size in
+                        func draw(_ a:CGPoint,_ b:CGPoint,_ color:Color,_ active:Bool){
+                            let dir:CGFloat=b.x>a.x ? 1 : -1
+                            let p=CGPoint(x:a.x+dir*96,y:a.y+(active ? 13:0))
+                            let q=CGPoint(x:b.x+(a.x==b.x ? -96 : -dir*96),y:b.y+(active ? 13:0))
+                            let x=a.x==b.x ? p.x-54 : (p.x+q.x)/2
+                            var path=Path();path.move(to:p);path.addCurve(to:q,control1:CGPoint(x:x,y:p.y),control2:CGPoint(x:x,y:q.y))
+                            context.stroke(path,with:.color(color),style:StrokeStyle(lineWidth:active ? 2.6:1.7,dash:active ? [6,4]:[]))
+                            let d:CGFloat=a.x==b.x ? 1:dir
+                            var tip=Path();tip.move(to:q);tip.addLine(to:CGPoint(x:q.x-d*9,y:q.y-5));tip.addLine(to:CGPoint(x:q.x-d*9,y:q.y+5));tip.closeSubpath();context.fill(tip,with:.color(color))
+                        }
+                        for n in nodes {
+                            let parent=String(n.path.prefix(upTo:n.path.lastIndex(of:"/") ?? n.path.startIndex))
+                            if let a=nodes.first(where:{$0.path==parent}){draw(point(a),point(n),teal.opacity(0.68),false)}
+                        }
+                        if let e=link,let a=nodes.first(where:{$0.path==e.src}),let b=nodes.first(where:{$0.path==e.dst}){draw(point(a),point(b),.orange,true)}
+                    }
+                    ForEach(nodes){ n in
+                        let root=n.path=="/root"
+                        let own=events.filter{$0.src==n.path && $0.dst.isEmpty}
+                        let last=own.last?.kind ?? ""
+                        let quiet=n.state=="运行中" && Date().timeIntervalSince(iso.date(from:n.last) ?? Date())>300
+                        let state=m.cursor==nil ? (quiet ? "静默":n.state) : (["完成","中断","失败"].contains(last) ? last:"运行中")
+                        Button {
+                            m.focus=m.focus==n.path ? "":n.path;m.highlighted=nil
+                        }label:{
+                            VStack(alignment:.leading,spacing:8){
+                                HStack{Text(n.nick.isEmpty ? (root ? "ORCHESTRATOR":"AGENT"):n.nick).font(.caption).opacity(0.8);Spacer();Text("● "+state).font(.caption).foregroundStyle(state=="运行中" ? Color.orange:(root ? .mint:teal))}
+                                Text(label(n.path)).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                                Text("\(n.model)  ·  \(own.filter{$0.kind=="工具"}.count) 工具").font(.caption).opacity(0.8)
+                            }.padding(14).frame(width:192,height:102).foregroundStyle(root ? Color.white:Color.primary).background(root ? ink:Color(nsColor:.controlBackgroundColor),in:RoundedRectangle(cornerRadius:14)).overlay(RoundedRectangle(cornerRadius:14).stroke(m.focus==n.path ? Color.mint:Color.secondary.opacity(0.2),lineWidth:m.focus==n.path ? 3:1)).shadow(color:.black.opacity(0.06),radius:5,y:3)
+                        }.buttonStyle(.plain).position(point(n)).help(n.path)
+                    }
+                }.frame(width:width,height:height).frame(minWidth:box.size.width,minHeight:box.size.height)
+            }
+        }.background(Canvas{ctx,size in
+            for x in stride(from:8.0,to:size.width,by:17){for y in stride(from:8.0,to:size.height,by:17){ctx.fill(Path(ellipseIn:CGRect(x:x,y:y,width:1.6,height:1.6)),with:.color(.secondary.opacity(0.23)))}}
+        })
+    }
+}
+struct Feed:View {
+    @ObservedObject var m:Monitor
+    @State private var filter="通信"
+    @State private var expanded=Set<String>()
+    let events:[Event]
+    var body:some View{
+        let entries=events.filter{(m.focus.isEmpty || $0.src==m.focus || $0.dst==m.focus) && (filter=="全部" || (filter=="通信" ? !$0.dst.isEmpty : $0.kind=="工具"))}
+        VStack(alignment:.leading,spacing:12){
+            HStack{Text("活动记录").font(.headline);Spacer();Button("全部节点"){m.focus="";m.highlighted=nil}}
+            Picker("",selection:$filter){ForEach(["通信","工具","全部"],id:\.self){Text($0)}}.labelsHidden().pickerStyle(.segmented)
+            Text((m.focus.isEmpty ? "所有节点":label(m.focus))+" · \(entries.count) 条").font(.caption).foregroundStyle(.secondary)
+            Divider()
+            if entries.isEmpty{Text("暂无这类记录").foregroundStyle(.secondary)}
+            ScrollView{
+                LazyVStack(alignment:.leading,spacing:12){
+                    ForEach(entries.reversed()){e in
+                        Button{
+                            if expanded.remove(e.id)==nil{expanded.insert(e.id);if !e.dst.isEmpty{m.highlighted=e}}
+                            else if m.highlighted?.id==e.id{m.highlighted=nil}
+                        }label:{
+                            VStack(alignment:.leading,spacing:7){
+                                HStack{Text(e.kind).foregroundStyle(teal).bold();Text(stamp(e.time)).monospacedDigit().foregroundStyle(.secondary);Spacer();Image(systemName:expanded.contains(e.id) ? "chevron.up":"chevron.down")}.font(.caption)
+                                Text(label(e.src)+(e.dst.isEmpty ? "":" → "+label(e.dst))).bold().multilineTextAlignment(.leading)
+                                if !expanded.contains(e.id){Text(e.text).lineLimit(2).foregroundStyle(.secondary).multilineTextAlignment(.leading)}
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        if expanded.contains(e.id){Text(e.text).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
+                        Divider()
+                    }
+                }
+            }.id(filter+m.selected+m.focus)
+            Spacer(minLength:0)
+        }.padding(16)
+    }
+}
+struct Dashboard:View {
+    @ObservedObject var m:Monitor
+    @State var playing=false
+    let pulse=Timer.publish(every:0.42,on:.main,in:.common).autoconnect()
+    var sidebar:some View {
+        VStack(alignment:.leading,spacing:12){
+            Picker("项目",selection:$m.directory){
+                Text("全部项目").tag("")
+                ForEach(Set(m.data.rows.map(\.cwd)).filter{!$0.isEmpty}.sorted(),id:\.self){dir in
+                    Text(dir).tag(dir)
+                }
+            }.labelsHidden()
+            TextField("搜索会话或任务",text:$m.query).textFieldStyle(.roundedBorder)
+            HStack{Text("任务 · \(m.rows.count)").bold();Spacer();Toggle("仅多 Agent",isOn:$m.multi).toggleStyle(.checkbox)}
+            ScrollView {
+                LazyVStack(spacing:5){
+                    ForEach(m.rows){r in
+                        Button{m.pick(r.id)}label:{
+                            VStack(alignment:.leading,spacing:7){
+                                Text(r.project).font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)
+                                Text(r.title).lineLimit(2).multilineTextAlignment(.leading)
+                                Text("\(stamp(r.start,true))　·　\(r.count) Agent").font(.caption).foregroundStyle(.secondary)
+                            }.padding(11).frame(maxWidth:.infinity,alignment:.leading).background(m.selected==r.id ? teal.opacity(0.14):.clear,in:RoundedRectangle(cornerRadius:10)).contentShape(Rectangle())
+                        }.buttonStyle(.plain).help(r.cwd+"\n"+r.title)
+                    }
+                }
+            }
+        }.padding(14).onChange(of:m.directory){_,_ in m.reconcile()}.onChange(of:m.query){_,_ in m.reconcile()}.onChange(of:m.multi){_,_ in m.reconcile()}
+    }
+    var body:some View {
+        let ev=m.events
+        HStack(spacing:0){
+            sidebar.frame(width:230)
+            Divider()
+            VStack(alignment:.leading,spacing:0){
+                if let r=m.current{
+                    VStack(alignment:.leading,spacing:10){
+                        Text(r.project+"   /   "+stamp(r.start,true)).foregroundStyle(.secondary)
+                        Text(r.title).font(.title3.bold()).lineLimit(2).help(r.title)
+                        Text("\(r.count) Agent     ·     \(ev.filter{!$0.dst.isEmpty}.count) 通信     ·     \(ev.filter{$0.kind=="工具"}.count) 工具调用").monospacedDigit()
+                    }.padding(18)
+                    Divider()
+                    HStack{Text("协作拓扑").bold();Spacer();Text("━ 委派").foregroundStyle(teal);Text("➜ 选中或最近通信").foregroundStyle(.orange)}.padding(14)
+                    Graph(m:m,events:ev)
+                    Divider()
+                    HStack{
+                        Button(playing ? "暂停":"回放"){if !playing && (m.cursor ?? Int.max)>=m.data.events.count-1{m.cursor=0};m.highlighted=nil;playing.toggle()}
+                        Text(ev.last.map{stamp($0.time)} ?? "—").monospacedDigit()
+                        Slider(value:Binding(get:{Double(m.cursor ?? max(0,m.data.events.count-1))},set:{playing=false;m.highlighted=nil;m.cursor=Int($0)}),in:0...Double(max(1,m.data.events.count-1)),step:1)
+                        Button("实时"){playing=false;m.highlighted=nil;m.cursor=nil}.tint(m.cursor==nil ? teal:.secondary).buttonStyle(.borderedProminent)
+                    }.disabled(m.data.events.isEmpty).padding(14)
+                }else{ContentUnavailableView("暂无匹配任务",systemImage:"point.3.connected.trianglepath.dotted",description:Text(m.status+" · 可切换到全部项目"))}
+            }.frame(minWidth:480,maxWidth:.infinity,maxHeight:.infinity).background(Color(nsColor:.textBackgroundColor).opacity(0.58))
+            Divider()
+            Feed(m:m,events:ev).frame(width:306)
+        }.frame(minHeight:580).toolbar{
+            ToolbarItem{Text("● "+m.status).font(.caption).foregroundStyle(teal)}
+            ToolbarItem{Button{if let u=URL(string:m.url){NSWorkspace.shared.open(u)}}label:{Label("打开 Web",systemImage:"safari")}.disabled(m.url.isEmpty).help("在浏览器中打开本地 Web 版")}
+        }.onAppear{m.start()}.onChange(of:m.selected){_,_ in playing=false}.onReceive(pulse){_ in
+            if playing{let next=(m.cursor ?? 0)+1;if next<m.data.events.count{m.cursor=next}else{playing=false}}
+        }
+    }
+}
+struct FlowCanvas:NSViewRepresentable {
+    let url:URL
+    func makeNSView(context:Context)->WKWebView {
+        let config=WKWebViewConfiguration()
+        config.applicationNameForUserAgent="FlowScopeMac"
+        config.websiteDataStore = .nonPersistent()
+        let view=WKWebView(frame:.zero,configuration:config)
+        view.underPageBackgroundColor=NSColor(red:0.035,green:0.06,blue:0.11,alpha:1)
+        view.load(URLRequest(url:url))
+        return view
+    }
+    func updateNSView(_ view:WKWebView,context:Context){}
+}
+struct Studio:View {
+    @StateObject var m=Monitor()
+    @State private var inspector=false
+    var body:some View{
+        Group{
+            if inspector{Dashboard(m:m)}
+            else if let url=URL(string:m.url), !m.url.isEmpty {FlowCanvas(url:url)}
+            else {VStack(spacing:16){ProgressView();Text(m.status)}.frame(maxWidth:.infinity,maxHeight:.infinity)}
+        }
+        .preferredColorScheme(.dark)
+        .frame(minWidth:1040,minHeight:680)
+        .toolbar {
+            ToolbarItem(placement:.principal) {
+                Picker("视图",selection:$inspector){
+                    Text("协作画布").tag(false)
+                    Text("原生检查器").tag(true)
+                }.pickerStyle(.segmented).labelsHidden().frame(width:210)
+            }
+            if !inspector {
+                ToolbarItem {
+                    Button{if let u=URL(string:m.url){NSWorkspace.shared.open(u)}}label:{Label("打开 Web",systemImage:"safari")}.disabled(m.url.isEmpty).help("在浏览器中打开")
+                }
+            }
+        }.onAppear{m.start()}
+    }
+}
+class Delegate:NSObject,NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
+}
+@main struct FlowScope:App {
+    @NSApplicationDelegateAdaptor(Delegate.self) var delegate
+    var body:some Scene{Window("FlowScope  ·  Codex 协作监控",id:"main"){Studio().tint(teal)}.defaultSize(width:1320,height:850)}
+}

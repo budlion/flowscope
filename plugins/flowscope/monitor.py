@@ -1,0 +1,284 @@
+"""Local read-only Codex monitor. No third party packages."""
+import os, sys, json, time, threading, secrets, webbrowser, re
+from datetime import datetime
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HOME = Path(os.environ.get("CODEX_HOME") or Path.home()/".codex")
+def read(raw):
+    try: return json.loads(raw)
+    except (ValueError, UnicodeError): return {}
+
+def body(p):
+    return "\n".join(x.get("text","") for x in p.get("content",[]) if isinstance(x,dict)).strip()
+
+def clip(s):
+    if s.startswith('gAAAAA'):return '正文已加密'
+    return re.sub(r'(?i)(bearer\s+|sk-|ghp_|(?:token|password|api_key)\s*[:=]\s*)[\w./+=-]{6,}',r'\1••••',s)[:1600]
+
+class Log:
+    def __init__(self,path):
+        self.path=path
+        self.pos=0
+        self.skip=False
+        self.turns={}
+        self.current=None
+        self.id=''
+        self.model=''
+    def update(self):
+        st=self.path.stat()
+        if st.st_size<self.pos or getattr(self,'inode',st.st_ino)!=st.st_ino: self.__init__(self.path)
+        self.inode=st.st_ino
+        if self.skip or self.pos==st.st_size: return False
+        old=self.pos
+        with self.path.open('rb') as f:
+            f.seek(self.pos)
+            for line in f:
+                if not line.endswith(b'\n'): break
+                self.pos+=len(line)
+                if self.id and (len(line)>8000000 or not any(x in line[:160] for x in (b'"response_item"',b'"event_msg"',b'"turn_context"'))): continue
+                if self.id and any(x in line[:185] for x in (b'"reasoning"',b'"item_completed"',b'"function_call_output"',b'"custom_tool_call_output"')): continue
+                try: self.accept(read(line))
+                except (ValueError,AttributeError,TypeError,KeyError,IndexError): continue
+                if self.skip: break
+        return old!=self.pos
+    def accept(self,d):
+        p=d.get('payload',{})
+        t=p.get('type',d.get('type'))
+        stamp=d.get('timestamp','')
+        if t=='session_meta':
+            if self.id:return
+            source=p.get('source')
+            sub=source.get('subagent',{}) if isinstance(source,dict) else {}
+            sp=sub.get('thread_spawn',{})
+            self.skip=bool(sub and not sp)
+            self.parent=sp.get('parent_thread_id') or ''
+            self.pathName=sp.get('agent_path') or ('/root/'+p['id'][:12] if self.parent else '/root')
+            self.nick=sp.get('agent_nickname') or ''
+            self.cwd=p.get('cwd','')
+            self.id=p['id']
+            return
+        if not self.id:return
+        if t=='task_started':
+            key=p.get('root_turn_id') or p.get('turn_id') or stamp
+            self.current=self.turns.setdefault(key,dict(start=stamp,title='',events=[],key=key))
+            self.current.update(state='运行中',last=stamp)
+        a=self.current
+        if not a:return
+        kind=''; msg=''; dest=''; src=self.pathName
+        if t=='token_count':
+            info=p.get('info') or {}
+            last=info.get('last_token_usage') or {}
+            if a['events'] and last.get('total_tokens'):
+                a['events'][-1]['context']=last['total_tokens']
+                a['events'][-1]['limit']=info.get('model_context_window') or 0
+        if t=='turn_context': a['model']=p.get('model','')
+        if t=='message' and p.get('role')=='user' and not a['title']:
+            s=body(p).split('# My request for Codex:')[-1].strip()
+            if not s.startswith(('<','# AGENTS.md','[Request interrupted')): a['title']=clip(' '.join(s.split()))[:130]
+        if t=='agent_message' and p.get('author') and p.get('recipient'):
+            s=body(p)
+            src=p['author'];dest=p['recipient']
+            kind='派工' if 'NEW_TASK' in s[:50] else '回传' if 'FINAL_ANSWER' in s[:50] else '消息'
+            msg=s.split('Payload:',1)[-1].strip() or ('正文已加密 · 仅显示通信记录' if any(x.get('type')=='encrypted_content' for x in p.get('content',[])) else '日志无正文')
+        elif t in ('custom_tool_call','function_call'):
+            kind='工具';msg=p.get('name','')
+            if msg in ('exec','exec_command','apply_patch','js'):
+                raw=p.get('input') or p.get('arguments') or ''
+                match=re.search(r'(?:^|[ /"\n])([A-Za-z0-9_.-]+[.](?:swift|ts|tsx|js|py|json|md|sh|html|css|cpp|rs|kt|m4a|wav))(?=\W|$)',raw)
+                if match:msg+='  '+match.group(1)
+            if msg in ('spawn_agent','send_message','followup_task','wait_agent','interrupt_agent'):
+                args=read(p.get('arguments','{}'))
+                msg+='  '+str(args.get('target') or args.get('task_name') or '')
+        elif t=='message' and p.get('role')=='assistant' and body(p):
+            kind='进展';msg=body(p)
+        elif t in ('task_complete','turn_aborted','task_failed'):
+            kind=a['state']={'task_complete':'完成','turn_aborted':'中断','task_failed':'失败'}[t]
+            msg=kind
+        elif t=='task_started':kind='启动';msg='开始执行'
+        if kind:
+            a['last']=stamp
+            a['events'].append(dict(time=stamp,kind=kind,src=src,dst=dest,text=clip(msg)))
+
+class Store:
+    def __init__(self):
+        self.files={};self.names={};self.cache={};self.rev=0;self.index=Log(HOME/'session_index.jsonl')
+        self.index.accept=lambda p:self.names.update({p['id']:p['thread_name']})
+    def scan(self):
+        dirty=False
+        try:dirty=self.index.update()
+        except OSError:pass
+        paths=set((HOME/'sessions').glob('**/rollout-*.jsonl'))
+        for path in self.files.keys()-paths: del self.files[path];dirty=True
+        for path in paths:
+            try:dirty=self.files.setdefault(path,Log(path)).update() or dirty
+            except OSError:continue
+        if dirty or not self.rev:
+            self.rev+=1;self.cache={}
+            logs={f.id:f for f in self.files.values() if f.id and not f.skip}
+            groups={}
+            for f in logs.values():
+                root=f
+                for _ in range(24):
+                    if root.parent not in logs:break
+                    root=logs[root.parent]
+                for key,a in f.turns.items():
+                    groups.setdefault((root.id,key),[]).append((f,a))
+            self.groups={};self.rows=[]
+            for (rid,key),group in groups.items():
+                root=logs[rid];title=self.names.get(rid) or Path(root.cwd).name or rid[:12]
+                group.sort(key=lambda x:(x[0]!=root,x[1]['start']))
+                first=group[0][1];uid=rid+'_'+key
+                row=dict(id=uid,project=title,cwd=root.cwd,title=first['title'] or title,start=first['start'],last=max(a['last'] for f,a in group),count=len(group),
+                    active=any(a['state']=='运行中' for f,a in group))
+                self.groups[uid]=group
+                self.rows.append(row)
+            self.rows.sort(key=lambda r:r['last'],reverse=True)
+    def detail(self,uid):
+        nodes=[];events=[]
+        for f,a in self.groups.get(uid,[]):
+            nodes.append(dict(path=f.pathName,nick=f.nick,model=a.get('model') or '',state=a['state'],last=a['last'],start=a['start'],tools=sum(e['kind']=='工具' for e in a['events'])))
+            events.extend(a['events'])
+        events.sort(key=lambda e:e['time'])
+        return dict(nodes=nodes,events=events)
+    def data(self,uid):
+        if uid not in self.groups:uid=''
+        if len(self.cache)>12:self.cache.clear()
+        if uid not in self.cache:
+            self.cache[uid]=json.dumps(dict(rev=self.rev,rows=self.rows,**self.detail(uid)),ensure_ascii=False).encode()
+        return self.cache[uid]
+
+URI='ui://flowscope/dashboard.html'
+MIME='text/html;profile=mcp-app'
+RESOURCE=dict(uri=URI,name='FlowScope',mimeType=MIME)
+def widget():
+    page=Path(__file__).with_name('index.html').read_text()
+    bridge=Path(__file__).with_name('bridge.js').read_text()
+    return page.replace('/*BOOT*/startLocal()',bridge).replace('/*READ*/localRead(key)','embedded(key)').replace('本地只读','插件只读')
+
+def tool(name,description,props,ui=None):
+    obj=dict(name=name,description=description,inputSchema=dict(type='object',properties=props,additionalProperties=False),annotations=dict(readOnlyHint=True,destructiveHint=False,openWorldHint=False))
+    if ui:obj['_meta']=dict(ui=ui)
+    return obj
+ARGS=dict(project=dict(type='string',description='Filter by project name or working directory. Omit for all projects.'),task_id=dict(type='string'))
+TOOLS=[tool('show_flow','Show the latest or a specified Codex task as a live agent graph.',ARGS,dict(resourceUri=URI)),tool('list_flows','List recent Codex task IDs and agent counts. No message contents.',dict(project=ARGS['project'])),tool('flow_data','Read dashboard data for the interactive view.',dict(task_id=dict(type='string'),revision=dict(type='integer')),dict(visibility=['app']))]
+
+def mcp(req,store):
+    method=req.get('method');p=req.get('params') or {}
+    if 'id' not in req:return
+    out=dict(jsonrpc='2.0',id=req['id'])
+    if method=='initialize':
+        v=p.get('protocolVersion')
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.0.0'),capabilities=dict(tools={},resources={}))
+    elif method=='tools/list':result=dict(tools=TOOLS)
+    elif method=='ping':result={}
+    elif method=='resources/list':result=dict(resources=[RESOURCE])
+    elif method=='resources/templates/list':result=dict(resourceTemplates=[])
+    elif method=='resources/read' and p.get('uri')==URI:result=dict(contents=[dict(RESOURCE,text=widget(),_meta=dict(ui=dict(prefersBorder=True)))])
+    elif method=='tools/call' and p.get('name') in [t['name'] for t in TOOLS]:
+        name=p['name'];args=p.get('arguments') or {}
+        store.scan()
+        query=str(args.get('project','')).strip().casefold()
+        rows=[r for r in store.rows if query in ('','all') or query in r['project'].casefold() or query in r['cwd'].casefold()]
+        uid=args.get('task_id') or (rows[0]['id'] if rows else '')
+        meta={}
+        if name=='flow_data':
+            uid=args.get('task_id','')
+            meta['snapshot']=dict(unchanged=True) if args.get('revision')==store.rev else json.loads(store.data(uid))
+            text='FlowScope dashboard'
+        elif name=='list_flows':
+            text=json.dumps([{k:r[k] for k in ('id','start','count')} for r in rows[:30]])
+        else:
+            data=store.detail(uid)
+            meta['task_id']=uid
+            text='FlowScope · '+str(len(data['nodes']))+' Agent · '+str(sum(bool(e['dst']) for e in data['events']))+' 条通信\n'+'\n'.join(n['path']+' · '+n['state'] for n in data['nodes'])
+            if not data['nodes']:text='没有匹配任务。可指定 project=all。'
+        result=dict(content=[dict(type='text',text=text)],_meta=meta)
+    else:return dict(out,error=dict(code=-32601,message='Unsupported method or resource'))
+    return dict(out,result=result)
+
+def lines(store,raw=False):
+    for line in sys.stdin.buffer:
+        try:
+            req=json.loads(line)
+            if raw:
+                store.scan()
+                uid=req.get('task','')
+                result=dict(unchanged=True) if req.get('rev')==store.rev else json.loads(store.data(uid))
+            else:result=mcp(req,store)
+            if result is not None:print(json.dumps(result,ensure_ascii=False),flush=True)
+        except (TypeError,ValueError,AttributeError,KeyError):
+            print('{"jsonrpc":"2.0","id":null,"error":{"code":-32602,"message":"Invalid parameters"}}',flush=True)
+
+def ssh(host,mode):
+    if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2/src/monitor.py '+mode]
+
+def run():
+    import subprocess
+    store=Store()
+    if '--pipe' in sys.argv:return lines(store,True)
+    config=Path.home()/'.config/flowscope/ssh-host'
+    hostalias=os.environ.get('FLOWSCOPE_SSH','') or (config.read_text().strip() if config.exists() else '')
+    if '--stdio' in sys.argv:
+        if hostalias:
+            cmd=ssh(hostalias,'--stdio-local')
+            os.execv(cmd[0],cmd)
+        return lines(store)
+    if '--stdio-local' in sys.argv:return lines(store)
+    remote=subprocess.Popen(ssh(hostalias,'--pipe'),stdin=subprocess.PIPE,stdout=subprocess.PIPE) if hostalias else None
+    lock=threading.Lock()
+    token=secrets.token_urlsafe(24)
+    page=Path(__file__).with_name('index.html').read_text().replace('本地只读','SSH 远程只读' if remote else '本地只读').encode()
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self,*args):pass
+        def do_GET(self):
+            if self.headers.get('Host')!=host or self.path.split('?')[0]!=base or self.headers.get('Sec-Fetch-Site')=='cross-site':
+                self.send_error(404);return
+            mime='text/html'
+            if '?' in self.path:
+                uid=self.path.split('?',1)[1]
+                previous=self.headers.get('If-None-Match','').strip('"')
+                with lock:
+                    if remote:
+                        try:
+                            remote.stdin.write(json.dumps(dict(task=uid,rev=int(previous or 0))).encode()+b'\n');remote.stdin.flush()
+                            data=remote.stdout.readline()
+                            obj=json.loads(data)
+                            if obj.get('unchanged'):self.send_response(304);self.end_headers();return
+                            tag='"'+str(obj['rev'])+'"'
+                        except (ValueError,OSError):self.send_error(503);return
+                    else:
+                        tag='"'+str(store.rev)+'"'
+                        if previous==str(store.rev):
+                            self.send_response(304);self.end_headers();return
+                        data=store.data(uid)
+                mime='application/json'
+            else:data=page
+            self.send_response(200)
+            if mime=='application/json':self.send_header('ETag',tag)
+            self.send_header('Content-Type',mime+'; charset=utf-8')
+            self.send_header('Content-Length',str(len(data)))
+            self.send_header('Cache-Control','no-store')
+            self.send_header('Referrer-Policy','no-referrer')
+            self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+            self.end_headers();self.wfile.write(data)
+    server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+    host='127.0.0.1:'+str(server.server_port);base='/'+token+'/'
+    url='http://'+host+base
+    def watch():
+        while True:
+            time.sleep(1)
+            with lock:store.scan()
+    if not remote:
+        store.scan()
+        threading.Thread(target=watch,daemon=True).start()
+    print(url,flush=True)
+    if '--native' in sys.argv:
+        threading.Thread(target=lambda:(sys.stdin.read(),server.shutdown()),daemon=True).start()
+    else:webbrowser.open(url)
+    try:server.serve_forever()
+    except KeyboardInterrupt:pass
+    finally:
+        if remote:remote.terminate()
+if __name__=='__main__':run()

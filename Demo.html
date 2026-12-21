@@ -1,0 +1,1884 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FlowScope · 协作画布</title>
+<style>
+*{box-sizing:border-box}body{--line:#283449;--fade:#90a1b9;--mint:#63e9ce;--cyan:#82d7ff;margin:0;color:#e7effc;background:#080d19;font:14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;overflow:hidden;color-scheme:dark}
+body,main{height:100dvh}main{background:radial-gradient(ellipse at 43% 42%,#101d35 0%,#0a1121 46%,#070b15 92%)}
+button,select,input{font:inherit;outline-color:var(--cyan);border:1px solid transparent;border-radius:8px;background:none;color:inherit;padding:7px 10px}button,select{cursor:pointer}button:hover,select:hover{background:#ffffff0d;color:#fff}button:active{transform:translateY(1px)}
+svg{width:17px;height:17px;flex:none;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+header,.row,.actions,footer,nav,.stats{display:flex;align-items:center;gap:10px}.space{flex:1}header{position:absolute;inset:0 0 auto;height:62px;padding:0 24px;background:#090e19ed;border-bottom:1px solid #ffffff12;z-index:4}strong{font-size:20px;letter-spacing:-.8px}header .logo{width:30px;height:30px;color:var(--mint)}.divider{height:22px;width:1px;background:var(--line);margin:0 8px}.stats{gap:18px;font-size:12px;color:var(--fade)}.stats b{color:#f2f6ff;font:600 14px ui-monospace,Menlo}.stats i,.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c);margin-right:5px}
+.mono,time,.badge{font:11px ui-monospace,Menlo;letter-spacing:.3px}time,small,.sub,.mono{color:var(--fade)}small,.sub{font-size:12px}.badge{color:var(--mint);display:flex;align-items:center;gap:7px}.badge:before{content:"";width:7px;height:7px;background:currentColor;box-shadow:0 0 12px currentColor;border-radius:50%}#task{max-width:330px}#task b,.cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#task b{font-weight:550}.panel,footer,.actions{border:1px solid var(--line);border-radius:14px;background:#0e1626f5;box-shadow:0 14px 50px #01061044}.panel{position:absolute;z-index:3;overflow:hidden}#chooser{left:16px;top:70px;width:min(394px,94vw);padding:16px;max-height:76vh;overflow:auto}input[type=search],select{background:#080f1d;border-color:var(--line);min-width:0}#chooser input[type=search]{width:100%;margin:12px 0}#tasks button{display:block;text-align:left;width:100%;padding:13px 10px;border-bottom:1px solid #ffffff0c}#tasks b{font-weight:500;display:block;line-height:1.55;margin-bottom:6px}#tasks small{display:block}.on{background:#4b9cc821;color:var(--cyan);border-color:#5898c42b}
+#title{position:absolute;left:26px;top:87px;max-width:min(57vw,620px);pointer-events:none}h1{font-size:19px;letter-spacing:.1px;margin:0 0 9px;font-weight:550}#title .mono{display:flex;gap:13px;align-items:center}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}#dock{right:19px;top:83px;bottom:110px;width:308px;display:flex;flex-direction:column}nav{gap:3px;padding:10px 12px;border-bottom:1px solid var(--line)}nav button{flex:1;color:#8f9eb6;font-size:13px}#context{padding:13px 17px;border-bottom:1px solid #ffffff0c;font-size:12px;color:#a8bad3}
+#feed{overflow:auto;padding:0 16px 20px;scrollbar-width:thin;scrollbar-color:#28364d transparent}details{position:relative;padding:15px 0 15px 15px;border-bottom:1px solid #ffffff0b}summary{list-style:none;cursor:pointer}summary:before{content:"";position:absolute;width:6px;height:6px;border-radius:50%;background:var(--c);left:0;top:21px;box-shadow:0 0 9px var(--c)}summary::-webkit-details-marker{display:none}details[open] summary,summary:hover{color:var(--cyan)}summary .row{font-size:12px;gap:6px}summary b{font-weight:550;overflow-wrap:anywhere}summary p{color:#96a9c3;margin:8px 0 0;line-height:1.6;font-size:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+details[open] p{display:none}pre{font-size:13px;font-family:inherit;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;color:#c6d7eb}details button{color:var(--cyan);font-size:12px;padding:5px 0}
+footer{position:absolute;bottom:20px;left:22px;right:22px;height:69px;padding:0 17px;gap:14px}footer button{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px}#play{border-radius:50%;background:#d7eeff;color:#091629;height:34px;width:34px;flex:none}#play svg{fill:currentColor}#scrub{position:relative;flex:1;height:42px;min-width:50px;cursor:pointer}#tick{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;margin:0}#scrub:focus-within{outline:1px solid #92cbff55}#head{width:1.5px;position:absolute;top:0;bottom:0;background:white;box-shadow:0 0 8px #fff}#head:before{content:"";position:absolute;left:-3px;top:0;border:4px solid transparent;border-top-color:white}#bars{display:flex;align-items:center;gap:2px;height:100%}#bars i{flex:1;min-width:1px;border-radius:1px}
+.actions{gap:1px;padding:4px;position:absolute;left:22px;bottom:109px;border-radius:10px}.actions button{font:12px ui-monospace,Menlo;color:#b4c8e2;padding:6px 9px}.actions svg{width:15px;height:15px}.actions .divider{margin:0 4px}
+#legend{position:absolute;right:349px;bottom:120px;display:flex;gap:15px;font-size:11px;color:var(--fade)}#legend span:before{content:"";display:inline-block;height:7px;width:7px;margin-right:6px;border-radius:2px;background:var(--c)}#empty{position:absolute;top:45%;left:12%;right:28%;text-align:center;color:var(--fade)}[hidden]{display:none!important}
+@media(max-width:1080px){.stats{gap:9px}#task{max-width:210px}#legend,#source{display:none}#dock{width:270px}}@media(max-width:840px){.stats,.extra{display:none}header{padding:0 12px;gap:5px}#title{left:16px;max-width:90vw}#dock{top:136px;bottom:98px;right:10px;width:min(330px,95vw)}footer{left:10px;right:10px;bottom:10px;padding:0 10px;gap:6px}#task{max-width:36vw}.actions{left:10px;bottom:90px}strong{font-size:16px}}@media(max-width:540px){strong,.divider,#elapsed{display:none}#task{max-width:45vw}#title h1{font-size:16px}}
+</style>
+<main><canvas id="space"></canvas>
+<header><svg class="logo" viewBox="0 0 32 32"><path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg><strong>FlowScope</strong><span class="divider"></span><button class="row" id="task"><b id="projectName">选择项目</b><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><span class="space"></span><div class="stats" id="stats"></div><span class="divider"></span><span class="badge" id="status">连接中</span><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button><button id="toggle" title="活动面板" data-icon="M3 3h14v14H3z M12 3v14"></button></header>
+<div id="title"><h1 class="cut" id="heading"></h1><div class="mono"><span id="start"></span><span id="source">本地只读</span></div></div>
+<div id="chooser" class="panel" hidden><div class="row"><select id="project" style="max-width:62%"><option value="all">全部项目</option></select><label class="sub"><input type="checkbox" id="multi"> 仅多 Agent</label></div><input type="search" id="search" placeholder="搜索任务、项目、目录"><div id="tasks"></div></div>
+<div id="empty">正在索引 Codex 会话…</div>
+<div class="actions"><button id="minus" data-icon="M4 10h12" title="缩小"></button><button id="zoom">100%</button><button id="plus" data-icon="M4 10h12M10 4v12" title="放大"></button><span class="divider"></span><button id="fit" title="适应窗口" data-icon="M3 8V3h5 M12 3h5v5 M17 12v5h-5M8 17H3v-5"></button><button id="tools" class="on" title="工具分支" data-icon="M3 4l6 6-6 6 M11 16h6"></button></div>
+<div id="legend"><span style="--c:#76d6ff">主 Agent</span><span style="--c:#bc9bff">子 Agent</span><span style="--c:#61e5bd">回传</span><span style="--c:#ffbe70">工具</span></div>
+<aside id="dock" class="panel"><nav><button>通信</button><button>工具</button><button>全部</button></nav><div class="row" id="context"></div><div id="feed"></div></aside>
+<footer><button id="play" title="播放 / 暂停"></button><span id="elapsed" class="mono"></span><div title="按事件顺序拖动 · 紫色派工，蓝色消息，绿色回传或进展，橙色工具" id="scrub"><div id="bars"></div><i id="head"></i><input aria-label="事件回放" id="tick" type="range" min="0" max="1"></div><time id="clock"></time><button id="speed">1×</button><button class="on" id="live">跟随实时</button></footer>
+</main><script>
+const mods={},cache={};function use(n){n=n.split("/").pop();if(!cache[n]){cache[n]={};mods[n](cache[n],use)}return cache[n]}
+mods["agent-types"]=(exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.POPUP = exports.TETHER = exports.BEAM = exports.FX = exports.ANIM = exports.TIMING = exports.Z = exports.CARD = exports.NODE = exports.ACTIVE_AGENT_STATES = void 0;
+exports.isActiveAgentState = isActiveAgentState;
+exports.emptyContextBreakdown = emptyContextBreakdown;
+exports.ACTIVE_AGENT_STATES = new Set(['thinking', 'tool_calling', 'waiting_permission']);
+function isActiveAgentState(state) {
+    return exports.ACTIVE_AGENT_STATES.has(state);
+}
+exports.NODE = {
+    radiusMain: 28,
+    radiusSub: 20,
+};
+exports.CARD = {
+    detail: { width: 240, height: 200 },
+    chat: { width: 300, maxHeight: 360, messagesMinHeight: 100, messagesMaxHeight: 240 },
+    transcript: { width: 380 },
+    margin: 8,
+    offsetX: 40,
+    offsetY: -80,
+};
+exports.Z = {
+    info: 10,
+    sidePanel: 40,
+    controlBar: 50,
+    chatPanel: 50,
+    transcriptPanel: 60,
+    detailCard: 100,
+    contextMenu: 200,
+};
+exports.TIMING = {
+    controlBarHideMs: 3000,
+    glassAnimMs: 200,
+    contextMenuDelayMs: 50,
+    chatFocusDelayMs: 300,
+    autoPlayDelayMs: 500,
+    resumeLiveDelayMs: 20,
+    seekCompleteDelayMs: 50,
+    livePulseMs: 1000,
+};
+exports.ANIM = {
+    inertiaDecay: 0.94,
+    inertiaThreshold: 0.5,
+    dragLerp: 0.25,
+    autoFitLerp: 0.06,
+    dragThresholdPx: 5,
+    viewportPadding: 120,
+    breathe: {
+        thinkingSpeed: 2, thinkingAmp: 0.03,
+        idleSpeed: 0.7, idleAmp: 0.015,
+    },
+    scanline: { thinking: 40, normal: 15 },
+    orbitSpeed: 1.5,
+    pulseSpeed: 4,
+};
+exports.FX = {
+    spawnDuration: 0.8,
+    completeDuration: 1.0,
+    shatterDuration: 0.8,
+    shatterCount: 12,
+    shatterSpeed: { min: 30, range: 60 },
+    shatterSize: { min: 1, range: 2 },
+    trailSegments: 8,
+};
+exports.BEAM = {
+    curvature: 0.15,
+    cp1: 0.33,
+    cp2: 0.66,
+    segments: 16,
+    parentChild: { startW: 3, endW: 1 },
+    tool: { startW: 1.5, endW: 0.5 },
+    glowExtra: { startW: 3, endW: 1, alpha: 0.08 },
+    idleAlpha: 0.08,
+    activeAlpha: 0.3,
+    wobble: { amp: 3, freq: 10, timeFreq: 3, trailOffset: 0.15 },
+};
+exports.TETHER = {
+    alpha: 0.7,
+    strokeAlpha: '80',
+    lineWidth: 1,
+    dash: [6, 4],
+    dotRadius: 3,
+    curveOffset: 20,
+};
+exports.POPUP = {
+    tool: { width: 320, estimatedHeight: 200 },
+    discovery: { width: 300, estimatedHeight: 160 },
+    controlBarMaxWidth: 680,
+};
+function emptyContextBreakdown() {
+    return { systemPrompt: 0, userMessages: 0, toolResults: 0, reasoning: 0, subagentResults: 0 };
+}
+};
+mods["canvas-constants"]=(exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.PERF_STRESS_MULTIPLIER = exports.PERF_OVERLAY_ENABLED = exports.PARTICLE_DRAW = exports.COMPLETE_FX = exports.SPAWN_FX = exports.BUBBLE_DRAW = exports.COST_PANEL = exports.COST_DRAW = exports.TOOL_DRAW = exports.STATS_OVERLAY = exports.CONTEXT_RING = exports.CONTEXT_BAR = exports.AGENT_DRAW = exports.COST_RATE = exports.TOOL_MAX_CARD_W = exports.DISC_BOUNDS_HALF_H = exports.DISC_BOUNDS_HALF_W = exports.DISC_LINE_H = exports.DISC_HEADER_H = exports.DISC_PADDING = exports.DISC_MAX_W = exports.DISC_MIN_W = exports.DISC_LABEL_CHAR_W = exports.DISC_CHAR_W = exports.TOOL_SLOT = exports.FORCE = exports.CAMERA = exports.AUTO_SCROLL_THRESHOLD = exports.ANIM_SPEED = exports.BUBBLE_VISIBLE_S = exports.DISCOVERY_LERP_SPEED = exports.DISCOVERY_HOLD_S = exports.TOOL_MAX_RUNNING_S = exports.TOOL_MIN_DISPLAY_S = exports.TOOL_CARD_H = exports.TOOL_CARD_W = exports.BUBBLE_MAX_LINES = exports.BUBBLE_GAP = exports.BUBBLE_MAX_W = exports.BUBBLE_FADE_OUT = exports.BUBBLE_FADE_IN = exports.BUBBLE_HOLD = exports.MOCK_END_BUFFER_S = exports.SOUND_PREF_KEY = exports.TOOL_DEDUP_WINDOW_S = exports.AGENT_SPAWN_DISTANCE = exports.MIN_VISIBLE_OPACITY = exports.FALLBACK_CONTEXT_SIZE = exports.DEFAULT_CONTEXT_SIZE = exports.MODEL_FAMILY_CONTEXT = void 0;
+exports.HIT_DETECTION = exports.PERF_OVERLAY = void 0;
+exports.getDiscoveryCardDimensions = getDiscoveryCardDimensions;
+exports.MODEL_FAMILY_CONTEXT = [
+    { pattern: /(opus|sonnet)-\d/, size: 1000000 },
+    { pattern: /haiku-\d/, size: 200000 },
+];
+exports.DEFAULT_CONTEXT_SIZE = 200000;
+exports.FALLBACK_CONTEXT_SIZE = 1000000;
+exports.MIN_VISIBLE_OPACITY = 0.05;
+exports.AGENT_SPAWN_DISTANCE = 250;
+exports.TOOL_DEDUP_WINDOW_S = 3;
+exports.SOUND_PREF_KEY = 'agent-viz-sound';
+exports.MOCK_END_BUFFER_S = 8;
+exports.BUBBLE_HOLD = 10;
+exports.BUBBLE_FADE_IN = 0.3;
+exports.BUBBLE_FADE_OUT = 1.5;
+exports.BUBBLE_MAX_W = 220;
+exports.BUBBLE_GAP = 6;
+exports.BUBBLE_MAX_LINES = 8;
+exports.TOOL_CARD_W = 170;
+exports.TOOL_CARD_H = 36;
+exports.TOOL_MIN_DISPLAY_S = 4.0;
+exports.TOOL_MAX_RUNNING_S = 10;
+exports.DISCOVERY_HOLD_S = 8;
+exports.DISCOVERY_LERP_SPEED = 3;
+exports.BUBBLE_VISIBLE_S = 12;
+exports.ANIM_SPEED = {
+    agentFadeIn: 3,
+    agentScaleIn: 4,
+    agentFadeOut: 0.4,
+    agentScaleOut: 0.05,
+    toolFadeIn: 4,
+    toolFadeOut: 1.5,
+    edgeFadeIn: 4,
+    discoveryFadeIn: 2,
+    discoveryFadeOut: 0.5,
+    particleSpeed: 1.2,
+    maxDeltaTime: 0.1,
+    defaultDeltaTime: 0.016,
+};
+exports.AUTO_SCROLL_THRESHOLD = 60;
+exports.CAMERA = {
+    zoomStepDown: 0.92,
+    zoomStepUp: 1.08,
+    minZoom: 0.2,
+    maxZoom: 4,
+    velocityScale: 0.016,
+};
+exports.FORCE = {
+    chargeStrength: -1200,
+    centerStrength: 0.03,
+    collideRadius: 140,
+    linkDistance: 350,
+    linkStrength: 0.4,
+    alphaDecay: 0.02,
+    velocityDecay: 0.4,
+};
+exports.TOOL_SLOT = {
+    maxRings: 5,
+    baseDistance: 100,
+    ringIncrement: 35,
+    baseSteps: 5,
+    stepsPerRing: 2,
+    fallbackDistance: 90,
+};
+exports.DISC_CHAR_W = 5.5;
+exports.DISC_LABEL_CHAR_W = 6;
+exports.DISC_MIN_W = 80;
+exports.DISC_MAX_W = 150;
+exports.DISC_PADDING = 16;
+exports.DISC_HEADER_H = 16;
+exports.DISC_LINE_H = 11;
+exports.DISC_BOUNDS_HALF_W = 80;
+exports.DISC_BOUNDS_HALF_H = 30;
+function getDiscoveryCardDimensions(label, contentLines) {
+    const maxLineWidth = Math.max(...contentLines.map(l => l.length * exports.DISC_CHAR_W), label.length * exports.DISC_LABEL_CHAR_W);
+    const cardW = Math.min(Math.max(exports.DISC_MIN_W, maxLineWidth + exports.DISC_PADDING), exports.DISC_MAX_W);
+    const cardH = exports.DISC_HEADER_H + contentLines.length * exports.DISC_LINE_H;
+    return { cardW, cardH };
+}
+exports.TOOL_MAX_CARD_W = 173;
+exports.COST_RATE = 6;
+exports.AGENT_DRAW = {
+    bubbleAnchorOffset: 14,
+    bubbleCursorY: -20,
+    glowPadding: 20,
+    outerRingOffset: 3,
+    shadowBlur: 15,
+    shadowOffsetX: 3,
+    shadowOffsetY: 5,
+    labelYOffset: 8,
+    labelWidthMultiplier: 3,
+    scanlineHalfH: 4,
+    scanlineWidth: 8,
+    waitingDashSpeed: 25,
+    orbitParticleOffset: 12,
+    orbitParticleSize: 1.5,
+    rippleInnerOffset: 5,
+    rippleMaxExpand: 45,
+    rippleMaxAlpha: 0.4,
+    waitingOrbitOffset: 14,
+    waitingOrbitParticleSize: 2,
+    waitingOrbitSpeed: 0.8,
+    waitingBreatheSpeed: 1.2,
+    waitingBreatheAmp: 0.08,
+    sparkScale: 0.45,
+    sparkViewBox: 256,
+    subIconScale: 0.45,
+};
+exports.CONTEXT_BAR = {
+    minWidth: 60,
+    widthMultiplier: 2.2,
+    barHeight: 6,
+    yOffset: 22,
+    yOffsetWithSubtitle: 36,
+    borderRadius: 3,
+    fontSize: 7,
+    labelPadding: 9,
+};
+exports.CONTEXT_RING = {
+    ringOffset: 8,
+    ringWidth: 4,
+    warningThreshold: 0.8,
+    criticalThreshold: 0.9,
+    percentLabelThreshold: 0.7,
+    glowPadding: 4,
+    glowLineWidth: 2,
+    glowBlur: 12,
+    percentYOffset: 10,
+};
+exports.STATS_OVERLAY = {
+    yOffset: 25,
+    boxWidth: 70,
+    boxHeight: 18,
+    borderRadius: 3,
+    fontSize: 8,
+    textPaddingY: 4,
+};
+exports.TOOL_DRAW = {
+    fontSize: 12,
+    borderRadius: 4,
+    expandedHeight: 30,
+    collapsedHeight: 29,
+    errorGlowBase: 8,
+    errorGlowPulse: 4,
+    spinRingPadding: 4,
+    spinSpeed: 3,
+    spinArc: Math.PI * 1.2,
+    errorFontSize: 6,
+    tokenFontSize: 6,
+    twoLineOffset: 5,
+};
+exports.COST_DRAW = {
+    minDisplayCost: 0.0001,
+    pillYOffset: 22,
+    pillPadding: 12,
+    pillHeight: 16,
+    pillRadius: 8,
+    miniBarHeight: 3,
+    miniBarRadius: 1.5,
+    miniBarGap: 3,
+    miniBarMaxExtra: 10,
+    miniBarMax: 80,
+};
+exports.COST_PANEL = {
+    width: 200,
+    xMargin: 16,
+    yStart: 48,
+    lineHeight: 16,
+    headerHeight: 28,
+    sectionGap: 8,
+    maxRows: 5,
+    borderRadius: 8,
+    contentPadding: 10,
+    barInset: 4,
+    barRadius: 3,
+};
+exports.BUBBLE_DRAW = {
+    thinking: { fontSize: 5.5, labelSize: 5, lineH: 7.5, padding: 5, headerH: 10 },
+    normal: { fontSize: 7, labelSize: 6, lineH: 10, padding: 6, headerH: 12 },
+    triOffset: 4,
+    triWidth: 5,
+    borderRadius: 5,
+};
+exports.SPAWN_FX = {
+    ringStart: 10,
+    ringExpand: 60,
+    maxAlpha: 0.7,
+    flashThreshold: 0.3,
+    flashAlpha: 0.6,
+    flashBaseRadius: 20,
+    flashMinRadius: 5,
+    particleCount: 8,
+    particleSize: 1.5,
+};
+exports.COMPLETE_FX = {
+    ringStart: 20,
+    ringExpand: 80,
+    maxAlpha: 0.6,
+    flashThreshold: 0.2,
+    flashAlpha: 0.8,
+    flashRadius: 30,
+    lineWidthMax: 3,
+    glowInner: 5,
+    glowOuter: 10,
+};
+exports.PARTICLE_DRAW = {
+    glowRadius: 15,
+    coreHighlightScale: 0.4,
+    labelMinT: 0.2,
+    labelMaxT: 0.8,
+    labelFontSize: 8,
+    labelYOffset: -12,
+};
+exports.PERF_OVERLAY_ENABLED = typeof window !== 'undefined'
+    && (() => {
+        const p = new URLSearchParams(window.location.search);
+        return p.has('perf') || p.has('stress');
+    })();
+exports.PERF_STRESS_MULTIPLIER = typeof window !== 'undefined'
+    ? (() => {
+        const v = new URLSearchParams(window.location.search).get('stress');
+        if (v == null)
+            return 1;
+        const n = parseInt(v, 10);
+        if (!Number.isFinite(n) || n < 1)
+            return 1;
+        return n > 64 ? 64 : n;
+    })()
+    : 1;
+exports.PERF_OVERLAY = {
+    x: 8,
+    y: 8,
+    width: 260,
+    height: 158,
+    padding: 8,
+    lineHeight: 18,
+    font: '12px monospace',
+    maxFrameSamples: 120,
+    fpsWarning: 30,
+    fpsCaution: 50,
+    updateIntervalMs: 1000,
+    bgColor: 'rgba(0, 0, 0, 0.75)',
+    fpsGoodColor: '#44ff44',
+    fpsCautionColor: '#ffaa00',
+    fpsWarningColor: '#ff4444',
+    textColor: '#cccccc',
+};
+exports.HIT_DETECTION = {
+    toolCharWidth: 4.5,
+    bubbleCharWidth: 4.2,
+    toolExpandedH: 34,
+    toolCollapsedH: 24,
+};
+};
+mods["colors"]=(exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.ROLE_COLORS = exports.COLORS = void 0;
+exports.getStateColor = getStateColor;
+exports.getDiscoveryTypeColor = getDiscoveryTypeColor;
+exports.withAlpha = withAlpha;
+exports.contextSegments = contextSegments;
+exports.colorForSession = colorForSession;
+exports.COLORS = {
+    void: '#050510',
+    hexGrid: '#0d0d1f',
+    holoBase: '#66ccff',
+    holoBright: '#aaeeff',
+    holoHot: '#ffffff',
+    idle: '#66ccff',
+    thinking: '#66ccff',
+    tool_calling: '#ffbb44',
+    complete: '#66ffaa',
+    error: '#ff5566',
+    paused: '#888899',
+    waiting_permission: '#ffaa33',
+    dispatch: '#cc88ff',
+    return: '#66ffaa',
+    tool: '#ffbb44',
+    message: '#66ccff',
+    contextSystem: '#555577',
+    contextUser: '#66ccff',
+    contextToolResults: '#ffbb44',
+    contextReasoning: '#cc88ff',
+    contextSubagent: '#66ffaa',
+    nodeInterior: 'rgba(10, 15, 40, 0.5)',
+    textPrimary: '#aaeeff',
+    textDim: '#66ccffcc',
+    textMuted: '#66ccff90',
+    glassBg: 'rgba(10, 15, 30, 0.7)',
+    glassBorder: 'rgba(100, 200, 255, 0.15)',
+    glassHighlight: 'rgba(100, 200, 255, 0.08)',
+    holoBg03: 'rgba(100, 200, 255, 0.03)',
+    holoBg05: 'rgba(100, 200, 255, 0.05)',
+    holoBg10: 'rgba(100, 200, 255, 0.1)',
+    holoBorder06: 'rgba(100, 200, 255, 0.06)',
+    holoBorder08: 'rgba(100, 200, 255, 0.08)',
+    holoBorder10: 'rgba(100, 200, 255, 0.1)',
+    holoBorder12: 'rgba(100, 200, 255, 0.12)',
+    panelBg: 'rgba(8, 12, 24, 0.85)',
+    panelSeparator: 'rgba(100, 200, 255, 0.04)',
+    toggleActive: 'rgba(100, 200, 255, 0.15)',
+    toggleInactive: 'rgba(100, 200, 255, 0.05)',
+    toggleHover: 'rgba(100, 200, 255, 0.18)',
+    toggleBorder: 'rgba(100, 200, 255, 0.18)',
+    liveDot: '#ff4444',
+    liveText: '#ff6666',
+    liveResumeBg: 'rgba(255, 68, 68, 0.15)',
+    liveResumeBorder: 'rgba(255, 68, 68, 0.35)',
+    discoveryFile: '#66ccff',
+    discoveryPattern: '#cc88ff',
+    discoveryFinding: '#66ffaa',
+    discoveryCode: '#ffbb44',
+    tabSelectedBg: 'rgba(100, 200, 255, 0.15)',
+    tabInactiveBg: 'rgba(100, 200, 255, 0.03)',
+    tabSelectedBorder: 'rgba(100, 200, 255, 0.3)',
+    tabInactiveBorder: 'rgba(100, 200, 255, 0.08)',
+    tabClose: '#ff6688',
+    roleAssistantBg: 'rgba(80, 160, 220, 0.12)',
+    roleAssistantBgSelected: 'rgba(80, 160, 220, 0.2)',
+    roleAssistantText: '#a0d4f0',
+    roleThinkingBg: 'rgba(140, 100, 200, 0.12)',
+    roleThinkingBgSelected: 'rgba(140, 100, 200, 0.2)',
+    roleThinkingText: '#c0a0e0',
+    roleUserBg: 'rgba(200, 160, 80, 0.12)',
+    roleUserBgSelected: 'rgba(200, 160, 80, 0.2)',
+    roleUserText: '#e0c888',
+    resultBg: 'rgba(102, 255, 170, 0.05)',
+    resultBorder: 'rgba(102, 255, 170, 0.1)',
+    unreadDot: '#ff6666',
+    playBtnBg: 'rgba(102, 204, 255, 0.12)',
+    playBtnActiveBg: 'rgba(102, 204, 255, 0.2)',
+    playBtnBorder: 'rgba(102, 204, 255, 0.4)',
+    playBtnGlow: '0 0 12px rgba(102, 204, 255, 0.15)',
+    scrubberFill: 'linear-gradient(90deg, rgba(102,204,255,0.3), rgba(102,204,255,0.6))',
+    scrubberHeadGlow: '0 0 10px rgba(102, 204, 255, 0.6), 0 0 20px rgba(102, 204, 255, 0.2)',
+    reviewBtnBorder: 'rgba(102, 204, 255, 0.25)',
+    costActiveBg: 'rgba(102, 255, 170, 0.15)',
+    bubbleThinkingBase: 'rgba(140, 100, 200,',
+    bubbleUserBase: 'rgba(200, 160, 80,',
+    bubbleAssistantBase: 'rgba(80, 160, 220,',
+    toolCardErrorBase: 'rgba(40, 10, 15,',
+    toolCardSelectedBase: 'rgba(100, 200, 255,',
+    toolCardBase: 'rgba(10, 15, 30,',
+    cardBgDark: 'rgba(5, 5, 16, 0.8)',
+    cardBg: 'rgba(10, 15, 30, 0.6)',
+    cardBgSelected: 'rgba(10, 15, 30, 0.8)',
+    cardBgError: 'rgba(40, 10, 15, 0.8)',
+    cardBgSelectedHolo: 'rgba(100, 200, 255, 0.15)',
+    cardBgFaintOverlay: 'rgba(0, 0, 0, 0.01)',
+    toolIndicatorBg: 'rgba(255, 187, 68, 0.1)',
+    toolIndicatorBorder: 'rgba(255, 187, 68, 0.2)',
+    toolIndicatorText: '#ffbb44',
+    costText: '#66ffaa',
+    costTextDim: '#66ffaa80',
+    costPillBg: 'rgba(10, 20, 40, 0.75)',
+    costPillStroke: 'rgba(102, 255, 170, 0.3)',
+    barFillMain: 'rgba(102, 204, 255, 0.15)',
+    barFillSub: 'rgba(204, 136, 255, 0.15)',
+    userMsgBg: 'rgba(255, 187, 68, 0.06)',
+    userMsgBorder: 'rgba(255, 187, 68, 0.12)',
+    userLabel: '#ffbb4490',
+    userText: '#ffcc66',
+    assistantLabel: '#66ccff80',
+    assistantText: '#aaeeff',
+    thinkingBgExpanded: 'rgba(180, 140, 255, 0.06)',
+    thinkingBgCollapsed: 'rgba(180, 140, 255, 0.03)',
+    thinkingBorder: 'rgba(180, 140, 255, 0.08)',
+    thinkingLabel: '#bb99ff70',
+    thinkingArrow: '#bb99ff55',
+    thinkingPreview: '#bb99ff',
+    thinkingTextExpanded: '#bb99ff80',
+    thinkingBorderLeft: 'rgba(180, 140, 255, 0.15)',
+    toolCallBg: 'rgba(255, 187, 68, 0.05)',
+    toolCallBorder: 'rgba(255, 187, 68, 0.1)',
+    bashResultBg: 'rgba(0,0,0,0.25)',
+    toolResultBg: 'rgba(102, 255, 170, 0.04)',
+    bashResultBorder: 'rgba(255, 187, 68, 0.1)',
+    toolResultBorder: 'rgba(102, 255, 170, 0.08)',
+    bashResultText: '#aaeeff80',
+    toolResultText: '#66ffaa80',
+    textFaint: '#aaeeff60',
+    searchHighlightBg: 'rgba(255,187,68,0.3)',
+    codeBlockBg: 'rgba(0,0,0,0.3)',
+    diffRemoved: '#ff6666',
+    diffRemovedBg: 'rgba(255,80,80,0.08)',
+    diffAdded: '#66ff88',
+    diffAddedBg: 'rgba(80,255,120,0.08)',
+    filePathActive: '#66ccff',
+    filePathInactive: '#66ccff90',
+    todoCompleted: '#66ffaa',
+    todoCompletedText: '#66ffaa90',
+    todoPending: '#66ccff60',
+    contentDim: '#aaeeff90',
+    searchIcon: '#66ccff60',
+    panelLabel: '#66ccff90',
+    panelLabelDim: '#66ccff65',
+    scrollBtnText: '#66ccff',
+    scrollbarThumb: 'rgba(100,200,255,0.15)',
+};
+exports.ROLE_COLORS = {
+    assistant: { bg: exports.COLORS.roleAssistantBg, bgSelected: exports.COLORS.roleAssistantBgSelected, text: exports.COLORS.roleAssistantText, label: 'CLAUDE' },
+    thinking: { bg: exports.COLORS.roleThinkingBg, bgSelected: exports.COLORS.roleThinkingBgSelected, text: exports.COLORS.roleThinkingText, label: 'THINKING' },
+    user: { bg: exports.COLORS.roleUserBg, bgSelected: exports.COLORS.roleUserBgSelected, text: exports.COLORS.roleUserText, label: 'USER' },
+};
+function getStateColor(state) {
+    switch (state) {
+        case 'idle': return exports.COLORS.idle;
+        case 'thinking': return exports.COLORS.thinking;
+        case 'tool_calling': return exports.COLORS.tool_calling;
+        case 'complete': return exports.COLORS.complete;
+        case 'error': return exports.COLORS.error;
+        case 'paused': return exports.COLORS.paused;
+        case 'waiting_permission': return exports.COLORS.waiting_permission;
+    }
+}
+function getDiscoveryTypeColor(type) {
+    switch (type) {
+        case 'file': return exports.COLORS.discoveryFile;
+        case 'pattern': return exports.COLORS.discoveryPattern;
+        case 'finding': return exports.COLORS.discoveryFinding;
+        default: return exports.COLORS.discoveryCode;
+    }
+}
+function withAlpha(rgbaBase, alpha) {
+    return `${rgbaBase} ${alpha})`;
+}
+function contextSegments(bd) {
+    return [
+        { value: bd.systemPrompt, color: exports.COLORS.contextSystem },
+        { value: bd.userMessages, color: exports.COLORS.contextUser },
+        { value: bd.toolResults, color: exports.COLORS.contextToolResults },
+        { value: bd.reasoning, color: exports.COLORS.contextReasoning },
+        { value: bd.subagentResults, color: exports.COLORS.contextSubagent },
+    ];
+}
+const SESSION_HUES = [205, 280, 145, 25, 320, 60];
+function hashString(s) {
+    let h = 5381;
+    for (let i = 0; i < s.length; i++)
+        h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+    return h >>> 0;
+}
+const sessionColorCache = new Map();
+function colorForSession(sessionId) {
+    const cached = sessionColorCache.get(sessionId);
+    if (cached)
+        return cached;
+    const hue = SESSION_HUES[hashString(sessionId) % SESSION_HUES.length];
+    const color = {
+        accent: `hsl(${hue} 75% 62%)`,
+        tint: `hsla(${hue}, 60%, 50%, 0.04)`,
+        border: `hsla(${hue}, 70%, 60%, 0.45)`,
+    };
+    sessionColorCache.set(sessionId, color);
+    return color;
+}
+};
+mods["draw-agents"]=(exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.getClaudeSparkPath = getClaudeSparkPath;
+exports.drawClaudeSpark = drawClaudeSpark;
+exports.drawOpenAILogo = drawOpenAILogo;
+exports.drawAgentBrand = drawAgentBrand;
+exports.drawContextComposition = drawContextComposition;
+exports.drawContextRing = drawContextRing;
+exports.drawAgents = drawAgents;
+const agent_types_1 = require("@/lib/agent-types");
+const colors_1 = require("@/lib/colors");
+const canvas_constants_1 = require("@/lib/canvas-constants");
+const utils_1 = require("@/lib/utils");
+const draw_misc_1 = require("./draw-misc");
+const render_cache_1 = require("./render-cache");
+let _claudeSparkPath = null;
+function getClaudeSparkPath() {
+    if (!_claudeSparkPath)
+        _claudeSparkPath = new Path2D(draw_misc_1.CLAUDE_SPARK_D);
+    return _claudeSparkPath;
+}
+let _openaiLogoPath = null;
+function getOpenAILogoPath() {
+    if (!_openaiLogoPath)
+        _openaiLogoPath = new Path2D(draw_misc_1.OPENAI_LOGO_D);
+    return _openaiLogoPath;
+}
+const SPARK_BLUR_MARGIN = 12;
+const brandSparkCache = {
+    claude: new Map(),
+    openai: new Map(),
+};
+let cachedDpr = -1;
+function getBrandSparkSprite(brand, color, r, dpr) {
+    if (dpr !== cachedDpr) {
+        brandSparkCache.claude.clear();
+        brandSparkCache.openai.clear();
+        cachedDpr = dpr;
+    }
+    const rQ = r < 1 ? 1 : (r + 0.5) | 0;
+    const colorMap = brandSparkCache[brand];
+    let bucket = colorMap.get(color);
+    if (bucket === undefined) {
+        bucket = new Map();
+        colorMap.set(color, bucket);
+    }
+    const cached = bucket.get(rQ);
+    if (cached !== undefined)
+        return cached;
+    const size = Math.ceil(rQ * canvas_constants_1.AGENT_DRAW.sparkScale * 2 + SPARK_BLUR_MARGIN * 2);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(size * dpr);
+    canvas.height = Math.ceil(size * dpr);
+    const sctx = canvas.getContext('2d');
+    sctx.scale(dpr, dpr);
+    sctx.translate(size / 2, size / 2);
+    if (brand === 'claude') {
+        const scale = (rQ * canvas_constants_1.AGENT_DRAW.sparkScale) / canvas_constants_1.AGENT_DRAW.sparkViewBox;
+        sctx.scale(scale, scale);
+        sctx.translate(-canvas_constants_1.AGENT_DRAW.sparkViewBox, -canvas_constants_1.AGENT_DRAW.sparkViewBox + 1);
+        sctx.fillStyle = color;
+        sctx.shadowColor = color;
+        sctx.shadowBlur = 6 / scale;
+        sctx.fill(getClaudeSparkPath());
+    }
+    else {
+        const scale = (rQ * canvas_constants_1.AGENT_DRAW.sparkScale) / draw_misc_1.OPENAI_LOGO_VIEWBOX;
+        sctx.scale(scale, scale);
+        sctx.translate(-draw_misc_1.OPENAI_LOGO_VIEWBOX / 2, -draw_misc_1.OPENAI_LOGO_VIEWBOX / 2);
+        sctx.fillStyle = color;
+        sctx.shadowColor = color;
+        sctx.shadowBlur = 6 / scale;
+        sctx.fill(getOpenAILogoPath());
+    }
+    const sprite = { canvas, size };
+    bucket.set(rQ, sprite);
+    return sprite;
+}
+function getSpriteDpr() {
+    return typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
+}
+function drawClaudeSpark(ctx, cx, cy, r, color) {
+    const sprite = getBrandSparkSprite('claude', color, r, getSpriteDpr());
+    ctx.drawImage(sprite.canvas, cx - sprite.size / 2, cy - sprite.size / 2, sprite.size, sprite.size);
+}
+function drawOpenAILogo(ctx, cx, cy, r, color) {
+    const sprite = getBrandSparkSprite('openai', color, r, getSpriteDpr());
+    ctx.drawImage(sprite.canvas, cx - sprite.size / 2, cy - sprite.size / 2, sprite.size, sprite.size);
+}
+function drawAgentBrand(ctx, cx, cy, r, color, runtime) {
+    if (runtime === 'codex')
+        drawOpenAILogo(ctx, cx, cy, r, color);
+    else
+        drawClaudeSpark(ctx, cx, cy, r, color);
+}
+function drawContextComposition(ctx, agent, radius, extendedLayout) {
+    const bd = agent.contextBreakdown;
+    const total = agent.tokensUsed;
+    if (total <= 0)
+        return;
+    const barWidth = Math.max(canvas_constants_1.CONTEXT_BAR.minWidth, radius * canvas_constants_1.CONTEXT_BAR.widthMultiplier);
+    const barHeight = canvas_constants_1.CONTEXT_BAR.barHeight;
+    const barX = agent.x - barWidth / 2;
+    const barY = agent.y + radius + (extendedLayout ? canvas_constants_1.CONTEXT_BAR.yOffsetWithSubtitle : canvas_constants_1.CONTEXT_BAR.yOffset);
+    ctx.fillStyle = colors_1.COLORS.cardBgDark;
+    ctx.beginPath();
+    ctx.roundRect(barX - 2, barY - 2, barWidth + 4, barHeight + 14, canvas_constants_1.CONTEXT_BAR.borderRadius);
+    ctx.fill();
+    const barFont = `${canvas_constants_1.CONTEXT_BAR.fontSize}px monospace`;
+    const pct = Math.round((total / agent.tokensMax) * 100);
+    const barLabel = `${(0, utils_1.formatTokens)(total)} / ${(0, utils_1.formatTokens)(agent.tokensMax)} · ${pct}%`;
+    const barSprite = (0, render_cache_1.getTextSprite)(barLabel, barFont, colors_1.COLORS.textMuted, 'center', 'top');
+    (0, render_cache_1.drawTextSprite)(ctx, barSprite, agent.x, barY + barHeight + canvas_constants_1.CONTEXT_BAR.labelPadding, 'center', 'top');
+    const segments = (0, colors_1.contextSegments)(bd);
+    let x = barX;
+    const maxWidth = barWidth * (total / agent.tokensMax);
+    for (const seg of segments) {
+        if (seg.value <= 0)
+            continue;
+        const segWidth = (seg.value / total) * maxWidth;
+        ctx.fillStyle = seg.color;
+        ctx.fillRect(x, barY, segWidth, barHeight);
+        x += segWidth;
+    }
+    if (x < barX + barWidth) {
+        ctx.fillStyle = colors_1.COLORS.holoBg05;
+        ctx.fillRect(x, barY, barX + barWidth - x, barHeight);
+    }
+    ctx.strokeStyle = colors_1.COLORS.glassBorder;
+    ctx.lineWidth = 0.5;
+    ctx.strokeRect(barX, barY, barWidth, barHeight);
+}
+function drawContextRing(ctx, agent, radius, time) {
+    const bd = agent.contextBreakdown;
+    const total = agent.tokensUsed;
+    if (total <= 0)
+        return;
+    const usage = total / agent.tokensMax;
+    const ringR = radius + canvas_constants_1.CONTEXT_RING.ringOffset;
+    const ringW = canvas_constants_1.CONTEXT_RING.ringWidth;
+    const startAngle = -Math.PI / 2;
+    ctx.beginPath();
+    ctx.arc(agent.x, agent.y, ringR, 0, Math.PI * 2);
+    ctx.strokeStyle = colors_1.COLORS.holoBorder06;
+    ctx.lineWidth = ringW;
+    ctx.stroke();
+    const segments = (0, colors_1.contextSegments)(bd);
+    let currentAngle = startAngle;
+    for (const seg of segments) {
+        if (seg.value <= 0)
+            continue;
+        const sweep = (seg.value / agent.tokensMax) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(agent.x, agent.y, ringR, currentAngle, currentAngle + sweep);
+        ctx.strokeStyle = seg.color;
+        ctx.lineWidth = ringW;
+        ctx.stroke();
+        currentAngle += sweep;
+    }
+    if (usage > canvas_constants_1.CONTEXT_RING.warningThreshold) {
+        const warningColor = usage > canvas_constants_1.CONTEXT_RING.criticalThreshold ? colors_1.COLORS.error : colors_1.COLORS.tool;
+        const intensity = usage > canvas_constants_1.CONTEXT_RING.criticalThreshold
+            ? 0.35 + Math.sin(time * 6) * 0.2
+            : 0.15 + Math.sin(time * 3) * 0.1;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(agent.x, agent.y, ringR + canvas_constants_1.CONTEXT_RING.glowPadding, 0, Math.PI * 2);
+        ctx.strokeStyle = warningColor;
+        ctx.lineWidth = canvas_constants_1.CONTEXT_RING.glowLineWidth;
+        ctx.globalAlpha = intensity;
+        ctx.shadowColor = warningColor;
+        ctx.shadowBlur = canvas_constants_1.CONTEXT_RING.glowBlur;
+        ctx.stroke();
+        ctx.restore();
+    }
+    if (usage > canvas_constants_1.CONTEXT_RING.percentLabelThreshold) {
+        const pctFont = `${canvas_constants_1.CONTEXT_BAR.fontSize}px monospace`;
+        const pctColor = usage > canvas_constants_1.CONTEXT_RING.criticalThreshold ? colors_1.COLORS.error : usage > canvas_constants_1.CONTEXT_RING.warningThreshold ? colors_1.COLORS.tool : colors_1.COLORS.textDim;
+        const pctText = `${Math.floor(usage * 100)}%`;
+        const pctSprite = (0, render_cache_1.getTextSprite)(pctText, pctFont, pctColor, 'center', 'top');
+        (0, render_cache_1.drawTextSprite)(ctx, pctSprite, agent.x, agent.y - radius - canvas_constants_1.CONTEXT_RING.percentYOffset - pctSprite.height, 'center', 'top');
+    }
+}
+function drawDepthShadow(ctx, agent, r) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+    ctx.shadowBlur = canvas_constants_1.AGENT_DRAW.shadowBlur;
+    ctx.shadowOffsetX = canvas_constants_1.AGENT_DRAW.shadowOffsetX;
+    ctx.shadowOffsetY = canvas_constants_1.AGENT_DRAW.shadowOffsetY;
+    (0, draw_misc_1.drawHexagon)(ctx, agent.x, agent.y, r * 0.9);
+    ctx.fillStyle = colors_1.COLORS.cardBgFaintOverlay;
+    ctx.fill();
+    ctx.restore();
+}
+function drawAgentGlow(ctx, agent, r, color, isHovered, isSelected, isWaiting) {
+    const glowR = r + canvas_constants_1.AGENT_DRAW.glowPadding;
+    const glowAlpha = isHovered || isSelected ? 0.35 : isWaiting ? 0.3 : agent.state === 'thinking' ? 0.2 : 0.1;
+    const sprite = (0, render_cache_1.getAgentGlowSprite)(color, Math.round(r * 0.5), Math.ceil(glowR), (0, utils_1.alphaHex)(glowAlpha));
+    ctx.drawImage(sprite, agent.x - Math.ceil(glowR), agent.y - Math.ceil(glowR));
+    (0, draw_misc_1.drawHexagon)(ctx, agent.x, agent.y, r + canvas_constants_1.AGENT_DRAW.outerRingOffset);
+    ctx.strokeStyle = color + '25';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    (0, draw_misc_1.drawHexagon)(ctx, agent.x, agent.y, r);
+    ctx.fillStyle = '#111c30';
+    ctx.fill();
+}
+function drawScanline(ctx, agent, r, color, isHovered, isWaiting, time) {
+    const scanSpeed = agent.state === 'thinking' || isHovered || isWaiting ? agent_types_1.ANIM.scanline.thinking : agent_types_1.ANIM.scanline.normal;
+    const scanY = agent.y - r + ((time * scanSpeed) % (r * 2));
+    ctx.save();
+    (0, draw_misc_1.drawHexagon)(ctx, agent.x, agent.y, r);
+    ctx.clip();
+    const scanAlpha = isHovered ? '35' : '20';
+    const sprite = (0, render_cache_1.getScanlineSprite)(color, scanAlpha, canvas_constants_1.AGENT_DRAW.scanlineWidth);
+    ctx.drawImage(sprite, agent.x - r, scanY - canvas_constants_1.AGENT_DRAW.scanlineHalfH, r * 2, canvas_constants_1.AGENT_DRAW.scanlineWidth);
+    ctx.restore();
+}
+function drawStateRing(ctx, agent, r, color, isHovered, isSelected, isWaiting, time) {
+    (0, draw_misc_1.drawHexagon)(ctx, agent.x, agent.y, r);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = (isSelected || isHovered) ? 2.5 : 2;
+    if (agent.state === 'complete') {
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = color + 'bc';
+    }
+    else if (isWaiting) {
+        ctx.setLineDash([6, 4]);
+        ctx.lineDashOffset = -time * canvas_constants_1.AGENT_DRAW.waitingDashSpeed;
+        ctx.lineWidth = 2.5;
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+}
+function drawCenterIcon(ctx, agent, r, color, isWaiting) {
+    if (isWaiting) {
+        const s = r * 0.3;
+        ctx.save();
+        ctx.strokeStyle = color + '90';
+        ctx.fillStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(agent.x - s * 0.6, agent.y - s * 0.1, s * 1.2, s * 1.0, 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(agent.x, agent.y - s * 0.15, s * 0.4, Math.PI, 0);
+        ctx.stroke();
+        ctx.restore();
+    }
+    else if (agent.isMain) {
+        drawAgentBrand(ctx, agent.x, agent.y, r * 1.38, color, agent.runtime);
+    }
+    else {
+        ctx.fillStyle = color;
+        ctx.font = `${r * canvas_constants_1.AGENT_DRAW.subIconScale}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(agent.state === 'tool_calling' ? '\u2699' : '\u25C7', agent.x, agent.y);
+    }
+}
+function drawOrbitingParticles(ctx, agent, r, color, time) {
+    for (let i = 0; i < 4; i++) {
+        const angle = time * agent_types_1.ANIM.orbitSpeed + (i / 4) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.fillStyle = color + '80';
+        ctx.arc(agent.x + Math.cos(angle) * (r + canvas_constants_1.AGENT_DRAW.orbitParticleOffset), agent.y + Math.sin(angle) * (r + canvas_constants_1.AGENT_DRAW.orbitParticleOffset), canvas_constants_1.AGENT_DRAW.orbitParticleSize, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+function drawWaitingRipples(ctx, agent, r, color, time) {
+    for (let i = 0; i < 2; i++) {
+        const ripplePhase = ((time * 0.65 + i * 0.5) % 1.0);
+        const rippleR = r + canvas_constants_1.AGENT_DRAW.rippleInnerOffset + ripplePhase * canvas_constants_1.AGENT_DRAW.rippleMaxExpand;
+        const rippleAlpha = (1 - ripplePhase) * canvas_constants_1.AGENT_DRAW.rippleMaxAlpha;
+        ctx.beginPath();
+        (0, draw_misc_1.drawHexagon)(ctx, agent.x, agent.y, rippleR);
+        ctx.strokeStyle = color + (0, utils_1.alphaHex)(rippleAlpha);
+        ctx.lineWidth = 1.5 * (1 - ripplePhase);
+        ctx.stroke();
+    }
+    for (let i = 0; i < 3; i++) {
+        const angle = time * canvas_constants_1.AGENT_DRAW.waitingOrbitSpeed + (i / 3) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.fillStyle = color + '70';
+        ctx.arc(agent.x + Math.cos(angle) * (r + canvas_constants_1.AGENT_DRAW.waitingOrbitOffset), agent.y + Math.sin(angle) * (r + canvas_constants_1.AGENT_DRAW.waitingOrbitOffset), canvas_constants_1.AGENT_DRAW.waitingOrbitParticleSize, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+function drawAgentLabel(ctx, agent, r, isHovered, customMainAgentName) {
+    const labelFont = '10px monospace';
+    const labelColor = isHovered ? colors_1.COLORS.textPrimary : colors_1.COLORS.textDim;
+    ctx.font = labelFont;
+    const maxLabelW = r * canvas_constants_1.AGENT_DRAW.labelWidthMultiplier;
+    const labelY = agent.y + r + canvas_constants_1.AGENT_DRAW.labelYOffset;
+    if (agent.isMain) {
+        const customName = (customMainAgentName ?? '').trim();
+        const isCustom = customName.length > 0 && customName.toLowerCase() !== 'orchestrator';
+        const primary = (0, draw_misc_1.truncateText)(ctx, isCustom ? customName : 'Orchestrator', maxLabelW);
+        const primarySprite = (0, render_cache_1.getTextSprite)(primary, labelFont, labelColor, 'center', 'top');
+        (0, render_cache_1.drawTextSprite)(ctx, primarySprite, agent.x, labelY, 'center', 'top');
+        if (isCustom) {
+            const subtitleFont = '8px monospace';
+            const subtitleSprite = (0, render_cache_1.getTextSprite)('Orchestrator', subtitleFont, colors_1.COLORS.textMuted, 'center', 'top');
+            (0, render_cache_1.drawTextSprite)(ctx, subtitleSprite, agent.x, labelY + 12, 'center', 'top');
+        }
+        return;
+    }
+    const agentLabel = (0, draw_misc_1.truncateText)(ctx, agent.name, maxLabelW);
+    const labelSprite = (0, render_cache_1.getTextSprite)(agentLabel, labelFont, labelColor, 'center', 'top');
+    (0, render_cache_1.drawTextSprite)(ctx, labelSprite, agent.x, labelY, 'center', 'top');
+}
+function drawStatsOverlay(ctx, agent, r) {
+    const sy = agent.y - r - canvas_constants_1.STATS_OVERLAY.yOffset;
+    const overlayW = canvas_constants_1.STATS_OVERLAY.boxWidth;
+    const overlayH = canvas_constants_1.STATS_OVERLAY.boxHeight;
+    const timeSec = Math.floor(agent.timeAlive);
+    const statsText = `${agent.toolCalls} tools \u00B7 ${timeSec}s`;
+    const dataHash = `stats|${statsText}`;
+    const sprite = (0, render_cache_1.getOverlaySprite)((0, render_cache_1.overlayKey)('stats', agent.id), dataHash, overlayW, overlayH, undefined, (offCtx) => {
+        offCtx.fillStyle = colors_1.COLORS.cardBgDark;
+        offCtx.beginPath();
+        offCtx.roundRect(0, 0, overlayW, overlayH, canvas_constants_1.STATS_OVERLAY.borderRadius);
+        offCtx.fill();
+        offCtx.strokeStyle = colors_1.COLORS.glassBorder;
+        offCtx.lineWidth = 0.5;
+        offCtx.stroke();
+        offCtx.fillStyle = colors_1.COLORS.textMuted;
+        offCtx.font = `${canvas_constants_1.STATS_OVERLAY.fontSize}px monospace`;
+        offCtx.textAlign = 'center';
+        offCtx.textBaseline = 'top';
+        offCtx.fillText(statsText, overlayW / 2, canvas_constants_1.STATS_OVERLAY.textPaddingY);
+    });
+    (0, render_cache_1.drawOverlaySprite)(ctx, sprite, agent.x - overlayW / 2, sy);
+}
+function drawAgents(ctx, agents, selectedAgentId, hoveredAgentId, showStats, time, customMainAgentName) {
+    const customNameTrimmed = (customMainAgentName ?? '').trim();
+    const isCustom = customNameTrimmed.length > 0 && customNameTrimmed.toLowerCase() !== 'orchestrator';
+    for (const [id, agent] of agents) {
+        const radius = agent.isMain ? agent_types_1.NODE.radiusMain : agent_types_1.NODE.radiusSub;
+        const color = agent.color || (0, colors_1.getStateColor)(agent.state);
+        const isHovered = id === hoveredAgentId;
+        const isSelected = id === selectedAgentId;
+        const isWaiting = agent.state === 'waiting_permission';
+        const breathe = isWaiting
+            ? Math.sin(time * canvas_constants_1.AGENT_DRAW.waitingBreatheSpeed) * canvas_constants_1.AGENT_DRAW.waitingBreatheAmp + 1
+            : agent.state === 'thinking'
+                ? Math.sin(time * agent_types_1.ANIM.breathe.thinkingSpeed) * agent_types_1.ANIM.breathe.thinkingAmp + 1
+                : agent.state === 'idle' ? Math.sin(time * agent_types_1.ANIM.breathe.idleSpeed) * agent_types_1.ANIM.breathe.idleAmp + 1 : 1;
+        const r = radius * breathe * agent.scale;
+        ctx.save();
+        ctx.globalAlpha = agent.opacity;
+        drawDepthShadow(ctx, agent, r);
+        drawAgentGlow(ctx, agent, r, color, isHovered, isSelected, isWaiting);
+        drawScanline(ctx, agent, r, color, isHovered, isWaiting, time);
+        drawStateRing(ctx, agent, r, color, isHovered, isSelected, isWaiting, time);
+        drawCenterIcon(ctx, agent, r, color, isWaiting);
+        if (agent.state === 'thinking') {
+            drawOrbitingParticles(ctx, agent, r, color, time);
+        }
+        if (isWaiting) {
+            drawWaitingRipples(ctx, agent, r, color, time);
+        }
+        if (agent.externalLabel) {
+            ctx.restore();
+            continue;
+        }
+        drawAgentLabel(ctx, agent, r, isHovered, customMainAgentName);
+        if (agent.state !== 'complete' || agent.opacity > 0.5) {
+            if (agent.isMain) {
+                drawContextRing(ctx, agent, r, time);
+            }
+            drawContextComposition(ctx, agent, r, agent.isMain && isCustom);
+        }
+        if (showStats && agent.state !== 'complete') {
+            drawStatsOverlay(ctx, agent, r);
+        }
+        ctx.restore();
+    }
+}
+};
+mods["draw-edges"]=(exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.bezierPoint = bezierPoint;
+exports.resolveEdgeTarget = resolveEdgeTarget;
+exports.computeControlPoints = computeControlPoints;
+exports.drawTaperedBezier = drawTaperedBezier;
+exports.getActiveEdgeIds = getActiveEdgeIds;
+exports.drawEdges = drawEdges;
+const agent_types_1 = require("@/lib/agent-types");
+const colors_1 = require("@/lib/colors");
+const utils_1 = require("@/lib/utils");
+const canvas_constants_1 = require("@/lib/canvas-constants");
+const viewport_1 = require("./viewport");
+function bezierPoint(t, p0, p1, p2, p3) {
+    const mt = 1 - t;
+    return mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
+}
+function resolveEdgeTarget(edge, agents, toolCalls, minOpacity = 0) {
+    const toAgent = agents.get(edge.to);
+    if (toAgent && toAgent.opacity >= minOpacity)
+        return toAgent;
+    const toTool = toolCalls.get(edge.to);
+    if (toTool && toTool.opacity >= minOpacity)
+        return toTool;
+    return null;
+}
+function computeControlPoints(fromX, fromY, toX, toY) {
+    const dx = toX - fromX, dy = toY - fromY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 1)
+        return null;
+    const curvature = dist * (Math.abs(dx) < 80 ? 0.31 : agent_types_1.BEAM.curvature);
+    const perpX = -dy / dist * curvature, perpY = dx / dist * curvature;
+    return {
+        cp1x: fromX + dx * agent_types_1.BEAM.cp1 + perpX, cp1y: fromY + dy * agent_types_1.BEAM.cp1 + perpY,
+        cp2x: fromX + dx * agent_types_1.BEAM.cp2 + perpX, cp2y: fromY + dy * agent_types_1.BEAM.cp2 + perpY,
+        dist, dx, dy,
+    };
+}
+const SAMPLE_CAP = agent_types_1.BEAM.segments + 1;
+const sampleX = new Float32Array(SAMPLE_CAP);
+const sampleY = new Float32Array(SAMPLE_CAP);
+const sampleNx = new Float32Array(SAMPLE_CAP);
+const sampleNy = new Float32Array(SAMPLE_CAP);
+function drawTaperedBezier(ctx, fromX, fromY, cp1x, cp1y, cp2x, cp2y, toX, toY, startWidth, endWidth, color, alpha) {
+    const steps = agent_types_1.BEAM.segments;
+    const dt = 0.001;
+    for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const halfW = (startWidth + (endWidth - startWidth) * t) / 2;
+        const t0 = t - dt < 0 ? 0 : t - dt;
+        const t1 = t + dt > 1 ? 1 : t + dt;
+        const tx = bezierPoint(t1, fromX, cp1x, cp2x, toX) - bezierPoint(t0, fromX, cp1x, cp2x, toX);
+        const ty = bezierPoint(t1, fromY, cp1y, cp2y, toY) - bezierPoint(t0, fromY, cp1y, cp2y, toY);
+        const len = Math.sqrt(tx * tx + ty * ty) || 1;
+        sampleX[i] = bezierPoint(t, fromX, cp1x, cp2x, toX);
+        sampleY[i] = bezierPoint(t, fromY, cp1y, cp2y, toY);
+        sampleNx[i] = (-ty / len) * halfW;
+        sampleNy[i] = (tx / len) * halfW;
+    }
+    ctx.beginPath();
+    ctx.moveTo(sampleX[0] + sampleNx[0], sampleY[0] + sampleNy[0]);
+    for (let i = 1; i <= steps; i++) {
+        ctx.lineTo(sampleX[i] + sampleNx[i], sampleY[i] + sampleNy[i]);
+    }
+    for (let i = steps; i >= 0; i--) {
+        ctx.lineTo(sampleX[i] - sampleNx[i], sampleY[i] - sampleNy[i]);
+    }
+    ctx.closePath();
+    ctx.fillStyle = color + (0, utils_1.alphaHex)(alpha);
+    ctx.fill();
+}
+function getActiveEdgeIds(particles) {
+    const ids = new Set();
+    for (const p of particles)
+        ids.add(p.edgeId);
+    return ids;
+}
+function drawEdges(ctx, edges, agents, toolCalls, activeEdgeIds, time, bounds) {
+    for (const edge of edges) {
+        const fromAgent = agents.get(edge.from);
+        if (!fromAgent || fromAgent.opacity < canvas_constants_1.MIN_VISIBLE_OPACITY)
+            continue;
+        const target = resolveEdgeTarget(edge, agents, toolCalls, canvas_constants_1.MIN_VISIBLE_OPACITY);
+        if (!target)
+            continue;
+        const toX = target.x, toY = target.y;
+        const fromX = fromAgent.x, fromY = fromAgent.y;
+        const hasActiveParticles = activeEdgeIds.has(edge.id);
+        const baseAlpha = hasActiveParticles ? agent_types_1.BEAM.activeAlpha : agent_types_1.BEAM.idleAlpha;
+        const pulsing = hasActiveParticles ? Math.sin(time * agent_types_1.ANIM.pulseSpeed) * 0.1 + 0.9 : 1;
+        const cp = computeControlPoints(fromX, fromY, toX, toY);
+        if (!cp)
+            continue;
+        const { cp1x, cp1y, cp2x, cp2y } = cp;
+        if (bounds && !(0, viewport_1.isBezierVisible)(fromX, fromY, cp1x, cp1y, cp2x, cp2y, toX, toY, bounds, 16))
+            continue;
+        const beamColor = edge.color || colors_1.COLORS.holoBase;
+        const bw = edge.type === 'tool' ? agent_types_1.BEAM.tool : agent_types_1.BEAM.parentChild;
+        ctx.save();
+        drawTaperedBezier(ctx, fromX, fromY, cp1x, cp1y, cp2x, cp2y, toX, toY, bw.startW, bw.endW, beamColor, Math.max(edge.type === "tool" ? .25 : .58, baseAlpha) * pulsing);
+        if (hasActiveParticles) {
+            drawTaperedBezier(ctx, fromX, fromY, cp1x, cp1y, cp2x, cp2y, toX, toY, bw.startW + agent_types_1.BEAM.glowExtra.startW, bw.endW + agent_types_1.BEAM.glowExtra.endW, beamColor, agent_types_1.BEAM.glowExtra.alpha);
+        }
+        ctx.restore();
+    }
+}
+};
+mods["draw-misc"]=(exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.CLAUDE_SPARK_D = exports.OPENAI_LOGO_VIEWBOX = exports.OPENAI_LOGO_D = exports.CLAUDE_SPARK_VIEWBOX = void 0;
+exports.truncateText = truncateText;
+exports.drawTetherLine = drawTetherLine;
+exports.drawHexagon = drawHexagon;
+const agent_types_1 = require("@/lib/agent-types");
+const colors_1 = require("@/lib/colors");
+const render_cache_1 = require("./render-cache");
+function truncateText(ctx, text, maxWidth) {
+    if ((0, render_cache_1.measureTextCached)(ctx, text) <= maxWidth)
+        return text;
+    let lo = 0, hi = text.length;
+    while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if ((0, render_cache_1.measureTextCached)(ctx, text.slice(0, mid) + '\u2026') <= maxWidth)
+            lo = mid;
+        else
+            hi = mid - 1;
+    }
+    return lo > 0 ? text.slice(0, lo) + '\u2026' : '\u2026';
+}
+function drawTetherLine(ctx, agent, transform, canvasH) {
+    const r = agent.isMain ? agent_types_1.NODE.radiusMain : agent_types_1.NODE.radiusSub;
+    const screenLeft = agent_types_1.CARD.margin;
+    const screenTop = Math.max(100, (canvasH - agent_types_1.CARD.detail.height) / 2);
+    const endX = (screenLeft - transform.x) / transform.scale;
+    const endY = (screenTop + agent_types_1.CARD.detail.height * 0.3 - transform.y) / transform.scale;
+    const angle = Math.atan2(endY - agent.y, endX - agent.x);
+    const startX = agent.x + Math.cos(angle) * r;
+    const startY = agent.y + Math.sin(angle) * r;
+    ctx.save();
+    ctx.globalAlpha = agent_types_1.TETHER.alpha;
+    ctx.strokeStyle = colors_1.COLORS.holoBase + agent_types_1.TETHER.strokeAlpha;
+    ctx.lineWidth = agent_types_1.TETHER.lineWidth;
+    ctx.setLineDash(agent_types_1.TETHER.dash);
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    const midX = (startX + endX) / 2;
+    const midY = Math.min(startY, endY) - agent_types_1.TETHER.curveOffset;
+    ctx.quadraticCurveTo(midX, midY, endX, endY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.fillStyle = colors_1.COLORS.holoBase + '90';
+    ctx.arc(endX, endY, agent_types_1.TETHER.dotRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+}
+function drawHexagon(ctx, x, y, radius) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI / 3) * i - Math.PI / 2;
+        const px = x + radius * Math.cos(angle);
+        const py = y + radius * Math.sin(angle);
+        if (i === 0)
+            ctx.moveTo(px, py);
+        else
+            ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+}
+exports.CLAUDE_SPARK_VIEWBOX = 256;
+exports.OPENAI_LOGO_D = 'M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z';
+exports.OPENAI_LOGO_VIEWBOX = 24;
+exports.CLAUDE_SPARK_D = 'M142.27 316.619l73.655-41.326 1.238-3.589-1.238-1.996-3.589-.001-12.31-.759-42.084-1.138-36.498-1.516-35.361-1.896-8.897-1.895-8.34-10.995.859-5.484 7.482-5.03 10.717.935 23.683 1.617 35.537 2.452 25.782 1.517 38.193 3.968h6.064l.86-2.451-2.073-1.517-1.618-1.517-36.776-24.922-39.81-26.338-20.852-15.166-11.273-7.683-5.687-7.204-2.451-15.721 10.237-11.273 13.75.935 3.513.936 13.928 10.716 29.749 23.027 38.848 28.612 5.687 4.727 2.275-1.617.278-1.138-2.553-4.271-21.13-38.193-22.546-38.848-10.035-16.101-2.654-9.655c-.935-3.968-1.617-7.304-1.617-11.374l11.652-15.823 6.445-2.073 15.545 2.073 6.547 5.687 9.655 22.092 15.646 34.78 24.265 47.291 7.103 14.028 3.791 12.992 1.416 3.968 2.449-.001v-2.275l1.997-26.641 3.69-32.707 3.589-42.084 1.239-11.854 5.863-14.206 11.652-7.683 9.099 4.348 7.482 10.716-1.036 6.926-4.449 28.915-8.72 45.294-5.687 30.331h3.313l3.792-3.791 15.342-20.372 25.782-32.227 11.374-12.789 13.27-14.129 8.517-6.724 16.1-.001 11.854 17.617-5.307 18.199-16.581 21.029-13.75 17.819-19.716 26.54-12.309 21.231 1.138 1.694 2.932-.278 44.536-9.479 24.062-4.347 28.714-4.928 12.992 6.066 1.416 6.167-5.106 12.613-30.71 7.583-36.018 7.204-53.636 12.689-.657.48.758.935 24.164 2.275 10.337.556h25.301l47.114 3.514 12.309 8.139 7.381 9.959-1.238 7.583-18.957 9.655-25.579-6.066-59.702-14.205-20.474-5.106-2.83-.001v1.694l17.061 16.682 31.266 28.233 39.152 36.397 1.997 8.999-5.03 7.102-5.307-.758-34.401-25.883-13.27-11.651-30.053-25.302-1.996-.001v2.654l6.926 10.136 36.574 54.975 1.895 16.859-2.653 5.485-9.479 3.311-10.414-1.895-21.408-30.054-22.092-33.844-17.819-30.331-2.173 1.238-10.515 113.261-4.929 5.788-11.374 4.348-9.478-7.204-5.03-11.652 5.03-23.027 6.066-30.052 4.928-23.886 4.449-29.674 2.654-9.858-.177-.657-2.173.278-22.37 30.71-34.021 45.977-26.919 28.815-6.445 2.553-11.173-5.789 1.037-10.337 6.243-9.2 37.257-47.392 22.47-29.371 14.508-16.961-.101-2.451h-.859l-98.954 64.251-17.618 2.275-7.583-7.103.936-11.652 3.589-3.791 29.749-20.474-.101.102.024.101z';
+};
+mods["draw-particles"]=(exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.buildEdgeMap = buildEdgeMap;
+exports.drawParticles = drawParticles;
+const agent_types_1 = require("@/lib/agent-types");
+const colors_1 = require("@/lib/colors");
+const canvas_constants_1 = require("@/lib/canvas-constants");
+const utils_1 = require("@/lib/utils");
+const draw_edges_1 = require("./draw-edges");
+const render_cache_1 = require("./render-cache");
+const viewport_1 = require("./viewport");
+function buildEdgeMap(edges) {
+    const map = new Map();
+    for (const e of edges)
+        map.set(e.id, e);
+    return map;
+}
+const TRAIL_COLORS_CACHE = new Map();
+function getTrailColors(color) {
+    const cached = TRAIL_COLORS_CACHE.get(color);
+    if (cached)
+        return cached;
+    const arr = new Array(agent_types_1.FX.trailSegments + 1);
+    for (let i = 0; i <= agent_types_1.FX.trailSegments; i++) {
+        const alpha = ((agent_types_1.FX.trailSegments - i) / agent_types_1.FX.trailSegments) * 0.6;
+        arr[i] = color + (0, utils_1.alphaHex)(alpha);
+    }
+    TRAIL_COLORS_CACHE.set(color, arr);
+    return arr;
+}
+function drawParticles(ctx, particles, edgeMap, agents, toolCalls, time, bounds) {
+    for (const particle of particles) {
+        const edge = edgeMap.get(particle.edgeId);
+        if (!edge)
+            continue;
+        const fromAgent = agents.get(edge.from);
+        if (!fromAgent)
+            continue;
+        const target = (0, draw_edges_1.resolveEdgeTarget)(edge, agents, toolCalls);
+        if (!target)
+            continue;
+        const toX = target.x, toY = target.y;
+        const fromX = fromAgent.x, fromY = fromAgent.y;
+        const cp = (0, draw_edges_1.computeControlPoints)(fromX, fromY, toX, toY);
+        if (!cp)
+            continue;
+        const { cp1x, cp1y, cp2x, cp2y, dx, dy, dist } = cp;
+        if (bounds && !(0, viewport_1.isBezierVisible)(fromX, fromY, cp1x, cp1y, cp2x, cp2y, toX, toY, bounds, 24))
+            continue;
+        const t = particle.progress;
+        const tangentX = dx / dist;
+        const tangentY = dy / dist;
+        const normalX = -tangentY;
+        const normalY = tangentX;
+        const phase = (particle.id.charCodeAt(5) || 0) * 0.7;
+        const wobbleAmt = Math.sin(t * agent_types_1.BEAM.wobble.freq + time * agent_types_1.BEAM.wobble.timeFreq + phase) * agent_types_1.BEAM.wobble.amp * Math.sin(t * Math.PI);
+        const baseX = (0, draw_edges_1.bezierPoint)(t, fromX, cp1x, cp2x, toX);
+        const baseY = (0, draw_edges_1.bezierPoint)(t, fromY, cp1y, cp2y, toY);
+        const px = baseX + normalX * wobbleAmt;
+        const py = baseY + normalY * wobbleAmt;
+        const isReturn = particle.type === 'return' || particle.type === 'tool_return';
+        const trailColors = getTrailColors(particle.color);
+        for (let i = agent_types_1.FX.trailSegments; i >= 0; i--) {
+            const offset = (i / agent_types_1.FX.trailSegments) * agent_types_1.BEAM.wobble.trailOffset;
+            const tt = isReturn
+                ? Math.min(1, t + offset)
+                : Math.max(0, t - offset);
+            const wob = Math.sin(tt * agent_types_1.BEAM.wobble.freq + time * agent_types_1.BEAM.wobble.timeFreq + phase) * agent_types_1.BEAM.wobble.amp * Math.sin(tt * Math.PI);
+            const tx = (0, draw_edges_1.bezierPoint)(tt, fromX, cp1x, cp2x, toX) + normalX * wob;
+            const ty = (0, draw_edges_1.bezierPoint)(tt, fromY, cp1y, cp2y, toY) + normalY * wob;
+            ctx.beginPath();
+            ctx.fillStyle = trailColors[i];
+            ctx.arc(tx, ty, particle.size * ((agent_types_1.FX.trailSegments - i) / agent_types_1.FX.trailSegments), 0, Math.PI * 2);
+            ctx.fill();
+        }
+        const glowR = canvas_constants_1.PARTICLE_DRAW.glowRadius;
+        const glowSprite = (0, render_cache_1.getGlowSprite)(particle.color, glowR, '60', '00');
+        ctx.drawImage(glowSprite, px - glowR, py - glowR);
+        ctx.beginPath();
+        ctx.fillStyle = particle.color;
+        ctx.arc(px, py, particle.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.fillStyle = colors_1.COLORS.holoHot + '80';
+        ctx.arc(px, py, particle.size * canvas_constants_1.PARTICLE_DRAW.coreHighlightScale, 0, Math.PI * 2);
+        ctx.fill();
+        if (particle.label && t > canvas_constants_1.PARTICLE_DRAW.labelMinT && t < canvas_constants_1.PARTICLE_DRAW.labelMaxT) {
+            ctx.fillStyle = particle.color + 'aa';
+            ctx.font = `${canvas_constants_1.PARTICLE_DRAW.labelFontSize}px monospace`;
+            ctx.textAlign = 'center';
+            ctx.fillText(particle.label, px, py + canvas_constants_1.PARTICLE_DRAW.labelYOffset);
+        }
+    }
+}
+};
+mods["draw-tool-calls"]=(exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.drawToolCalls = drawToolCalls;
+const colors_1 = require("@/lib/colors");
+const canvas_constants_1 = require("@/lib/canvas-constants");
+const draw_misc_1 = require("./draw-misc");
+const render_cache_1 = require("./render-cache");
+const viewport_1 = require("./viewport");
+function drawToolCalls(ctx, toolCalls, time, selectedToolCallId, bounds) {
+    for (const [id, tool] of toolCalls) {
+        const isRunning = tool.state === 'running';
+        const isError = tool.state === 'error';
+        const pulse = isRunning ? Math.sin(time * 4) * 0.2 + 0.8 : isError ? Math.sin(time * 6) * 0.15 + 0.85 : 0.5;
+        ctx.save();
+        ctx.globalAlpha = tool.opacity;
+        ctx.font = `${canvas_constants_1.TOOL_DRAW.fontSize}px monospace`;
+        const toolLabel = tool.caption || `${tool.toolName}: ${tool.args}`;
+        const label = (0, draw_misc_1.truncateText)(ctx, toolLabel, canvas_constants_1.TOOL_MAX_CARD_W - 12);
+        const textWidth = Math.min((0, render_cache_1.measureTextCached)(ctx, label) + 12, canvas_constants_1.TOOL_MAX_CARD_W);
+        const cardW = Math.max(60, textWidth);
+        const cardH = (!isRunning && (tool.tokenCost || isError)) ? canvas_constants_1.TOOL_DRAW.expandedHeight : canvas_constants_1.TOOL_DRAW.collapsedHeight;
+        const cardX = tool.x - cardW / 2;
+        const cardY = tool.y - cardH / 2;
+        if (bounds && !(0, viewport_1.isRectVisible)(cardX - 16, cardY - 16, cardW + 32, cardH + 32, bounds)) {
+            ctx.restore();
+            continue;
+        }
+        const isSelected = id === selectedToolCallId;
+        if (isError) {
+            ctx.shadowColor = colors_1.COLORS.error;
+            ctx.shadowBlur = canvas_constants_1.TOOL_DRAW.errorGlowBase + Math.sin(time * 6) * canvas_constants_1.TOOL_DRAW.errorGlowPulse;
+        }
+        ctx.beginPath();
+        ctx.roundRect(cardX, cardY, cardW, cardH, canvas_constants_1.TOOL_DRAW.borderRadius);
+        ctx.fillStyle = isError
+            ? (0, colors_1.withAlpha)(colors_1.COLORS.toolCardErrorBase, 0.8 * pulse)
+            : isSelected ? (0, colors_1.withAlpha)(colors_1.COLORS.toolCardSelectedBase, 0.15 * pulse) : (0, colors_1.withAlpha)(colors_1.COLORS.toolCardBase, 0.7 * pulse);
+        ctx.fillStyle = "#101929";
+        ctx.fill();
+        ctx.strokeStyle = isError
+            ? colors_1.COLORS.error + '90'
+            : isSelected ? colors_1.COLORS.holoBase + 'aa' : isRunning ? colors_1.COLORS.tool + '60' : (tool.color || colors_1.COLORS.return) + '75';
+        ctx.lineWidth = isError ? 2 : isSelected ? 1.5 : 1;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        if (isRunning) {
+            ctx.beginPath();
+            ctx.arc(tool.x, tool.y, Math.max(cardW, cardH) / 2 + canvas_constants_1.TOOL_DRAW.spinRingPadding, time * canvas_constants_1.TOOL_DRAW.spinSpeed, time * canvas_constants_1.TOOL_DRAW.spinSpeed + canvas_constants_1.TOOL_DRAW.spinArc);
+            ctx.strokeStyle = colors_1.COLORS.tool + '50';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        }
+        if (isError) {
+            ctx.save();
+            ctx.strokeStyle = colors_1.COLORS.error + '40';
+            ctx.lineWidth = 0.8;
+            for (let i = 0; i < 3; i++) {
+                const a = (i / 3) * Math.PI * 2 + 0.5;
+                ctx.beginPath();
+                ctx.moveTo(tool.x, tool.y);
+                ctx.lineTo(tool.x + Math.cos(a) * cardW * 0.5, tool.y + Math.sin(a) * cardH * 0.6);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+        const truncatedLabel = label;
+        ctx.font = `${canvas_constants_1.TOOL_DRAW.fontSize}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        if (isRunning) {
+            const sp = (0, render_cache_1.getTextSprite)(truncatedLabel, `${canvas_constants_1.TOOL_DRAW.fontSize}px monospace`, colors_1.COLORS.tool, 'center', 'middle');
+            (0, render_cache_1.drawTextSprite)(ctx, sp, tool.x, tool.y, 'center', 'middle');
+        }
+        else if (isError) {
+            const errLabel = (0, draw_misc_1.truncateText)(ctx, `${tool.toolName}: FAILED`, cardW - 8);
+            const sp1 = (0, render_cache_1.getTextSprite)(errLabel, `${canvas_constants_1.TOOL_DRAW.fontSize}px monospace`, colors_1.COLORS.error, 'center', 'middle');
+            (0, render_cache_1.drawTextSprite)(ctx, sp1, tool.x, tool.y - (tool.tokenCost ? canvas_constants_1.TOOL_DRAW.twoLineOffset : 0), 'center', 'middle');
+            ctx.font = `${canvas_constants_1.TOOL_DRAW.errorFontSize}px monospace`;
+            const errDetail = (0, draw_misc_1.truncateText)(ctx, tool.errorMessage || tool.result || '', cardW - 8);
+            const sp2 = (0, render_cache_1.getTextSprite)(errDetail, `${canvas_constants_1.TOOL_DRAW.errorFontSize}px monospace`, colors_1.COLORS.error + 'aa', 'center', 'middle');
+            (0, render_cache_1.drawTextSprite)(ctx, sp2, tool.x, tool.y + canvas_constants_1.TOOL_DRAW.twoLineOffset + 2, 'center', 'middle');
+        }
+        else {
+            const sp = (0, render_cache_1.getTextSprite)(truncatedLabel, `${canvas_constants_1.TOOL_DRAW.fontSize}px monospace`, tool.color || colors_1.COLORS.return, 'center', 'middle');
+            (0, render_cache_1.drawTextSprite)(ctx, sp, tool.x, tool.y - (tool.tokenCost ? canvas_constants_1.TOOL_DRAW.twoLineOffset : 0), 'center', 'middle');
+            if (tool.tokenCost) {
+                const tokSp = (0, render_cache_1.getTextSprite)(`${tool.tokenCost} tok`, `${canvas_constants_1.TOOL_DRAW.tokenFontSize}px monospace`, colors_1.COLORS.tool + '90', 'center', 'middle');
+                (0, render_cache_1.drawTextSprite)(ctx, tokSp, tool.x, tool.y + canvas_constants_1.TOOL_DRAW.twoLineOffset + 2, 'center', 'middle');
+            }
+        }
+        ctx.restore();
+    }
+}
+};
+mods["render-cache"]=(exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.getGlowSprite = getGlowSprite;
+exports.getAgentGlowSprite = getAgentGlowSprite;
+exports.getScanlineSprite = getScanlineSprite;
+exports.measureTextCached = measureTextCached;
+exports.getTextSprite = getTextSprite;
+exports.drawTextSprite = drawTextSprite;
+exports.overlayKey = overlayKey;
+exports.getOverlaySprite = getOverlaySprite;
+exports.drawOverlaySprite = drawOverlaySprite;
+exports.pruneOverlayCache = pruneOverlayCache;
+exports.overlayCacheSize = overlayCacheSize;
+exports._resetOverlayCacheForTest = _resetOverlayCacheForTest;
+exports._insertOverlayStubForTest = _insertOverlayStubForTest;
+exports._wouldHitOverlayCacheForTest = _wouldHitOverlayCacheForTest;
+const glowSpriteCache = new Map();
+function getGlowSprite(color, radius, innerAlpha, outerAlpha) {
+    const rQ = Math.ceil(radius);
+    const key = `${color}|${rQ}|${innerAlpha}|${outerAlpha}`;
+    let sprite = glowSpriteCache.get(key);
+    if (sprite)
+        return sprite;
+    const size = rQ * 2;
+    sprite = document.createElement('canvas');
+    sprite.width = size;
+    sprite.height = size;
+    const ctx = sprite.getContext('2d');
+    const glow = ctx.createRadialGradient(rQ, rQ, 0, rQ, rQ, rQ);
+    glow.addColorStop(0, color + innerAlpha);
+    glow.addColorStop(1, color + outerAlpha);
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, size, size);
+    glowSpriteCache.set(key, sprite);
+    return sprite;
+}
+function getAgentGlowSprite(color, innerRadius, outerRadius, glowAlphaHex) {
+    const iR = Math.round(innerRadius);
+    const oR = Math.ceil(outerRadius);
+    const key = `ag|${color}|${iR}|${oR}|${glowAlphaHex}`;
+    let sprite = glowSpriteCache.get(key);
+    if (sprite)
+        return sprite;
+    const size = oR * 2;
+    sprite = document.createElement('canvas');
+    sprite.width = size;
+    sprite.height = size;
+    const ctx = sprite.getContext('2d');
+    const glow = ctx.createRadialGradient(oR, oR, iR, oR, oR, oR);
+    glow.addColorStop(0, color + glowAlphaHex);
+    glow.addColorStop(1, color + '00');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, size, size);
+    glowSpriteCache.set(key, sprite);
+    return sprite;
+}
+const SCANLINE_SPRITE_WIDTH = 64;
+function getScanlineSprite(color, midAlpha, stripHeight) {
+    const h = Math.max(1, Math.ceil(stripHeight));
+    const key = `scan|${color}|${midAlpha}|${h}`;
+    let sprite = glowSpriteCache.get(key);
+    if (sprite)
+        return sprite;
+    sprite = document.createElement('canvas');
+    sprite.width = SCANLINE_SPRITE_WIDTH;
+    sprite.height = h;
+    const ctx = sprite.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, color + '00');
+    grad.addColorStop(0.5, color + midAlpha);
+    grad.addColorStop(1, color + '00');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, SCANLINE_SPRITE_WIDTH, h);
+    glowSpriteCache.set(key, sprite);
+    return sprite;
+}
+const textWidthCache = new Map();
+const TEXT_CACHE_MAX = 2000;
+const TEXT_CACHE_EVICT_BATCH = 200;
+function measureTextCached(ctx, text) {
+    const key = ctx.font + '|' + text;
+    let w = textWidthCache.get(key);
+    if (w !== undefined)
+        return w;
+    w = ctx.measureText(text).width;
+    if (textWidthCache.size >= TEXT_CACHE_MAX) {
+        let dropped = 0;
+        for (const oldKey of textWidthCache.keys()) {
+            textWidthCache.delete(oldKey);
+            if (++dropped >= TEXT_CACHE_EVICT_BATCH)
+                break;
+        }
+    }
+    textWidthCache.set(key, w);
+    return w;
+}
+const textSpriteCache = new Map();
+const TEXT_SPRITE_MAX = 256;
+const TEXT_SPRITE_EVICT_BATCH = 32;
+let textSpriteAccessCounter = 0;
+const TEXT_SPRITE_OVERSAMPLE = 4;
+let _measureCanvas = null;
+let _measureCtx = null;
+function getMeasureCtx() {
+    if (!_measureCtx) {
+        _measureCanvas = document.createElement('canvas');
+        _measureCanvas.width = 1;
+        _measureCanvas.height = 1;
+        _measureCtx = _measureCanvas.getContext('2d');
+    }
+    return _measureCtx;
+}
+function getTextSprite(text, font, color, align = 'left', baseline = 'top', dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1) {
+    const key = `${text}|${font}|${color}|${align}|${baseline}|${dpr}`;
+    const cached = textSpriteCache.get(key);
+    if (cached) {
+        cached.lastAccess = ++textSpriteAccessCounter;
+        return cached;
+    }
+    const mCtx = getMeasureCtx();
+    mCtx.font = font;
+    const metrics = mCtx.measureText(text);
+    const fontSizeMatch = font.match(/(\d+(?:\.\d+)?)px/);
+    const fontSize = fontSizeMatch ? parseFloat(fontSizeMatch[1]) : 10;
+    const logicalW = Math.ceil(metrics.width) + 2;
+    const logicalH = Math.ceil(fontSize * 1.5) + 2;
+    const renderScale = dpr * TEXT_SPRITE_OVERSAMPLE;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(logicalW * renderScale);
+    canvas.height = Math.ceil(logicalH * renderScale);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(renderScale, renderScale);
+    ctx.font = font;
+    ctx.fillStyle = color;
+    ctx.textBaseline = baseline === 'middle' ? 'middle' : 'top';
+    const drawY = baseline === 'middle' ? logicalH / 2 : 1;
+    const drawX = 1;
+    ctx.fillText(text, drawX, drawY);
+    const sprite = {
+        canvas,
+        width: logicalW,
+        height: logicalH,
+        dpr,
+        lastAccess: ++textSpriteAccessCounter,
+    };
+    if (textSpriteCache.size >= TEXT_SPRITE_MAX) {
+        const entries = Array.from(textSpriteCache.entries());
+        entries.sort((a, b) => a[1].lastAccess - b[1].lastAccess);
+        for (let i = 0; i < TEXT_SPRITE_EVICT_BATCH && i < entries.length; i++) {
+            textSpriteCache.delete(entries[i][0]);
+        }
+    }
+    textSpriteCache.set(key, sprite);
+    return sprite;
+}
+function drawTextSprite(ctx, sprite, x, y, align = 'left', baseline = 'top') {
+    const drawX = align === 'center' ? x - sprite.width / 2
+        : align === 'right' ? x - sprite.width
+            : x;
+    const drawY = baseline === 'middle' ? y - sprite.height / 2
+        : baseline === 'bottom' ? y - sprite.height
+            : y;
+    ctx.drawImage(sprite.canvas, Math.round(drawX) - 1, Math.round(drawY), sprite.width, sprite.height);
+}
+const OVERLAY_KEY_SEP = '\0';
+function overlayKey(prefix, agentId) {
+    return prefix + OVERLAY_KEY_SEP + agentId;
+}
+function agentIdFromOverlayKey(key) {
+    const idx = key.indexOf(OVERLAY_KEY_SEP);
+    return idx >= 0 ? key.slice(idx + 1) : undefined;
+}
+const overlayCache = new Map();
+function getOverlaySprite(cacheKey, dataHash, width, height, dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, render) {
+    const existing = overlayCache.get(cacheKey);
+    if (existing && existing.dataHash === dataHash && existing.dpr === dpr) {
+        return existing;
+    }
+    const canvas = existing?.canvas ?? document.createElement('canvas');
+    const pxW = Math.ceil(width * dpr);
+    const pxH = Math.ceil(height * dpr);
+    if (canvas.width !== pxW || canvas.height !== pxH) {
+        canvas.width = pxW;
+        canvas.height = pxH;
+    }
+    const ctx = existing?.ctx ?? canvas.getContext('2d');
+    ctx.clearRect(0, 0, pxW, pxH);
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    render(ctx);
+    ctx.restore();
+    const sprite = { canvas, ctx, width, height, dpr, dataHash };
+    overlayCache.set(cacheKey, sprite);
+    return sprite;
+}
+function drawOverlaySprite(ctx, sprite, x, y) {
+    ctx.drawImage(sprite.canvas, Math.round(x), Math.round(y), sprite.width, sprite.height);
+}
+function pruneOverlayCache(activeAgentIds) {
+    for (const key of overlayCache.keys()) {
+        const agentId = agentIdFromOverlayKey(key);
+        if (agentId === undefined || !activeAgentIds.has(agentId)) {
+            overlayCache.delete(key);
+        }
+    }
+}
+function overlayCacheSize() {
+    return overlayCache.size;
+}
+function _resetOverlayCacheForTest() {
+    overlayCache.clear();
+}
+function _insertOverlayStubForTest(key, dataHash = '') {
+    overlayCache.set(key, {
+        canvas: null,
+        ctx: null,
+        width: 0,
+        height: 0,
+        dpr: 1,
+        dataHash,
+    });
+}
+function _wouldHitOverlayCacheForTest(key, dataHash) {
+    const existing = overlayCache.get(key);
+    return existing !== undefined && existing.dataHash === dataHash;
+}
+};
+mods["utils"]=(exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.alphaHex = alphaHex;
+exports.formatTokens = formatTokens;
+exports.truncatePath = truncatePath;
+function alphaHex(alpha) {
+    return Math.floor(alpha * 255).toString(16).padStart(2, '0');
+}
+function formatTokens(tokens) {
+    return `${Math.floor(tokens / 1000)}k`;
+}
+function truncatePath(path, segments = 3) {
+    return path.split('/').slice(-segments).join('/');
+}
+};
+mods["viewport"]=(exports,require)=>{"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.computeViewBounds = computeViewBounds;
+exports.isPointVisible = isPointVisible;
+exports.isRectVisible = isRectVisible;
+exports.isBezierVisible = isBezierVisible;
+function computeViewBounds(width, height, transform) {
+    const s = transform.scale;
+    return {
+        left: -transform.x / s,
+        top: -transform.y / s,
+        right: (width - transform.x) / s,
+        bottom: (height - transform.y) / s,
+    };
+}
+function isPointVisible(x, y, b, margin = 0) {
+    return x >= b.left - margin && x <= b.right + margin
+        && y >= b.top - margin && y <= b.bottom + margin;
+}
+function isRectVisible(x, y, w, h, b) {
+    return x + w >= b.left && x <= b.right
+        && y + h >= b.top && y <= b.bottom;
+}
+function isBezierVisible(fromX, fromY, cp1x, cp1y, cp2x, cp2y, toX, toY, b, margin = 0) {
+    const minX = Math.min(fromX, cp1x, cp2x, toX);
+    if (minX > b.right + margin)
+        return false;
+    const maxX = Math.max(fromX, cp1x, cp2x, toX);
+    if (maxX < b.left - margin)
+        return false;
+    const minY = Math.min(fromY, cp1y, cp2y, toY);
+    if (minY > b.bottom + margin)
+        return false;
+    const maxY = Math.max(fromY, cp1y, cp2y, toY);
+    if (maxY < b.top - margin)
+        return false;
+    return true;
+}
+};
+
+const {drawAgents}=use('draw-agents'),{drawEdges,computeControlPoints,bezierPoint}=use('draw-edges'),{drawParticles,buildEdgeMap}=use('draw-particles'),{drawToolCalls}=use('draw-tool-calls')
+const $=x=>document.getElementById(x),ctx=$('space').getContext('2d'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const clock=s=>new Date(s).toTimeString().slice(0,8),date=s=>new Date(s).toLocaleString('sv-SE').slice(0,19),name=p=>p==='/root'?'主 Agent':p.split('/').pop(),icon=d=>'<svg viewBox="0 0 20 20"><path d="'+d+'"/></svg>'
+const cyan='#74d5ff',purple='#b19aff',mint='#5ce5be',gold='#ffc174',pink='#fb93b8'
+const color=e=>e.dst?(e.kind==='回传'?mint:e.kind==='派工'?purple:cyan):e.kind==='工具'?gold:e.kind==='失败'?pink:mint
+document.querySelectorAll('[data-icon]').forEach(b=>b.innerHTML=icon(b.dataset.icon))
+let rows=[],id='',rev=0,nodes=[],events=[],active=[],focusId='',cursor=null,playing=false,speed=1,panel='通信',limit=80,selected=null,hover='',showTools=true
+let width=0,height=0,ox=0,oy=0,scale=1,base=1,dx=0,dy=0,zoom=1,drag=null,dragged=false,agents=new Map(),tools=new Map(),edges=[],links=[],linksMap=new Map(),hits=[],busy=false
+const small=()=>innerWidth<=840
+$('dock').hidden=small()
+function fit(){zoom=1;dx=dy=0;camera()}
+function camera(){
+ const side=$('dock').hidden||small()?0:$('dock').offsetWidth+24
+ const w=width-side,h=height-228
+ base=Math.max(.32,Math.min(w/worldW,h/worldH,1.6));scale=base*zoom
+ ox=w/2+dx;oy=height/2+15+dy;$('zoom').textContent=Math.round(zoom*100)+'%'
+ $('legend').style.right=side+22+'px'
+ $('toggle').classList.toggle('on',!$('dock').hidden)
+}
+let worldW=940,worldH=520
+function resize(){width=innerWidth;height=innerHeight;let d=Math.min(devicePixelRatio||1,2);$('space').width=width*d;$('space').height=height*d;camera();timeline()}
+function toggle(v){$('dock').hidden=v;camera()}
+$('toggle').onclick=()=>{$('dock').dataset.explicit='yes';toggle(!$('dock').hidden)}
+$('task').onclick=()=>{$('chooser').hidden=!$('chooser').hidden;if(!$('chooser').hidden){list();$('search').focus()}}
+function list(){
+ const q=$('search').value.toLowerCase(),rs=rows.filter(r=>($('project').value==='all'||r.cwd===$('project').value)&&(!$('multi').checked||r.count>1)&&(r.title+r.project+r.cwd).toLowerCase().includes(q))
+ $('tasks').innerHTML=rs.map(r=>'<button class="'+(r.id===id?'on':'')+'"><b>'+esc(r.title)+'</b><small class="cut">'+date(r.start).slice(5,16)+'　'+r.count+' Agent　'+esc(r.project)+'</small></button>').join('')||'<p>没有匹配的任务</p>'
+ $('tasks').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>choose(rs[i].id))
+ return rs
+}
+for(let key of ['multi','project','search'])$(key).oninput=list
+function choose(v){id=v;rev=0;events=[];nodes=[];playing=false;cursor=null;selected=null;focusId='';limit=80;$('chooser').hidden=true;fit();update();poll()}
+function localRead(key){return fetch('?'+key,{headers:rev?{'If-None-Match':'"'+rev+'"'}:{}})}
+async function poll(){
+ if(busy)return
+ let key=id;busy=true
+ try{
+  let r=await /*READ*/localRead(key)
+  if(!r.ok&&r.status!==304)throw Error()
+  $('status').textContent=window.demo?'演示':'已连接';$('status').style.color=window.demo?gold:mint
+  if(key!==id||r.status===304)return
+  const d=await r.json();if(key!==id)return
+  rows=d.rows;nodes=d.nodes;events=d.events;rev=d.rev
+  const picker=$('project'),previous=picker.value
+  const dirs=[...new Set(rows.map(r=>r.cwd).filter(Boolean))].sort()
+  picker.replaceChildren(new Option('全部项目','all'),...dirs.map(path=>{
+    const opt=new Option(path.split('/').filter(Boolean).slice(-2).join('/')||path,path)
+    opt.title=path
+    return opt
+  }))
+  picker.value=dirs.includes(previous)?previous:'all'
+  if(nodes.length>5&&innerWidth<1280&&$('dock').dataset.explicit!=='yes')toggle(true)
+  if(!key||!rows.some(r=>r.id===key)){
+   const rs=list(),target=rows.find(r=>r.id===location.hash.slice(1))||rs[0]||rows[0]
+   if(target){busy=false;choose(target.id);return}
+  }
+  if(!$('chooser').hidden)list()
+  update()
+ }catch(err){$('status').textContent='连接中断';$('status').style.color=pink;console.warn(err)}
+ finally{busy=false;if(key!==id&&!rev)setTimeout(poll,50)}
+}
+function startLocal(){poll();setInterval(poll,1100)}
+function layout(){
+ agents.clear();tools.clear();links=[];edges=[]
+ const visible=nodes.filter(n=>cursor===null||n.start<=active.at(-1)?.time)
+ const count=visible.length-1,big=count>4
+ const narrow=width<630&&count>0&&count<=4
+ worldW=big?Math.max(980,Math.ceil(count/2)*258):950;worldH=big?650:535
+ if(narrow){worldW=560;worldH=745}
+ const positions=[[],[[280,0]],[[-277,0],[277,0]],[[-278,-95],[278,-95],[0,140]],[[-270,-122],[270,-122],[-270,116],[270,116]]]
+ const own=new Map(),stats=new Map()
+ for(const e of active){
+  if(!own.has(e.src))own.set(e.src,[])
+  own.get(e.src).push(e)
+  if(e.dst){
+    const key=e.src+'|'+e.dst
+    let l=stats.get(key)||{id:key,from:e.src,to:e.dst,n:0}
+    l.n++;l.e=e;stats.set(key,l)
+  }
+ }
+ const current=selected||(cursor===null?[...stats.values()].sort((a,b)=>a.e.time.localeCompare(b.e.time)).at(-1)?.e:active.at(-1))
+ visible.forEach((n,i)=>{
+   let x=0,y=count===3?-32:0
+   if(!i&&count===1)x=-180
+   if(i&&big){let cols=Math.ceil(count/2),row=i>cols?1:0;x=((i-1)%cols-((row?count-cols:cols)-1)/2)*254;y=row?174:-174}
+   else if(i)[x,y]=positions[count][i-1]
+   if(narrow){
+     if(!i){x=0;y=-40}
+     else [x,y]=[[0,-260],[-146,160],[146,160],[160,-185]][i-1]
+   }
+   const all=own.get(n.path)||[],calls=all.filter(e=>e.kind==='工具'),last=all.filter(e=>!e.dst).at(-1)
+   let status=cursor===null?n.state:(['完成','中断','失败'].includes(last?.kind)?last.kind:'运行中')
+   if(!window.demo&&status==='运行中'&&cursor===null&&Date.now()-Date.parse(n.last)>300000)status='静默'
+   const col=!i?cyan:status==='完成'?mint:status==='失败'?pink:purple
+   const context=all.findLast(e=>e.context)
+   const a={...n,id:n.path,x,y,isMain:!i,name:name(n.path),runtime:'codex',state:status==='运行中'?'thinking':status==='完成'?'complete':'idle',status,color:col,opacity:1,scale:i?1.45:1.57,externalLabel:true,calls,context}
+   agents.set(n.path,a)
+   if(showTools){
+    let spots
+    if(big)spots=i?[[0,y>0?126:-90]]:[]
+    else if(!i)spots=count===4?[[0,-151]]:count===3?[[0,-187]]:count===0?[[-218,-105],[218,-105],[0,170]]:[[-84,-157],[84,166]]
+    else if(count===3&&i===3)spots=[[-201,39],[201,39]]
+    else if(count===4)spots=[[x<0?-101:101,y<0?-91:112]]
+    else spots=[[x<0?-69:69,-101],[x<0?-101:101,135]]
+    if(narrow)spots=i?[[0,y<0?-79:123]]:[]
+    const grouped=new Map()
+    for(let e of calls){let k=e.text.trim();if(!grouped.has(k))grouped.set(k,{e,n:0});let g=grouped.get(k);g.n++;g.e=e}
+    const groups=Array.from(grouped.values()).sort((a,b)=>b.e.time.localeCompare(a.e.time))
+    spots.forEach(([u,v],j)=>{
+     let g=groups[j];if(!g)return
+     const tid=n.path+'#'+j,caption=g.e.text.replace(/  +/,' · ').replace(/^(Read|Edit|Test) · /,'$1 ')+(g.n>1?' ×'+g.n:'')
+     tools.set(tid,{id:tid,x:x+u,y:y+v,caption,opacity:1,color:gold,state:'complete',e:g.e})
+     edges.push({id:tid,from:n.path,to:tid,type:'tool',color:gold})
+    })
+   }
+ })
+ for(const n of agents.values()){
+    let parent=n.id.slice(0,n.id.lastIndexOf('/'))
+    if(agents.has(parent)&&!stats.has(parent+'|'+n.id))edges.push({id:'branch'+n.id,from:parent,to:n.id,color:'#7a8cab'})
+ }
+ for(const l of stats.values()){
+    if(!agents.has(l.from)||!agents.has(l.to))continue
+    const ret=l.to===l.from.slice(0,l.from.lastIndexOf('/'))
+    l.color=ret?mint:l.e.kind==='派工'?purple:cyan
+    l.hot=current?.src===l.from&&current?.dst===l.to
+    links.push(l);edges.push(l)
+ }
+ linksMap=buildEdgeMap(edges);camera()
+}
+function paint(t){
+ const c=ctx,d=Math.min(devicePixelRatio||1,2)
+ c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,width,height)
+ let rand=43
+ for(let i=0;i<Math.min(1400,width*height/1000);i++){
+   rand=rand*16807%2147483647;let x=rand/2147483647*width
+   rand=rand*16807%2147483647;let y=rand/2147483647*height
+   c.fillStyle=i%11===0?'#84aff065':'#8cabe12b';c.fillRect(x,y,i%11===0?1.7:1,i%11===0?1.7:1)
+ }
+ c.translate(ox,oy);c.scale(scale,scale);hits=[]
+ const orbit=(x,y,r,start,end,col,w)=>{c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.arc(x,y,r,start,end);c.stroke()}
+ const text=(s,x,y,col,font)=>{c.font=font;c.fillStyle=col;c.textAlign='center';c.textBaseline='middle';c.fillText(s,x,y)}
+ const pill=(s,x,y,col,chosen=false)=>{
+   c.font='500 12px -apple-system, sans-serif';let w=c.measureText(s).width+19
+   c.fillStyle=chosen?'#1e3446':'#101929';c.strokeStyle=col+(chosen?'cb':'58');c.lineWidth=1
+   c.beginPath();c.roundRect(x-w/2,y-11,w,22,8);c.fill();c.stroke()
+   text(s,x,y,col,c.font);return w
+ }
+ for(let a of agents.values()){
+    let r=a.isMain?132:94
+    let g=c.createRadialGradient(a.x,a.y,0,a.x,a.y,r);g.addColorStop(0,a.color+'25');g.addColorStop(1,a.color+'00');c.fillStyle=g;c.fillRect(a.x-r,a.y-r,2*r,2*r)
+ }
+ const hot=links.filter(l=>l.hot)
+ drawEdges(c,edges,agents,tools,new Set(hot.map(l=>l.id)),t)
+ const parts=[]
+ for(let l of links){
+   let a=agents.get(l.from),b=agents.get(l.to),p=computeControlPoints(a.x,a.y,b.x,b.y);if(!p)continue
+   const at=k=>[bezierPoint(k,a.x,p.cp1x,p.cp2x,b.x),bezierPoint(k,a.y,p.cp1y,p.cp2y,b.y)]
+   let [x,y]=at(.68),[u,v]=at(.67)
+   c.save();c.translate(x,y);c.rotate(Math.atan2(y-v,x-u));c.fillStyle=l.color;c.beginPath();c.moveTo(5,0);c.lineTo(-4,-3.5);c.lineTo(-4,3.5);c.fill();c.restore()
+   if(l.hot&&(playing||window.demo||(!selected&&cursor===null&&Date.now()-Date.parse(l.e.time)<6000))){
+     parts.push({id:'flow-'+l.id,edgeId:l.id,color:l.color,progress:t*.56%1,size:3.6})
+   }
+   if(agents.size<=5||l.hot){
+    let [px,py]=at(.50)
+    const s=l.n>1?l.n+' 条':l.e.kind
+    hits.push({x:px,y:py,w:pill(s,px,py,l.color,l.hot),h:24,e:l.e})
+   }
+ }
+ c.save();drawParticles(c,parts,linksMap,agents,tools,t);c.restore()
+ drawAgents(c,agents,focusId,hover,false,t,'')
+ for(let a of agents.values()){
+   const {x,y,color:col}=a,r=a.isMain?56:39
+   orbit(x,y,r,0,Math.PI*2,col+'37',1)
+   const pct=a.context?.limit?Math.min(1,a.context.context/a.context.limit):null
+   if(pct!==null)orbit(x,y,r,-Math.PI/2,-Math.PI/2+6.283*pct,col,3)
+   else orbit(x,y,r,-2.43,-.71,col,2.4)
+   if(a.isMain)for(let i=0;i<48;i++)orbit(x,y,r+6,i*.1309,i*.1309+.018,col+'6e',i%6?2:4)
+   let label=a.isMain?'主 Agent':a.name
+   if(label.length>26)label=label.slice(0,24)+'…'
+   const above=a.isMain&&agents.size===4&&width>=630
+   let ty=above?y-r-44:y+r+21
+   c.shadowColor='#080e1b';c.shadowBlur=6
+   if(agents.size>5){
+     c.fillStyle='#0b1426e8';c.beginPath();c.roundRect(x-105,ty-11,210,45,10);c.fill()
+   }
+   text(label,x,ty,'#edf5ff','600 '+(a.isMain?17:15)+'px -apple-system,sans-serif')
+   text(a.status+'  ·  '+a.calls.length+' 工具'+(pct!==null?'  ·  '+Math.round(pct*100)+'%':''),x,ty+21,col,'12px -apple-system,sans-serif')
+   c.shadowBlur=0
+   if(a.nick&&agents.size<=5&&!(agents.size===4&&y>100))text(a.nick,x,y-r-17,'#a5b9d2','12px Menlo,monospace')
+   hits.push({x,y:y+15,w:132,h:r*2+60,path:a.id})
+ }
+ drawToolCalls(c,tools,t,null)
+ for(let a of tools.values())hits.push({x:a.x,y:a.y,w:150,h:31,e:a.e})
+}
+let prev=0
+function frame(ts){if(!document.hidden&&ts-prev>(playing||window.demo||active.at(-1)&&Date.now()-Date.parse(active.at(-1).time)<6000?32:90)){prev=ts;paint(ts/1000)}requestAnimationFrame(frame)}
+function timeline(){
+ const n=events.length,i=cursor??n-1
+ $('tick').max=Math.max(0,n-1);$('tick').value=i;$('head').style.left=(n<2?100:100*i/(n-1))+'%'
+ const bins=Math.max(8,Math.min(Math.floor($('scrub').clientWidth/5),Math.max(22,n))),start=Date.parse(events[0]?.time),end=Date.parse(events.at(-1)?.time)
+ let groups=Array.from({length:bins},()=>[])
+ events.forEach((e,k)=>groups[Math.min(bins-1,Math.floor(k*bins/n))].push(e))
+ $('bars').innerHTML=groups.map((g,j)=>{
+    let e=g.find(x=>x.dst)||g.find(x=>x.kind!=='工具')||g[0],ts=g.length?Date.parse(g.at(-1).time)-Date.parse(g[0].time):0
+    const dt=g.length&&j?Date.parse(g[0].time)-Date.parse(events[Math.max(0,Math.ceil(j*n/bins)-1)].time):0
+    const h=g.length?Math.min(36,6+g.filter(x=>x.dst).length*6+Math.min(20,g.length*24000/(ts+dt+3000))):2
+    return '<i style="height:'+h+'px;background:'+(e?color(e):'#41516b')+';opacity:'+(j*n/bins>i?.2:.87)+'"></i>'
+ }).join('')
+ const sec=Math.max(0,Math.floor((Date.parse(active.at(-1)?.time)-start)/1000))||0
+ $('elapsed').textContent=Math.floor(sec/60)+'m '+sec%60+'s'
+ $('clock').textContent=active.length?clock(active.at(-1).time):'—'
+ $('play').innerHTML=icon(playing?'M5 4h3v12H5zM12 4h3v12h-3z':'M6 3l10 7L6 17z')
+ $('live').className=cursor===null?'on':''
+}
+function feed(){
+ const entries=active.filter(e=>(!focusId||[e.src,e.dst].includes(focusId))&&(panel==='全部'||(panel==='通信'?e.dst:e.kind==='工具'))).reverse()
+ document.querySelectorAll('nav button').forEach(b=>b.className=b.textContent===panel?'on':'')
+ $('context').innerHTML='<span class="cut">'+esc(focusId?name(focusId):'全部节点')+' · '+entries.length+' 条</span><span class="space"></span>'+(focusId?'<button>清除 ×</button>':'<small>最新在前</small>')
+ if(focusId)$('context').querySelector('button').onclick=()=>{focusId='';selected=null;update()}
+ const feed=$('feed'),opened=new Set([...feed.querySelectorAll('details[open]')].map(b=>b.dataset.key))
+ feed.innerHTML=entries.slice(0,limit).map((e,i)=>{
+   const key=esc(e.time+e.src+e.kind)
+   return '<details style="--c:'+color(e)+'" data-key="'+key+'" '+(e===selected||opened.has(key)?'open':'')+'><summary><div class="row"><b>'+esc(name(e.src)+(e.dst?' → '+name(e.dst):' · '+e.kind))+'</b><span class="space"></span><time>'+clock(e.time)+'</time></div><p>'+esc(e.text)+'</p></summary><pre>'+esc(e.text)+'</pre><button>定位到此刻 ↗</button></details>'
+ }).join('')||'<p class="sub">暂无记录，试试「全部」。</p>'
+ feed.querySelectorAll('details').forEach((el,i)=>{
+    el.querySelector('summary').onclick=()=>{selected=el.open?null:entries[i];layout()}
+    el.querySelector('button').onclick=()=>seek(events.indexOf(entries[i]))
+ })
+ if(entries.length>limit){let b=document.createElement('button');b.textContent='加载更多';b.onclick=()=>{limit+=80;feedRender()};feed.append(b)}
+}
+const feedRender=feed
+function update(){
+ let r=rows.find(x=>x.id===id)
+ active=cursor===null?events:events.slice(0,cursor+1)
+ $('projectName').textContent=r?.project||'选择项目'
+ $('heading').textContent=r?.title||'';$('heading').title=r?.title||''
+ $('start').textContent=r?date(r.start)+'  /  '+(cursor===null?'当前进度':'历史回放'):''
+ $('empty').hidden=!!nodes.length;$('empty').textContent=r?'正在载入任务…':'暂无会话，点击左上角选择项目'
+ layout()
+ $('stats').innerHTML=[[agents.size,'Agent',cyan],[active.filter(e=>e.dst).length,'通信',mint],[active.filter(e=>e.kind==='工具').length,'工具',gold]].map(([n,k,c])=>'<span><i style="--c:'+c+'"></i><b>'+n+'</b> '+k+'</span>').join('')
+ feed();timeline()
+}
+function seek(v){cursor=v;playing=false;selected=null;update()}
+$('play').onclick=()=>{if(!events.length)return;if(cursor===null||cursor>=events.length-1)cursor=0;playing=!playing;selected=null;update()}
+$('speed').onclick=()=>{speed=speed>=8?1:speed*2;$('speed').textContent=speed+'×'}
+let lastStep=0
+setInterval(()=>{if(playing&&performance.now()-lastStep>=440/speed){lastStep=performance.now();if(cursor>=events.length-1)playing=false;else cursor++;update()}},45)
+$('tick').oninput=e=>seek(+e.target.value);$('live').onclick=()=>seek(null)
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{panel=b.textContent;limit=80;feed()})
+$('tools').onclick=()=>{showTools=!showTools;$('tools').classList.toggle('on',showTools);layout()}
+$('pop').onclick=()=>window.open(location.pathname+'#'+id,'_blank','noopener,width=1260,height=820')
+if(window!==parent||navigator.userAgent.includes('FlowScopeMac'))$('pop').hidden=true
+$('zoom').onclick=$('fit').onclick=fit
+function magnify(k,x=ox,y=oy){const z=Math.max(.44,Math.min(4,zoom*k));dx+=(x-ox)*(1-z/zoom);dy+=(y-oy)*(1-z/zoom);zoom=z;camera()}
+$('plus').onclick=()=>magnify(1.2);$('minus').onclick=()=>magnify(1/1.2)
+const cv=$('space')
+cv.onwheel=e=>{e.preventDefault();magnify(Math.exp(-e.deltaY*.0016),e.clientX,e.clientY)}
+const hit=e=>hits.findLast(h=>Math.abs((e.clientX-ox)/scale-h.x)<h.w/2&&Math.abs((e.clientY-oy)/scale-h.y)<h.h/2)
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,dx,dy];dragged=false;$('chooser').hidden=true}
+cv.onpointermove=e=>{if(drag){const x=e.clientX-drag[0],y=e.clientY-drag[1];if(Math.hypot(x,y)>3)dragged=true;if(dragged){dx=drag[2]+x;dy=drag[3]+y;camera()}return}let h=hit(e);hover=h?.path||'';cv.style.cursor=h?'pointer':'grab';cv.title=h?.path?(h.path+' · '+agents.get(h.path).model+' · 百分比为最近一次上下文占用估计'):h?.e?.text||''}
+cv.onpointercancel=()=>drag=null
+cv.onpointerup=e=>{
+ drag=null;if(dragged)return
+ let h=hit(e);selected=h?.e||null;focusId=h?.path===focusId?'':h?.path||''
+ if(h){$('dock').dataset.explicit='yes';toggle(false);panel=h.e?(h.e.dst?'通信':'工具'):'全部'}
+ if(selected){focusId=selected.src;limit=Math.max(80,active.length-active.indexOf(selected))}
+ update()
+ if(selected)$('feed').querySelectorAll('details[open]').forEach(b=>{if(b.dataset.key===selected.time+selected.src+selected.kind)b.scrollIntoView({block:'center'})})
+}
+window.onkeydown=e=>{if(e.key==='Escape'){$('chooser').hidden=true;focusId='';selected=null;update()}if(e.code==='Space'&&e.target===document.body){e.preventDefault();$('play').click()}}
+window.onresize=resize;resize();requestAnimationFrame(frame)
+window.demo=true;$('source').textContent='模拟数据';$('pop').hidden=true;localRead=async()=>({ok:true,json:async()=>({"rows": [{"project": "Example / Search", "id": "demo", "cwd": "demo", "title": "全局搜索 · 接口联调与交互验证", "start": "2026-12-21T17:16:44", "count": 4}], "nodes": [{"path": "/root", "nick": "", "state": "运行中", "start": "2026-12-21T17:16:44", "last": "2026-12-21T17:19:49", "model": "Codex", "tools": 0}, {"path": "/root/search_ui", "nick": "Atlas", "state": "运行中", "start": "2026-12-21T17:16:56", "last": "2026-12-21T17:19:49", "model": "Codex", "tools": 0}, {"path": "/root/query_api", "nick": "Iris", "state": "完成", "start": "2026-12-21T17:17:08", "last": "2026-12-21T17:19:49", "model": "Codex", "tools": 0}, {"path": "/root/test_suite", "nick": "Echo", "state": "完成", "start": "2026-12-21T17:17:20", "last": "2026-12-21T17:19:49", "model": "Codex", "tools": 0}], "events": [{"time": "2026-12-21T17:16:44", "src": "/root", "dst": "", "kind": "启动", "text": "开始执行", "context": 64000, "limit": 128000}, {"time": "2026-12-21T17:16:56", "src": "/root/search_ui", "dst": "", "kind": "启动", "text": "开始执行", "context": 37130, "limit": 128000}, {"time": "2026-12-21T17:16:56", "src": "/root", "dst": "/root/search_ui", "kind": "派工", "text": "添加搜索栏和键盘导航。", "context": 64260, "limit": 128000}, {"time": "2026-12-21T17:16:58", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Test · Focus", "context": 37390, "limit": 128000}, {"time": "2026-12-21T17:17:08", "src": "/root/query_api", "dst": "", "kind": "启动", "text": "开始执行", "context": 52520, "limit": 128000}, {"time": "2026-12-21T17:17:08", "src": "/root", "dst": "/root/query_api", "kind": "派工", "text": "接入查询接口，处理空结果。", "context": 64650, "limit": 128000}, {"time": "2026-12-21T17:17:10", "src": "/root", "dst": "", "kind": "工具", "text": "wait_agent", "context": 64780, "limit": 128000}, {"time": "2026-12-21T17:17:12", "src": "/root/query_api", "dst": "", "kind": "工具", "text": "Test · API", "context": 52910, "limit": 128000}, {"time": "2026-12-21T17:17:16", "src": "/root", "dst": "", "kind": "工具", "text": "wait_agent", "context": 65040, "limit": 128000}, {"time": "2026-12-21T17:17:18", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Edit · Input.tsx", "context": 38170, "limit": 128000}, {"time": "2026-12-21T17:17:20", "src": "/root/test_suite", "dst": "", "kind": "启动", "text": "开始执行", "context": 28300, "limit": 128000}, {"time": "2026-12-21T17:17:20", "src": "/root", "dst": "/root/test_suite", "kind": "派工", "text": "添加搜索回归用例。", "context": 65430, "limit": 128000}, {"time": "2026-12-21T17:17:20", "src": "/root/test_suite", "dst": "", "kind": "工具", "text": "Read · Cases.json", "context": 28560, "limit": 128000}, {"time": "2026-12-21T17:17:26", "src": "/root/test_suite", "dst": "", "kind": "工具", "text": "Read · Cases.json", "context": 28690, "limit": 128000}, {"time": "2026-12-21T17:17:28", "src": "/root", "dst": "", "kind": "工具", "text": "wait_agent", "context": 65820, "limit": 128000}, {"time": "2026-12-21T17:17:30", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Edit · Input.tsx", "context": 38950, "limit": 128000}, {"time": "2026-12-21T17:17:32", "src": "/root/query_api", "dst": "", "kind": "工具", "text": "Read · Query.py", "context": 54080, "limit": 128000}, {"time": "2026-12-21T17:17:34", "src": "/root", "dst": "", "kind": "工具", "text": "wait_agent", "context": 66210, "limit": 128000}, {"time": "2026-12-21T17:17:35", "src": "/root/search_ui", "dst": "/root", "kind": "消息", "text": "搜索栏支持键盘导航了，正在接入接口。", "context": 39340, "limit": 128000}, {"time": "2026-12-21T17:17:36", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Edit · Input.tsx", "context": 39470, "limit": 128000}, {"time": "2026-12-21T17:17:38", "src": "/root/query_api", "dst": "", "kind": "工具", "text": "Read · Query.py", "context": 54600, "limit": 128000}, {"time": "2026-12-21T17:17:40", "src": "/root", "dst": "", "kind": "工具", "text": "wait_agent", "context": 66730, "limit": 128000}, {"time": "2026-12-21T17:17:44", "src": "/root/query_api", "dst": "", "kind": "工具", "text": "Read · Query.py", "context": 54860, "limit": 128000}, {"time": "2026-12-21T17:17:46", "src": "/root/test_suite", "dst": "", "kind": "工具", "text": "Edit · Cases.json", "context": 29990, "limit": 128000}, {"time": "2026-12-21T17:17:48", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Edit · Input.tsx", "context": 40120, "limit": 128000}, {"time": "2026-12-21T17:17:50", "src": "/root/query_api", "dst": "", "kind": "工具", "text": "Read · Query.py", "context": 55250, "limit": 128000}, {"time": "2026-12-21T17:17:52", "src": "/root/test_suite", "dst": "", "kind": "工具", "text": "Edit · Cases.json", "context": 30380, "limit": 128000}, {"time": "2026-12-21T17:17:54", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Edit · Input.tsx", "context": 40510, "limit": 128000}, {"time": "2026-12-21T17:17:55", "src": "/root", "dst": "/root/test_suite", "kind": "消息", "text": "请覆盖空查询和网络重试。", "context": 67640, "limit": 128000}, {"time": "2026-12-21T17:17:56", "src": "/root/query_api", "dst": "", "kind": "工具", "text": "Read · Query.py", "context": 55770, "limit": 128000}, {"time": "2026-12-21T17:17:58", "src": "/root/test_suite", "dst": "", "kind": "工具", "text": "Edit · Cases.json", "context": 30900, "limit": 128000}, {"time": "2026-12-21T17:18:04", "src": "/root/test_suite", "dst": "", "kind": "工具", "text": "Edit · Cases.json", "context": 31030, "limit": 128000}, {"time": "2026-12-21T17:18:06", "src": "/root", "dst": "", "kind": "工具", "text": "send_message", "context": 68160, "limit": 128000}, {"time": "2026-12-21T17:18:08", "src": "/root/query_api", "dst": "", "kind": "工具", "text": "Read · Query.py", "context": 56290, "limit": 128000}, {"time": "2026-12-21T17:18:10", "src": "/root/test_suite", "dst": "", "kind": "工具", "text": "Edit · Cases.json", "context": 31420, "limit": 128000}, {"time": "2026-12-21T17:18:12", "src": "/root", "dst": "", "kind": "工具", "text": "send_message", "context": 68550, "limit": 128000}, {"time": "2026-12-21T17:18:14", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Read · Search.tsx", "context": 41680, "limit": 128000}, {"time": "2026-12-21T17:18:16", "src": "/root/test_suite", "dst": "", "kind": "工具", "text": "Edit · Cases.json", "context": 31810, "limit": 128000}, {"time": "2026-12-21T17:18:18", "src": "/root", "dst": "", "kind": "工具", "text": "send_message", "context": 68940, "limit": 128000}, {"time": "2026-12-21T17:18:20", "src": "/root/test_suite", "dst": "/root/search_ui", "kind": "消息", "text": "已补充空结果样例，可以验证提示文案。", "context": 32070, "limit": 128000}, {"time": "2026-12-21T17:18:22", "src": "/root/test_suite", "dst": "", "kind": "工具", "text": "Edit · Cases.json", "context": 32200, "limit": 128000}, {"time": "2026-12-21T17:18:24", "src": "/root", "dst": "", "kind": "工具", "text": "send_message", "context": 69330, "limit": 128000}, {"time": "2026-12-21T17:18:26", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Read · Search.tsx", "context": 42460, "limit": 128000}, {"time": "2026-12-21T17:18:28", "src": "/root/query_api", "dst": "", "kind": "工具", "text": "Edit · Cache.py", "context": 57590, "limit": 128000}, {"time": "2026-12-21T17:18:30", "src": "/root", "dst": "", "kind": "工具", "text": "send_message", "context": 69720, "limit": 128000}, {"time": "2026-12-21T17:18:32", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Read · Search.tsx", "context": 42850, "limit": 128000}, {"time": "2026-12-21T17:18:33", "src": "/root/query_api", "dst": "/root", "kind": "消息", "text": "查询接口已接通，正在验证缓存。", "context": 57980, "limit": 128000}, {"time": "2026-12-21T17:18:34", "src": "/root/query_api", "dst": "", "kind": "工具", "text": "Edit · Cache.py", "context": 58110, "limit": 128000}, {"time": "2026-12-21T17:18:36", "src": "/root", "dst": "", "kind": "工具", "text": "send_message", "context": 70240, "limit": 128000}, {"time": "2026-12-21T17:18:42", "src": "/root/test_suite", "dst": "", "kind": "工具", "text": "Test · Search", "context": 33370, "limit": 128000}, {"time": "2026-12-21T17:18:44", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Read · Search.tsx", "context": 43500, "limit": 128000}, {"time": "2026-12-21T17:18:46", "src": "/root/query_api", "dst": "", "kind": "工具", "text": "Edit · Cache.py", "context": 58630, "limit": 128000}, {"time": "2026-12-21T17:18:48", "src": "/root/test_suite", "dst": "", "kind": "工具", "text": "Test · Search", "context": 33760, "limit": 128000}, {"time": "2026-12-21T17:18:50", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Read · Search.tsx", "context": 43890, "limit": 128000}, {"time": "2026-12-21T17:18:52", "src": "/root/query_api", "dst": "", "kind": "工具", "text": "Edit · Cache.py", "context": 59020, "limit": 128000}, {"time": "2026-12-21T17:18:54", "src": "/root/test_suite", "dst": "", "kind": "工具", "text": "Test · Search", "context": 34150, "limit": 128000}, {"time": "2026-12-21T17:18:54", "src": "/root", "dst": "/root/search_ui", "kind": "消息", "text": "请在窄窗口下检查结果列表。", "context": 71280, "limit": 128000}, {"time": "2026-12-21T17:18:56", "src": "/root", "dst": "", "kind": "工具", "text": "list_agents", "context": 71410, "limit": 128000}, {"time": "2026-12-21T17:19:02", "src": "/root", "dst": "", "kind": "工具", "text": "list_agents", "context": 71540, "limit": 128000}, {"time": "2026-12-21T17:19:02", "src": "/root/test_suite", "dst": "/root", "kind": "回传", "text": "搜索回归测试通过，覆盖了空结果和超时重试。", "context": 34670, "limit": 128000}, {"time": "2026-12-21T17:19:03", "src": "/root/test_suite", "dst": "", "kind": "完成", "text": "已完成", "context": 34800, "limit": 128000}, {"time": "2026-12-21T17:19:04", "src": "/root/query_api", "dst": "", "kind": "工具", "text": "Edit · Cache.py", "context": 59930, "limit": 128000}, {"time": "2026-12-21T17:19:08", "src": "/root", "dst": "", "kind": "工具", "text": "list_agents", "context": 72060, "limit": 128000}, {"time": "2026-12-21T17:19:10", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Test · Focus", "context": 45190, "limit": 128000}, {"time": "2026-12-21T17:19:14", "src": "/root", "dst": "", "kind": "工具", "text": "list_agents", "context": 72320, "limit": 128000}, {"time": "2026-12-21T17:19:20", "src": "/root", "dst": "", "kind": "工具", "text": "list_agents", "context": 72450, "limit": 128000}, {"time": "2026-12-21T17:19:21", "src": "/root/query_api", "dst": "/root", "kind": "回传", "text": "接口联调完成，重复查询会使用缓存。", "context": 60580, "limit": 128000}, {"time": "2026-12-21T17:19:22", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Test · Focus", "context": 45710, "limit": 128000}, {"time": "2026-12-21T17:19:22", "src": "/root/query_api", "dst": "", "kind": "完成", "text": "已完成", "context": 60840, "limit": 128000}, {"time": "2026-12-21T17:19:26", "src": "/root", "dst": "", "kind": "工具", "text": "list_agents", "context": 72970, "limit": 128000}, {"time": "2026-12-21T17:19:28", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Test · Focus", "context": 46100, "limit": 128000}, {"time": "2026-12-21T17:19:32", "src": "/root", "dst": "", "kind": "工具", "text": "list_agents", "context": 73230, "limit": 128000}, {"time": "2026-12-21T17:19:34", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Test · Focus", "context": 46360, "limit": 128000}, {"time": "2026-12-21T17:19:40", "src": "/root/search_ui", "dst": "", "kind": "工具", "text": "Test · Focus", "context": 46490, "limit": 128000}, {"time": "2026-12-21T17:19:41", "src": "/root/search_ui", "dst": "/root", "kind": "消息", "text": "窄屏布局已调整，键盘焦点保持在选中行。", "context": 46620, "limit": 128000}, {"time": "2026-12-21T17:19:49", "src": "/root", "dst": "/root/search_ui", "kind": "消息", "text": "请再确认一下清空搜索后焦点的位置。", "context": 73750, "limit": 128000}], "rev": 1}) });poll()
+
+</script></html>

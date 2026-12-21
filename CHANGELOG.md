@@ -1,0 +1,14 @@
+# Changelog
+
+## 2.0.0
+
+First public release.
+
+- Live Codex graph with parent links, message direction, tool groups and context estimates.
+- Task search, per-agent filters, event replay and detachable browser windows.
+- SwiftUI Mac inspector and WebKit canvas on Apple Silicon.
+- Local Codex marketplace plugin, MCP Apps widget and fallback text tools.
+- Optional SSH and loopback HTTP MCP transports.
+- Offline synthetic demo, bilingual guides and collector regression tests.
+
+The interface is currently in Simplified Chinese. Inline rendering depends on host capabilities. Remote deployment requires an existing SSH relationship.

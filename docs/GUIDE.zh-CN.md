@@ -1,0 +1,52 @@
+# FlowScope 2.0
+
+中文 Codex 多 Agent 协作监控。默认显示全部项目，可按工作目录筛选。协作画布直接采用 [multi-agent-flow](https://github.com/DFearing/multi-agent-flow/tree/a574a10/web) 的部分 Canvas 渲染代码。改动和 Apache 2.0 许可证见 ui/NOTICE.txt 与 ui/vendor/LICENSE。截图为模拟数据。
+
+![Web 演示](../Preview.png)
+
+## 先看演示
+
+双击 Demo.html 可离线体验四个 Agent 的协作过程，不连接日志。点击下方播放键回放，空格暂停，速度可选 1× 到 8×。实际会话请使用下面的入口。演示中的人物、消息、工具和占用率均为示例。
+
+## 选择入口
+
+- **Mac 原生**　双击 FlowScope.app。Apple Silicon、macOS 14 或更新版本，采用 SwiftUI 原生窗口、WebKit 协作画布、SwiftUI 原生检查器和本机 Python 3。可在标题栏切换视图，两个视图各自保留独立的选择逻辑。开发构建在本机临时签名，未经 Apple 公证。原生窗口右上角的指南针按钮打开同一采集器的 Web 视图，关闭窗口会结束该服务。
+- **Web**　双击 Web.command，或在项目目录执行 `python3 -I -B src/monitor.py`。保留终端窗口，按 Control-C 退出。访问地址带随机路径，只在本机有效，不要分享。图过大可缩放或滚动。
+- **Codex 插件**　保留完整目录，双击 Install-Plugin.command。它会把当前文件夹添加到 Codex 本地插件市场并安装 flowscope@flowscope-local，需要已安装 Codex CLI 和 Python 3。重新打开 Codex，在新对话输入「使用 FlowScope 查看最新任务的协作图」。支持 MCP Apps 的宿主可显示交互图，其他宿主可读取任务摘要，完整交互界面可用 Web.command 打开。插件使用当前 Codex CLI 的本地市场缓存路径，不要修改市场名、插件名和版本号。卸载可运行 `codex plugin remove flowscope@flowscope-local`。
+- **构建**　安装 Xcode 命令行工具后运行 build.command。采集器和 Web 无需 npm 和 pip。修改 ui/page.html、ui/flow.js、src/monitor.py 或 src/bridge.js 后在根目录运行以下命令重新打包界面、演示和原生版，再更新插件。开发时需要 Node 和 TypeScript，运行发行版不需要。
+
+```sh
+NODE_PATH="$(npm root -g)" node ui/build.cjs
+python3 ui/demo.py
+./build.command
+```
+
+如旧版市场仍指向 1.0 目录，先用 codex plugin remove flowscope@flowscope-local 和 codex plugin marketplace remove flowscope-local 移除旧注册，再安装新版本。
+
+## 阅读协作图
+
+任务按最近事件排序，每一项是同一会话中的一个根任务。左栏可按项目、任务文字或路径搜索。选定某一轮后保持观察该轮，新任务会出现在列表顶部。沿箭头看消息方向。紫色表示派工，绿色表示子节点向上级发送，蓝色表示其他消息，金色分支表示工具调用。同一方向合并计数，点击标签查看该方向最近一条，可从活动面板定位到具体事件。虚线六边形代表完成。节点百分比取日志最近一次 token 使用量除以上下文窗口的估值，并非累计成本。拖动画布平移，滚轮缩放，左下角重置视野或开关工具分支。工具只展开最近的部分类型，完整调用列表在活动面板中。窄窗口默认收起面板。点击节点筛选该 Agent 的收发活动，点击右侧记录展开。回放按事件顺序播放，拖动滑块定位，点「实时」恢复跟踪。已完成任务也可以回放。
+
+本地约每秒增量检查 JSONL，Web 和原生约每 1.1 秒取一次更新，插件约 2.5 秒。实际延迟还取决于日志落盘和宿主权限。运行中超过五分钟无活动显示静默。工具计数为调用次数，不代表成功次数。内容最多展示 1600 字符。加密消息只显示可见的元数据，不解密，也不猜测正文。只统计能从记录中识别的关系。不同 Codex 版本的日志结构可能不同，缺少 root_turn_id 或 agent_path 的旧会话可能无法完整关联。
+
+## 远程
+
+默认不连接外部主机。三种入口共享 SSH 选择，如使用过 1.0，请重新运行 Remote.command 部署新版。使用远端用户的 ~/.codex/sessions 和 session_index.jsonl。需要远端 Python 3、SSH 公钥登录和已经核实过的主机密钥。可先在终端验证 ssh 别名。远端机器须能直接读取对应 Codex 日志，不会自动获取托管云环境的会话。
+
+1. 运行 Remote.command，输入已配置的 SSH 别名或 user@host。脚本将采集和界面文件复制到远端 ~/FlowScope-v2/src，不上传本地日志，不覆盖内容不同的文件。
+2. 重启应用、Web 服务或 Codex。采集器经 SSH 标准输入输出传输数据，不开放公网端口。配置保存在 ~/.config/flowscope/ssh-host。Mac 应用若无法使用 SSH 密钥，请检查 SSH Agent 和 ~/.ssh/config。
+3. 再运行 Remote.command 并直接回车，重启后恢复本地。远端脚本保留。只想临时连接已部署的主机，可运行 `FLOWSCOPE_SSH=myhost python3 -I -B src/monitor.py`。
+
+### 可选的远程 MCP HTTP 接口
+
+已有 SSH 模式时无需启动。若客户端要求 Streamable HTTP，可在远端设置一个独立的高强度随机环境变量 FLOWSCOPE_TOKEN（至少 32 个字符），在远端运行 `python3 -I -B ~/FlowScope-v2/src/remote_mcp.py`。服务只监听 127.0.0.1:8767，客户端通过 `ssh -N -L 127.0.0.1:8767:127.0.0.1:8767 myhost` 转发。在客户端设置同一环境变量后运行以下命令。不要将令牌写入共享代码或聊天记录。
+
+```sh
+codex mcp add flowscope-http --url http://127.0.0.1:8767/mcp --bearer-token-env-var FLOWSCOPE_TOKEN
+```
+
+只选一个 MCP 入口即可。HTTP 方案面向可建立隧道的客户端，不包含公网托管、OAuth 或 ChatGPT 目录发布。
+
+## 数据范围
+
+只读扫描 CODEX_HOME（默认 ~/.codex）下的会话和索引。项目筛选只影响显示，不是访问控制。插件或远程 MCP 客户端拥有读取其他会话摘要和展示数据的能力，请仅连接自己信任的宿主。界面可能显示本地路径、任务文本、助手进展等敏感信息，基础遮盖不能保证清除全部秘密。不要共享实时地址、令牌或未经检查的截图。包内不含私人会话。

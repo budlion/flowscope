@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.icns binary
+*.png binary
+src/index.html linguist-generated=true
+plugins/flowscope/index.html linguist-generated=true
+plugins/flowscope/monitor.py linguist-generated=true
+plugins/flowscope/bridge.js linguist-generated=true
+Demo.html linguist-generated=true
+ui/vendor/** linguist-vendored=true

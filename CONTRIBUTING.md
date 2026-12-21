@@ -1,0 +1,38 @@
+# Contributing to FlowScope
+
+Bug reports, documentation improvements and small focused pull requests are welcome in English or Chinese. Use synthetic logs. Start with an issue for changes to session identity, remote access or the plugin protocol.
+
+## Run and test
+
+Use Python 3.10+ and a recent browser. No Python package installation is needed.
+
+```sh
+python3 -B -m unittest discover -s tests -v
+python3 -I -B src/monitor.py
+```
+
+Open Demo.html to check replay without reading any sessions. For a live test, point CODEX_HOME at an isolated fixture directory.
+
+## Rebuild the bundled UI
+
+Use Node 22 and TypeScript 5.9.3. Edit ui/page.html and ui/flow.js, the Python collector under src, or src/bridge.js. Do not edit the generated plugin copies or HTML directly.
+
+```sh
+npm install --no-save --no-package-lock --ignore-scripts typescript@5.9.3
+node ui/build.cjs
+python3 -B ui/demo.py
+python3 -B -m unittest discover -s tests -v
+```
+
+Commit the generated HTML, demo and plugin copies together with their sources. When adapting vendor code, keep the license and update docs/UPSTREAM.md. For visual changes check an empty task, a single agent, several branches and a narrow viewport. Attach only synthetic screenshots.
+
+## macOS
+
+Build on an Apple Silicon Mac with Xcode 16 or later and its command-line tools.
+
+```sh
+./build.command
+codesign --verify --strict --deep FlowScope.app
+```
+
+The generated bundle is ignored by Git. Use the tagged release for compiled downloads. Contributions are submitted under Apache-2.0.
