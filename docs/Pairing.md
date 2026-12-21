@@ -1,8 +1,10 @@
-# FlowScope 3.0 Preview 1 · Device pairing
+# FlowScope 3.0.0 · Device pairing
 
 [中文](Pairing.zh-CN.md)
 
-Back up the SQLite relay and deploy all five server Python modules plus index.html together. Reuse the original configuration directory. Never re-initialize a live database. Existing reporters and readers still work. The relay adds two tables at startup. Run the following once as the relay user to issue the management credential.
+If you already paired devices in Preview 1, retain the database and the existing management key. Skip key issuance during the upgrade.
+
+Back up the SQLite relay and deploy all five server Python modules plus index.html together. Reuse the original configuration directory. Never re-initialize a live database. Existing reporters and readers still work. The relay adds two tables at startup. Only on first setup, run the following once as the relay user to issue the management credential.
 
     ./flowscope server pairing-owner --web-origin https://sync.example.org
 

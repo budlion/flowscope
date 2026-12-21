@@ -1,14 +1,14 @@
 # FlowScope
 
-**3.0 Preview 1** · [Pair a viewer](docs/Pairing.md) · [Download the preview](https://github.com/budlion/flowscope/releases/tag/v3.0.0-preview.1) · [Stable 2.6.0](https://github.com/budlion/flowscope/releases/tag/v2.6.0)
+**3.0.0** · [Pair a viewer](docs/Pairing.md) · [Download 3.0.0](https://github.com/budlion/flowscope/releases/tag/v3.0.0) · [Previous release 2.6.0](https://github.com/budlion/flowscope/releases/tag/v2.6.0)
 
 [![CI](https://github.com/budlion/flowscope/actions/workflows/ci.yml/badge.svg)](https://github.com/budlion/flowscope/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/budlion/flowscope)](https://github.com/budlion/flowscope/releases/tag/v3.0.0-preview.1)
+[![Release](https://img.shields.io/github/v/release/budlion/flowscope)](https://github.com/budlion/flowscope/releases/tag/v3.0.0)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 **See which Codex and Claude Code agents worked on a task, who sent a message, and when a result came back.**
 
-[中文说明](README.zh-CN.md) · [Download](https://github.com/budlion/flowscope/releases/tag/v3.0.0-preview.1) · [How it works](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
+[中文说明](README.zh-CN.md) · [Download](https://github.com/budlion/flowscope/releases/tag/v3.0.0) · [How it works](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
 FlowScope turns Codex and Claude Code sessions into a live graph. Read local logs or connect to your private server from Mac, iPhone, iPad or a browser. Select a node to see its activity, follow an arrow to inspect a message, or scrub through the task to revisit a handoff. The current interface is in Simplified Chinese.
 
@@ -18,12 +18,12 @@ FlowScope turns Codex and Claude Code sessions into a live graph. Read local log
 
 ## Try it in a minute
 
-**No logs needed.** Download [Demo.html](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/Demo.html) and open it in a modern browser. Press Space for replay, drag to pan or scroll vertically and horizontally. Hold Shift while scrolling to pan sideways. The canvas only pans. Each view uses a fixed cell size.
+**No logs needed.** Download [Demo.html](https://github.com/budlion/flowscope/releases/download/v3.0.0/Demo.html) and open it in a modern browser. Press Space for replay, drag to pan or scroll vertically and horizontally. Hold Shift while scrolling to pan sideways. The canvas only pans. Each view uses a fixed cell size.
 
 **For your own sessions**, use a machine running Codex or Claude Code with Python 3.10 or newer. The web viewer uses the Python standard library and ships with a prebuilt UI.
 
 ```sh
-git clone --branch v3.0.0-preview.1 https://github.com/budlion/flowscope.git
+git clone --branch v3.0.0 https://github.com/budlion/flowscope.git
 cd flowscope
 python3 -I -B src/monitor.py
 ```
@@ -66,7 +66,7 @@ The reporter names each task before uploading metadata. For example, `Codex · 0
 
 ## Local install
 
-[Mac, iPhone, iPad and Claude Code setup](docs/INSTALL.md) · [Download source](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/FlowScope-3.0.0-preview.1-source.zip) · [中文安装指南](INSTALL.zh-CN.md)
+[Mac, iPhone, iPad and Claude Code setup](docs/INSTALL.md) · [Download source](https://github.com/budlion/flowscope/releases/download/v3.0.0/FlowScope-3.0.0-source.zip) · [中文安装指南](INSTALL.zh-CN.md)
 
 Unzip the Mac download and run **Install.command**. Select Claude Code or Codex in the task chooser. Both sources are detected by default. No hooks, API keys or MCP registration are needed to view local logs. Use `FLOWSCOPE_RUNTIME=claude` or `FLOWSCOPE_RUNTIME=codex` for a single-source collector.
 
@@ -75,8 +75,8 @@ Unzip the Mac download and run **Install.command**. Select Claude Code or Codex 
 | Surface | Start here | What to expect |
 | --- | --- | --- |
 | Web | Run the command above or double-click `Web.command` on macOS | Canvas, per-agent activity, tool groups, event replay, detachable windows |
-| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/FlowScope-3.0.0-preview.1-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
-| iPhone and iPad | [Build for your device](iPad/README.md) or download the [arm64 simulator build](https://github.com/budlion/flowscope/releases/download/v3.0.0-preview.1/FlowScope-3.0.0-preview.1-ios-simulator-arm64.zip) | iOS or iPadOS 17+, SwiftUI connection screen, hosted WebKit dashboard and offline demo. Physical devices require signing in Xcode |
+| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/download/v3.0.0/FlowScope-3.0.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| iPhone and iPad | [Build for your device](iPad/README.md) or download the [arm64 simulator build](https://github.com/budlion/flowscope/releases/download/v3.0.0/FlowScope-3.0.0-ios-simulator-arm64.zip) | iOS or iPadOS 17+, SwiftUI connection screen, hosted WebKit dashboard and offline demo. Physical devices require signing in Xcode |
 | Claude Code | Optional Install-Claude.command after Mac installation | Local stdio MCP, user scope, Claude logs only |
 | Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
 | Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |

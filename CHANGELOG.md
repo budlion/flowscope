@@ -1,6 +1,8 @@
 # Changelog
 
-## 3.0.0-preview.1
+## 3.0.0
+
+This stable release includes the features from 3.0 Preview 1. Existing preview deployments can reuse their database, paired devices and management key.
 
 - Open recap from the waveform in the compact toolbar. The native mobile title follows the current task while the second line keeps the server visible.
 - Menus, activity sheets and agent tips use frosted surfaces. Reduce Transparency switches to a solid background.
@@ -8,7 +10,7 @@
 - Keep the existing shared reader, reporting service, aliases, recaps, handoff replay and iPad station. New viewers cannot rename, report or manage devices.
 - Use a fading stroke on the existing route in live view and replay. Repeated events share one highlight. Local activity tints the fixed bevel. Status glyphs transition with the text.
 - Download a separate Linux server archive with a restricted file list. Back up first and keep the original data directory. See [Pairing](docs/Pairing.md) before upgrading.
-- Apple bundles report version 3.0.0, build 14. The simulator archive is for Apple Silicon. Physical devices require development signing.
+- Apple bundles report version 3.0.0, build 15. The simulator archive is for Apple Silicon. Physical devices require development signing.
 
 ## 2.6.0
 

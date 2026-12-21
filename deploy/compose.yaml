@@ -1,7 +1,7 @@
 name: flowscope
 services:
   hub:
-    image: flowscope-hub:3.0.0-preview.1
+    image: flowscope-hub:3.0.0
     build: .
     restart: unless-stopped
     network_mode: host

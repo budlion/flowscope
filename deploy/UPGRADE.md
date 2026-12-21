@@ -2,9 +2,9 @@
 
 先在测试机使用一份隔离的合成数据验证。此包使用专用 Linux 主机、Docker Compose v2、UID 10001 和主机网络。保留原配置、数据卷和反向代理，不能把已运行的目录整体打包或覆盖。
 
-1. 对 2.x 的单机包，先在原目录运行 sudo sh hub backup。将备份另存到可信位置。记下之前的镜像标签和启动参数，并保留旧镜像可回退。
-2. 将本包解压到单独目录执行 sudo docker build -t flowscope-hub:3.0.0-preview.1 . 。在原目录只修改 hub 的镜像标签，不更改 state、.env、代理配置与启动参数。确认容器没有绑定旧源码覆盖镜像内容。使用外部编排的实例请在原编排中更新镜像。
-3. 对原单机包，仍在原目录执行 sudo sh hub start。确认服务正常并核对已有设备。不要再次执行 init。执行 sudo docker compose exec -T hub python3 -I -B /app/fs_server.py pairing-owner --web-origin https://sync.example.org 。使用真实的公开 HTTPS 地址。将生成的管理文件交给可信管理员，详见 Pairing.zh-CN.md。
+1. 从 2.x 或 3.0 Preview 1 升级时，先在原目录运行 sudo sh hub backup。将备份另存到可信位置。记下之前的镜像标签和启动参数，并保留旧镜像可回退。
+2. 将本包解压到单独目录执行 sudo docker build -t flowscope-hub:3.0.0 . 。在原目录只修改 hub 的镜像标签，不更改 state、.env、代理配置与启动参数。确认容器没有绑定旧源码覆盖镜像内容。使用外部编排的实例请在原编排中更新镜像。
+3. 对原单机包，仍在原目录执行 sudo sh hub start。确认服务正常并核对已有设备。不要再次执行 init。已有管理端的用户保留配对和管理凭据，跳过签发。仅首次启用配对时执行 sudo docker compose exec -T hub python3 -I -B /app/fs_server.py pairing-owner --web-origin https://sync.example.org 。使用真实的公开 HTTPS 地址。将生成的管理文件交给可信管理员，详见 Pairing.zh-CN.md。
 4. 回退时改回原镜像并按原配置重新启动。不要把旧备份无条件覆盖到已有数据库。
 
 全新部署可在此目录运行 sudo sh hub init laptop 和 sudo sh hub start。先通过 SSH 隧道验证服务。使用 HTTPS 时先配置域名到本机，在 .env 中写入 FLOW_HOST=sync.example.org（请替换）再运行 sudo sh hub start。仅向公网开放代理的 80、443，限制 SSH 来源，勿开放 8768。用 sudo sh hub pairing-owner --web-origin https://sync.example.org 创建管理凭据。
@@ -13,4 +13,4 @@
 
 For a fresh Linux installation, unpack the archive, change to FlowScope-Server, run `sudo sh hub init laptop` once and start with `sudo sh hub start`. Use the included proxy only when the server has its own public hostname. Set `FLOW_HOST=sync.example.org` in .env with your real domain before starting. When using an existing reverse proxy, preserve its public origin and routing. See Pairing.md.
 
-For an existing service, back up the live database first with the previous hub helper. Keep the existing volume, proxy and options, including the public origin. Build the new image from the unpacked directory, update only the hub image reference in your existing Compose project and recreate that service. Never run init again. In the original directory use `sudo docker compose exec -T hub python3 -I -B /app/fs_server.py pairing-owner --web-origin https://sync.example.org` with your exact domain to issue a management file. Transfer this private file to the management device. Rolling back uses the previous image and retains the latest data and revocations.
+For an existing service, back up the live database first with the previous hub helper. Keep the existing volume, proxy and options, including the public origin. Build the new image from the unpacked directory, update only the hub image reference in your existing Compose project and recreate that service. Never run init again. Keep existing management keys and paired devices when upgrading from Preview 1. For first-time enrollment only, in the original directory use `sudo docker compose exec -T hub python3 -I -B /app/fs_server.py pairing-owner --web-origin https://sync.example.org` with your exact domain to issue a management file. Transfer this private file to the management device. Rolling back uses the previous image and retains the latest data and revocations.
