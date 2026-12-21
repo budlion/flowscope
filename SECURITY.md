@@ -12,3 +12,7 @@ The current 2.x release line receives fixes. There is no guaranteed response tim
 - The parser excludes raw reasoning and tool-output records. It clips text and masks some common secret formats. These precautions cannot remove every secret, filename or personal detail. Logs are untrusted text and may contain misleading instructions.
 - SSH mode brings remote session data to the local viewer. MCP hosts may process data outside your device according to their own settings.
 - Mac downloads are ad hoc signed, not Apple notarized. Verify the release checksums. If you need a locally built binary, follow CONTRIBUTING.md.
+
+## Optional synchronization
+
+Reporting requires explicit configuration and startup. The default payload contains pseudonymous identifiers, topology, counts, timing and activity metadata. Enabling content adds task titles and event text that may be sensitive. Device credentials are write-only for a single device. Reader credentials cover all published devices, including when used for the hosted Web interface. Use a separate instance per trust boundary. The database, pending snapshot and exported credentials require private storage. See [setup and revocation](docs/Sync.md) before sharing access.

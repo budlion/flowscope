@@ -1,0 +1,89 @@
+"""FlowScope command line. Server and reporter require explicit opt-in."""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fs_sync as sync
+
+
+def setup(action, args):
+    p = argparse.ArgumentParser(prog='flowscope '+action)
+    if action == 'client':
+        p.add_argument('mode', choices=[*sync.MODES,'status'])
+        p.add_argument('--reader', type=Path, help='Import the reader credential JSON')
+        p.add_argument('--this-device', help='Device ID of this machine on the server')
+    else:
+        p.add_argument('reporter', type=Path, help='Import reporter-DEVICE.json')
+        p.add_argument('--project', action='append', type=Path)
+        p.add_argument('--include-content', action='store_true')
+    p.add_argument('--url', help='Override origin for the imported credential')
+    opts = p.parse_args(args)
+    if action=='client' and opts.mode in ('status','local','ssh'):
+        if opts.mode=='status':
+            path = sync.config_dir()/'client.json'
+            print(sync.load_config('client')['mode'] if path.exists() else 'default (local or SSH)')
+        else:
+            sync.write_config('client',dict(mode=opts.mode))
+            print('Client: '+opts.mode)
+        return 0
+    name = 'reader' if action=='client' else 'reporter'
+    source = getattr(opts, name)
+    cfg = json.loads(source.read_bytes()) if source else sync.load_config(name)
+    if not isinstance(cfg,dict) or (name=='reader' and 'device' in cfg):
+        p.error('Use the correct reader or reporter credential file')
+    if opts.url:
+        cfg['url'] = opts.url
+    sync.validate(name,cfg)
+    if name=='reader':
+        client = sync.validate('client',dict(mode=opts.mode,this_device=opts.this_device or ''))
+        sync.write_config(name, cfg)
+        sync.write_config('client', client)
+        print('Client: '+opts.mode+' (restart open viewers)')
+    else:
+        clean = {k:cfg[k] for k in ('device','url','token')}
+        if opts.project:
+            clean['projects']=[str(path.resolve()) for path in opts.project]
+        clean['include_content']=opts.include_content
+        sync.write_config(name, clean)
+        print('Reporter configured. '+('Includes content.' if opts.include_content else 'Metadata only.'))
+    return 0
+
+
+def main(args):
+    if not args or args[0] in ('--help','-h'):
+        print('flowscope {server,configure,service,report,client,web} ...\n'
+              '  server init|add-device|serve    Manage a private sync server and hosted Web UI\n'
+              '  server rotate-reader|revoke-device   Revoke access\n'
+              '  configure reporter-ID.json     Set up reporting (off until started)\n'
+              '  service start|enable --now     Manage a user background job\n'
+              '  report [--once]                Run in the foreground\n'
+              '  client local|server|hybrid|ssh     Select sources for all viewers\n'
+              '  web                            Open the local Web viewer')
+        return 0
+    cmd, rest = args[0], args[1:]
+    if cmd in ('client','configure'):
+        return setup(cmd,rest)
+    if cmd == 'service':
+        import fs_service as module
+    elif cmd == 'server':
+        import fs_server as module
+    elif cmd == 'report':
+        import fs_reporter as module
+    elif cmd == 'web':
+        import monitor
+        return monitor.run()
+    else:
+        raise ValueError('Unknown command. Try flowscope --help')
+    return module.main(rest)
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (OSError, ValueError) as err:
+        print('FlowScope:',err,file=sys.stderr)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        sys.exit(130)

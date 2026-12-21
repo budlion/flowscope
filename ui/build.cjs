@@ -24,7 +24,9 @@ const page = fs
   .replace("/*CONSOLE_JS*/", () => fs.readFileSync("console.js", "utf8"))
   .replace("/*ENGINE*/", () => lib)
   .replace("/*GRAPH*/", () => fs.readFileSync("graph.js", "utf8"))
+  .replace("/*HIVE*/", () => fs.readFileSync("overview.js", "utf8"))
+  .replace("/*WORKSPACE*/", () => fs.readFileSync("workspace.js", "utf8"))
   .replace("/*FLOW*/", () => fs.readFileSync("flow.js", "utf8"));
 fs.writeFileSync("../src/index.html", page);
-for (const f of ["monitor.py", "index.html", "bridge.js"])
+for (const f of ["monitor.py", "fs_sync.py", "index.html", "bridge.js"])
   fs.copyFileSync("../src/" + f, "../plugins/flowscope/" + f);

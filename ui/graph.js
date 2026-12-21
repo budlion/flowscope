@@ -100,7 +100,7 @@ function projectGraph(
     depth = 0;
   function visit(a) {
     depth = Math.max(depth, a.depth);
-    if (!a.children.length) a.y = row++ * 240;
+    if (!a.children.length) a.y = row++ * 192;
     else {
       a.children.forEach(visit);
       a.y = (a.children[0].y + a.children.at(-1).y) / 2;
@@ -108,8 +108,8 @@ function projectGraph(
   }
   roots.forEach(visit);
   for (const a of visible.values()) {
-    a.x = (a.depth - depth / 2) * 340;
-    a.y -= (row - 1) * 120;
+    a.x = (a.depth - depth / 2) * 266;
+    a.y -= (row - 1) * 96;
   }
   const hive =
     roots.length === 1 && visible.size <= 19 ? packHive(roots[0]) : null;
@@ -147,8 +147,8 @@ function projectGraph(
     representative,
     edges: [...pairs.values()],
     hive: !!hive,
-    w: hive?.w ?? depth * 340 + 344,
-    h: hive?.h ?? row * 240 + (bypass ? 170 : 34),
+    w: hive?.w ?? depth * 266 + 270,
+    h: hive?.h ?? row * 192 + (bypass ? 170 : 34),
   };
 }
 // Diff as a multiset so late arrivals and repeated identical records work.
@@ -187,6 +187,7 @@ function packHive(root) {
     [3, 4, 5, 1, 2],
     [3, 4, 5, 0, 1, 2],
   ];
+  const radius2 = ({ q, r }) => q * q + q * r + r * r;
   const queue = [{ node: root, q: 0, r: 0 }],
     used = new Set(["0,0"]);
   for (const { node, q, r } of queue) {
@@ -197,7 +198,8 @@ function packHive(root) {
       .sort((a, b) =>
         node === root
           ? 0
-          : Math.abs(a.r) - Math.abs(b.r) ||
+          : radius2(a) - radius2(b) ||
+            Math.abs(a.r) - Math.abs(b.r) ||
             Math.abs(a.q + a.r / 2) - Math.abs(b.q + b.r / 2),
       );
     if (node.children.length > choices.length) return null;
@@ -207,7 +209,7 @@ function packHive(root) {
       queue.push({ ...pos, node: child });
     });
   }
-  const pitch = 228;
+  const pitch = 188;
   const xs = queue.map(({ q, r }) => (q + r / 2) * pitch),
     ys = queue.map(({ r }) => r * (pitch / 2) * Math.sqrt(3));
   const l = Math.min(...xs),

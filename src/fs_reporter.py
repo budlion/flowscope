@@ -1,0 +1,254 @@
+"""Opt-in FlowScope reporter. Only the latest bounded snapshot is queued."""
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import sys
+import time
+
+import monitor
+from fs_sync import DEVICE, config_dir, exchange, load_config, task_id, write_config
+
+
+MAX_ROWS = 20
+MAX_NODES = 128
+MAX_EVENTS = 300
+MAX_BYTES = 2 * 1024 * 1024
+MAX_SEQ = (1 << 63) - 1
+HEARTBEAT = 15
+STATES = {'运行中', '完成', '静默', '失败', '中断', '未知'}
+KINDS = {'启动', '任务', '派工', '消息', '回传', '工具', '进展', '发送请求', '完成', '失败', '中断'}
+TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
+                       r"(?:[.][0-9]{1,12})?(?:[Zz]|[+-][0-9]{2}:?[0-9]{2})?")
+
+
+def encoded(value):
+    return json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
+
+
+def stamp(value):
+    # Timestamps come from logs, so even these must not pass through arbitrary text.
+    if isinstance(value, str) and TIMESTAMP.fullmatch(value):
+        return value
+    return ""
+
+
+def content(value):
+    return monitor.clip(str(value)).encode("utf-8", "replace").decode()
+
+
+def project_paths(paths):
+    if not isinstance(paths, list) or not paths or any(
+            not isinstance(p, str) or not os.path.isabs(p) for p in paths):
+        raise ValueError("Expected a nonempty list of absolute project paths")
+    return {os.path.normpath(p) for p in paths}
+
+
+def task_snapshot(row, detail, include_content, budget):
+    """Project an allowlist of fields. Labels do not depend on discovery order."""
+    uid = task_id(row["id"])
+    project = '项目 ' + task_id(row['cwd'])[:8] if row["cwd"] else '未标注项目'
+    aliases = {'': '', '/root': '/root'}
+
+    def alias(path):
+        if path not in aliases:
+            if not isinstance(path, str) or len(path) > 4096 or path.count('/') > 64:
+                raise ValueError("Invalid agent path")
+            parts = path.split('/')
+            root = path.startswith('/root/')
+            prefix = '/root' if root else ''
+            names = []
+            for part in (parts[2:] if root else parts):
+                prefix += '/' + part
+                names.append("agent-" + task_id(uid + prefix)[:12])
+            aliases[path] = ('/root/' if root else '') + '/'.join(names)
+        return aliases[path]
+
+    out = dict(id=uid, runtime=row['runtime'], project=project, cwd=project,
+               title=content(row['title']) if include_content else '任务 ' + uid[:8],
+               start=stamp(row['start']), last=stamp(row['last']),
+               count=row['count'], active=row['active'], truncated=False)
+    nodes, events = [], []
+    data = dict(nodes=nodes, events=events)
+    # Leave room for array separators, the detail key and the truncation label.
+    left = budget - len(encoded(out)) - len(encoded(data)) - 128
+    for node in detail['nodes'][:MAX_NODES]:
+        if node['path'] != '/root' and not node['path'].startswith('/root/'):
+            continue
+        state = node['state'] if node['state'] in STATES else '未知'
+        item = dict(path=alias(node['path']), nick='', model='', state=state,
+                    last=stamp(node['last']), start=stamp(node['start']), tools=node['tools'])
+        # Only public, generic role names may cross the metadata-only boundary.
+        if node.get("role") in ("worker", "explorer", "reviewer", "general-purpose", "default"):
+            item["role"] = node["role"]
+        left -= len(encoded(item)) + 1
+        if left < 0:
+            break
+        nodes.append(item)
+    if not nodes:
+        return None
+
+    for event in reversed(detail['events'][-MAX_EVENTS:]):
+        kind = event['kind'] if event['kind'] in KINDS else '未知'
+        item = dict(time=stamp(event['time']), kind=kind,
+                    src=alias(event['src']), dst=alias(event['dst']),
+                    text=content(event['text']) if include_content else '正文未同步')
+        for key in ('context', 'limit'):
+            if type(event.get(key)) is int and 0 <= event[key] <= MAX_SEQ:
+                item[key] = event[key]
+        left -= len(encoded(item)) + 1
+        if left < 0:
+            break
+        events.append(item)
+    events.reverse()
+    if len(nodes) < len(detail['nodes']) or len(events) < len(detail['events']):
+        out['truncated'] = True
+        out['title'] += ' · 节选'
+    return out, data
+
+
+def snapshot(store, device, projects, include_content):
+    result = dict(device=device, rows=[], details={})
+    left = MAX_BYTES - 256
+    eligible = 0
+    for row in store.rows:
+        if projects is not None and os.path.normpath(row["cwd"]) not in projects:
+            continue
+        eligible += 1
+        if len(result["rows"]) >= MAX_ROWS or left < 2048:
+            continue
+        try:
+            task = task_snapshot(row, store.detail(row["id"]), include_content,
+                                 min(384 * 1024, left))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            # A malformed task should not prevent others from reporting.
+            continue
+        if task is None:
+            continue
+        entry, data = task
+        result['rows'].append(entry)
+        result['details'][entry['id']] = data
+        left -= len(encoded(entry)) + len(encoded(data)) + len(entry['id']) + 8
+    return result, eligible - len(result['rows'])
+
+
+class Reporter:
+    def __init__(self, config, include_content=False, projects=None):
+        self.config = dict(config)
+        device = config['device']
+        if not isinstance(device, str) or not DEVICE.fullmatch(device):
+            raise ValueError("Invalid device")
+        if type(config.get("include_content", False)) is not bool:
+            raise ValueError("include_content must be boolean")
+        self.include_content = include_content or config.get("include_content", False)
+        self.projects = project_paths(config['projects']) if 'projects' in config else None
+        if projects is not None:
+            requested = project_paths(projects)
+            self.projects = requested if self.projects is None else requested & self.projects
+            if not self.projects:
+                raise ValueError("Requested projects outside configured scope")
+        self.path = config_dir() / "reporter-state.json"
+        self.state = dict(device=device, seq=0, last_success=None, pending=None, omitted=0)
+        if self.path.exists():
+            if self.path.stat().st_size > 4 * MAX_BYTES:
+                raise ValueError("Oversized reporter state")
+            old = json.loads(self.path.read_bytes())
+            if old['device'] == device:
+                if type(old['seq']) is not int or not 1 <= old['seq'] <= MAX_SEQ:
+                    raise ValueError("Invalid sequence")
+                self.state = old
+        self.store = monitor.Store()
+        self.current = None
+        self.revision = None
+        self.retry_at = self.heartbeat_at = 0
+        self.backoff = 1
+
+    def reserve(self, after):
+        if type(after) is not int or not 0 <= after < MAX_SEQ:
+            raise ValueError("Invalid sequence")
+        seq = after + 1
+        self.state.update(seq=seq, pending=dict(self.current, seq=seq))
+        write_config('reporter-state', self.state)
+
+    def send(self, now):
+        for _ in range(2):
+            # Reconfiguration must not keep a running process on an old policy.
+            if load_config('reporter') != self.config:
+                raise ValueError("Reporter configuration changed. Restart the reporter.")
+            try:
+                status, body, _etag = exchange(self.config, self.state['pending'])
+            except (OSError, ValueError):
+                break
+            if not isinstance(body, dict) or type(body.get('seq')) is not int:
+                break
+            if status == 409 and self.state['seq'] <= body['seq'] < MAX_SEQ:
+                self.reserve(body['seq'])
+                continue
+            if status == 200 and body['seq'] == self.state['seq']:
+                self.state.update(pending=None, last_success=int(time.time()))
+                write_config('reporter-state', self.state)
+                self.heartbeat_at = now + HEARTBEAT
+                self.backoff = 1
+                return True
+            break
+        self.retry_at = now + self.backoff
+        self.backoff = min(30, self.backoff * 2)
+        return False
+
+    def tick(self, now):
+        self.store.scan()
+        if self.store.rev != self.revision:
+            latest, omitted = snapshot(self.store, self.config['device'],
+                                       self.projects, self.include_content)
+            self.state['omitted'] = omitted
+            if latest != self.current:
+                self.current = latest
+                # Always rebuild from the current privacy scope before retrying.
+                # A different snapshot supersedes the old one, even on restart.
+                candidate = dict(latest, seq=self.state['seq'])
+                if candidate == self.state['pending']:
+                    self.state['pending'] = candidate
+                else:
+                    self.reserve(self.state['seq'])
+            self.revision = self.store.rev
+        if not self.state['pending'] and now >= self.heartbeat_at:
+            self.reserve(self.state['seq'])
+        if self.state['pending'] and now >= self.retry_at:
+            return self.send(now)
+        return None
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="flowscope report")
+    parser.add_argument('--once', action='store_true', help="send one snapshot and exit")
+    parser.add_argument('--project', action='append', help="exact absolute working directory (repeatable)")
+    parser.add_argument('--include-content', action='store_true',
+                        help="also send titles and event text, which may contain private information")
+    args = parser.parse_args(argv)
+    try:
+        config = load_config("reporter")
+        fd = os.open(config_dir() / "reporter.lock", os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'w') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print("A reporter is already running.", file=sys.stderr)
+                return 2
+            reporter = Reporter(config, args.include_content, args.project)
+            previous = None
+            while True:
+                result = reporter.tick(time.monotonic())
+                if result is not None and result != previous:
+                    message = "Snapshot accepted." if result else "Upload failed. Latest snapshot queued."
+                    print(message, file=sys.stderr, flush=True)
+                    previous = result
+                if args.once:
+                    return 0 if result else 1
+                time.sleep(1)
+    except KeyboardInterrupt:
+        return 0
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        print("Cannot report. Check reporter.json, log data and local state permissions. Restart after changes.", file=sys.stderr)
+        return 2

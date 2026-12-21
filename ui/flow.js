@@ -1,17 +1,31 @@
 const { bezierPoint } = use("draw-edges");
-const $ = (x) => document.getElementById(x),
+const $ = (x) => scope.getElementById(x),
   ctx = $("space").getContext("2d"),
   esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 const clock = (s) => new Date(s).toTimeString().slice(0, 8),
   date = (s) => new Date(s).toLocaleString("sv-SE").slice(0, 19),
-  name = (p) => (p === "/root" ? "主 Agent" : p.split("/").pop()),
+  name = (p) =>
+    p.endsWith("/root")
+      ? "主 Agent"
+      : p
+          .split("/")
+          .pop()
+          .replace(/^agent-([a-f0-9]{6})[a-f0-9]{6}$/, "Agent · $1"),
   icon = (d) => '<svg viewBox="0 0 20 20"><path d="' + d + '"/></svg>';
 const cyan = "#3588b6",
   purple = "#9269c3",
   mint = "#15876f",
   gold = "#c77b2d",
   pink = "#dc5379";
+const stateColors = {
+  运行中: mint,
+  完成: cyan,
+  失败: pink,
+  中断: "#b56a32",
+  静默: "#7d8497",
+  待同步: "#ac8144",
+};
 const color = (e) =>
   e.dst
     ? e.kind === "回传"
@@ -24,12 +38,13 @@ const color = (e) =>
       : e.kind === "失败"
         ? pink
         : mint;
-document
+scope
   .querySelectorAll("[data-icon]")
   .forEach((b) => (b.innerHTML = icon(b.dataset.icon)));
+let syncInfo = null;
 let pending = null,
   rows = [],
-  id = "",
+  id = initialKey,
   rev = 0,
   nodes = [],
   events = [],
@@ -44,7 +59,7 @@ let pending = null,
   selected = null,
   hover = "",
   showTools = true;
-let width = 0,
+let width = board.clientWidth,
   height = 0,
   ox = 0,
   oy = 0,
@@ -57,7 +72,52 @@ let width = 0,
   edges = [],
   hits = [],
   busy = false;
-const small = () => innerWidth <= 840;
+const small = () => width <= 840;
+function reveal(element, offset = 7) {
+  if (reduced.matches || !element.animate) return;
+  element.getAnimations().forEach((a) => a.cancel());
+  element.animate(
+    [
+      { opacity: 0.28, transform: "translateY(" + offset + "px)" },
+      { opacity: 1, transform: "translateY(0)" },
+    ],
+    { duration: 215, easing: "cubic-bezier(.2,.7,.25,1)" },
+  );
+}
+function machine(r) {
+  return r?.origin === "server"
+    ? "服务器 · " + r.deviceLabel + (r.stale ? " · 上次快照" : "")
+    : r?.deviceLabel || $("source").textContent;
+}
+function machineKey(r) {
+  return r.origin === "server" ? "remote:" + r.device : "local";
+}
+function refreshStatus() {
+  const stale = syncInfo && syncInfo.state !== "已同步";
+  $("status").textContent = window.demo
+    ? "演示"
+    : syncInfo
+      ? (syncInfo.mode === "hybrid" ? "混合" : "服务器") +
+        " · " +
+        syncInfo.state
+      : macHost && $("source").textContent.includes("本地")
+        ? "本机已连接"
+        : "已连接";
+  $("status").style.color = window.demo || stale ? gold : mint;
+}
+$("swarm").onclick = () => {
+  if (!overview()) choose("@all:" + id);
+  else homeView();
+};
+$("single").onclick = () => {
+  if (overview())
+    choose(
+      groups.get(currentGroup)?.row.id ||
+        [...groups.values()][0]?.row.id ||
+        rows[0]?.id ||
+        "",
+    );
+};
 $("dock").hidden = small();
 // All world coordinates are CSS pixels. Only the backing store uses device pixels.
 function centerOn(path) {
@@ -80,19 +140,66 @@ function camera() {
   // Initially center the graph, unless that would put the root off screen.
   const anchor =
     agents.get(anchorPath) ||
-    (root &&
+    ((!overview() || w < 970 || (root && Math.abs(root.x) > w / 2 - 75)) &&
+    root &&
     (Math.abs(root.x) + 100 > w / 2 || Math.abs(root.y) + 200 > height / 2)
       ? root
       : null);
   ox = w / 2 + dx - (anchor?.x ?? 0);
-  oy = height / 2 + dy - (anchor?.y ?? 0);
+  oy =
+    height / 2 +
+    dy -
+    (anchor?.y ?? 0) -
+    (macHost && overview() && !anchor ? 22 : 0);
+  if (glideState) {
+    glideState.tx = ox;
+    glideState.ty = oy;
+    stepGlide(performance.now());
+  }
   $("legend").style.right = side + 22 + "px";
   $("toggle").classList.toggle("on", !$("dock").hidden);
 }
+let glideState = null;
+function glide(change) {
+  const x = ox,
+    y = oy;
+  glideState = null;
+  change();
+  const distance = Math.hypot(ox - x, oy - y);
+  if (reduced.matches || !agents.size || distance < 1) return;
+  if (distance > Math.max(width, height) * 2) {
+    reveal(cv);
+    return;
+  }
+  glideState = { x, y, tx: ox, ty: oy, start: performance.now() };
+  ox = x;
+  oy = y;
+  invalidate();
+}
+function stopGlide() {
+  if (glideState) {
+    dx += ox - glideState.tx;
+    dy += oy - glideState.ty;
+    glideState = null;
+  }
+}
+function stepGlide(ts) {
+  const g = glideState;
+  if (!g) return;
+  const f = 1 - Math.pow(1 - Math.max(0, Math.min(1, (ts - g.start) / 255)), 3);
+  ox = g.x + (g.tx - g.x) * f;
+  oy = g.y + (g.ty - g.y) * f;
+  if (f === 1) {
+    glideState = null;
+    invalidate();
+  }
+}
 let pixelRatio = 1;
 function resize() {
-  width = innerWidth;
-  height = innerHeight;
+  glideState = null;
+  width = board.clientWidth;
+  height = board.clientHeight;
+  if (!width || !height) return;
   const native = devicePixelRatio || 1;
   const d = Math.max(
     native,
@@ -110,8 +217,10 @@ function resize() {
   timeline();
 }
 function toggle(v) {
+  if ($("dock").hidden === v) return;
   $("dock").hidden = v;
-  camera();
+  if (!v) reveal($("dock"));
+  glide(camera);
 }
 $("toggle").onclick = () => {
   $("dock").dataset.explicit = "yes";
@@ -121,6 +230,7 @@ $("task").onclick = () => {
   $("chooser").hidden = !$("chooser").hidden;
   if (!$("chooser").hidden) {
     list();
+    reveal($("chooser"), -6);
     $("search").focus();
   }
 };
@@ -131,11 +241,12 @@ function list() {
   const q = $("search").value.toLowerCase(),
     rs = rows.filter(
       (r) =>
+        (!$("machine").value || machineKey(r) === $("machine").value) &&
         ($("runtime").value === "all" ||
           $("runtime").value === (r.runtime || "codex")) &&
         ($("project").value === "all" || r.cwd === $("project").value) &&
         (!$("multi").checked || r.count > 1) &&
-        (r.title + r.project + r.cwd).toLowerCase().includes(q),
+        (r.title + r.project + r.cwd + machine(r)).toLowerCase().includes(q),
     );
   $("tasks").innerHTML =
     rs
@@ -147,6 +258,8 @@ function list() {
           esc(r.title) +
           '</b><small class="cut">' +
           source(r) +
+          " · " +
+          esc(machine(r)) +
           " · " +
           date(r.start).slice(5, 16) +
           "　" +
@@ -161,14 +274,23 @@ function list() {
     .forEach((b, i) => (b.onclick = () => choose(rs[i].id)));
   return rs;
 }
-for (let key of ["runtime", "multi", "project", "search"])
+for (let key of ["machine", "runtime", "multi", "project", "search"])
   $(key).oninput = list;
 function choose(v) {
+  if (v === id && rev) {
+    $("chooser").hidden = true;
+    return;
+  }
+  const wasOverview = overview();
+  glideState = null;
   folded.clear();
   packets = [];
   pendingSeek = null;
   pending = null;
   id = v;
+  switchMode(wasOverview);
+  textFrames.clear();
+  textUntil = 0;
   rev = 0;
   events = [];
   nodes = [];
@@ -182,14 +304,20 @@ function choose(v) {
   update();
   poll();
 }
+function embedded(key) {
+  return readFromHost(key, pending?.rev ?? rev);
+}
 function localRead(key) {
-  return fetch("?" + key, {
+  if (window.demoRead) return window.demoRead(key);
+  return fetch("?" + encodeURIComponent(key), {
+    signal,
     headers: rev ? { "If-None-Match": '"' + (pending?.rev ?? rev) + '"' } : {},
   });
 }
 // A normal poll appends to an unchanged prefix. Keep existing row identities
 // and index only the suffix. Late inserts and corrections take the full path.
 function acceptSnapshot(d) {
+  if (overview()) acceptGroups(d);
   const next = d.events;
   let shared = 0;
   while (shared < events.length && shared < next.length) {
@@ -219,26 +347,83 @@ function acceptSnapshot(d) {
     events = next;
   }
   rows = d.rows;
+  syncInfo = d.sync || null;
+  refreshStatus();
   nodes = d.nodes;
   rev = d.rev;
 }
 async function poll() {
-  if (busy) return;
+  if (busy || signal.aborted) return;
   let key = id;
   busy = true;
   try {
     let r = await /*READ*/ localRead(key);
+    if (board.dataset.hosted && [401, 403].includes(r.status)) {
+      location.replace("/");
+      return;
+    }
     if (!r.ok && r.status !== 304) throw Error();
-    $("status").textContent = window.demo ? "演示" : "已连接";
-    $("status").style.color = window.demo ? gold : mint;
-    if (key !== id || r.status === 304) return;
-    const d = await r.json();
+    if (signal.aborted) return;
+    refreshStatus();
     if (key !== id) return;
+    if (r.status === 304) {
+      if (
+        cursor === null &&
+        !window.demo &&
+        [...agents.values()].some(
+          (n) =>
+            n.status === "运行中" && Date.now() - Date.parse(n.last) > 300000,
+        )
+      )
+        update();
+      return;
+    }
+    const d = await r.json();
+    if (key === id && d.sync) {
+      syncInfo = d.sync;
+      refreshStatus();
+    }
+    if (key !== id || signal.aborted) return;
+    if (
+      cursor !== null &&
+      (d.sync?.state === "查看权限失效" ||
+        !d.rows.some((row) => row.id === id)) &&
+      (overview()
+        ? d.sync?.state === "查看权限失效" ||
+          [...groups.values()].some(
+            (g) => !d.rows.some((r) => r.id === g.row.id),
+          )
+        : rows.find((r) => r.id === id)?.origin === "server")
+    ) {
+      pending = null;
+      cursor = null;
+      playing = false;
+      packets = [];
+    }
     if (cursor !== null) {
       pending = d;
       return;
     }
+    const entering = !rev && key;
     acceptSnapshot(d);
+    if (entering) {
+      reveal(cv);
+      reveal($("title"));
+    }
+    const machines = new Map(
+      rows.map((r) => [
+        machineKey(r),
+        r.origin === "server" ? r.deviceLabel + " · " + r.device : "本机",
+      ]),
+    );
+    const sourcePicker = $("machine"),
+      prior = sourcePicker.value;
+    sourcePicker.replaceChildren(
+      new Option("全部设备", ""),
+      ...[...machines].map(([k, v]) => new Option(v, k)),
+    );
+    sourcePicker.value = machines.has(prior) ? prior : "";
+    sourcePicker.hidden = machines.size < 2;
     const picker = $("project"),
       previous = picker.value;
     const dirs = [...new Set(rows.map((r) => r.cwd).filter(Boolean))].sort();
@@ -256,16 +441,19 @@ async function poll() {
     picker.value = dirs.includes(previous) ? previous : "all";
     if (
       nodes.length > 5 &&
-      innerWidth < 1280 &&
+      width < 1280 &&
       $("dock").dataset.explicit !== "yes"
     )
       toggle(true);
-    if (!key || !rows.some((r) => r.id === key)) {
+    if (!overview() && (!key || !rows.some((r) => r.id === key))) {
       const rs = list(),
         target =
-          rows.find((r) => r.id === location.hash.slice(1)) || rs[0] || rows[0];
-      if (target) {
-        busy = false;
+          rows.find(
+            (r) => encodeURIComponent(r.id) === location.hash.slice(1),
+          ) ||
+          rs[0] ||
+          rows[0];
+      if (target && target.id !== key) {
         choose(target.id);
         return;
       }
@@ -273,17 +461,18 @@ async function poll() {
     if (!$("chooser").hidden) list();
     update();
   } catch (err) {
+    if (signal.aborted) return;
     $("status").textContent = "连接中断";
     $("status").style.color = pink;
     console.warn(err);
   } finally {
     busy = false;
-    if (key !== id && !rev) setTimeout(poll, 50);
+    if (!signal.aborted && key !== id && !rev) queueMicrotask(poll);
   }
 }
-function startLocal() {
+function start() {
   poll();
-  setInterval(poll, 1100);
+  if (!window.demo) interval(poll, window !== parent ? 2500 : 1100);
 }
 let lastFrame = 0,
   prev = 0,
@@ -300,11 +489,16 @@ function flushSeek() {
   }
 }
 function frame(ts) {
+  if (signal.aborted) return;
+  stepGlide(ts);
   if (pixelRatio !== (devicePixelRatio || 1)) resize();
   flushSeek();
   const running = cursor === null || playing;
-  if (running && !document.hidden && !reduced.matches)
-    motion += Math.min(90, ts - (lastFrame || ts));
+  const elapsed = Math.max(0, Math.min(75, ts - (lastFrame || ts)));
+  if (!document.hidden && !reduced.matches) {
+    if (running) motion += elapsed;
+    layoutTime += elapsed;
+  }
   lastFrame = ts;
   if (
     window.demo &&
@@ -317,15 +511,26 @@ function frame(ts) {
       .get("")
       .通信.slice(-10)
       .map((i) => events[i]);
-    if (demo.length) animateEvents([demo[demoIndex++ % demo.length]]);
+    if (demo.length) {
+      const item = demo[demoIndex++ % demo.length];
+      animateEvents([item]);
+      if (overview()) {
+        const g = groups.get(item.cluster);
+        if (g) g.latest = item;
+        updateGroups(item);
+      }
+    }
     lastDemo = motion;
   }
   const rate =
     ts < dirtyUntil ||
-    (running && !reduced.matches && (packets.length || motion < layoutUntil))
+    glideState ||
+    (!reduced.matches &&
+      ((running && (packets.length || motion < textUntil)) ||
+        layoutTime < layoutUntil))
       ? 0
       : running && !reduced.matches && nodes.some((a) => a.state === "运行中")
-        ? 48
+        ? 32
         : 1000;
   if (!document.hidden && ts - prev >= rate) {
     prev = ts;
@@ -343,8 +548,8 @@ for (const event of [
   "resize",
   "click",
 ])
-  window.addEventListener(event, invalidate, { passive: true });
-document.addEventListener("visibilitychange", invalidate);
+  on(board, event, invalidate, { passive: true });
+on(document, "visibilitychange", invalidate);
 let barData,
   barBins = 0;
 function timeline() {
@@ -433,20 +638,23 @@ let feedState = {},
 function feed() {
   const list = historyIndex.paths.get(focusId)?.[panel] || [];
   const count = before(list, endIndex);
+  const focus = agents.get(focusId);
+  const note = focus ? roleOf(focus) + " · " + focus.status : "";
   if (
     feedState.list === list &&
     feedState.count === count &&
+    feedState.note === note &&
     feedState.limit === limit &&
     feedState.selected === selected
   )
     return;
-  feedState = { list, count, limit, selected };
-  document
+  feedState = { list, count, limit, selected, note };
+  scope
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("on", b.textContent === panel));
   $("context").innerHTML =
     '<span class="cut">' +
-    esc(focusId ? name(focusId) : "全部节点") +
+    esc(focusId ? name(focusId) + (note ? " · " + note : "") : "全部节点") +
     " · " +
     count +
     ' 条</span><span class="space"></span>' +
@@ -472,7 +680,7 @@ function feed() {
   if (
     cursor !== null &&
     !selected &&
-    (playing || document.activeElement === $("tick"))
+    (playing || scope.activeElement === $("tick"))
   )
     container.scrollTop = 0;
   const pool = new Map();
@@ -492,7 +700,9 @@ function feed() {
       row.innerHTML =
         '<summary><div class="row"><b></b><span class="space"></span><time></time></div><p></p></summary><pre></pre><button>定位到此刻 ↗</button>';
       row.querySelector("b").textContent =
-        name(e.src) + (e.dst ? " → " + name(e.dst) : " · " + e.kind);
+        (e.cluster ? groups.get(e.cluster)?.letter + " · " : "") +
+        name(e.src) +
+        (e.dst ? " → " + name(e.dst) : " · " + e.kind);
       row.querySelector("time").textContent = clock(e.time);
       row.querySelector("p").textContent = String(e.text ?? "").slice(0, 240);
       row.querySelector("summary").onclick = () => {
@@ -500,7 +710,10 @@ function feed() {
         if (!row.open) row.querySelector("pre").textContent = e.text;
         invalidate();
       };
-      row.querySelector("button").onclick = () => seek(i);
+      row.querySelector("button").onclick = () => {
+        seek(i);
+        reveal(cv);
+      };
     }
     if (e === selected || expanded.has(e)) {
       row.open = true;
@@ -526,6 +739,32 @@ function feed() {
     container.append(more);
   }
 }
+let summaryKey = "";
+function stateSummary() {
+  const groups = new Map();
+  for (const agent of agents.values()) {
+    const state = agent.status || "未知";
+    if (!groups.has(state)) groups.set(state, []);
+    groups.get(state).push(agent.path);
+  }
+  const key = JSON.stringify([...groups]);
+  if (key === summaryKey) return;
+  summaryKey = key;
+  const rank = ["失败", "中断", "待同步", "运行中", "静默", "完成"];
+  $("signals").replaceChildren(
+    ...[...groups]
+      .sort(([a], [b]) => rank.indexOf(a) - rank.indexOf(b))
+      .map(([state, paths]) => {
+        const button = document.createElement("button");
+        button.textContent = paths.length + " " + state;
+        button.style.setProperty("--c", stateColors[state] || "#7d8497");
+        button.title = "定位下一位" + state + "的 Agent";
+        button.onclick = () =>
+          locate(paths[(paths.indexOf(focusId) + 1) % paths.length]);
+        return button;
+      }),
+  );
+}
 function update() {
   invalidate();
   let r = rows.find((x) => x.id === id);
@@ -535,19 +774,31 @@ function update() {
   }
   endIndex = cursor === null ? events.length : cursor + 1;
   const total = historyIndex.paths.get("");
-  $("projectName").textContent = r?.project || "选择项目";
+  $("projectName").textContent = r?.project || "选择对话";
   $("heading").textContent = r?.title || "";
   $("heading").title = r?.title || "";
+  $("start").title = r?.stale ? "上次上报 " + date(r.seen * 1000) : "";
   $("start").textContent = r
     ? source(r) +
+      (r.origin || window.demo ? "  /  " + machine(r) : "") +
       "  /  " +
       date(r.start) +
       "  /  " +
       (cursor === null ? "当前进度" : "历史回放")
     : "";
+  $("source").hidden = !!(r?.origin || window.demo);
+  if (overview()) $("projectName").textContent = "近期对话 · " + groups.size;
   $("empty").hidden = !!nodes.length;
-  $("empty").textContent = r ? "正在载入任务…" : "暂无会话，点击左上角选择项目";
+  $("empty").textContent = r
+    ? "正在载入任务…"
+    : board.dataset.hosted
+      ? "等待执行设备上报…"
+      : macHost
+        ? "暂无会话，按 ⌘K 选择对话"
+        : "暂无会话，点击左上角选择对话";
   layout();
+  stateSummary();
+  if (overview()) updateGroups();
   $("stats").innerHTML = [
     [agents.size, "Agent", cyan],
     [before(total.通信, endIndex), "通信", mint],
@@ -570,8 +821,10 @@ function seek(v) {
   }
   cursor = v;
   playing = false;
+  scrubbing = v !== null;
   selected = null;
   update();
+  scrubbing = false;
 }
 $("play").onclick = () => {
   if (!events.length) return;
@@ -595,7 +848,7 @@ $("speed").onclick = () => {
   $("speed").textContent = speed + "×";
 };
 let lastStep = 0;
-setInterval(() => {
+interval(() => {
   if (
     playing &&
     performance.now() - lastStep >=
@@ -611,6 +864,7 @@ setInterval(() => {
   }
 }, 45);
 $("tick").oninput = (e) => {
+  glideState = null;
   pendingSeek = +e.target.value;
   playing = false;
   $("head").style.left =
@@ -622,13 +876,17 @@ $("live").onclick = () => {
     cursor = events.length - 1;
     playing = false;
     timeline();
-  } else seek(null);
+  } else {
+    seek(null);
+    reveal(cv);
+  }
 };
 $("locate").onchange = (e) => locate(e.target.value);
-document.querySelectorAll("nav button").forEach(
+scope.querySelectorAll("nav button").forEach(
   (b) =>
     (b.onclick = () => {
       panel = b.textContent;
+      reveal($("feed"));
       limit = 24;
       feed();
     }),
@@ -640,18 +898,27 @@ $("tools").onclick = () => {
 };
 $("pop").onclick = () =>
   window.open(
-    location.pathname + "#" + id,
+    location.pathname + "#" + encodeURIComponent(id),
     "_blank",
     "noopener,width=1260,height=820",
   );
+if (window.demo) {
+  $("source").textContent = "模拟数据";
+  $("pop").hidden = true;
+}
 const macHost = navigator.userAgent.includes("FlowScopeMac");
-if (macHost) document.documentElement.classList.add("mac-host");
+if (macHost) {
+  document.documentElement.classList.add("mac-host");
+  board.querySelector(".actions").prepend($("status"));
+}
 if (window !== parent || macHost) $("pop").hidden = true;
-$("center").onclick = () => centerOn("/root");
+
+$("center").onclick = () => homeView();
 const cv = $("space");
 cv.onwheel = (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey || drag) return;
+  stopGlide();
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1;
   if (e.shiftKey && !e.deltaX) panTo(dx - e.deltaY * unit, dy);
   else panTo(dx - e.deltaX * unit, dy - e.deltaY * unit);
@@ -659,19 +926,26 @@ cv.onwheel = (e) => {
 };
 for (const gesture of ["gesturestart", "gesturechange"])
   cv.addEventListener(gesture, (e) => e.preventDefault(), { passive: false });
-const hit = (e) =>
-  hits.findLast(
+const relative = (e) => {
+  const rect = board.getBoundingClientRect();
+  return { clientX: e.clientX - rect.left, clientY: e.clientY - rect.top };
+};
+const hit = (event) => {
+  const e = relative(event);
+  return hits.findLast(
     (h) =>
       Math.abs(e.clientX - ox - h.x) < h.w / 2 &&
       Math.abs(e.clientY - oy - h.y) < h.h / 2 &&
       (!h.hex ||
         Math.abs(e.clientX - ox - h.x) / Math.sqrt(3) +
           Math.abs(e.clientY - oy - h.y) <=
-          102),
+          82),
   );
+};
 cv.onpointerdown = (e) => {
   if (!e.isPrimary || e.button !== 0) return;
-  document.activeElement?.blur();
+  stopGlide();
+  scope.activeElement?.blur();
   cv.setPointerCapture(e.pointerId);
   drag = [e.clientX, e.clientY, dx, dy, e.pointerId];
   dragged = false;
@@ -693,7 +967,11 @@ cv.onpointermove = (e) => {
   hover = h?.path || "";
   cv.style.cursor = h ? "pointer" : "grab";
   cv.title = h?.path
-    ? h.path +
+    ? prettyPath(h.path) +
+      " · " +
+      roleOf(agents.get(h.path)) +
+      " · " +
+      (agents.get(h.path)?.status || "") +
       " · " +
       (agents.get(h.path)?.model || "") +
       " · 百分比为最近一次上下文占用估计"
@@ -711,6 +989,12 @@ cv.onpointerup = (e) => {
   cv.style.cursor = "grab";
   if (dragged) return;
   let h = hit(e);
+  if (h?.group) {
+    selectGroup(h.group);
+    return;
+  }
+  if (overview() && h?.path)
+    currentGroup = agents.get(h.path)?.cluster || currentGroup;
   if (h?.fold && agents.has(h.path)) {
     if (folded.has(h.path)) folded.delete(h.path);
     else folded.add(h.path);
@@ -732,6 +1016,7 @@ cv.onpointerup = (e) => {
     panel = h.e ? (h.e.dst ? "通信" : "工具") : "全部";
   }
   if (selected) {
+    if (overview() && selected.cluster) currentGroup = selected.cluster;
     focusId = selected.src;
   }
   update();
@@ -742,7 +1027,7 @@ cv.onpointerup = (e) => {
         if (b.event === selected) b.scrollIntoView({ block: "center" });
       });
 };
-window.onkeydown = (e) => {
+on(window, "keydown", (e) => {
   if (e.key === "Escape") {
     $("chooser").hidden = true;
     focusId = "";
@@ -753,8 +1038,38 @@ window.onkeydown = (e) => {
     e.preventDefault();
     $("play").click();
   }
-};
-window.onresize = resize;
+});
+const observer = new ResizeObserver(() => {
+  if (width !== board.clientWidth || height !== board.clientHeight) resize();
+});
+observer.observe(board);
+on(reduced, "change", () => {
+  if (reduced.matches) {
+    for (const a of board.getAnimations({ subtree: true })) a.cancel();
+    packets = [];
+    glideState = null;
+    textFrames.clear();
+    layoutUntil = textUntil = 0;
+    for (const n of agents.values()) {
+      n.fromX = n.x;
+      n.fromY = n.y;
+    }
+    camera();
+  }
+  invalidate();
+});
 installConsole();
+switchMode(false);
+window.flowShowMode = (mode) => {
+  if (overview() !== (mode === "overview"))
+    $(mode === "overview" ? "swarm" : "single").click();
+};
 requestAnimationFrame(frame);
-/*BOOT*/ startLocal();
+/*CHECK*/
+on(window, "pagehide", (e) => {
+  if (!e.persisted) {
+    lifecycle.abort();
+    observer.disconnect();
+  }
+});
+return { start, choose };

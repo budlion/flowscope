@@ -11,6 +11,8 @@ flowchart LR
   E --> H[MCP Apps widget or text summary]
 ```
 
+The [optional sync path](Sync.md) adds a per-device reporter, a private SQLite relay, an authenticated server-hosted Web viewer and a background reader for desktop, local Web and Codex. Local-only viewers do not open any sync connection. The reporter always uses the local store, preventing replication loops.
+
 ## Collection
 
 The Python collector indexes the session tree once and resumes from byte offsets. It waits for a newline before consuming a record. File replacement and truncation reset the reader. Web mode polls the tree about once per second and uses a revision number to avoid retransmitting unchanged snapshots. MCP tools refresh on request. Initial indexing and memory use scale with the log history. The serialized response cache holds at most 12 entries and 8 MiB in total, with the oldest entry evicted first. Larger responses bypass the cache without truncation. This budget excludes the in-memory event index and active responses.
@@ -36,6 +38,10 @@ Each hexagon shows the latest tool call. The side panel lists earlier calls. Too
 | Location | Role |
 | --- | --- |
 | src/monitor.py | Parser, snapshots, web endpoint, SSH transport and MCP tools |
+| src/flowscope.py, src/fs_service.py | CLI and service management |
+| src/fs_reporter.py, src/fs_server.py | Bounded outbox, authentication and latest snapshots |
+| src/fs_hosted.py, src/fs_sync.py | Hosted sessions, sync client and local deduplication |
+| ui/overview.js, ui/workspace.js | Cluster layout, live activity, single-view startup |
 | src/remote_mcp.py | Optional loopback HTTP transport |
 | ui/page.html, ui/flow.js | Layout, interactions, selection, replay |
 | ui/graph.js | Ownership tree, message aggregation, branch folding and event differences |

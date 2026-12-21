@@ -9,6 +9,7 @@ setTimeout(async()=>{
 try{
 const check=(v,msg)=>{if(!v)throw Error(msg)}
 const pixels=()=>{paint(motion);return cv.toDataURL()}
+const liveFixture=localRead
 const sample=events.find(e=>e.dst)
 window.demo=false
 check(cv.width>=innerWidth*2,"high resolution backing")
@@ -40,7 +41,7 @@ seek(null);window.demo=true;toggle(true);centerOn("")
 folded.add('/root/search_ui');update();check(agents.size===6,'collapse')
 locate('/root/search_ui/layout');check(agents.size===8,'locate')
 focusId='';centerOn("");update()
-motion+=500;packets=[];let frames=[]
+motion+=500;layoutTime+=500;stepGlide(performance.now()+500);packets=[];let frames=[]
 $('finish').click()
 check(!rack && pixels().length>1000,'night mode')
 const bar=$("bars").firstChild
@@ -61,7 +62,7 @@ const fixed=()=>{
  paint(motion)
  const matrix=ctx.getTransform()
  check(Math.abs(matrix.a*width/cv.width-1)<.0001&&Math.abs(matrix.d*height/cv.height-1)<.0001,"unexpected canvas scaling")
- check(hits.some(h=>h.hex&&h.w===177&&h.h===204),"default cell size")
+ check(hits.some(h=>h.hex&&h.w===142&&h.h===164),"default cell size")
 }
 fixed()
 check(!$("zoom")&&!$("plus")&&!$("minus"),"no zoom controls")
@@ -75,7 +76,7 @@ wheel({deltaY:100,ctrlKey:true})
 check(ox===beforePan[0]-77&&oy===beforePan[1]+60,"pinch ignored")
 fixed()
 toggle(false);fixed();toggle(true);fixed()
-seek(0);$("center").click();fixed()
+seek(0);$("center").click();stepGlide(performance.now()+500);fixed()
 check(ox===width/2&&oy===height/2,"center")
 seek(null);fixed()
 const f=hits.find(h=>h.fold&&h.path==="/root/search_ui")
@@ -86,11 +87,43 @@ const moved=hits.find(h=>h.fold&&h.path===f.path)
 check(folded.has(f.path)&&Math.abs(ox+moved.x-press.clientX)<1&&Math.abs(oy+moved.y-press.clientY)<1,"stable fold")
 folded.clear()
 nodes=[nodes[0],...Array.from({length:100},(_,i)=>({...nodes[0],path:"/root/worker"+i}))]
-update();locate("/root/worker99");motion+=500;fixed()
+update();locate("/root/worker99");motion+=500;layoutTime+=500;stepGlide(performance.now()+500);fixed()
 check(hit({clientX:width/2,clientY:height/2}).path==="/root/worker99","locate at 100%")
 check(hits.filter(h=>h.hex).length<10,"offscreen cells culled")
-$("center").click();fixed()
+$("center").click();stepGlide(performance.now()+500);fixed()
 check(hit({clientX:width/2,clientY:height/2}).path==="/root","return to root")
+// The overview uses a single surface and a timeline shared by isolated task paths.
+localRead=liveFixture;window.demo=true;$("swarm").click()
+await new Promise(r=>setTimeout(r,30));paint(motion)
+check(overview()&&groups.size===2&&agents.size===12&&document.querySelectorAll("canvas").length===1,"single overview")
+check(edges.every(edge=>edge.a.cluster===edge.b.cluster),"no cross-task edges")
+check($("now").textContent.includes("模拟动态"),"live activity")
+const parts=[...groups.values()]
+check(parts.every(g=>g.visible&&g.root&&g.latest),"per-task activity")
+const firstRoot=parts[0].root
+selectGroup(parts[1].key)
+check(!!glideState,"camera movement")
+stepGlide(performance.now()+330)
+check(currentGroup===parts[1].key,"group navigation")
+homeView();stepGlide(performance.now()+330);paint(motion)
+const changing=agents.get(firstRoot.path);
+const saved=changing.status;
+const labelKey=changing.path+"|16"
+check(textFrames.get(labelKey)?.value.startsWith(saved),"state text")
+changing.status="失败"
+paint(motion)
+check(textFrames.get(labelKey)?.previous.startsWith(saved),"outgoing text")
+let draws=[]
+const fill=ctx.fillText.bind(ctx)
+ctx.fillText=(s,x,y)=>{if(String(s).startsWith("失败"))draws.push([ctx.globalAlpha,y]);fill(s,x,y)}
+motion+=135;paint(motion)
+check(draws.some(([alpha,y])=>alpha>0&&alpha<1&&y>16),"incoming text fade")
+motion+=150;paint(motion);ctx.fillText=fill
+check(textFrames.get(labelKey)?.previous===null,"text settled")
+seek(0);paint(motion)
+check(groups.size===2&&[...groups.values()].filter(g=>g.latest).length<2,"no future events")
+seek(null);$("single").click();await new Promise(r=>setTimeout(r,30))
+check(!overview()&&nodes.length>0,"open selected task")
 document.title='PASS'
 }catch(e){document.title='FAIL '+e.message}
 },600)
@@ -98,7 +131,7 @@ document.title='PASS'
 if __name__ == '__main__':
     demo = (Path(__file__).resolve().parents[1] / 'Demo.html').read_text()
     # Drive the animation clock deterministically, retaining the actual canvas renderer.
-    html = demo.replace('requestAnimationFrame(frame);', '').replace('</script>', ';'+CHECK+'</script>')
+    html = demo.replace('requestAnimationFrame(frame);', '').replace('/*CHECK*/', ';'+CHECK)
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder).resolve() / 'test.html'
         page.write_text(html)
@@ -106,7 +139,7 @@ if __name__ == '__main__':
             sys.argv[1], '--headless', '--window-size=1024,960',
             '--user-data-dir='+folder, '--no-first-run', '--disable-gpu',
             '--disable-background-networking', '--virtual-time-budget=1400',
-            '--dump-dom', page.as_uri()], timeout=45)
+            '--dump-dom', page.as_uri()+"#task"], timeout=45)
         if b'<title>PASS</title>' not in result:
             raise SystemExit(result.split(b'<title>')[-1].split(b'</title>')[0][:150])
-        print('Canvas motion, freeze, resume, replay, focus, fixed-size pan, 101 nodes and night theme passed')
+        print('Canvas motion, freeze, resume, replay, focus, fixed-size pan, 101 nodes, overview isolation, text fade and night theme passed')

@@ -94,7 +94,7 @@ class CollectorTest(unittest.TestCase):
     def test_task_boundaries_and_encryption(self):
         self.append(line("task_complete") + line("task_started", turn_id="b"))
         source = dict(subagent=dict(thread_spawn=dict(
-            parent_thread_id="root", agent_path="/root/review")))
+            parent_thread_id="root", agent_path="/root/review",agent_role="reviewer")))
         child = self.log.with_name("rollout-child.jsonl")
         child.write_text(line("session_meta", id="c", cwd="/example", source=source) +
                          line("task_started", turn_id="x", root_turn_id="a") +
@@ -104,6 +104,7 @@ class CollectorTest(unittest.TestCase):
         self.store.scan()
         self.assertEqual(len(self.store.detail("root_a")["nodes"]), 2)
         self.assertEqual(len(self.store.detail("root_b")["nodes"]), 1)
+        self.assertEqual(self.store.detail("root_a")["nodes"][1]["role"],"reviewer")
         event = self.store.detail("root_a")["events"][-1]
         self.assertEqual((event["kind"], event["dst"]), ("派工", "/root/review"))
         self.assertIn("已加密", event["text"])
@@ -128,8 +129,20 @@ class CollectorTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             monitor.ssh("-invalid", "--pipe")
 
+    def test_overview_namespace_and_limits(self):
+        for i in range(5):
+            self.append(line("task_started",turn_id=str(i))+line("function_call",name="Read")*124)
+        data=json.loads(monitor.dashboard(self.store,"@all:root_a"))
+        self.assertEqual(len(data["clusters"]),4)
+        self.assertEqual(data["clusters"][0]["id"],"root_a")
+        self.assertEqual(len({n["path"] for n in data["nodes"]}),4)
+        self.assertTrue(all(n["path"].startswith(n["cluster"]+"/root") for n in data["nodes"]))
+        self.assertLessEqual(len(data["events"]),480)
+        self.assertTrue(any(c["partial"] for c in data["clusters"]))
+        self.assertEqual(len(self.store.detail("root_4")["events"]),125)
+
     def test_bundles_in_sync(self):
-        for file in ("index.html", "monitor.py", "bridge.js"):
+        for file in ("index.html", "monitor.py", "bridge.js", "fs_sync.py"):
             self.assertEqual((ROOT / "src" / file).read_bytes(),
                              (ROOT / "plugins/flowscope" / file).read_bytes())
 
@@ -165,7 +178,7 @@ class CollectorTest(unittest.TestCase):
                     dict(type="assistant", message=dict(content=[
                         dict(type="thinking", thinking="HIDDEN"),
                         dict(type="tool_use", name="Agent", id="call1",
-                             input=dict(description="Check", prompt="HIDDEN"))])))
+                             input=dict(description="Check", prompt="HIDDEN",subagent_type="explorer"))])))
         child = self.claude("example/subagents/agent-a.jsonl",
                             dict(type="user", message=dict(content="HIDDEN")),
                             dict(type="assistant", message=dict(content=[
@@ -176,6 +189,7 @@ class CollectorTest(unittest.TestCase):
         data = self.store.detail(uid)
         self.assertEqual(len(data["nodes"]), 2)
         self.assertEqual(data["nodes"][1]["tools"], 1)
+        self.assertEqual(data["nodes"][1]["role"], "explorer")
         self.assertFalse(any(e["kind"]=="回传" for e in data["events"]))
         self.claude("example.jsonl",
                     dict(type="user", message=dict(content=[

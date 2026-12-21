@@ -5,7 +5,7 @@ try {
 } catch {}
 
 function applyFinish() {
-  document.body.classList.toggle("rack", rack);
+  body.classList.toggle("rack", rack);
   $("finish").textContent = rack ? "瓷白" : "夜色";
   $("finish").title = rack ? "切换到夜色主题" : "切换到瓷白主题";
   $("finish").setAttribute("aria-pressed", String(rack));
@@ -18,6 +18,7 @@ function installConsole() {
       localStorage.setItem("flowscope.porcelain", rack ? "rack" : "flat");
     } catch {}
     applyFinish();
+    reveal(cv);
   };
   const step = (n) => {
     if (events.length)
@@ -30,7 +31,7 @@ function installConsole() {
   };
   $("stepBack").onclick = () => step(-1);
   $("stepNext").onclick = () => step(1);
-  window.addEventListener("keydown", (e) => {
+  on(window, "keydown", (e) => {
     if (e.target !== document.body || e.altKey || e.metaKey || e.ctrlKey)
       return;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -39,7 +40,7 @@ function installConsole() {
     }
     if (e.key === "Home") {
       e.preventDefault();
-      centerOn("/root");
+      homeView();
     }
   });
   applyFinish();
@@ -58,19 +59,24 @@ function animateEvents(batch) {
   );
   packets = packets.slice(-96);
 }
-let snapLayout = false,
+let layoutTime = 0,
+  scrubbing = false,
+  snapLayout = false,
   layoutUntil = 0;
 function layout() {
-  snapLayout = cursor !== null && !playing;
+  snapLayout = scrubbing;
   const previous = agents;
-  graph = projectGraph(
-    nodes,
-    events,
-    cursor === null,
-    folded,
-    historyIndex,
-    endIndex,
-  );
+  const offline = rows.find((row) => row.id === id)?.stale;
+  graph = overview()
+    ? swarmGraph()
+    : projectGraph(
+        nodes,
+        events,
+        cursor === null,
+        folded,
+        historyIndex,
+        endIndex,
+      );
   agents = graph.visible;
   edges = graph.edges;
   // Keep an explicitly located or folded node stationary during a relayout.
@@ -80,11 +86,45 @@ function layout() {
   const shiftY = anchor && prior?.py != null ? anchor.y - prior.py : 0;
   for (const a of agents.values()) {
     const old = previous.get(a.path);
-    a.fromX = old?.px != null ? old.px + shiftX : a.x;
-    a.fromY = old?.py != null ? old.py + shiftY : a.y;
-    a.since = motion;
+    const parent = previous.get(a.parentPath);
+    const emerging = !snapLayout && !old && parent?.px != null;
+    const distance = emerging
+      ? Math.hypot(parent.px + shiftX - a.x, parent.py + shiftY - a.y)
+      : 0;
+    const step = distance ? Math.min(1, 18 / distance) : 0;
+    a.fromX =
+      old?.px != null
+        ? old.px + shiftX
+        : emerging
+          ? a.x + (parent.px + shiftX - a.x) * step
+          : a.x;
+    a.fromY =
+      old?.py != null
+        ? old.py + shiftY
+        : emerging
+          ? a.y + (parent.py + shiftY - a.y) * step
+          : a.y;
+    if (
+      old &&
+      old.x === a.x &&
+      old.y === a.y &&
+      old.since != null &&
+      !shiftX &&
+      !shiftY &&
+      !snapLayout
+    ) {
+      a.since = old.since;
+      a.fromX = old.fromX;
+      a.fromY = old.fromY;
+    } else a.since = layoutTime;
+    if (snapLayout) {
+      a.fromX = a.x;
+      a.fromY = a.y;
+    }
     if (!snapLayout && (a.fromX !== a.x || a.fromY !== a.y))
-      layoutUntil = motion + 370;
+      layoutUntil = Math.max(layoutUntil, a.since + 300);
+    const stale = a.cluster ? groups.get(a.cluster)?.row.stale : offline;
+    if (cursor === null && stale && a.status === "运行中") a.status = "待同步";
     if (
       !window.demo &&
       cursor === null &&
@@ -101,7 +141,7 @@ function layout() {
   )
     picker.replaceChildren(
       new Option("定位 Agent", ""),
-      ...paths.map((p) => new Option(p, p)),
+      ...paths.map((p) => new Option(prettyPath(p), p)),
     );
   picker.value = "";
   camera();
@@ -109,25 +149,26 @@ function layout() {
 function locate(path) {
   if (!path) return;
   for (const p of folded) if (path.startsWith(p + "/")) folded.delete(p);
+  if (overview()) currentGroup = path.split("/")[0];
   focusId = path;
   selected = null;
   panel = "全部";
   update();
-  if (agents.has(path)) centerOn(path);
+  if (agents.has(path)) glide(() => centerOn(path));
 }
 function route(a, b) {
-  if (graph.hive) {
+  if (a.packed || graph.hive) {
     const dx = b.px - a.px,
       dy = b.py - a.py,
       len = Math.hypot(dx, dy) || 1;
     const nx = dx / len,
       ny = dy / len,
-      offset = len > 270 ? 17 : 10;
-    const x = a.px + nx * 88 - ny * offset,
-      y = a.py + ny * 88 + nx * offset;
-    const u = b.px - nx * 88 - ny * offset,
-      v = b.py - ny * 88 + nx * offset;
-    const bend = len > 270 ? Math.min(185, len * 0.36) : 0;
+      offset = len > 224 ? 17 : 10;
+    const x = a.px + nx * 71 - ny * offset,
+      y = a.py + ny * 71 + nx * offset;
+    const u = b.px - nx * 71 - ny * offset,
+      v = b.py - ny * 71 + nx * offset;
+    const bend = len > 224 ? Math.min(185, len * 0.36) : 0;
     return [
       x,
       y,
@@ -142,15 +183,15 @@ function route(a, b) {
   const sign = Math.sign(b.px - a.px);
   if (!sign) {
     const side = a.py < b.py ? 1 : -1,
-      x = a.px + side * 88;
+      x = a.px + side * 71;
     return [x, a.py, x + side * 64, a.py, x + side * 64, b.py, x, b.py];
   }
-  const x = a.px + sign * 88,
-    u = b.px - sign * 88,
+  const x = a.px + sign * 71,
+    u = b.px - sign * 71,
     y = a.py + sign * 10,
     v = b.py + sign * 10;
   if (Math.abs(a.depth - b.depth) > 1) {
-    const lane = -sign * (graph.h / 2 - 28),
+    const lane = (a.bandY || 0) - sign * ((a.bandH || graph.h) / 2 - 28),
       l = x + sign * 58,
       r = u - sign * 58;
     return [
@@ -194,8 +235,7 @@ function dot(x, y, r, fill) {
   ctx.fillStyle = fill;
   ctx.fill();
 }
-function hex(x, y, r) {
-  const c = ctx;
+function hex(x, y, r, c = ctx) {
   c.beginPath();
   c.moveTo(x + (r * Math.sqrt(3)) / 4, y - 0.75 * r);
   for (let i = 1; i <= 6; i++) {
@@ -224,111 +264,227 @@ function jewel(x, y, r, col) {
   ctx.restore();
   dot(x - r * 0.29, y - r * 0.43, r * 0.17, "#ffffffed");
 }
+// Geometry stays fixed in CSS pixels at all viewport sizes and screen densities.
+const shellCache = new Map();
+let lastDensity = 0;
+function porcelain(col, root, density) {
+  const d = Math.ceil(density * 2) / 2;
+  if (lastDensity !== d) {
+    shellCache.clear();
+    lastDensity = d;
+  }
+  const key = col + root + rack;
+  let pic = shellCache.get(key);
+  if (pic) return pic;
+  pic = document.createElement("canvas");
+  pic.width = 184 * d;
+  pic.height = 212 * d;
+  const c = pic.getContext("2d");
+  c.setTransform(d, 0, 0, d, 92 * d, 106 * d);
+  c.shadowColor = rack ? "#44371c42" : "#0009";
+  c.shadowBlur = 8 * d;
+  c.shadowOffsetY = 5 * d;
+  hex(0, 3, 82, c);
+  c.fillStyle = rack ? "#ccc6b6" : "#081021";
+  c.fill();
+  c.shadowColor = "transparent";
+  const g = c.createLinearGradient(-32, -68, 32, 80);
+  g.addColorStop(0, rack ? "#fffefa" : "#2b405d");
+  g.addColorStop(1, rack ? "#eeeade" : "#142239");
+  hex(0, 0, 82, c);
+  c.fillStyle = g;
+  c.fill();
+  c.lineWidth = 1.6;
+  c.strokeStyle = rack ? "white" : "#627697";
+  c.stroke();
+  hex(0, 0, 76, c);
+  c.fillStyle = col + (root ? "1f" : "09");
+  c.fill();
+  c.strokeStyle = col + (root ? "b8" : "70");
+  c.lineWidth = 1.25;
+  c.stroke();
+  shellCache.set(key, pic);
+  return pic;
+}
+const roleNames = new Map([
+  ["explorer", "探索"],
+  ["worker", "执行"],
+  ["reviewer", "审查"],
+  ["general-purpose", "通用"],
+  ["default", "通用"],
+]);
+function roleOf(a) {
+  return (
+    roleNames.get(a?.role) ||
+    a?.role ||
+    (a?.path?.endsWith("/root")
+      ? "主控"
+      : a?.depth > 1
+        ? "下级 Agent"
+        : "子 Agent")
+  );
+}
+const labelCache = new Map();
+function shortLabel(c, str, max) {
+  const key = c.font + "|" + max + "|" + str;
+  if (labelCache.has(key)) return labelCache.get(key);
+  let s = String(str).slice(0, 96);
+  if (c.measureText(s).width > max) {
+    let lo = 0,
+      hi = s.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (c.measureText(s.slice(0, mid) + "…").width <= max) lo = mid;
+      else hi = mid - 1;
+    }
+    s = s.slice(0, lo) + "…";
+  }
+  if (labelCache.size >= 512) labelCache.clear();
+  labelCache.set(key, s);
+  return s;
+}
+// Only retain the two most recent values of visible lines. The playback clock
+// freezes their opacity mid-transition when the user pauses.
+const textFrames = new Map();
+let textUntil = 0;
+function changingText(key, value, draw) {
+  const canMove =
+    !reduced.matches && !snapLayout && (cursor === null || playing);
+  let line = textFrames.get(key);
+  if (!line || line.value !== value || snapLayout || reduced.matches) {
+    const duration = cursor === null ? 240 : Math.min(240, 760 / speed);
+    const previous = canMove && line ? line.value : null;
+    if (textFrames.size >= 768) textFrames.clear();
+    line = { value, previous, since: motion, duration };
+    textFrames.set(key, line);
+    if (previous !== null) textUntil = Math.max(textUntil, motion + duration);
+  }
+  const progress = Math.min(
+    1,
+    Math.max(0, (motion - line.since) / line.duration),
+  );
+  if (line.previous === null || progress >= 1) {
+    line.previous = null;
+    draw(value, 0);
+    return;
+  }
+  const alpha = ctx.globalAlpha;
+  const out = Math.max(0, 1 - progress * 2.25);
+  const into = Math.max(0, Math.min(1, (progress - 0.32) / 0.68));
+  if (out) {
+    ctx.globalAlpha = alpha * out;
+    draw(line.previous, -3 * (1 - out));
+  }
+  if (into) {
+    ctx.globalAlpha = alpha * (1 - (1 - into) ** 2);
+    draw(value, 3 * (1 - into));
+  }
+  ctx.globalAlpha = alpha;
+}
 function drawCell(a, t, hot) {
-  const col = ["失败", "中断"].includes(a.status)
-    ? pink
-    : [mint, purple, cyan, gold][a.depth % 4];
+  const col = [mint, purple, cyan, gold][a.depth % 4],
+    light = stateColors[a.status] || "#889293";
   const c = ctx,
     x = a.px,
     y = a.py;
-  const main = rack ? "#243d37" : "#eef6ff",
-    sub = rack ? "#40594f" : "#bad0e7";
+  const main = rack ? "#1e3831" : "#eef6ff",
+    sub = rack ? "#486158" : "#bad0e7";
   c.save();
   const density = cv.width / width;
   const align = (v, o) => Math.round((o + v) * density) / density - o;
   c.translate(align(x, ox), align(y, oy));
-  const highlight =
+  if (
     hot ||
     hover === a.path ||
     focusId === a.path ||
-    (selected && [selected.src, selected.dst].includes(a.path));
-  if (highlight) {
-    hex(0, 0, 109);
+    (selected && [selected.src, selected.dst].includes(a.path))
+  ) {
+    hex(0, 0, 87);
     c.fillStyle = col + "22";
     c.fill();
     c.strokeStyle = col;
-    c.lineWidth = 2.5;
+    c.lineWidth = 2;
     c.stroke();
   }
-  c.shadowColor = rack ? "#44371c40" : "#0009";
-  c.shadowBlur = 15;
-  c.shadowOffsetY = 8;
-  hex(0, 4, 102);
-  c.fillStyle = rack ? "#ccc6b6" : "#081021";
-  c.fill();
-  c.shadowColor = "transparent";
-  const g = c.createLinearGradient(-40, -80, 40, 100);
-  g.addColorStop(0, rack ? "#fffefa" : "#2b405d");
-  g.addColorStop(1, rack ? "#efece1" : "#142239");
-  hex(0, 0, 102);
-  c.fillStyle = g;
-  c.fill();
-  c.lineWidth = 2;
-  c.strokeStyle = rack ? "white" : "#627697";
-  c.stroke();
-  hex(0, 0, 94);
-  c.fillStyle = col + (a.depth ? "0b" : "20");
-  c.fill();
-  c.strokeStyle = col + (a.depth ? "54" : "a8");
-  c.lineWidth = 1.6;
-  c.stroke();
-  const running = a.status === "运行中";
-  if (running && !reduced.matches) {
-    const phase = (t / 1900 + a.depth * 0.2) % 1;
+  c.drawImage(porcelain(col, !a.depth, density), -92, -106, 184, 212);
+  c.textAlign = "center";
+  function label(str, y, size, weight, ink, max) {
+    c.font =
+      weight + " " + size + "px -apple-system,BlinkMacSystemFont,sans-serif";
+    c.fillStyle = ink;
+    const text = shortLabel(c, str, max);
+    if (y === 16 || y === 36 || y === -23) {
+      changingText(a.path + "|" + y, text, (line, off) =>
+        c.fillText(line, 0, y + off),
+      );
+    } else c.fillText(text, 0, y);
+  }
+  if (a.status === "运行中" && !reduced.matches) {
+    const phase = (t / 1650 + a.depth * 0.2) % 1;
     c.globalAlpha = 1 - phase;
-    dot(0, -48, 17 + phase * 16, col + "70");
+    dot(0, -48, 12 + phase * 10, light + "70");
     c.globalAlpha = 1;
   }
-  jewel(0, -48, 16, col);
-  c.textAlign = "center";
-  function label(str, x, y, size, weight, ink, max) {
-    c.font =
-      weight + " " + size + "px -apple-system, BlinkMacSystemFont, sans-serif";
-    c.fillStyle = ink;
-    let s = String(str).slice(0, 96);
-    if (c.measureText(s).width > max) {
-      while (s.length && c.measureText(s + "…").width > max) s = s.slice(0, -1);
-      s += "…";
-    }
-    c.fillText(s, x, y);
+  jewel(0, -48, 10.5, light);
+  c.lineWidth = 2;
+  c.strokeStyle = "#fff";
+  c.beginPath();
+  if (a.status === "完成") {
+    c.moveTo(-4, -48);
+    c.lineTo(-1, -45);
+    c.lineTo(5, -51);
   }
-  label(name(a.path), 0, -3, 20, 700, main, 148);
+  if (a.status === "失败" || a.status === "中断") {
+    c.moveTo(-3, -51);
+    c.lineTo(3, -45);
+    c.moveTo(-3, -45);
+    c.lineTo(3, -51);
+  }
+  c.stroke();
+  label(
+    roleOf(a),
+    -23,
+    11,
+    600,
+    rack ? ["#146e5d", "#765298", "#276f94", "#996124"][a.depth % 4] : sub,
+    94,
+  );
+  label(name(a.path), -3, 16, 700, main, 121);
   const pct = a.usage?.limit
     ? " · " +
       Math.min(100, Math.round((a.usage.context / a.usage.limit) * 100)) +
       "%"
     : "";
-  label(a.status + pct, 0, 21, 16, 600, sub, 140);
-  const tool = showTools && a.tool;
   label(
-    tool ? tool.text : a.nick || a.model || a.path,
-    0,
-    46,
-    15,
-    550,
-    sub,
-    117,
+    a.status + pct,
+    16,
+    13,
+    600,
+    rack && a.status === "失败" ? "#b33b54" : sub,
+    116,
   );
+  const tool = showTools && a.tool;
+  const info = tool ? tool.text : a.nick || a.model || "";
+  label(info, 36, 12, 500, sub, 99);
   if (a.children.length || a.hidden) {
-    dot(0, 74, 14, rack ? "#fffefa" : "#101d31");
+    dot(0, 58, 11.5, rack ? "#fffefa" : "#101d31");
+    c.strokeStyle = col + "80";
     c.lineWidth = 1;
-    c.strokeStyle = col + "70";
     c.stroke();
     label(
       a.hidden ? "+" + a.hidden : "−",
-      0,
-      a.hidden ? 78 : 80,
-      a.hidden ? 11 : 20,
+      a.hidden ? 61 : 63,
+      a.hidden ? 10 : 17,
       600,
       rack ? col : "#fff",
-      26,
+      22,
     );
   }
   c.restore();
-  hits.push({ x, y, w: 177, h: 204, path: a.path, hex: true });
-  if (tool) hits.push({ x, y: y + 41, w: 120, h: 21, e: tool });
+  hits.push({ x, y, w: 142, h: 164, path: a.path, hex: true });
+  if (tool) hits.push({ x, y: y + 32, w: 102, h: 18, e: tool });
   if (a.children.length || a.hidden)
-    hits.push({ x, y: y + 74, w: 32, h: 32, path: a.path, fold: true });
+    hits.push({ x, y: y + 58, w: 27, h: 27, path: a.path, fold: true });
 }
 function paint(t) {
   const c = ctx,
@@ -343,12 +499,24 @@ function paint(t) {
     const f =
       reduced.matches || snapLayout
         ? 1
-        : 1 - Math.pow(1 - Math.min(1, (t - a.since) / 360), 3);
+        : 1 - Math.pow(1 - Math.min(1, (layoutTime - a.since) / 290), 3);
     a.px = a.fromX + (a.x - a.fromX) * f;
     a.py = a.fromY + (a.y - a.fromY) * f;
   }
+  if (overview()) paintGroups();
   const hot = new Set();
   for (const { a, b, e, tree, count } of edges) {
+    if (Math.hypot(b.px - a.px, b.py - a.py) < 142) continue;
+    if (a.packed || graph.hive || Math.abs(a.depth - b.depth) <= 1) {
+      const pad = graph.hive || a.packed ? 210 : 170;
+      if (
+        Math.max(a.px, b.px) + ox < -pad ||
+        Math.min(a.px, b.px) + ox > width + pad ||
+        Math.max(a.py, b.py) + oy < -pad ||
+        Math.min(a.py, b.py) + oy > height + pad
+      )
+        continue;
+    }
     const p = route(a, b),
       col = e ? color(e) : rack ? "#93a29c" : "#74869d";
     const lit =
@@ -410,7 +578,7 @@ function paint(t) {
       c.lineWidth = 3;
       c.strokeStyle = col;
       c.beginPath();
-      hex(b.px, b.py, 105 + k * 21);
+      hex(b.px, b.py, 85 + k * 17);
       c.stroke();
       c.globalAlpha = 1;
     }

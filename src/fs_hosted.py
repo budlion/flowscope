@@ -1,0 +1,262 @@
+"""Read-only browser view of the relay. No local log access or credentials on disk."""
+from contextlib import closing
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import secrets
+import threading
+import time
+from urllib.parse import parse_qs, unquote, urlsplit
+
+import fs_sync
+import monitor
+
+
+LIFETIME = 1800
+MAX_SESSIONS = 32
+LOGIN = """<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlowScope · 登录</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;color:#223e37;
+font:15px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+background:radial-gradient(#71644320 .8px,transparent 1px) 0 0/18px 18px,
+radial-gradient(ellipse at 8% 105%,#c7e6dd,transparent 57%),linear-gradient(135deg,#fafaf9,#e7e5f3)}
+main{width:min(400px,100%);border-radius:27px;padding:clamp(22px,6vw,36px);
+border:1px solid white;background:linear-gradient(150deg,#ffffffed,#ffffffa8);backdrop-filter:blur(24px);
+box-shadow:0 1px 3px #32483c21,0 17px 46px #3a504419}
+header{display:flex;align-items:center;gap:10px;font:650 24px -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.7px}
+svg{width:34px;height:34px;color:#167d69}
+h1{font-size:21px;margin:28px 0 6px}
+p{margin:0 0 25px;color:#61746c;font-size:14px;line-height:1.6}
+label{display:block;font-size:13px;font-weight:600}
+button,input{font:inherit;color:inherit;border-radius:13px;width:100%;padding:12px 14px;border:1px solid #c7d0c7}
+input{background:#fafaf6;box-shadow:inset 0 2px 4px #42301612;margin-top:8px;font-size:16px}
+button{border-radius:25px;cursor:pointer;margin-top:11px;background:linear-gradient(#fff,#f1f1ea);box-shadow:0 2px 3px #47392418}
+button[type=submit]{background:linear-gradient(#379b83,#166956);font-weight:600;color:#fff;
+border:1px solid #116b59;box-shadow:inset 0 1px 2px #c0eee4,0 2px 1px #145446}
+button:active{translate:0 1px} :focus-visible{outline:3px solid #20998388;outline-offset:3px}
+#notice{color:#be472f;font-size:13px}#notice:not(:empty){margin-top:12px}
+@media(prefers-color-scheme:dark){body{background:radial-gradient(ellipse at 5% 100%,#193b37,#0c1620);color:#e5efe9}
+main{background:linear-gradient(135deg,#223840,#192a32);border-color:#50625d;box-shadow:0 20px 60px #0003}
+button,input{background:#192e35;border-color:#475b60}p{color:#b3c6c1}svg{color:#76d2ba}#notice{color:#ffac91}}
+</style>
+<main><header><svg viewBox="0 0 32 32" stroke="currentColor" stroke-width="1.7" fill="none">
+<path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg>FlowScope</header>
+<h1>查看多设备协作</h1><p>使用服务器签发的查看凭据登录。仅显示已上报的对话，会话有效期 30 分钟。</p>
+<form method="post" action="/login" autocomplete="off">
+<label>查看密钥<input required type="password" name="token" id="token" maxlength="4096"
+autocomplete="off" placeholder="reader.json 中的 token"></label>
+<div id="notice" role="alert">ERROR_TEXT</div>
+<button type="submit">登录查看</button>
+<button type="button" id="pick">选择 reader.json</button>
+<input type="file" accept=".json,application/json" id="file" hidden>
+</form></main>
+<script>
+const file = document.getElementById('file'), token = document.getElementById('token');
+document.getElementById('pick').onclick = () => file.click();
+file.onchange = async () => {
+  if (!file.files.length) return;
+  const note = document.getElementById('notice');
+  try {
+    if (file.files[0].size > 8192) throw Error();
+    const reader = JSON.parse(await file.files[0].text());
+    if ('device' in reader || !/^[A-Za-z0-9_-]{43}$/.test(reader.token)) throw Error();
+    token.value = reader.token;
+    note.textContent = '';
+    token.form.requestSubmit();
+  } catch {
+    token.value = '';
+    file.value = '';
+    note.textContent = '请选择服务器签发的查看凭据，不能使用上报凭据。';
+  }
+};
+</script></html>"""
+LOGOUT = """<form method="post" action="/logout" style="margin:0">
+<button type="submit" title="退出登录" aria-label="退出登录" style="padding:5px">
+<svg viewBox="0 0 20 20"><path d="M9 3H3v14h6 M8 10h10 M14 6l4 4-4 4"/></svg>
+</button></form>"""
+
+
+def dashboard_html():
+    page = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+    return (page.replace("<main>", '<main data-hosted="true">', 1)
+            .replace("本地只读", "服务器只读").replace("正在索引本地会话", "正在读取服务器快照")
+            .replace('<button id="finish"', LOGOUT + '<button id="finish"', 1))
+
+
+class Snapshot:
+    """One bounded, immutable projection per current aggregate and stale-device set."""
+    def __init__(self, devices, stale, revision):
+        self.rev = revision
+        self.sync = dict(mode="server", state="已同步", devices=len(devices))
+        self.rows, self.details = [], {}
+        for key, (label, seen, _, rows, details) in devices.items():
+            for row in rows:
+                uid = "sync." + key + "." + row["id"]
+                self.rows.append(dict(row, id=uid, origin="server", device=key,
+                                      deviceLabel=label or key, stale=key in stale, seen=seen))
+                self.details[uid] = details[row["id"]]
+        self.rows.sort(key=lambda r: r["last"], reverse=True)
+
+    def detail(self, uid):
+        return self.details.get(uid, {"nodes": [], "events": []})
+
+    def data(self, uid):
+        return json.dumps(dict(rev=self.rev, rows=self.rows, sync=self.sync,
+                               **self.detail(uid)), ensure_ascii=False).encode()
+
+
+def external_origin(value):
+    if not value:
+        return None
+    u = urlsplit(value)
+    if (not u.hostname or not re.fullmatch(r"[a-z0-9.-]+", u.hostname)
+            or u.port == 0 or value != "https://" + u.hostname +
+            (f":{u.port}" if u.port and u.port != 443 else "")):
+        raise ValueError("Use a canonical HTTPS origin such as https://sync.example.org")
+    return value
+
+
+class Hosted:
+    def __init__(self, port, origin):
+        self.origin = origin or f"http://127.0.0.1:{port}"
+        self.host = urlsplit(self.origin).netloc
+        self.secure = bool(origin)
+        self.cookie = "__Host-FlowScope" if origin else f"FlowScope{port}"
+        self.sessions = {}
+        self.session_lock = threading.Lock()
+        self.read_lock = threading.Lock()
+        self.tag, self.devices, self.stale, self.snapshot = None, {}, None, None
+
+    def session(self, sid, *, login=None, remove=False):
+        with self.session_lock:
+            now = time.monotonic()
+            for key, (expiry, _) in list(self.sessions.items()):
+                if expiry <= now:
+                    del self.sessions[key]
+            if remove or login:
+                self.sessions.pop(sid, None)
+            if login:
+                if len(self.sessions) >= MAX_SESSIONS:
+                    del self.sessions[next(iter(self.sessions))]
+                sid = secrets.token_urlsafe(32)
+                self.sessions[sid] = (now + LIFETIME, login)
+                return sid
+            return self.sessions.get(sid, (None, None))[1]
+
+    def load(self, db, key, read_all):
+        with self.read_lock:
+            status, raw, tag = read_all(db, key, self.tag)
+            if status == 401:
+                return None
+            if status == 200:
+                self.devices = fs_sync.decode(json.loads(raw), "all")
+                self.tag = tag
+            now = time.time()
+            stale = tuple(k for k, data in self.devices.items() if now - data[1] > 48)
+            if status == 200 or stale != self.stale:
+                self.stale = stale
+                self.snapshot = Snapshot(self.devices, stale, secrets.randbelow(2**53 - 1) + 1)
+            return self.snapshot
+
+    def reply(self, req, code, body=b"", *, html=False, location=None, cookie=None, etag=None):
+        nonce = secrets.token_urlsafe(24)
+        if html:
+            body = body.replace("<script>", f'<script nonce="{nonce}">', 1).encode()
+        req.send_response(code)
+        req.send_header("Cache-Control", "private, no-store")
+        req.send_header("Referrer-Policy", "same-origin")
+        req.send_header("X-Content-Type-Options", "nosniff")
+        req.send_header("X-Frame-Options", "DENY")
+        req.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        req.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        req.send_header("Content-Security-Policy",
+                        "default-src 'none'; frame-ancestors 'none'; form-action 'self'; "
+                        "base-uri 'none'; style-src 'unsafe-inline'; connect-src 'self'; "
+                        f"script-src 'nonce-{nonce}'")
+        if cookie is not None:
+            age = LIFETIME if cookie else 0
+            req.send_header("Set-Cookie", f"{self.cookie}={cookie}; Max-Age={age}; Path=/; "
+                            "HttpOnly; SameSite=Strict" + ("; Secure" if self.secure else ""))
+        if location:
+            req.send_header("Location", location)
+        if etag:
+            req.send_header("ETag", etag)
+        if code != 304:
+            mime = "text/html" if html else "application/json"
+            req.send_header("Content-Type", mime + "; charset=utf-8")
+            req.send_header("Content-Length", str(len(body)))
+        req.end_headers()
+        if body:
+            req.wfile.write(body)
+
+    def login(self, req, db, old):
+        if not req.server.allowed("web:login"):
+            return self.reply(req, 429)
+        lengths = req.headers.get_all("Content-Length", [])
+        if (req.headers.get_content_type() != "application/x-www-form-urlencoded"
+                or len(lengths) != 1 or not re.fullmatch("[0-9]{1,5}", lengths[0])
+                or not 0 < int(lengths[0]) <= 8192):
+            return self.reply(req, 400)
+        try:
+            raw = req.rfile.read(int(lengths[0]))
+            data = parse_qs(raw.decode("ascii"), strict_parsing=True, max_num_fields=1)
+            token = data["token"][0].strip()
+            if token.startswith("{"):
+                reader = json.loads(token)
+                if not isinstance(reader, dict) or "device" in reader:
+                    raise ValueError()
+                token = reader["token"]
+            if len(raw) != int(lengths[0]) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+                raise ValueError()
+            key = sha256(token.encode()).digest()
+            if not db.execute("SELECT 1 FROM peers WHERE device='' AND key_hash=?", (key,)).fetchone():
+                raise ValueError()
+        except (ValueError, KeyError, TypeError, RecursionError):
+            return self.reply(req, 401, LOGIN.replace("ERROR_TEXT", "查看密钥无效，请重新登录。"), html=True)
+        sid = self.session(old, login=key)
+        return self.reply(req, 303, location="/view/", cookie=sid)
+
+    def route(self, req, connect, read_all):
+        h = req.headers
+        write = req.command == "POST"
+        if h.get_all("Host", []) != [self.host] or "Transfer-Encoding" in h:
+            return self.reply(req, 403)
+        # Public, static sign-in page. Never include any session or device data.
+        if not write and req.path == "/":
+            return self.reply(req, 200, LOGIN.replace("ERROR_TEXT", ""), html=True)
+        if write or "Origin" in h:
+            if h.get_all("Origin", []) != [self.origin]:
+                return self.reply(req, 403)
+        if h.get("Sec-Fetch-Site", "none") not in ("same-origin", "none"):
+            return self.reply(req, 403)
+        cookies = re.findall(r"(?:^|;\s*)" + self.cookie + r"=([A-Za-z0-9_-]{43})(?:;|$)",
+                             h.get("Cookie", ""))
+        sid = cookies[0] if cookies else ""
+        if write and req.path == "/logout":
+            self.session(sid, remove=True)
+            return self.reply(req, 303, location="/", cookie="")
+        with closing(connect(req.server.database)) as db:
+            if write and req.path == "/login":
+                return self.login(req, db, sid)
+            path, query, uid = req.path.partition("?")
+            if write or path != "/view/":
+                return self.reply(req, 404)
+            key = self.session(sid)
+            if key and not req.server.allowed("web:read"):
+                return self.reply(req, 429)
+            snapshot = self.load(db, key, read_all) if key else None
+            if not snapshot:
+                self.session(sid, remove=True)
+                if query:
+                    return self.reply(req, 401)
+                return self.reply(req, 303, location="/")
+            if not query:
+                return self.reply(req, 200, dashboard_html(), html=True)
+            tag = f'"{snapshot.rev}"'
+            if h.get("If-None-Match") == tag:
+                return self.reply(req, 304, etag=tag)
+            return self.reply(req, 200, monitor.dashboard(snapshot, unquote(uid)), etag=tag)

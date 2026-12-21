@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.0
+
+- Put up to four tasks on one canvas with per-task activity, a shared timeline, fixed 142 × 164 CSS pixel hit areas and independently animated text lines.
+- Add the native Mac toolbar, mode selector, keyboard shortcuts and inspector sidebar. Honor changes to Reduce Motion.
+- Separate role labels from operating state. Show stale source information, including when a server is disconnected.
+- Add optional per-user reporting, a private multi-device server with a hosted read-only Web view, and separate local, server and hybrid reader modes. Reporting is off until configured and started.
+- Redeploy the SSH files or reinstall the Codex plugin to use this version.
+
 ## 2.3.5
 
 - Keep honeycomb nodes at their default size during replay, live updates, resizing and branch folding. Pan by dragging, scrolling or using a trackpad. Home returns to the root agent.

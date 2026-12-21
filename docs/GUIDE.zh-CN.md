@@ -1,4 +1,4 @@
-# FlowScope 2.3.5
+# FlowScope 2.4.0
 
 [本地安装与 Claude Code 接入](../INSTALL.zh-CN.md)
 
@@ -6,13 +6,25 @@
 
 ![Web 演示](../Preview.png)
 
+## 单画布总览
+
+在「总览」中，最多四个近期任务共用一张画布和一条时间轴。每一簇都有自己的标题、执行来源和最新事件。点击字母或簇标题平移定位，再选「对话」查看单个任务。底部动态栏可以定位到最近的事件。总览优先保留切入时选中的任务，再按活动状态和最近更新时间补足。每簇最多展示 128 个节点和最近 120 条事件，截断时标注「节选」。同一个会话的不同轮次按任务分别显示。跨机先后顺序取决于设备时间，事件相邻并不表示存在因果关系。
+
+蜂窝保持固定尺寸，只能平移。角色标签优先使用会话提供的类型，缺少类型时标注层级。绿色指示灯表示运行中，蓝色对勾表示完成，红色叉号表示失败。状态、上下文占用与工具名有变化时，所在行淡出再淡入。拖动时间轴直接显示目标事件。开启系统的「减少动态效果」可关闭过渡。
+
+Mac 版使用原生工具栏和「总览 / 对话 / 检查器」分段控件。按 ⌘K 选对话，按 ⌥⌘I 开关活动记录。标题栏跟随系统，画布可单独切换瓷白或夜色。Web 版和 Codex 内嵌视图用顶部「总览 / 对话」切换。
+
+## 设备接入
+
+默认只读本机 Codex 和 Claude Code 日志。需要跨设备时，使用[同步与托管 Web 部署指南](Sync.zh-CN.md)和[用户级上报服务](Service.md)。执行机可用 `./flowscope service start` 立即启动已配置的上报器，使用 `./flowscope service enable --now` 同时启用登录自启。仅查看本机时不用配置服务器。服务器网页只显示已上报的任务，查看端的混合模式另可直接读取本地日志。
+
 ## 先看演示
 
-双击 Demo.html 可离线体验四个 Agent 的协作过程，不连接日志。点击下方播放键回放，空格暂停，速度可选 1× 到 8×。实际会话请使用下面的入口。演示中的人物、消息、工具和占用率均为示例。
+双击 Demo.html 可离线体验两组共 12 个模拟 Agent 的协作过程，不连接日志。点击下方播放键回放，空格暂停，速度可选 1× 到 8×。实际会话请使用下面的入口。演示中的人物、消息、工具和占用率均为示例。
 
 ## 选择入口
 
-- **Mac 原生**　双击 FlowScope.app。Apple Silicon、macOS 14 或更新版本，采用 SwiftUI 原生窗口、WebKit 协作画布、SwiftUI 原生检查器和本机 Python 3。可在标题栏切换视图，两个视图各自保留独立的选择逻辑。开发构建在本机临时签名，未经 Apple 公证。原生窗口右上角的指南针按钮打开同一采集器的 Web 视图，关闭窗口会结束该服务。
+- **Mac 原生**　双击 FlowScope.app。Apple Silicon、macOS 14 或更新版本，采用 SwiftUI 原生窗口、WebKit 协作画布、SwiftUI 原生检查器和本机 Python 3。工具栏可切换总览、对话和检查器。检查器有独立的任务选择。开发构建在本机临时签名，未经 Apple 公证。原生窗口右上角的指南针按钮打开同一采集器的 Web 视图，关闭窗口会结束该服务。
 - **Web**　双击 Web.command，或在项目目录执行 `python3 -I -B src/monitor.py`。保留终端窗口，按 Control-C 退出。访问地址带随机路径，只在本机有效，不要分享。蜂窝节点保持默认大小。可拖拽、滚轮或触控板平移，按住 Shift 滚轮横移。
 - **Codex 插件**　保留完整目录，双击 Install-Plugin.command。它会把当前文件夹添加到 Codex 本地插件市场并安装 flowscope@flowscope-local，需要已安装 Codex CLI 和 Python 3。重新打开 Codex，在新对话输入「使用 FlowScope 查看最新任务的协作图」。支持 MCP Apps 的宿主可显示交互图，其他宿主可读取任务摘要，完整交互界面可用 Web.command 打开。插件使用当前 Codex CLI 的本地市场缓存路径，不要修改市场名、插件名和版本号。卸载可运行 `codex plugin remove flowscope@flowscope-local`。
 - **构建**　安装 Xcode 命令行工具后运行 build.command。采集器和 Web 无需 npm 和 pip。修改 ui/page.html、ui/flow.js、src/monitor.py 或 src/bridge.js 后在根目录运行以下命令重新打包界面、演示和原生版，再更新插件。开发时需要 Node 和 TypeScript，运行发行版不需要。
@@ -36,21 +48,21 @@ python3 ui/demo.py
 
 本地约每秒增量检查 JSONL，Web 和原生约每 1.1 秒取一次更新，插件约 2.5 秒。实际延迟还取决于日志落盘和宿主权限。运行中超过五分钟无活动显示静默。工具计数为调用次数，不代表成功次数。内容最多展示 1600 字符。加密消息只显示可见的元数据，不解密，也不猜测正文。只统计能从记录中识别的关系。不同 Codex 版本的日志结构可能不同，缺少 root_turn_id 或 agent_path 的旧会话可能无法完整关联。
 
-## 远程
+## SSH 远程直读
 
 **在这台 Mac 上看。** 另一台设备通过 Codex Remote 控制这台 Mac 时，只要任务在这台 Mac 上执行，且当前用户能读取相应会话日志，本机 FlowScope 就能像查看本地任务一样显示 Agent。日志不一定包含控制端的设备身份。
 
-**在另一台电脑上看。** 在查看端解压源码包，运行 Remote.command 指向执行任务的 Mac。需要在查看端的 Codex 中看图时，再用 Install-Plugin.command 安装插件并重启 Codex。仅登录同一账号不会为 FlowScope 选择远程数据源。当前版本每次选择一个来源，切换前请确认查看端有权读取该来源的会话。
+**在另一台电脑上看。** 在查看端解压源码包，运行 Remote.command 指向执行任务的 Mac。需要在查看端的 Codex 中看图时，再用 Install-Plugin.command 安装插件并重启 Codex。仅登录同一账号不会为 FlowScope 选择远程数据源。SSH 直读模式每次选择一台主机，切换前请确认查看端有权读取该来源的会话。
 
 默认不连接外部主机。三种入口共享 SSH 选择，如使用过旧版，请重新运行 Remote.command 部署新版。使用远端用户的 ~/.codex/sessions 和 session_index.jsonl。需要远端 Python 3、SSH 公钥登录和已经核实过的主机密钥。可先在终端验证 ssh 别名。远端机器须能直接读取对应 Codex 日志，不会自动获取托管云环境的会话。
 
-1. 运行 Remote.command，输入已配置的 SSH 别名或 user@host。脚本将采集和界面文件复制到远端 ~/FlowScope-v2.3.5/src，不上传本地日志，不覆盖内容不同的文件。
+1. 运行 Remote.command，输入已配置的 SSH 别名或 user@host。脚本将采集和界面文件复制到远端 ~/FlowScope-v2.4.0/src，不上传本地日志，不覆盖内容不同的文件。
 2. 重启应用、Web 服务或 Codex。采集器经 SSH 标准输入输出传输数据，不开放公网端口。配置保存在 ~/.config/flowscope/ssh-host。Mac 应用若无法使用 SSH 密钥，请检查 SSH Agent 和 ~/.ssh/config。
 3. 再运行 Remote.command 并直接回车，重启后恢复本地。远端脚本保留。只想临时连接已部署的主机，可运行 `FLOWSCOPE_SSH=myhost python3 -I -B src/monitor.py`。
 
 ### 可选的远程 MCP HTTP 接口
 
-已有 SSH 模式时无需启动。若客户端要求 Streamable HTTP，可在远端设置一个独立的高强度随机环境变量 FLOWSCOPE_TOKEN（至少 32 个字符），在远端运行 `python3 -I -B ~/FlowScope-v2.3.5/src/remote_mcp.py`。服务只监听 127.0.0.1:8767，客户端通过 `ssh -N -L 127.0.0.1:8767:127.0.0.1:8767 myhost` 转发。在客户端设置同一环境变量后运行以下命令。不要将令牌写入共享代码或聊天记录。
+已有 SSH 模式时无需启动。若客户端要求 Streamable HTTP，可在远端设置一个独立的高强度随机环境变量 FLOWSCOPE_TOKEN（至少 32 个字符），在远端运行 `python3 -I -B ~/FlowScope-v2.4.0/src/remote_mcp.py`。服务只监听 127.0.0.1:8767，客户端通过 `ssh -N -L 127.0.0.1:8767:127.0.0.1:8767 myhost` 转发。在客户端设置同一环境变量后运行以下命令。不要将令牌写入共享代码或聊天记录。
 
 ```sh
 codex mcp add flowscope-http --url http://127.0.0.1:8767/mcp --bearer-token-env-var FLOWSCOPE_TOKEN

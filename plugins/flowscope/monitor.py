@@ -57,6 +57,7 @@ class Log:
             self.inferred=bool(self.parent and not sp.get("agent_path"))
             self.pathName=sp.get('agent_path') or ('/root/'+p['id'][:12] if self.parent else '/root')
             self.nick=sp.get('agent_nickname') or ''
+            self.role=clip(str(sp.get('agent_role') or sp.get('agent_type') or p.get('agent_role') or ''))[:60]
             self.cwd=p.get('cwd','')
             self.id=p['id']
             return
@@ -224,6 +225,7 @@ class ClaudeLog:
                 if name in ('Task', 'Agent') and b.get('id'):
                     call = dict(id=b['id'],start=stamp,role=clip(str(args.get('name') or
                         args.get('subagent_type') or 'agent'))[:48],
+                        agent_type=clip(str(args.get('subagent_type') or ''))[:60],
                         desc=clip(str(args.get('description') or '委派子任务')))
                     self.calls[call['id']] = call
                     turn['calls'].append(call)
@@ -255,9 +257,9 @@ def claude_groups(files):
         for turn in root.turns:
             group, seen = [], set()
 
-            def visit(a, path, nick, depth):
+            def visit(a, path, nick, depth, role=''):
                 events = [dict(e,src=path) for e in a['events']]
-                group.append((SimpleNamespace(pathName=path, nick=nick),dict(a,events=events)))
+                group.append((SimpleNamespace(pathName=path, nick=nick, role=role),dict(a,events=events)))
                 if depth >= 16:
                     return
                 for i, call in enumerate(a['calls'],1):
@@ -276,7 +278,7 @@ def claude_groups(files):
                         sub.update(state=call['status'],last=max(sub['last'],call['end']))
                         events.append(dict(time=call['end'],kind='回传',src=dest,dst=path,
                                            text='子任务'+call['status']))
-                    visit(sub,dest,call['role'],depth+1)
+                    visit(sub,dest,call['role'],depth+1,call['agent_type'])
 
             visit(turn,'/root','Claude Code',0)
             uid = 'claude_'+root.session+'_'+turn['key']
@@ -361,7 +363,7 @@ class Store:
     def detail(self,uid):
         nodes=[];events=[]
         for f,a in self.groups.get(uid,[]):
-            nodes.append(dict(path=f.pathName,nick=f.nick,model=a.get('model') or '',state=a['state'],last=a['last'],start=a['start'],tools=sum(e['kind']=='工具' for e in a['events'])))
+            nodes.append(dict(path=f.pathName,nick=f.nick,role=f.role,model=a.get('model') or '',state=a['state'],last=a['last'],start=a['start'],tools=sum(e['kind']=='工具' for e in a['events'])))
             events.extend(a['events'])
         events.sort(key=lambda e:e['time'])
         return dict(nodes=nodes,events=events)
@@ -376,6 +378,32 @@ class Store:
                 del self.cache[next(iter(self.cache))]
             self.cache[uid]=payload
         return payload
+
+def dashboard(store,uid):
+    """Build a bounded overview from one revision. Namespaces also isolate identical /root paths."""
+    if not uid.startswith('@all:'):
+        return store.data(uid)
+    import hashlib
+    wanted=uid[5:]
+    def priority(r):
+        return (r['id']==wanted, bool(r.get('active') and not r.get('stale')), r.get('last',r['start']))
+    tasks=sorted(store.rows, key=priority, reverse=True)[:4]
+    nodes=[];events=[];clusters=[]
+    for row in tasks:
+        key='g'+hashlib.sha256(row['id'].encode()).hexdigest()[:16]
+        info=store.detail(row['id'])
+        if not info['nodes']:continue
+        clusters.append(dict(key=key,id=row['id'],partial=len(info['events'])>120 or len(info['nodes'])>128 or bool(row.get('truncated'))))
+        def address(path):
+            return key+path if path.startswith('/') else key+'/'+path
+        for n in info['nodes'][:128]:
+            nodes.append(dict(n,cluster=key,path=address(n['path'])))
+        for e in info['events'][-120:]:
+            events.append(dict(e,cluster=key,src=address(e['src']),dst=address(e['dst']) if e['dst'] else ''))
+    events.sort(key=lambda e:(e['time'],e['cluster']))
+    return json.dumps(dict(rows=store.rows,nodes=nodes,events=events,rev=store.rev,
+                           clusters=clusters,sync=getattr(store,'sync',None)),ensure_ascii=False).encode()
+
 
 URI='ui://flowscope/dashboard.html'
 MIME='text/html;profile=mcp-app'
@@ -398,7 +426,7 @@ def mcp(req,store):
     out=dict(jsonrpc='2.0',id=req['id'])
     if method=='initialize':
         v=p.get('protocolVersion')
-        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.3.5'),capabilities=dict(tools={},resources={}))
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.4.0'),capabilities=dict(tools={},resources={}))
     elif method=='tools/list':result=dict(tools=TOOLS)
     elif method=='ping':result={}
     elif method=='resources/list':result=dict(resources=[RESOURCE])
@@ -416,15 +444,18 @@ def mcp(req,store):
         meta={}
         if name=='flow_data':
             uid=args.get('task_id','')
-            meta['snapshot']=dict(unchanged=True) if args.get('revision')==store.rev else json.loads(store.data(uid))
+            meta['snapshot']=dict(unchanged=True) if args.get('revision')==store.rev else json.loads(dashboard(store,uid))
             text='FlowScope dashboard'
         elif name=='list_flows':
-            text=json.dumps([{k:r[k] for k in ('id','start','count','runtime')} for r in rows[:30]])
+            text=json.dumps([{k:r[k] for k in ('id','start','count','runtime','deviceLabel','stale') if k in r} for r in rows[:30]])
         else:
             data=store.detail(uid)
             meta['task_id']=uid
-            source='Claude Code' if uid.startswith('claude_') else 'Codex'
-            text='FlowScope · '+source+' · '+str(len(data['nodes']))+' Agent · '+str(sum(bool(e['dst']) for e in data['events']))+' 条通信\n'+'\n'.join(n['path']+' · '+n['state'] for n in data['nodes'])
+            row=next((r for r in rows if r['id']==uid),{})
+            source='Claude Code' if row.get('runtime')=='claude' else 'Codex'
+            if row.get('deviceLabel'):source+=' · '+row['deviceLabel']
+            if row.get('stale'):source+=' · 上次快照'
+            text='FlowScope · '+source+' · '+str(len(data['nodes']))+' Agent · '+str(sum(bool(e['dst']) for e in data['events']))+' 条通信\n'+'\n'.join(n['path']+' · '+n['state']+' · '+(n.get('role') or ('主控' if n['path']=='/root' else '子 Agent')) for n in data['nodes'])
             if not data['nodes']:text='没有匹配任务。可指定 project=all。'
         result=dict(content=[dict(type='text',text=text)],_meta=meta)
     else:return dict(out,error=dict(code=-32601,message='Unsupported method or resource'))
@@ -437,7 +468,7 @@ def lines(store,raw=False):
             if raw:
                 store.scan()
                 uid=req.get('task','')
-                result=dict(unchanged=True) if req.get('rev')==store.rev else json.loads(store.data(uid))
+                result=dict(unchanged=True) if req.get('rev')==store.rev else json.loads(dashboard(store,uid))
             else:result=mcp(req,store)
             if result is not None:print(json.dumps(result,ensure_ascii=False),flush=True)
         except (TypeError,ValueError,AttributeError,KeyError):
@@ -445,20 +476,31 @@ def lines(store,raw=False):
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2.3.5/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2.4.0/src/monitor.py '+mode]
 
 def run():
     import subprocess
     store=Store()
     if '--pipe' in sys.argv:return lines(store,True)
-    config=Path.home()/'.config/flowscope/ssh-host'
+    if '--stdio-local' in sys.argv:return lines(store)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import fs_sync
+    config=fs_sync.config_dir()/'ssh-host'
     hostalias=os.environ.get('FLOWSCOPE_SSH','') or (config.read_text().strip() if config.exists() else '')
+    if (fs_sync.config_dir()/'client.json').exists() and not os.environ.get('FLOWSCOPE_SSH'):
+        settings=fs_sync.load_config('client')
+        if settings['mode']!='ssh':hostalias=''
+        elif not hostalias:raise ValueError('Choose a host with Remote.command')
+        if settings['mode'] in ('server','hybrid'):
+            store=fs_sync.ClientStore(store if settings['mode']=='hybrid' else None,RUNTIME,settings).start()
     if '--stdio' in sys.argv:
         if hostalias:
             cmd=ssh(hostalias,'--stdio-local')
             os.execv(cmd[0],cmd)
-        return lines(store)
-    if '--stdio-local' in sys.argv:return lines(store)
+        if isinstance(store,fs_sync.ClientStore):store._first.wait(2)
+        try:return lines(store)
+        finally:
+            if isinstance(store,fs_sync.ClientStore):store.close()
     remote=subprocess.Popen(ssh(hostalias,'--pipe'),stdin=subprocess.PIPE,stdout=subprocess.PIPE) if hostalias else None
     lock=threading.Lock()
     token=secrets.token_urlsafe(24)
@@ -470,7 +512,8 @@ def run():
                 self.send_error(404);return
             mime='text/html'
             if '?' in self.path:
-                uid=self.path.split('?',1)[1]
+                from urllib.parse import unquote
+                uid=unquote(self.path.split('?',1)[1])
                 previous=self.headers.get('If-None-Match','').strip('"')
                 with lock:
                     if remote:
@@ -485,7 +528,7 @@ def run():
                         tag='"'+str(store.rev)+'"'
                         if previous==str(store.rev):
                             self.send_response(304);self.end_headers();return
-                        data=store.data(uid)
+                        data=dashboard(store,uid)
                 mime='application/json'
             else:data=page
             self.send_response(200)
@@ -514,4 +557,5 @@ def run():
     except KeyboardInterrupt:pass
     finally:
         if remote:remote.terminate()
+        if isinstance(store,fs_sync.ClientStore):store.close()
 if __name__=='__main__':run()

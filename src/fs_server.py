@@ -1,0 +1,357 @@
+"""FlowScope sync relay. Bind only to loopback, use SSH or a TLS reverse proxy."""
+import argparse
+import sys
+from contextlib import closing
+from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import threading
+import time
+
+
+PORT = 8768
+MAX_BODY = 2 * 1024 * 1024
+MAX_DEVICES = 8
+MAX_SEQ = 2**63 - 1
+DEVICE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+PATH = "/v1/snapshots"
+
+# The empty device ID is reserved for the read-only credential.
+SCHEMA = """CREATE TABLE peers(
+    device TEXT PRIMARY KEY, label TEXT NOT NULL, key_hash BLOB UNIQUE NOT NULL,
+    seq INTEGER NOT NULL DEFAULT 0, digest BLOB, validator BLOB, packet BLOB
+)"""
+
+
+def encode(obj):
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"),
+                      sort_keys=True, allow_nan=False).encode("utf-8")
+
+
+def connect(path):
+    # Missing files must not create a second, empty database during service.
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)
+
+
+def exclusive(path):
+    return os.fdopen(os.open(path, os.O_WRONLY | os.O_EXCL | os.O_CREAT, 0o600), "wb")
+
+
+def issue(path, token, port, created, device=""):
+    config = dict(url=f"http://127.0.0.1:{port}", token=token)
+    if device:
+        config["device"] = device
+    with exclusive(path) as file:
+        created.append(path)
+        file.write(encode(config) + b"\n")
+        file.flush()
+        os.fsync(file.fileno())
+
+
+def provision(root, device, label, port=PORT, *, init=False):
+    """Create credentials once. Only a digest of each key is kept in SQLite."""
+    if not DEVICE_ID.fullmatch(device) or not label.isprintable() or not 0 < len(label) <= 80:
+        raise ValueError("Invalid device ID or label")
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = root / "server.sqlite3"
+    created = []
+    try:
+        if init:
+            exclusive(path).close()
+            created.append(path)
+        with closing(connect(path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if init:
+                db.execute(SCHEMA)
+            if db.execute("SELECT COUNT(*) FROM peers WHERE device<>''").fetchone()[0] >= MAX_DEVICES:
+                raise ValueError("Device limit reached")
+            for name in (["", device] if init else [device]):
+                token = secrets.token_urlsafe(32)
+                db.execute("INSERT INTO peers(device,label,key_hash) VALUES (?,?,?)",
+                           (name, label if name else "", sha256(token.encode()).digest()))
+                out = root / (f"reporter-{name}.json" if name else "reader.json")
+                issue(out, token, port, created, name)
+    except Exception:
+        for new in reversed(created):
+            new.unlink(missing_ok=True)
+        raise
+    return [item for item in created if item != path]
+
+
+def revoke_device(root, device):
+    if not DEVICE_ID.fullmatch(device):
+        raise ValueError("Invalid device ID")
+    with closing(connect(root / "server.sqlite3")) as db, db:
+        if not db.execute("DELETE FROM peers WHERE device=?", (device,)).rowcount:
+            raise ValueError("Unknown device")
+
+
+def rotate_reader(root, port=PORT):
+    # Files can have been copied to other machines. Invalidate the old key in
+    # SQLite and export a distinct new credential without overwriting files.
+    path = root / ("reader-" + secrets.token_hex(6) + ".json")
+    token = secrets.token_urlsafe(32)
+    created = []
+    try:
+        with closing(connect(root / "server.sqlite3")) as db, db:
+            if not db.execute("UPDATE peers SET key_hash=? WHERE device=''",
+                              (sha256(token.encode()).digest(),)).rowcount:
+                raise ValueError("Initialize the server first")
+            issue(path, token, port, created)
+    except Exception:
+        for item in created:
+            item.unlink(missing_ok=True)
+        raise
+    return path
+
+
+def require(condition):
+    if not condition:
+        raise ValueError("Invalid snapshot")
+
+
+def fields(obj, names, *, integers=(), flags=(), optional=()):
+    require(isinstance(obj, dict))
+    allowed = set(names) | set(integers) | set(flags)
+    require(allowed - set(optional) <= obj.keys() <= allowed)
+    for name, value in obj.items():
+        if name in integers:
+            require(type(value) is int and 0 <= value <= MAX_SEQ)
+        elif name in flags:
+            require(type(value) is bool)
+        else:
+            require(isinstance(value, str) and len(value) <= names[name])
+
+
+def validate(snapshot):
+    """Only the graph fields may cross this boundary. Reject partial snapshots."""
+    require(isinstance(snapshot, dict) and set(snapshot) == {"device", "seq", "rows", "details"})
+    seq = snapshot["seq"]
+    require(type(seq) is int and 1 <= seq <= MAX_SEQ)
+    rows, details = snapshot["rows"], snapshot["details"]
+    require(isinstance(rows, list) and len(rows) <= 128 and isinstance(details, dict))
+    ids = set()
+    for row in rows:
+        fields(row, dict(id=256, runtime=16, project=4096, cwd=4096, title=4096, start=64, last=64),
+               integers=("count",), flags=("active", "truncated"), optional=("truncated",))
+        uid = row["id"]
+        require(re.fullmatch(r"[A-Za-z0-9_.-]+", uid) and uid not in ids and uid in details)
+        require(row["runtime"] in ("codex", "claude"))
+        ids.add(uid)
+        data = details[uid]
+        require(isinstance(data, dict) and set(data) == {"nodes", "events"})
+        nodes, events = data["nodes"], data["events"]
+        require(isinstance(nodes, list) and 1 <= len(nodes) <= 1024)
+        require(isinstance(events, list) and len(events) <= 8192)
+        require(row["count"] == len(nodes) or (row.get("truncated") and row["count"] > len(nodes)))
+        for node in nodes:
+            fields(node, dict(path=4096, nick=4096, role=4096, model=4096, state=32, last=64, start=64),
+                   integers=("tools",), optional=("role",))
+            require(node["path"].startswith("/root/") or node["path"] == "/root")
+        for event in events:
+            fields(event, dict(time=64, kind=32, src=4096, dst=4096, text=4096),
+                   integers=("context", "limit"), optional=("context", "limit"))
+    require(ids == details.keys())
+
+
+def unique_object(pairs):
+    obj = dict(pairs)
+    require(len(pairs) == len(obj))
+    return obj
+
+
+def publish(db, device, key, raw):
+    snapshot = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+    if not isinstance(snapshot, dict) or snapshot.get("device") != device:
+        return 403, {}
+    validate(snapshot)
+    digest = sha256(encode(snapshot)).digest()
+    seq = snapshot["seq"]
+    # Serialize the read/compare/write to prevent concurrent requests rolling back a device.
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        # The credential could have been revoked while reading the request.
+        stored = db.execute("SELECT label,seq,digest FROM peers WHERE device=? AND key_hash=?",
+                            (device, key)).fetchone()
+        if not stored:
+            return 401, {}
+        label, saved, previous = stored
+        if seq <= saved:
+            return (200 if seq == saved and previous == digest else 409), {"seq": saved}
+        packet = encode(dict(snapshot, label=label, seen=int(time.time())))
+        db.execute("UPDATE peers SET seq=?,digest=?,validator=?,packet=? WHERE device=?",
+                   (seq, digest, sha256(packet).digest(), packet, device))
+    return 200, {"seq": seq}
+
+
+def read_all(db, key, previous):
+    # The tag and bodies must come from the same database snapshot. A cache hit
+    # never deserializes packets. Release SQLite before writing to a slow client.
+    with db:
+        db.execute("BEGIN")
+        if not db.execute("SELECT 1 FROM peers WHERE device='' AND key_hash=?", (key,)).fetchone():
+            return 401, None, None
+        tag = '"' + sha256(b"".join(d for d, in db.execute(
+            "SELECT validator FROM peers WHERE seq>0 ORDER BY device"))).hexdigest() + '"'
+        if tag == previous:
+            return 304, None, tag
+        packets = db.execute("SELECT packet FROM peers WHERE seq>0 ORDER BY device")
+        return 200, b'{"devices":[' + b",".join(packet for packet, in packets) + b"]}", tag
+
+
+class SyncServer(ThreadingHTTPServer):
+    def __init__(self, database, port=PORT, web_origin=None):
+        if __name__ == "__main__":
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from fs_hosted import Hosted, external_origin
+        origin = external_origin(web_origin)
+        self.database = database
+        with closing(connect(database)) as db:
+            if db.execute("SELECT 1 FROM peers WHERE device=''").fetchone() is None:
+                raise ValueError("Initialize the server first")
+        self.slots = threading.BoundedSemaphore(8)
+        self.lock = threading.Lock()
+        self.requests = {}
+        super().__init__(("127.0.0.1", port), Handler)
+        self.web = Hosted(self.server_port, origin)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+    def allowed(self, device):
+        with self.lock:
+            now = time.monotonic()
+            start, count = self.requests.get(device, (now, 0))
+            if now - start >= 1:
+                start, count = now, 0
+            self.requests[device] = (start, count + 1)
+            return count < (64 if device == "web:read" else 8 if device else 16)
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 6
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, body=None, etag=None):
+        if isinstance(body, dict):
+            body = encode(body)
+        self.send_response(status)
+        self.send_header("Cache-Control", "private, no-store")
+        if etag:
+            self.send_header("ETag", etag)
+        if status != 304:
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body or b"")))
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+
+    def serve(self):
+        if self.path != PATH:
+            return self.server.web.route(self, connect, read_all)
+        if "Origin" in self.headers or "Transfer-Encoding" in self.headers:
+            return self.reply(403)
+        auth = self.headers.get_all("Authorization", [])
+        if len(auth) != 1 or not re.fullmatch(r"Bearer [A-Za-z0-9_-]{43}", auth[0]):
+            return self.reply(401)
+        writing = self.command == "POST"
+        with closing(connect(self.server.database)) as db:
+            key = sha256(auth[0][7:].encode()).digest()
+            account = db.execute("SELECT device FROM peers WHERE key_hash=?", (key,)).fetchone()
+            if not account:
+                return self.reply(401)
+            device = account[0]
+            if bool(device) != writing:
+                return self.reply(403)
+            if not self.server.allowed(device):
+                return self.reply(429)
+            if not writing:
+                return self.reply(*read_all(db, key, self.headers.get("If-None-Match")))
+            if self.headers.get_content_type() != "application/json":
+                return self.reply(415)
+            lengths = self.headers.get_all("Content-Length", [])
+            if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,12}", lengths[0]):
+                return self.reply(411)
+            size = int(lengths[0])
+            if size > MAX_BODY:
+                return self.reply(413)
+            raw = self.rfile.read(size)
+            require(len(raw) == size)
+            return self.reply(*publish(db, device, key, raw))
+
+    def do_GET(self):
+        try:
+            self.serve()
+        except (ValueError, RecursionError, OverflowError):
+            self.reply(400)
+        except sqlite3.Error:
+            self.reply(503)
+        except OSError:
+            self.close_connection = True
+
+    do_POST = do_GET
+
+
+def main(argv=None):
+    cli = argparse.ArgumentParser(prog="flowscope server")
+    commands = cli.add_subparsers(dest="command", required=True)
+    for action in ("init", "add-device", "serve", "rotate-reader", "revoke-device"):
+        sub = commands.add_parser(action)
+        if action == "serve":
+            sub.add_argument("--web-origin", help="HTTPS origin, requires trusted reverse proxy")
+        if action != "revoke-device":
+            sub.add_argument("--port", type=int, default=PORT)
+        if action in ("init", "add-device", "revoke-device"):
+            sub.add_argument("--device", required=True, help="Device ID: letters, digits, dash or underscore")
+        if action in ("init", "add-device"):
+            sub.add_argument("--label")
+    args = cli.parse_args(argv)
+    if not 1 <= getattr(args, "port", PORT) <= 65535:
+        cli.error("Port must be between 1 and 65535")
+    root = Path(os.environ.get("FLOWSCOPE_CONFIG_DIR") or Path.home() / ".config/flowscope")
+    try:
+        if args.command == "revoke-device":
+            revoke_device(root, args.device)
+            print("Removed access and snapshot for", args.device)
+            return
+        if args.command == "rotate-reader":
+            print("Previous reader key invalidated. Created", rotate_reader(root, args.port))
+            return
+        if args.command != "serve":
+            for path in provision(root, args.device, args.label or args.device, args.port,
+                                  init=args.command == "init"):
+                print("Created", path)
+            return
+        with SyncServer(root / "server.sqlite3", args.port, args.web_origin) as server:
+            print(f"FlowScope Web {server.web.origin}/", flush=True)
+            server.serve_forever()
+    except KeyboardInterrupt:
+        return
+    except FileExistsError:
+        cli.error("Configuration already exists. No credentials were replaced.")
+    except (ValueError, OSError, sqlite3.Error) as error:
+        cli.error(str(error))
+
+
+if __name__ == "__main__":
+    main()

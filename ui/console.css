@@ -158,46 +158,517 @@
 #feed details {
   contain: layout style;
 }
-/* Match Studio.chrome. Only the native window header follows system appearance. */
-.mac-host header {
-  --line: #d9ddd8;
-  --mint: #167b68;
-  --fade: #53675f;
-  --ink: #223e37;
-  --button: linear-gradient(#fff, #eeeee6);
-  --press: #edeee8;
-  color: var(--ink);
-  background: #fffefa;
-  border-bottom-color: var(--line);
-  box-shadow: none;
+main {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
 }
-.mac-host header .stats b {
-  color: var(--ink);
+#start {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.mac-host header .on,
-.mac-host header #finish {
+#signals {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+#signals button {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fade);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 1px;
+}
+#signals button::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 26%, #fffe, transparent 40%), var(--c);
+  box-shadow: 0 1px 2px #0002;
+}
+#signals button:hover {
   color: var(--mint);
-  background: var(--button);
-  border-color: var(--line);
-  border-radius: 12px;
-  box-shadow: 0 2px 3px #0001;
 }
-.mac-host header button:hover,
-.mac-host header #finish:hover {
-  background: var(--press);
-  color: var(--ink);
-}
-@media (prefers-color-scheme: dark) {
-  .mac-host header {
-    --line: #41444d;
-    --mint: #78dfc5;
-    --fade: #b6c1cc;
-    --ink: #f2f5fa;
-    --button: linear-gradient(#393e47, #2d313a);
-    --press: #414752;
-    background: #20232a;
+@media (max-height: 755px) {
+  #signals {
+    gap: 9px;
+    margin-top: 3px;
   }
-  .mac-host #status {
-    filter: brightness(1.8);
+  #title {
+    top: 73px;
+  }
+  #heading {
+    margin-bottom: 5px;
+  }
+}
+.overview #title,
+.overview #legend {
+  display: none;
+}
+.overview .actions {
+  left: auto;
+  right: 23px;
+  bottom: 108px;
+}
+.overview #clusterTabs {
+  display: flex;
+  position: absolute;
+  left: 25px;
+  bottom: 115px;
+  gap: 9px;
+}
+#clusterTabs button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  padding: 0;
+  color: var(--fade);
+  background: #869ba515;
+  box-shadow: inset 0 1px 3px #0c242f2e;
+  font: 600 14px Georgia;
+}
+#clusterTabs .chosen {
+  color: white;
+  background: linear-gradient(#fff4, transparent), var(--accent);
+  box-shadow:
+    inset 0 2px 2px #fff5,
+    0 2px 0 var(--accent),
+    0 4px 10px #10201d20;
+}
+#clusterTabs button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#now {
+  position: absolute;
+  bottom: 109px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 486px);
+  height: 45px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 23px;
+  padding: 0 16px;
+  white-space: nowrap;
+  background: #172338;
+  box-shadow: 0 2px 9px #0d3d2f13;
+  font-size: 12px;
+}
+#now:active {
+  transform: translate(-50%, 1px);
+}
+#now span.cut,
+#now b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+#now b {
+  flex: none;
+  max-width: 45%;
+  font-weight: 600;
+}
+.rack #now {
+  background: linear-gradient(#ffffffe6, #fffdf6ec);
+  border: 1px solid #efefe8;
+  box-shadow:
+    inset 0 -2px 3px #d3cbb651,
+    0 1px 3px #463b2530,
+    0 5px 15px #31250909;
+}
+#now .air {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mint);
+  font-weight: 600;
+}
+.air::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 0 3px #3f9e7418;
+}
+.rack .overview {
+  background:
+    radial-gradient(ellipse at 23% 60%, #dfede4, transparent 50%),
+    radial-gradient(ellipse at 86% 40%, #ece6f2, transparent 50%),
+    linear-gradient(120deg, #fbf9f2, #f4f1e7);
+}
+.overview #dock {
+  bottom: 165px;
+}
+@media (max-width: 1100px) {
+  #now time,
+  #now svg,
+  #now .air {
+    display: none;
+  }
+  #now {
+    max-width: calc(100% - 460px);
+  }
+}
+@media (max-width: 790px) {
+  #now {
+    bottom: 145px;
+    max-width: 95vw;
+  }
+  #swarm span,
+  #pop {
+    display: none;
+  }
+  .overview #clusterTabs {
+    bottom: 95px;
+    left: 14px;
+  }
+  .overview .actions {
+    bottom: 89px;
+    right: 12px;
+  }
+  .overview #dock {
+    top: 75px;
+    bottom: 198px;
+  }
+}
+/* Keep the content surface calm. Translucency is reserved for navigation and controls. */
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.rack main {
+  background:
+    radial-gradient(ellipse at 12% 72%, #dfefeb, transparent 56%),
+    radial-gradient(ellipse at 94% 28%, #eeeaf7, transparent 62%), #faf9f5;
+}
+.rack .overview {
+  background:
+    radial-gradient(ellipse at 20% 65%, #dcefe8, transparent 54%),
+    radial-gradient(ellipse at 87% 45%, #ece7f6, transparent 50%), #fcfaf6;
+}
+.rack canvas {
+  background-image: radial-gradient(#6575701f 0.78px, transparent 1px);
+  background-size: 20px 20px;
+}
+.rack header,
+.rack .panel,
+.rack footer,
+.rack .actions,
+.rack #now {
+  background: linear-gradient(140deg, #fffffff0, #ffffffa6);
+  backdrop-filter: saturate(160%) blur(24px);
+  -webkit-backdrop-filter: saturate(160%) blur(24px);
+  border: 1px solid #ffffffdb;
+  box-shadow:
+    inset 0 1px 1px #ffffffbf,
+    0 0 0 0.5px #26373318,
+    0 6px 20px #253b3610,
+    0 1px 3px #2a303218;
+}
+.rack header {
+  border: 0;
+  border-bottom: 1px solid #2d49380e;
+  box-shadow: 0 1px 12px #18251806;
+}
+.rack strong,
+strong {
+  font:
+    650 21px -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  letter-spacing: -0.65px;
+}
+.rack #swarm,
+.rack #finish,
+.rack .on,
+.rack .actions .on,
+.rack nav .on,
+header button {
+  border-radius: 24px;
+}
+.rack #swarm.on,
+.rack .actions .on,
+.rack #live.on {
+  background: #13816b14;
+  color: #096956;
+  box-shadow: none;
+  border-color: transparent;
+}
+.rack #finish,
+.rack #toggle.on,
+.rack nav .on {
+  background: #ffffffd6;
+  box-shadow: 0 1px 4px #2d41371a;
+  border-color: #32443f12;
+}
+.rack footer,
+footer {
+  border-radius: 38px;
+  bottom: 17px;
+  height: 65px;
+  left: 20px;
+  right: 20px;
+}
+.rack .actions,
+.actions {
+  border-radius: 26px;
+}
+.rack .panel,
+.panel {
+  border-radius: 24px;
+}
+.rack #play {
+  background: linear-gradient(140deg, #38b69a, #047962);
+  box-shadow:
+    inset 0 1px 2px #ffffff72,
+    0 2px 5px #007b6440;
+}
+#bars i {
+  border-radius: 3px;
+}
+#legend span:before {
+  border-radius: 50%;
+}
+#now .air {
+  letter-spacing: 0.02em;
+}
+header button,
+footer button {
+  font-weight: 500;
+}
+header #swarm {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.rack #task {
+  font-weight: 500;
+}
+#dock #context {
+  min-height: 42px;
+}
+#dock nav {
+  margin: 10px;
+  padding: 3px;
+  background: #879f9730;
+  border-radius: 30px;
+  border: 0;
+}
+#dock nav button {
+  border-radius: 20px;
+}
+#chooser {
+  left: 15px;
+}
+.rack input[type="search"],
+.rack select {
+  background: #75807d12;
+  border-color: transparent;
+  border-radius: 20px;
+}
+#tasks button {
+  border-radius: 14px;
+}
+#tasks button b {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.mac-host header {
+  display: none;
+}
+.mac-host #title {
+  top: 23px;
+}
+.mac-host #chooser,
+.mac-host #dock {
+  top: 13px;
+}
+.mac-host .actions #center {
+  display: none;
+}
+.mac-host #chooser {
+  max-height: calc(100dvh - 36px);
+  z-index: 6;
+}
+@media (max-height: 780px) {
+  #now {
+    height: 38px;
+    bottom: 88px;
+  }
+  .overview .actions {
+    bottom: 86px;
+  }
+  .overview #clusterTabs {
+    bottom: 91px;
+  }
+  footer,
+  .rack footer {
+    height: 58px;
+    bottom: 12px;
+  }
+}
+@media (max-width: 790px) {
+  #now {
+    bottom: 139px;
+    left: 50%;
+    width: max-content;
+    max-width: 92vw;
+  }
+  .overview .actions {
+    bottom: 87px;
+  }
+  .overview #clusterTabs {
+    bottom: 92px;
+  }
+  header .badge {
+    max-width: 90px;
+  }
+  header button {
+    padding: 5px;
+  }
+  header #swarm span {
+    display: none;
+  }
+  header .logo {
+    width: 23px;
+  }
+}
+@media (max-width: 520px) {
+  header #finish,
+  .logo,
+  .extra {
+    display: none;
+  }
+  #now b {
+    font-size: 11px;
+  }
+  .overview #clusterTabs {
+    gap: 3px;
+  }
+  .overview #clusterTabs button {
+    width: 29px;
+    height: 29px;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .rack header,
+  .rack .panel,
+  .rack footer,
+  .rack .actions,
+  .rack #now {
+    background: #fcfcfa;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+#modes {
+  display: flex;
+  gap: 1px;
+  align-items: center;
+  border-radius: 22px;
+  background: #7c899e2a;
+  box-shadow: inset 0 1px 2px #37435014;
+  padding: 3px;
+  flex: none;
+}
+#modes button {
+  font-size: 13px;
+  white-space: nowrap;
+  font-weight: 500;
+  min-width: 71px;
+  padding: 5px 13px;
+  line-height: 18px;
+  border-radius: 19px;
+}
+#modes button.on {
+  background: #65749554;
+  color: white;
+  border-color: transparent;
+}
+.rack #modes button.on {
+  background: #fff;
+  color: #173b35;
+  box-shadow: 0 1px 4px #1c273226;
+}
+.mac-host .actions #status {
+  padding: 0 10px;
+  font:
+    500 12px -apple-system,
+    sans-serif;
+  border-right: 1px solid var(--line);
+}
+.mac-host #now {
+  max-width: calc(100% - 580px);
+}
+@media (min-width: 1250px) {
+  #modes {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  #task {
+    max-width: min(25vw, 290px);
+  }
+}
+@media (max-width: 1220px) {
+  #stats {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  #modes button {
+    min-width: 0;
+    padding: 4px 9px;
+  }
+  header #task {
+    max-width: 23vw;
+  }
+  header strong {
+    display: none;
+  }
+}
+@media (max-width: 550px) {
+  header .badge {
+    display: none;
+  }
+  header #task {
+    max-width: 26vw;
+  }
+  header #modes button {
+    font-size: 12px;
+    padding: 3px 7px;
+  }
+}
+
+@media (max-width: 550px) {
+  header #task {
+    max-width: 32vw;
+    padding-inline: 3px;
+  }
+  #task b {
+    font-size: 13px;
+  }
+  #locate {
+    max-width: 108px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
   }
 }

@@ -175,57 +175,530 @@ footer{position:absolute;bottom:20px;left:22px;right:22px;height:69px;padding:0 
 #feed details {
   contain: layout style;
 }
-/* Match Studio.chrome. Only the native window header follows system appearance. */
-.mac-host header {
-  --line: #d9ddd8;
-  --mint: #167b68;
-  --fade: #53675f;
-  --ink: #223e37;
-  --button: linear-gradient(#fff, #eeeee6);
-  --press: #edeee8;
-  color: var(--ink);
-  background: #fffefa;
-  border-bottom-color: var(--line);
-  box-shadow: none;
+main {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
 }
-.mac-host header .stats b {
-  color: var(--ink);
+#start {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.mac-host header .on,
-.mac-host header #finish {
+#signals {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+#signals button {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fade);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 1px;
+}
+#signals button::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 26%, #fffe, transparent 40%), var(--c);
+  box-shadow: 0 1px 2px #0002;
+}
+#signals button:hover {
   color: var(--mint);
-  background: var(--button);
-  border-color: var(--line);
-  border-radius: 12px;
-  box-shadow: 0 2px 3px #0001;
 }
-.mac-host header button:hover,
-.mac-host header #finish:hover {
-  background: var(--press);
-  color: var(--ink);
-}
-@media (prefers-color-scheme: dark) {
-  .mac-host header {
-    --line: #41444d;
-    --mint: #78dfc5;
-    --fade: #b6c1cc;
-    --ink: #f2f5fa;
-    --button: linear-gradient(#393e47, #2d313a);
-    --press: #414752;
-    background: #20232a;
+@media (max-height: 755px) {
+  #signals {
+    gap: 9px;
+    margin-top: 3px;
   }
-  .mac-host #status {
-    filter: brightness(1.8);
+  #title {
+    top: 73px;
+  }
+  #heading {
+    margin-bottom: 5px;
+  }
+}
+.overview #title,
+.overview #legend {
+  display: none;
+}
+.overview .actions {
+  left: auto;
+  right: 23px;
+  bottom: 108px;
+}
+.overview #clusterTabs {
+  display: flex;
+  position: absolute;
+  left: 25px;
+  bottom: 115px;
+  gap: 9px;
+}
+#clusterTabs button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  padding: 0;
+  color: var(--fade);
+  background: #869ba515;
+  box-shadow: inset 0 1px 3px #0c242f2e;
+  font: 600 14px Georgia;
+}
+#clusterTabs .chosen {
+  color: white;
+  background: linear-gradient(#fff4, transparent), var(--accent);
+  box-shadow:
+    inset 0 2px 2px #fff5,
+    0 2px 0 var(--accent),
+    0 4px 10px #10201d20;
+}
+#clusterTabs button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#now {
+  position: absolute;
+  bottom: 109px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 486px);
+  height: 45px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 23px;
+  padding: 0 16px;
+  white-space: nowrap;
+  background: #172338;
+  box-shadow: 0 2px 9px #0d3d2f13;
+  font-size: 12px;
+}
+#now:active {
+  transform: translate(-50%, 1px);
+}
+#now span.cut,
+#now b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+#now b {
+  flex: none;
+  max-width: 45%;
+  font-weight: 600;
+}
+.rack #now {
+  background: linear-gradient(#ffffffe6, #fffdf6ec);
+  border: 1px solid #efefe8;
+  box-shadow:
+    inset 0 -2px 3px #d3cbb651,
+    0 1px 3px #463b2530,
+    0 5px 15px #31250909;
+}
+#now .air {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mint);
+  font-weight: 600;
+}
+.air::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 0 3px #3f9e7418;
+}
+.rack .overview {
+  background:
+    radial-gradient(ellipse at 23% 60%, #dfede4, transparent 50%),
+    radial-gradient(ellipse at 86% 40%, #ece6f2, transparent 50%),
+    linear-gradient(120deg, #fbf9f2, #f4f1e7);
+}
+.overview #dock {
+  bottom: 165px;
+}
+@media (max-width: 1100px) {
+  #now time,
+  #now svg,
+  #now .air {
+    display: none;
+  }
+  #now {
+    max-width: calc(100% - 460px);
+  }
+}
+@media (max-width: 790px) {
+  #now {
+    bottom: 145px;
+    max-width: 95vw;
+  }
+  #swarm span,
+  #pop {
+    display: none;
+  }
+  .overview #clusterTabs {
+    bottom: 95px;
+    left: 14px;
+  }
+  .overview .actions {
+    bottom: 89px;
+    right: 12px;
+  }
+  .overview #dock {
+    top: 75px;
+    bottom: 198px;
+  }
+}
+/* Keep the content surface calm. Translucency is reserved for navigation and controls. */
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.rack main {
+  background:
+    radial-gradient(ellipse at 12% 72%, #dfefeb, transparent 56%),
+    radial-gradient(ellipse at 94% 28%, #eeeaf7, transparent 62%), #faf9f5;
+}
+.rack .overview {
+  background:
+    radial-gradient(ellipse at 20% 65%, #dcefe8, transparent 54%),
+    radial-gradient(ellipse at 87% 45%, #ece7f6, transparent 50%), #fcfaf6;
+}
+.rack canvas {
+  background-image: radial-gradient(#6575701f 0.78px, transparent 1px);
+  background-size: 20px 20px;
+}
+.rack header,
+.rack .panel,
+.rack footer,
+.rack .actions,
+.rack #now {
+  background: linear-gradient(140deg, #fffffff0, #ffffffa6);
+  backdrop-filter: saturate(160%) blur(24px);
+  -webkit-backdrop-filter: saturate(160%) blur(24px);
+  border: 1px solid #ffffffdb;
+  box-shadow:
+    inset 0 1px 1px #ffffffbf,
+    0 0 0 0.5px #26373318,
+    0 6px 20px #253b3610,
+    0 1px 3px #2a303218;
+}
+.rack header {
+  border: 0;
+  border-bottom: 1px solid #2d49380e;
+  box-shadow: 0 1px 12px #18251806;
+}
+.rack strong,
+strong {
+  font:
+    650 21px -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  letter-spacing: -0.65px;
+}
+.rack #swarm,
+.rack #finish,
+.rack .on,
+.rack .actions .on,
+.rack nav .on,
+header button {
+  border-radius: 24px;
+}
+.rack #swarm.on,
+.rack .actions .on,
+.rack #live.on {
+  background: #13816b14;
+  color: #096956;
+  box-shadow: none;
+  border-color: transparent;
+}
+.rack #finish,
+.rack #toggle.on,
+.rack nav .on {
+  background: #ffffffd6;
+  box-shadow: 0 1px 4px #2d41371a;
+  border-color: #32443f12;
+}
+.rack footer,
+footer {
+  border-radius: 38px;
+  bottom: 17px;
+  height: 65px;
+  left: 20px;
+  right: 20px;
+}
+.rack .actions,
+.actions {
+  border-radius: 26px;
+}
+.rack .panel,
+.panel {
+  border-radius: 24px;
+}
+.rack #play {
+  background: linear-gradient(140deg, #38b69a, #047962);
+  box-shadow:
+    inset 0 1px 2px #ffffff72,
+    0 2px 5px #007b6440;
+}
+#bars i {
+  border-radius: 3px;
+}
+#legend span:before {
+  border-radius: 50%;
+}
+#now .air {
+  letter-spacing: 0.02em;
+}
+header button,
+footer button {
+  font-weight: 500;
+}
+header #swarm {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.rack #task {
+  font-weight: 500;
+}
+#dock #context {
+  min-height: 42px;
+}
+#dock nav {
+  margin: 10px;
+  padding: 3px;
+  background: #879f9730;
+  border-radius: 30px;
+  border: 0;
+}
+#dock nav button {
+  border-radius: 20px;
+}
+#chooser {
+  left: 15px;
+}
+.rack input[type="search"],
+.rack select {
+  background: #75807d12;
+  border-color: transparent;
+  border-radius: 20px;
+}
+#tasks button {
+  border-radius: 14px;
+}
+#tasks button b {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.mac-host header {
+  display: none;
+}
+.mac-host #title {
+  top: 23px;
+}
+.mac-host #chooser,
+.mac-host #dock {
+  top: 13px;
+}
+.mac-host .actions #center {
+  display: none;
+}
+.mac-host #chooser {
+  max-height: calc(100dvh - 36px);
+  z-index: 6;
+}
+@media (max-height: 780px) {
+  #now {
+    height: 38px;
+    bottom: 88px;
+  }
+  .overview .actions {
+    bottom: 86px;
+  }
+  .overview #clusterTabs {
+    bottom: 91px;
+  }
+  footer,
+  .rack footer {
+    height: 58px;
+    bottom: 12px;
+  }
+}
+@media (max-width: 790px) {
+  #now {
+    bottom: 139px;
+    left: 50%;
+    width: max-content;
+    max-width: 92vw;
+  }
+  .overview .actions {
+    bottom: 87px;
+  }
+  .overview #clusterTabs {
+    bottom: 92px;
+  }
+  header .badge {
+    max-width: 90px;
+  }
+  header button {
+    padding: 5px;
+  }
+  header #swarm span {
+    display: none;
+  }
+  header .logo {
+    width: 23px;
+  }
+}
+@media (max-width: 520px) {
+  header #finish,
+  .logo,
+  .extra {
+    display: none;
+  }
+  #now b {
+    font-size: 11px;
+  }
+  .overview #clusterTabs {
+    gap: 3px;
+  }
+  .overview #clusterTabs button {
+    width: 29px;
+    height: 29px;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .rack header,
+  .rack .panel,
+  .rack footer,
+  .rack .actions,
+  .rack #now {
+    background: #fcfcfa;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+#modes {
+  display: flex;
+  gap: 1px;
+  align-items: center;
+  border-radius: 22px;
+  background: #7c899e2a;
+  box-shadow: inset 0 1px 2px #37435014;
+  padding: 3px;
+  flex: none;
+}
+#modes button {
+  font-size: 13px;
+  white-space: nowrap;
+  font-weight: 500;
+  min-width: 71px;
+  padding: 5px 13px;
+  line-height: 18px;
+  border-radius: 19px;
+}
+#modes button.on {
+  background: #65749554;
+  color: white;
+  border-color: transparent;
+}
+.rack #modes button.on {
+  background: #fff;
+  color: #173b35;
+  box-shadow: 0 1px 4px #1c273226;
+}
+.mac-host .actions #status {
+  padding: 0 10px;
+  font:
+    500 12px -apple-system,
+    sans-serif;
+  border-right: 1px solid var(--line);
+}
+.mac-host #now {
+  max-width: calc(100% - 580px);
+}
+@media (min-width: 1250px) {
+  #modes {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  #task {
+    max-width: min(25vw, 290px);
+  }
+}
+@media (max-width: 1220px) {
+  #stats {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  #modes button {
+    min-width: 0;
+    padding: 4px 9px;
+  }
+  header #task {
+    max-width: 23vw;
+  }
+  header strong {
+    display: none;
+  }
+}
+@media (max-width: 550px) {
+  header .badge {
+    display: none;
+  }
+  header #task {
+    max-width: 26vw;
+  }
+  header #modes button {
+    font-size: 12px;
+    padding: 3px 7px;
+  }
+}
+
+@media (max-width: 550px) {
+  header #task {
+    max-width: 32vw;
+    padding-inline: 3px;
+  }
+  #task b {
+    font-size: 13px;
+  }
+  #locate {
+    max-width: 108px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
   }
 }
 
 </style>
 <main><canvas id="space"></canvas>
-<header><svg class="logo" viewBox="0 0 32 32"><path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg><strong>FlowScope</strong><span class="divider"></span><button class="row" id="task"><b id="projectName">选择项目</b><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><span class="space"></span><div class="stats" id="stats"></div><span class="divider"></span><span class="badge" id="status">连接中</span><button id="finish" aria-label="拟物主题">拟物</button><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button><button id="toggle" title="活动面板" data-icon="M3 3h14v14H3z M12 3v14"></button></header>
-<div id="title"><h1 class="cut" id="heading"></h1><div class="mono"><span id="start"></span><span id="source">本地只读</span></div></div>
-<div id="chooser" class="panel" hidden><select aria-label="会话来源" id="runtime" style="width:100%;margin-bottom:10px"><option value="all">全部来源</option><option value="codex">Codex</option><option value="claude">Claude Code</option></select><div class="row"><select id="project" style="max-width:62%"><option value="all">全部项目</option></select><label class="sub"><input type="checkbox" id="multi"> 仅多 Agent</label></div><input type="search" id="search" placeholder="搜索任务、项目、目录"><div id="tasks"></div></div>
+<header><svg class="logo" viewBox="0 0 32 32"><path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg><strong>FlowScope</strong><span class="divider"></span><button class="row" id="task"><b id="projectName">选择对话</b><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><span class="space"></span><div class="stats" id="stats"></div><span class="divider"></span><span class="badge" id="status">连接中</span><div id="modes" role="group" aria-label="视图"><button id="swarm" title="在一张画布中查看多个对话">总览</button><button id="single" title="查看选中的对话">对话</button></div><button id="finish" aria-label="拟物主题">拟物</button><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button><button id="toggle" title="活动面板" data-icon="M3 3h14v14H3z M12 3v14"></button></header>
+<div id="title"><h1 class="cut" id="heading"></h1><div class="mono"><span id="start"></span><span id="source">本地只读</span></div><div id="signals" aria-label="按状态定位可见 Agent"></div></div>
+<div id="chooser" class="panel" hidden><select id="machine" aria-label="执行设备" style="width:100%;margin-bottom:10px" hidden></select><select aria-label="会话来源" id="runtime" style="width:100%;margin-bottom:10px"><option value="all">全部来源</option><option value="codex">Codex</option><option value="claude">Claude Code</option></select><div class="row"><select id="project" style="max-width:62%"><option value="all">全部项目</option></select><label class="sub"><input type="checkbox" id="multi"> 仅多 Agent</label></div><input type="search" id="search" placeholder="搜索任务、项目、目录"><div id="tasks"></div></div>
 <div id="empty">正在索引本地会话…</div>
 <div class="actions"><button id="center" aria-label="回到主 Agent" title="回到主 Agent · Home" data-icon="M10 2v4 M10 14v4 M2 10h4 M14 10h4 M16 10a6 6 0 1 1-12 0a6 6 0 1 1 12 0"></button><button id="tools" class="on" title="显示最近工具" data-icon="M3 4l6 6-6 6 M11 16h6"></button><select id="locate" aria-label="定位 Agent"><option>定位 Agent</option></select></div>
+<div id="clusterTabs" role="group" aria-label="定位对话" hidden></div>
+<button id="now" type="button" title="定位最近事件" hidden><span class="air">正在发生</span><time></time><b></b><span class="cut"></span><svg viewBox="0 0 20 20"><path d="m7 5 5 5-5 5"/></svg></button>
 <div id="legend"><span style="--c:#3588b6">消息</span><span style="--c:#9269c3">派工</span><span style="--c:#15876f">回传</span><span style="--c:#c77b2d">工具</span></div>
 <aside id="dock" class="panel"><nav><button>通信</button><button>工具</button><button>全部</button></nav><div class="row" id="context"></div><div id="feed"></div></aside>
 <footer><button id="stepBack" title="上一事件 · ←" data-icon="M5 4v12M15 4l-8 6 8 6z"></button><button id="play" title="播放 / 暂停"></button><button id="stepNext" title="下一事件 · →" data-icon="M15 4v12M5 4l8 6-8 6z"></button><span id="elapsed" class="mono"></span><div title="按事件顺序拖动 · 紫色派工，蓝色消息，绿色回传或进展，橙色工具" id="scrub"><div id="bars"></div><i id="head"></i><input aria-label="事件回放" id="tick" type="range" min="0" max="1"></div><time id="clock"></time><button id="speed">1×</button><button class="on" id="live">跟随实时</button></footer>
@@ -1812,433 +2285,6 @@ function isBezierVisible(fromX, fromY, cp1x, cp1y, cp2x, cp2y, toX, toY, b, marg
 }
 };
 
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-let rack = true;
-try {
-  rack = localStorage.getItem("flowscope.porcelain") !== "flat";
-} catch {}
-
-function applyFinish() {
-  document.body.classList.toggle("rack", rack);
-  $("finish").textContent = rack ? "瓷白" : "夜色";
-  $("finish").title = rack ? "切换到夜色主题" : "切换到瓷白主题";
-  $("finish").setAttribute("aria-pressed", String(rack));
-  resize();
-}
-function installConsole() {
-  $("finish").onclick = () => {
-    rack = !rack;
-    try {
-      localStorage.setItem("flowscope.porcelain", rack ? "rack" : "flat");
-    } catch {}
-    applyFinish();
-  };
-  const step = (n) => {
-    if (events.length)
-      seek(
-        Math.max(
-          0,
-          Math.min(events.length - 1, (cursor ?? events.length - 1) + n),
-        ),
-      );
-  };
-  $("stepBack").onclick = () => step(-1);
-  $("stepNext").onclick = () => step(1);
-  window.addEventListener("keydown", (e) => {
-    if (e.target !== document.body || e.altKey || e.metaKey || e.ctrlKey)
-      return;
-    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      e.preventDefault();
-      step(e.key === "ArrowRight" ? 1 : -1);
-    }
-    if (e.key === "Home") {
-      e.preventDefault();
-      centerOn("/root");
-    }
-  });
-  applyFinish();
-}
-let motion = 0,
-  packets = [],
-  graph,
-  folded = new Set(),
-  lastDemo = -2000,
-  demoIndex = 0;
-function animateEvents(batch) {
-  if (reduced.matches) return;
-  const burst = batch.slice(-48);
-  burst.forEach((e, i) =>
-    packets.push({ e, start: motion + i * Math.min(75, 450 / burst.length) }),
-  );
-  packets = packets.slice(-96);
-}
-let snapLayout = false,
-  layoutUntil = 0;
-function layout() {
-  snapLayout = cursor !== null && !playing;
-  const previous = agents;
-  graph = projectGraph(
-    nodes,
-    events,
-    cursor === null,
-    folded,
-    historyIndex,
-    endIndex,
-  );
-  agents = graph.visible;
-  edges = graph.edges;
-  // Keep an explicitly located or folded node stationary during a relayout.
-  const anchor = agents.get(anchorPath),
-    prior = previous.get(anchorPath);
-  const shiftX = anchor && prior?.px != null ? anchor.x - prior.px : 0;
-  const shiftY = anchor && prior?.py != null ? anchor.y - prior.py : 0;
-  for (const a of agents.values()) {
-    const old = previous.get(a.path);
-    a.fromX = old?.px != null ? old.px + shiftX : a.x;
-    a.fromY = old?.py != null ? old.py + shiftY : a.y;
-    a.since = motion;
-    if (!snapLayout && (a.fromX !== a.x || a.fromY !== a.y))
-      layoutUntil = motion + 370;
-    if (
-      !window.demo &&
-      cursor === null &&
-      a.status === "运行中" &&
-      Date.now() - Date.parse(a.last) > 300000
-    )
-      a.status = "静默";
-  }
-  const picker = $("locate"),
-    paths = [...graph.representative.keys()];
-  if (
-    picker.length !== paths.length + 1 ||
-    paths.some((p, i) => picker.options[i + 1]?.value !== p)
-  )
-    picker.replaceChildren(
-      new Option("定位 Agent", ""),
-      ...paths.map((p) => new Option(p, p)),
-    );
-  picker.value = "";
-  camera();
-}
-function locate(path) {
-  if (!path) return;
-  for (const p of folded) if (path.startsWith(p + "/")) folded.delete(p);
-  focusId = path;
-  selected = null;
-  panel = "全部";
-  update();
-  if (agents.has(path)) centerOn(path);
-}
-function route(a, b) {
-  if (graph.hive) {
-    const dx = b.px - a.px,
-      dy = b.py - a.py,
-      len = Math.hypot(dx, dy) || 1;
-    const nx = dx / len,
-      ny = dy / len,
-      offset = len > 270 ? 17 : 10;
-    const x = a.px + nx * 88 - ny * offset,
-      y = a.py + ny * 88 + nx * offset;
-    const u = b.px - nx * 88 - ny * offset,
-      v = b.py - ny * 88 + nx * offset;
-    const bend = len > 270 ? Math.min(185, len * 0.36) : 0;
-    return [
-      x,
-      y,
-      x + dx * 0.12 - ny * bend,
-      y + dy * 0.12 + nx * bend,
-      u - dx * 0.12 - ny * bend,
-      v - dy * 0.12 + nx * bend,
-      u,
-      v,
-    ];
-  }
-  const sign = Math.sign(b.px - a.px);
-  if (!sign) {
-    const side = a.py < b.py ? 1 : -1,
-      x = a.px + side * 88;
-    return [x, a.py, x + side * 64, a.py, x + side * 64, b.py, x, b.py];
-  }
-  const x = a.px + sign * 88,
-    u = b.px - sign * 88,
-    y = a.py + sign * 10,
-    v = b.py + sign * 10;
-  if (Math.abs(a.depth - b.depth) > 1) {
-    const lane = -sign * (graph.h / 2 - 28),
-      l = x + sign * 58,
-      r = u - sign * 58;
-    return [
-      x,
-      y,
-      l,
-      y,
-      l,
-      y,
-      l,
-      lane,
-      l,
-      lane,
-      r,
-      lane,
-      r,
-      lane,
-      r,
-      v,
-      r,
-      v,
-      u,
-      v,
-    ];
-  }
-  return [x, y, (x + u) / 2, y, (x + u) / 2, v, u, v];
-}
-function point(p, t) {
-  if (p.length > 8) {
-    const section = Math.min(2, Math.floor(t * 3));
-    return point(p.slice(section * 6, section * 6 + 8), t * 3 - section);
-  }
-  return [
-    bezierPoint(t, p[0], p[2], p[4], p[6]),
-    bezierPoint(t, p[1], p[3], p[5], p[7]),
-  ];
-}
-function dot(x, y, r, fill) {
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = fill;
-  ctx.fill();
-}
-function hex(x, y, r) {
-  const c = ctx;
-  c.beginPath();
-  c.moveTo(x + (r * Math.sqrt(3)) / 4, y - 0.75 * r);
-  for (let i = 1; i <= 6; i++) {
-    const theta = (i * Math.PI) / 3 - Math.PI / 2;
-    c.arcTo(
-      x + Math.cos(theta) * r,
-      y + Math.sin(theta) * r,
-      x + Math.cos(theta + Math.PI / 3) * r,
-      y + Math.sin(theta + Math.PI / 3) * r,
-      r * 0.115,
-    );
-  }
-  c.closePath();
-}
-function jewel(x, y, r, col) {
-  const g = ctx.createRadialGradient(x - r * 0.32, y - r * 0.45, 1, x, y, r);
-  g.addColorStop(0, "#ffffff");
-  g.addColorStop(0.32, col + "90");
-  g.addColorStop(0.82, col);
-  g.addColorStop(1, col + "ac");
-  ctx.save();
-  ctx.shadowColor = col + "65";
-  ctx.shadowBlur = r * 0.42;
-  ctx.shadowOffsetY = r * 0.28;
-  dot(x, y, r, g);
-  ctx.restore();
-  dot(x - r * 0.29, y - r * 0.43, r * 0.17, "#ffffffed");
-}
-function drawCell(a, t, hot) {
-  const col = ["失败", "中断"].includes(a.status)
-    ? pink
-    : [mint, purple, cyan, gold][a.depth % 4];
-  const c = ctx,
-    x = a.px,
-    y = a.py;
-  const main = rack ? "#243d37" : "#eef6ff",
-    sub = rack ? "#40594f" : "#bad0e7";
-  c.save();
-  const density = cv.width / width;
-  const align = (v, o) => Math.round((o + v) * density) / density - o;
-  c.translate(align(x, ox), align(y, oy));
-  const highlight =
-    hot ||
-    hover === a.path ||
-    focusId === a.path ||
-    (selected && [selected.src, selected.dst].includes(a.path));
-  if (highlight) {
-    hex(0, 0, 109);
-    c.fillStyle = col + "22";
-    c.fill();
-    c.strokeStyle = col;
-    c.lineWidth = 2.5;
-    c.stroke();
-  }
-  c.shadowColor = rack ? "#44371c40" : "#0009";
-  c.shadowBlur = 15;
-  c.shadowOffsetY = 8;
-  hex(0, 4, 102);
-  c.fillStyle = rack ? "#ccc6b6" : "#081021";
-  c.fill();
-  c.shadowColor = "transparent";
-  const g = c.createLinearGradient(-40, -80, 40, 100);
-  g.addColorStop(0, rack ? "#fffefa" : "#2b405d");
-  g.addColorStop(1, rack ? "#efece1" : "#142239");
-  hex(0, 0, 102);
-  c.fillStyle = g;
-  c.fill();
-  c.lineWidth = 2;
-  c.strokeStyle = rack ? "white" : "#627697";
-  c.stroke();
-  hex(0, 0, 94);
-  c.fillStyle = col + (a.depth ? "0b" : "20");
-  c.fill();
-  c.strokeStyle = col + (a.depth ? "54" : "a8");
-  c.lineWidth = 1.6;
-  c.stroke();
-  const running = a.status === "运行中";
-  if (running && !reduced.matches) {
-    const phase = (t / 1900 + a.depth * 0.2) % 1;
-    c.globalAlpha = 1 - phase;
-    dot(0, -48, 17 + phase * 16, col + "70");
-    c.globalAlpha = 1;
-  }
-  jewel(0, -48, 16, col);
-  c.textAlign = "center";
-  function label(str, x, y, size, weight, ink, max) {
-    c.font =
-      weight + " " + size + "px -apple-system, BlinkMacSystemFont, sans-serif";
-    c.fillStyle = ink;
-    let s = String(str).slice(0, 96);
-    if (c.measureText(s).width > max) {
-      while (s.length && c.measureText(s + "…").width > max) s = s.slice(0, -1);
-      s += "…";
-    }
-    c.fillText(s, x, y);
-  }
-  label(name(a.path), 0, -3, 20, 700, main, 148);
-  const pct = a.usage?.limit
-    ? " · " +
-      Math.min(100, Math.round((a.usage.context / a.usage.limit) * 100)) +
-      "%"
-    : "";
-  label(a.status + pct, 0, 21, 16, 600, sub, 140);
-  const tool = showTools && a.tool;
-  label(
-    tool ? tool.text : a.nick || a.model || a.path,
-    0,
-    46,
-    15,
-    550,
-    sub,
-    117,
-  );
-  if (a.children.length || a.hidden) {
-    dot(0, 74, 14, rack ? "#fffefa" : "#101d31");
-    c.lineWidth = 1;
-    c.strokeStyle = col + "70";
-    c.stroke();
-    label(
-      a.hidden ? "+" + a.hidden : "−",
-      0,
-      a.hidden ? 78 : 80,
-      a.hidden ? 11 : 20,
-      600,
-      rack ? col : "#fff",
-      26,
-    );
-  }
-  c.restore();
-  hits.push({ x, y, w: 177, h: 204, path: a.path, hex: true });
-  if (tool) hits.push({ x, y: y + 41, w: 120, h: 21, e: tool });
-  if (a.children.length || a.hidden)
-    hits.push({ x, y: y + 74, w: 32, h: 32, path: a.path, fold: true });
-}
-function paint(t) {
-  const c = ctx,
-    d = cv.width / width;
-  c.setTransform(d, 0, 0, cv.height / height, 0, 0);
-  c.clearRect(0, 0, width, height);
-  hits = [];
-  if (!graph) return;
-  c.translate(ox, oy);
-  c.lineCap = "round";
-  for (const a of agents.values()) {
-    const f =
-      reduced.matches || snapLayout
-        ? 1
-        : 1 - Math.pow(1 - Math.min(1, (t - a.since) / 360), 3);
-    a.px = a.fromX + (a.x - a.fromX) * f;
-    a.py = a.fromY + (a.y - a.fromY) * f;
-  }
-  const hot = new Set();
-  for (const { a, b, e, tree, count } of edges) {
-    const p = route(a, b),
-      col = e ? color(e) : rack ? "#93a29c" : "#74869d";
-    const lit =
-      (e && selected === e) || (focusId && [a.path, b.path].includes(focusId));
-    c.globalAlpha = lit ? 1 : focusId ? 0.18 : tree ? 0.74 : 0.58;
-    c.beginPath();
-    c.moveTo(...p.slice(0, 2));
-    for (let j = 2; j < p.length; j += 6) c.bezierCurveTo(...p.slice(j, j + 6));
-    c.strokeStyle = col;
-    c.lineWidth = lit ? 3 : 2;
-    if (!tree) c.setLineDash([4, 5]);
-    c.stroke();
-    c.setLineDash([]);
-    if (e) {
-      const [x, y] = point(p, 0.64),
-        [u, v] = point(p, 0.63);
-      c.save();
-      c.translate(x, y);
-      c.rotate(Math.atan2(y - v, x - u));
-      c.beginPath();
-      c.moveTo(-5, -5);
-      c.lineTo(2, 0);
-      c.lineTo(-5, 5);
-      c.stroke();
-      c.restore();
-      const [mx, my] = point(p, 0.38);
-      if (count > 1) {
-        dot(mx, my, 10, rack ? "#fffcf5" : "#162132");
-        c.textAlign = "center";
-        c.font = "600 11px sans-serif";
-        c.fillStyle = col;
-        c.fillText(count, mx, my + 4);
-        c.textAlign = "left";
-      }
-      hits.push({ x: mx, y: my, w: 25, h: 25, e });
-    }
-    c.globalAlpha = 1;
-  }
-  packets = packets.filter((p) => t - p.start < 1300);
-  for (const { e, start } of packets) {
-    const a = graph.representative.get(e.src),
-      b = graph.representative.get(e.dst) || a;
-    if (!a || t < start || reduced.matches) continue;
-    const f = (t - start) / 1300,
-      col = color(e);
-    hot.add((f < 0.55 ? a : b).path);
-    if (a !== b && f < 0.78) {
-      const p = route(a, b);
-      for (let i = 14; i >= 0; i--) {
-        const k = f / 0.78 - i * 0.012;
-        if (k < 0) continue;
-        const [x, y] = point(p, k);
-        if (i) dot(x, y, 6 - i * 0.32, col + "78");
-        else jewel(x, y, 9, col);
-      }
-    } else {
-      const k = a === b ? f : (f - 0.78) / 0.22;
-      c.globalAlpha = 1 - k;
-      c.lineWidth = 3;
-      c.strokeStyle = col;
-      c.beginPath();
-      hex(b.px, b.py, 105 + k * 21);
-      c.stroke();
-      c.globalAlpha = 1;
-    }
-  }
-  for (const a of agents.values()) {
-    if (
-      Math.abs(ox + a.px - width / 2) > width / 2 + 125 ||
-      Math.abs(oy + a.py - height / 2) > height / 2 + 125
-    )
-      continue;
-    drawCell(a, t, hot.has(a.path));
-  }
-}
-
 // Sorted event offsets let replay read any prefix without scanning its history.
 function before(indices, end) {
   let lo = 0,
@@ -2341,7 +2387,7 @@ function projectGraph(
     depth = 0;
   function visit(a) {
     depth = Math.max(depth, a.depth);
-    if (!a.children.length) a.y = row++ * 240;
+    if (!a.children.length) a.y = row++ * 192;
     else {
       a.children.forEach(visit);
       a.y = (a.children[0].y + a.children.at(-1).y) / 2;
@@ -2349,8 +2395,8 @@ function projectGraph(
   }
   roots.forEach(visit);
   for (const a of visible.values()) {
-    a.x = (a.depth - depth / 2) * 340;
-    a.y -= (row - 1) * 120;
+    a.x = (a.depth - depth / 2) * 266;
+    a.y -= (row - 1) * 96;
   }
   const hive =
     roots.length === 1 && visible.size <= 19 ? packHive(roots[0]) : null;
@@ -2388,8 +2434,8 @@ function projectGraph(
     representative,
     edges: [...pairs.values()],
     hive: !!hive,
-    w: hive?.w ?? depth * 340 + 344,
-    h: hive?.h ?? row * 240 + (bypass ? 170 : 34),
+    w: hive?.w ?? depth * 266 + 270,
+    h: hive?.h ?? row * 192 + (bypass ? 170 : 34),
   };
 }
 // Diff as a multiset so late arrivals and repeated identical records work.
@@ -2428,6 +2474,7 @@ function packHive(root) {
     [3, 4, 5, 1, 2],
     [3, 4, 5, 0, 1, 2],
   ];
+  const radius2 = ({ q, r }) => q * q + q * r + r * r;
   const queue = [{ node: root, q: 0, r: 0 }],
     used = new Set(["0,0"]);
   for (const { node, q, r } of queue) {
@@ -2438,7 +2485,8 @@ function packHive(root) {
       .sort((a, b) =>
         node === root
           ? 0
-          : Math.abs(a.r) - Math.abs(b.r) ||
+          : radius2(a) - radius2(b) ||
+            Math.abs(a.r) - Math.abs(b.r) ||
             Math.abs(a.q + a.r / 2) - Math.abs(b.q + b.r / 2),
       );
     if (node.children.length > choices.length) return null;
@@ -2448,7 +2496,7 @@ function packHive(root) {
       queue.push({ ...pos, node: child });
     });
   }
-  const pitch = 228;
+  const pitch = 188;
   const xs = queue.map(({ q, r }) => (q + r / 2) * pitch),
     ys = queue.map(({ r }) => r * (pitch / 2) * Math.sqrt(3));
   const l = Math.min(...xs),
@@ -2462,20 +2510,915 @@ function packHive(root) {
   return { w: r - l + 262, h: b - t + 254 };
 }
 
-const { bezierPoint } = use("draw-edges");
-const $ = (x) => document.getElementById(x),
+function mountBoard(initialKey){
+  const scope=document;
+  const body=document.body;
+  const board=scope.querySelector("main");
+  const lifecycle=new AbortController(), signal=lifecycle.signal;
+  const on=(target,event,callback,options={})=>target.addEventListener(event,callback,{...options,signal});
+  const interval=(callback,ms)=>{
+    const handle=setInterval(callback,ms);
+    signal.addEventListener("abort",()=>clearInterval(handle),{once:true});
+  };
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+let rack = true;
+try {
+  rack = localStorage.getItem("flowscope.porcelain") !== "flat";
+} catch {}
+
+function applyFinish() {
+  body.classList.toggle("rack", rack);
+  $("finish").textContent = rack ? "瓷白" : "夜色";
+  $("finish").title = rack ? "切换到夜色主题" : "切换到瓷白主题";
+  $("finish").setAttribute("aria-pressed", String(rack));
+  resize();
+}
+function installConsole() {
+  $("finish").onclick = () => {
+    rack = !rack;
+    try {
+      localStorage.setItem("flowscope.porcelain", rack ? "rack" : "flat");
+    } catch {}
+    applyFinish();
+    reveal(cv);
+  };
+  const step = (n) => {
+    if (events.length)
+      seek(
+        Math.max(
+          0,
+          Math.min(events.length - 1, (cursor ?? events.length - 1) + n),
+        ),
+      );
+  };
+  $("stepBack").onclick = () => step(-1);
+  $("stepNext").onclick = () => step(1);
+  on(window, "keydown", (e) => {
+    if (e.target !== document.body || e.altKey || e.metaKey || e.ctrlKey)
+      return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      step(e.key === "ArrowRight" ? 1 : -1);
+    }
+    if (e.key === "Home") {
+      e.preventDefault();
+      homeView();
+    }
+  });
+  applyFinish();
+}
+let motion = 0,
+  packets = [],
+  graph,
+  folded = new Set(),
+  lastDemo = -2000,
+  demoIndex = 0;
+function animateEvents(batch) {
+  if (reduced.matches) return;
+  const burst = batch.slice(-48);
+  burst.forEach((e, i) =>
+    packets.push({ e, start: motion + i * Math.min(75, 450 / burst.length) }),
+  );
+  packets = packets.slice(-96);
+}
+let layoutTime = 0,
+  scrubbing = false,
+  snapLayout = false,
+  layoutUntil = 0;
+function layout() {
+  snapLayout = scrubbing;
+  const previous = agents;
+  const offline = rows.find((row) => row.id === id)?.stale;
+  graph = overview()
+    ? swarmGraph()
+    : projectGraph(
+        nodes,
+        events,
+        cursor === null,
+        folded,
+        historyIndex,
+        endIndex,
+      );
+  agents = graph.visible;
+  edges = graph.edges;
+  // Keep an explicitly located or folded node stationary during a relayout.
+  const anchor = agents.get(anchorPath),
+    prior = previous.get(anchorPath);
+  const shiftX = anchor && prior?.px != null ? anchor.x - prior.px : 0;
+  const shiftY = anchor && prior?.py != null ? anchor.y - prior.py : 0;
+  for (const a of agents.values()) {
+    const old = previous.get(a.path);
+    const parent = previous.get(a.parentPath);
+    const emerging = !snapLayout && !old && parent?.px != null;
+    const distance = emerging
+      ? Math.hypot(parent.px + shiftX - a.x, parent.py + shiftY - a.y)
+      : 0;
+    const step = distance ? Math.min(1, 18 / distance) : 0;
+    a.fromX =
+      old?.px != null
+        ? old.px + shiftX
+        : emerging
+          ? a.x + (parent.px + shiftX - a.x) * step
+          : a.x;
+    a.fromY =
+      old?.py != null
+        ? old.py + shiftY
+        : emerging
+          ? a.y + (parent.py + shiftY - a.y) * step
+          : a.y;
+    if (
+      old &&
+      old.x === a.x &&
+      old.y === a.y &&
+      old.since != null &&
+      !shiftX &&
+      !shiftY &&
+      !snapLayout
+    ) {
+      a.since = old.since;
+      a.fromX = old.fromX;
+      a.fromY = old.fromY;
+    } else a.since = layoutTime;
+    if (snapLayout) {
+      a.fromX = a.x;
+      a.fromY = a.y;
+    }
+    if (!snapLayout && (a.fromX !== a.x || a.fromY !== a.y))
+      layoutUntil = Math.max(layoutUntil, a.since + 300);
+    const stale = a.cluster ? groups.get(a.cluster)?.row.stale : offline;
+    if (cursor === null && stale && a.status === "运行中") a.status = "待同步";
+    if (
+      !window.demo &&
+      cursor === null &&
+      a.status === "运行中" &&
+      Date.now() - Date.parse(a.last) > 300000
+    )
+      a.status = "静默";
+  }
+  const picker = $("locate"),
+    paths = [...graph.representative.keys()];
+  if (
+    picker.length !== paths.length + 1 ||
+    paths.some((p, i) => picker.options[i + 1]?.value !== p)
+  )
+    picker.replaceChildren(
+      new Option("定位 Agent", ""),
+      ...paths.map((p) => new Option(prettyPath(p), p)),
+    );
+  picker.value = "";
+  camera();
+}
+function locate(path) {
+  if (!path) return;
+  for (const p of folded) if (path.startsWith(p + "/")) folded.delete(p);
+  if (overview()) currentGroup = path.split("/")[0];
+  focusId = path;
+  selected = null;
+  panel = "全部";
+  update();
+  if (agents.has(path)) glide(() => centerOn(path));
+}
+function route(a, b) {
+  if (a.packed || graph.hive) {
+    const dx = b.px - a.px,
+      dy = b.py - a.py,
+      len = Math.hypot(dx, dy) || 1;
+    const nx = dx / len,
+      ny = dy / len,
+      offset = len > 224 ? 17 : 10;
+    const x = a.px + nx * 71 - ny * offset,
+      y = a.py + ny * 71 + nx * offset;
+    const u = b.px - nx * 71 - ny * offset,
+      v = b.py - ny * 71 + nx * offset;
+    const bend = len > 224 ? Math.min(185, len * 0.36) : 0;
+    return [
+      x,
+      y,
+      x + dx * 0.12 - ny * bend,
+      y + dy * 0.12 + nx * bend,
+      u - dx * 0.12 - ny * bend,
+      v - dy * 0.12 + nx * bend,
+      u,
+      v,
+    ];
+  }
+  const sign = Math.sign(b.px - a.px);
+  if (!sign) {
+    const side = a.py < b.py ? 1 : -1,
+      x = a.px + side * 71;
+    return [x, a.py, x + side * 64, a.py, x + side * 64, b.py, x, b.py];
+  }
+  const x = a.px + sign * 71,
+    u = b.px - sign * 71,
+    y = a.py + sign * 10,
+    v = b.py + sign * 10;
+  if (Math.abs(a.depth - b.depth) > 1) {
+    const lane = (a.bandY || 0) - sign * ((a.bandH || graph.h) / 2 - 28),
+      l = x + sign * 58,
+      r = u - sign * 58;
+    return [
+      x,
+      y,
+      l,
+      y,
+      l,
+      y,
+      l,
+      lane,
+      l,
+      lane,
+      r,
+      lane,
+      r,
+      lane,
+      r,
+      v,
+      r,
+      v,
+      u,
+      v,
+    ];
+  }
+  return [x, y, (x + u) / 2, y, (x + u) / 2, v, u, v];
+}
+function point(p, t) {
+  if (p.length > 8) {
+    const section = Math.min(2, Math.floor(t * 3));
+    return point(p.slice(section * 6, section * 6 + 8), t * 3 - section);
+  }
+  return [
+    bezierPoint(t, p[0], p[2], p[4], p[6]),
+    bezierPoint(t, p[1], p[3], p[5], p[7]),
+  ];
+}
+function dot(x, y, r, fill) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+function hex(x, y, r, c = ctx) {
+  c.beginPath();
+  c.moveTo(x + (r * Math.sqrt(3)) / 4, y - 0.75 * r);
+  for (let i = 1; i <= 6; i++) {
+    const theta = (i * Math.PI) / 3 - Math.PI / 2;
+    c.arcTo(
+      x + Math.cos(theta) * r,
+      y + Math.sin(theta) * r,
+      x + Math.cos(theta + Math.PI / 3) * r,
+      y + Math.sin(theta + Math.PI / 3) * r,
+      r * 0.115,
+    );
+  }
+  c.closePath();
+}
+function jewel(x, y, r, col) {
+  const g = ctx.createRadialGradient(x - r * 0.32, y - r * 0.45, 1, x, y, r);
+  g.addColorStop(0, "#ffffff");
+  g.addColorStop(0.32, col + "90");
+  g.addColorStop(0.82, col);
+  g.addColorStop(1, col + "ac");
+  ctx.save();
+  ctx.shadowColor = col + "65";
+  ctx.shadowBlur = r * 0.42;
+  ctx.shadowOffsetY = r * 0.28;
+  dot(x, y, r, g);
+  ctx.restore();
+  dot(x - r * 0.29, y - r * 0.43, r * 0.17, "#ffffffed");
+}
+// Geometry stays fixed in CSS pixels at all viewport sizes and screen densities.
+const shellCache = new Map();
+let lastDensity = 0;
+function porcelain(col, root, density) {
+  const d = Math.ceil(density * 2) / 2;
+  if (lastDensity !== d) {
+    shellCache.clear();
+    lastDensity = d;
+  }
+  const key = col + root + rack;
+  let pic = shellCache.get(key);
+  if (pic) return pic;
+  pic = document.createElement("canvas");
+  pic.width = 184 * d;
+  pic.height = 212 * d;
+  const c = pic.getContext("2d");
+  c.setTransform(d, 0, 0, d, 92 * d, 106 * d);
+  c.shadowColor = rack ? "#44371c42" : "#0009";
+  c.shadowBlur = 8 * d;
+  c.shadowOffsetY = 5 * d;
+  hex(0, 3, 82, c);
+  c.fillStyle = rack ? "#ccc6b6" : "#081021";
+  c.fill();
+  c.shadowColor = "transparent";
+  const g = c.createLinearGradient(-32, -68, 32, 80);
+  g.addColorStop(0, rack ? "#fffefa" : "#2b405d");
+  g.addColorStop(1, rack ? "#eeeade" : "#142239");
+  hex(0, 0, 82, c);
+  c.fillStyle = g;
+  c.fill();
+  c.lineWidth = 1.6;
+  c.strokeStyle = rack ? "white" : "#627697";
+  c.stroke();
+  hex(0, 0, 76, c);
+  c.fillStyle = col + (root ? "1f" : "09");
+  c.fill();
+  c.strokeStyle = col + (root ? "b8" : "70");
+  c.lineWidth = 1.25;
+  c.stroke();
+  shellCache.set(key, pic);
+  return pic;
+}
+const roleNames = new Map([
+  ["explorer", "探索"],
+  ["worker", "执行"],
+  ["reviewer", "审查"],
+  ["general-purpose", "通用"],
+  ["default", "通用"],
+]);
+function roleOf(a) {
+  return (
+    roleNames.get(a?.role) ||
+    a?.role ||
+    (a?.path?.endsWith("/root")
+      ? "主控"
+      : a?.depth > 1
+        ? "下级 Agent"
+        : "子 Agent")
+  );
+}
+const labelCache = new Map();
+function shortLabel(c, str, max) {
+  const key = c.font + "|" + max + "|" + str;
+  if (labelCache.has(key)) return labelCache.get(key);
+  let s = String(str).slice(0, 96);
+  if (c.measureText(s).width > max) {
+    let lo = 0,
+      hi = s.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (c.measureText(s.slice(0, mid) + "…").width <= max) lo = mid;
+      else hi = mid - 1;
+    }
+    s = s.slice(0, lo) + "…";
+  }
+  if (labelCache.size >= 512) labelCache.clear();
+  labelCache.set(key, s);
+  return s;
+}
+// Only retain the two most recent values of visible lines. The playback clock
+// freezes their opacity mid-transition when the user pauses.
+const textFrames = new Map();
+let textUntil = 0;
+function changingText(key, value, draw) {
+  const canMove =
+    !reduced.matches && !snapLayout && (cursor === null || playing);
+  let line = textFrames.get(key);
+  if (!line || line.value !== value || snapLayout || reduced.matches) {
+    const duration = cursor === null ? 240 : Math.min(240, 760 / speed);
+    const previous = canMove && line ? line.value : null;
+    if (textFrames.size >= 768) textFrames.clear();
+    line = { value, previous, since: motion, duration };
+    textFrames.set(key, line);
+    if (previous !== null) textUntil = Math.max(textUntil, motion + duration);
+  }
+  const progress = Math.min(
+    1,
+    Math.max(0, (motion - line.since) / line.duration),
+  );
+  if (line.previous === null || progress >= 1) {
+    line.previous = null;
+    draw(value, 0);
+    return;
+  }
+  const alpha = ctx.globalAlpha;
+  const out = Math.max(0, 1 - progress * 2.25);
+  const into = Math.max(0, Math.min(1, (progress - 0.32) / 0.68));
+  if (out) {
+    ctx.globalAlpha = alpha * out;
+    draw(line.previous, -3 * (1 - out));
+  }
+  if (into) {
+    ctx.globalAlpha = alpha * (1 - (1 - into) ** 2);
+    draw(value, 3 * (1 - into));
+  }
+  ctx.globalAlpha = alpha;
+}
+function drawCell(a, t, hot) {
+  const col = [mint, purple, cyan, gold][a.depth % 4],
+    light = stateColors[a.status] || "#889293";
+  const c = ctx,
+    x = a.px,
+    y = a.py;
+  const main = rack ? "#1e3831" : "#eef6ff",
+    sub = rack ? "#486158" : "#bad0e7";
+  c.save();
+  const density = cv.width / width;
+  const align = (v, o) => Math.round((o + v) * density) / density - o;
+  c.translate(align(x, ox), align(y, oy));
+  if (
+    hot ||
+    hover === a.path ||
+    focusId === a.path ||
+    (selected && [selected.src, selected.dst].includes(a.path))
+  ) {
+    hex(0, 0, 87);
+    c.fillStyle = col + "22";
+    c.fill();
+    c.strokeStyle = col;
+    c.lineWidth = 2;
+    c.stroke();
+  }
+  c.drawImage(porcelain(col, !a.depth, density), -92, -106, 184, 212);
+  c.textAlign = "center";
+  function label(str, y, size, weight, ink, max) {
+    c.font =
+      weight + " " + size + "px -apple-system,BlinkMacSystemFont,sans-serif";
+    c.fillStyle = ink;
+    const text = shortLabel(c, str, max);
+    if (y === 16 || y === 36 || y === -23) {
+      changingText(a.path + "|" + y, text, (line, off) =>
+        c.fillText(line, 0, y + off),
+      );
+    } else c.fillText(text, 0, y);
+  }
+  if (a.status === "运行中" && !reduced.matches) {
+    const phase = (t / 1650 + a.depth * 0.2) % 1;
+    c.globalAlpha = 1 - phase;
+    dot(0, -48, 12 + phase * 10, light + "70");
+    c.globalAlpha = 1;
+  }
+  jewel(0, -48, 10.5, light);
+  c.lineWidth = 2;
+  c.strokeStyle = "#fff";
+  c.beginPath();
+  if (a.status === "完成") {
+    c.moveTo(-4, -48);
+    c.lineTo(-1, -45);
+    c.lineTo(5, -51);
+  }
+  if (a.status === "失败" || a.status === "中断") {
+    c.moveTo(-3, -51);
+    c.lineTo(3, -45);
+    c.moveTo(-3, -45);
+    c.lineTo(3, -51);
+  }
+  c.stroke();
+  label(
+    roleOf(a),
+    -23,
+    11,
+    600,
+    rack ? ["#146e5d", "#765298", "#276f94", "#996124"][a.depth % 4] : sub,
+    94,
+  );
+  label(name(a.path), -3, 16, 700, main, 121);
+  const pct = a.usage?.limit
+    ? " · " +
+      Math.min(100, Math.round((a.usage.context / a.usage.limit) * 100)) +
+      "%"
+    : "";
+  label(
+    a.status + pct,
+    16,
+    13,
+    600,
+    rack && a.status === "失败" ? "#b33b54" : sub,
+    116,
+  );
+  const tool = showTools && a.tool;
+  const info = tool ? tool.text : a.nick || a.model || "";
+  label(info, 36, 12, 500, sub, 99);
+  if (a.children.length || a.hidden) {
+    dot(0, 58, 11.5, rack ? "#fffefa" : "#101d31");
+    c.strokeStyle = col + "80";
+    c.lineWidth = 1;
+    c.stroke();
+    label(
+      a.hidden ? "+" + a.hidden : "−",
+      a.hidden ? 61 : 63,
+      a.hidden ? 10 : 17,
+      600,
+      rack ? col : "#fff",
+      22,
+    );
+  }
+  c.restore();
+  hits.push({ x, y, w: 142, h: 164, path: a.path, hex: true });
+  if (tool) hits.push({ x, y: y + 32, w: 102, h: 18, e: tool });
+  if (a.children.length || a.hidden)
+    hits.push({ x, y: y + 58, w: 27, h: 27, path: a.path, fold: true });
+}
+function paint(t) {
+  const c = ctx,
+    d = cv.width / width;
+  c.setTransform(d, 0, 0, cv.height / height, 0, 0);
+  c.clearRect(0, 0, width, height);
+  hits = [];
+  if (!graph) return;
+  c.translate(ox, oy);
+  c.lineCap = "round";
+  for (const a of agents.values()) {
+    const f =
+      reduced.matches || snapLayout
+        ? 1
+        : 1 - Math.pow(1 - Math.min(1, (layoutTime - a.since) / 290), 3);
+    a.px = a.fromX + (a.x - a.fromX) * f;
+    a.py = a.fromY + (a.y - a.fromY) * f;
+  }
+  if (overview()) paintGroups();
+  const hot = new Set();
+  for (const { a, b, e, tree, count } of edges) {
+    if (Math.hypot(b.px - a.px, b.py - a.py) < 142) continue;
+    if (a.packed || graph.hive || Math.abs(a.depth - b.depth) <= 1) {
+      const pad = graph.hive || a.packed ? 210 : 170;
+      if (
+        Math.max(a.px, b.px) + ox < -pad ||
+        Math.min(a.px, b.px) + ox > width + pad ||
+        Math.max(a.py, b.py) + oy < -pad ||
+        Math.min(a.py, b.py) + oy > height + pad
+      )
+        continue;
+    }
+    const p = route(a, b),
+      col = e ? color(e) : rack ? "#93a29c" : "#74869d";
+    const lit =
+      (e && selected === e) || (focusId && [a.path, b.path].includes(focusId));
+    c.globalAlpha = lit ? 1 : focusId ? 0.18 : tree ? 0.74 : 0.58;
+    c.beginPath();
+    c.moveTo(...p.slice(0, 2));
+    for (let j = 2; j < p.length; j += 6) c.bezierCurveTo(...p.slice(j, j + 6));
+    c.strokeStyle = col;
+    c.lineWidth = lit ? 3 : 2;
+    if (!tree) c.setLineDash([4, 5]);
+    c.stroke();
+    c.setLineDash([]);
+    if (e) {
+      const [x, y] = point(p, 0.64),
+        [u, v] = point(p, 0.63);
+      c.save();
+      c.translate(x, y);
+      c.rotate(Math.atan2(y - v, x - u));
+      c.beginPath();
+      c.moveTo(-5, -5);
+      c.lineTo(2, 0);
+      c.lineTo(-5, 5);
+      c.stroke();
+      c.restore();
+      const [mx, my] = point(p, 0.38);
+      if (count > 1) {
+        dot(mx, my, 10, rack ? "#fffcf5" : "#162132");
+        c.textAlign = "center";
+        c.font = "600 11px sans-serif";
+        c.fillStyle = col;
+        c.fillText(count, mx, my + 4);
+        c.textAlign = "left";
+      }
+      hits.push({ x: mx, y: my, w: 25, h: 25, e });
+    }
+    c.globalAlpha = 1;
+  }
+  packets = packets.filter((p) => t - p.start < 1300);
+  for (const { e, start } of packets) {
+    const a = graph.representative.get(e.src),
+      b = graph.representative.get(e.dst) || a;
+    if (!a || t < start || reduced.matches) continue;
+    const f = (t - start) / 1300,
+      col = color(e);
+    hot.add((f < 0.55 ? a : b).path);
+    if (a !== b && f < 0.78) {
+      const p = route(a, b);
+      for (let i = 14; i >= 0; i--) {
+        const k = f / 0.78 - i * 0.012;
+        if (k < 0) continue;
+        const [x, y] = point(p, k);
+        if (i) dot(x, y, 6 - i * 0.32, col + "78");
+        else jewel(x, y, 9, col);
+      }
+    } else {
+      const k = a === b ? f : (f - 0.78) / 0.22;
+      c.globalAlpha = 1 - k;
+      c.lineWidth = 3;
+      c.strokeStyle = col;
+      c.beginPath();
+      hex(b.px, b.py, 85 + k * 17);
+      c.stroke();
+      c.globalAlpha = 1;
+    }
+  }
+  for (const a of agents.values()) {
+    if (
+      Math.abs(ox + a.px - width / 2) > width / 2 + 125 ||
+      Math.abs(oy + a.py - height / 2) > height / 2 + 125
+    )
+      continue;
+    drawCell(a, t, hot.has(a.path));
+  }
+}
+
+  // A single coordinate system and playback clock. Paths are scoped to a task on the collector.
+let groups = new Map(),
+  currentGroup = "",
+  lastNotice = null;
+const overview = () => id.startsWith("@all:");
+const swatches = ["#148672", "#7762b4", "#287eaf", "#b6673a"];
+const prettyPath = (p) =>
+  overview()
+    ? (groups.get(p.split("/")[0])?.letter || "") +
+      " · " +
+      p.slice(p.indexOf("/"))
+    : p;
+function switchMode(was) {
+  const enabled = overview();
+  window.webkit?.messageHandlers?.flowMode?.postMessage(
+    enabled ? "overview" : "task",
+  );
+  if (enabled !== was) {
+    if (enabled) {
+      board.previousDock = $("dock").hidden;
+      $("dock").hidden = true;
+      panel = "全部";
+    } else {
+      $("dock").hidden = board.previousDock ?? small();
+      panel = "通信";
+    }
+  }
+  groups.clear();
+  currentGroup = "";
+  lastNotice = null;
+  $("clusterTabs").replaceChildren();
+  $("now").hidden = true;
+  $("clusterTabs").hidden = !enabled;
+  board.classList.toggle("overview", enabled);
+  for (const key of ["swarm", "single"]) {
+    const chosen = enabled === (key === "swarm");
+    $(key).classList.toggle("on", chosen);
+    $(key).setAttribute("aria-pressed", String(chosen));
+  }
+}
+function acceptGroups(d) {
+  const remaining = new Map((d.clusters || []).map((item) => [item.key, item]));
+  const keys = [...groups.keys()].filter((k) => remaining.has(k));
+  for (const key of remaining.keys()) if (!keys.includes(key)) keys.push(key);
+  const changed = keys.join(",") !== [...groups.keys()].join(",");
+  const next = new Map();
+  keys.forEach((key, i) => {
+    const item = remaining.get(key);
+    const row = d.rows.find((r) => r.id === item.id);
+    if (!row) return;
+    next.set(key, {
+      ...item,
+      row,
+      letter: String.fromCharCode(65 + i),
+      color: swatches[i % 4],
+    });
+  });
+  groups = next;
+  if (!groups.has(currentGroup)) currentGroup = keys[0] || "";
+  if (changed) {
+    const paths = new Set(d.nodes.map((n) => n.path));
+    for (const path of folded) if (!paths.has(path)) folded.delete(path);
+    if (!paths.has(anchorPath)) {
+      anchorPath = "";
+      dx = dy = 0;
+      glideState = null;
+    }
+    if (!paths.has(focusId)) {
+      focusId = "";
+      selected = null;
+    }
+    $("clusterTabs").replaceChildren(
+      ...[...groups.values()].map((g) => {
+        const b = document.createElement("button");
+        b.textContent = g.letter;
+        b.style.setProperty("--accent", g.color);
+        b.onclick = () => selectGroup(g.key);
+        return b;
+      }),
+    );
+  }
+}
+function swarmGraph() {
+  const out = {
+    visible: new Map(),
+    representative: new Map(),
+    edges: [],
+    hive: false,
+  };
+
+  const boxes = [];
+  for (const g of groups.values()) {
+    const batch = nodes.filter((n) => n.cluster === g.key);
+    const graph = projectGraph(
+      batch,
+      events,
+      cursor === null,
+      folded,
+      historyIndex,
+      endIndex,
+    );
+    const cells = [...graph.visible.values()];
+    g.latest = null;
+    g.visible = !!cells.length;
+    if (!cells.length) continue;
+    const bounds = (axis) => {
+      const values = cells.map((n) => n[axis]);
+      return Math.max(...values) - Math.min(...values);
+    };
+    const w = Math.max(368, bounds("x") + 146),
+      h = bounds("y") + 168;
+    boxes.push({ g, graph, cells, w, h });
+  }
+  const bandHeight = (idx) =>
+    Math.max(0, ...boxes.slice(idx, idx + 2).map((b) => b.h));
+  const fullHeight = bandHeight(0) + 164 + bandHeight(2);
+  const shift =
+    boxes.length > 2 && fullHeight < height - (macHost ? 195 : 235)
+      ? -(164 + bandHeight(2)) / 2
+      : 0;
+  let top = 0;
+  for (let i = 0; i < boxes.length; i += 2) {
+    const band = boxes.slice(i, i + 2);
+    const h = Math.max(...band.map((b) => b.h));
+    const gap = 110;
+    let x =
+      -(band.reduce((sum, b) => sum + b.w, 0) + (band.length - 1) * gap) / 2;
+    const y = i === 0 ? shift : top + h / 2;
+    top = y + h / 2 + 164;
+    for (const { g, graph, cells, w } of band) {
+      g.x = x + w / 2;
+      g.y = y;
+      g.head = y - h / 2 - 55;
+      g.root = cells.find((n) => n.path === g.key + "/root") || cells[0];
+      g.count = cells.length;
+      for (const a of cells) {
+        a.x += g.x;
+        a.y += g.y;
+        a.packed = graph.hive;
+        a.bandY = y;
+        a.bandH = graph.h;
+        out.visible.set(a.path, a);
+      }
+      for (const [k, v] of graph.representative) out.representative.set(k, v);
+      out.edges.push(...graph.edges);
+      x += w + gap;
+    }
+  }
+  for (let i = endIndex - 1; i >= 0; i--) {
+    const g = groups.get(events[i].cluster);
+    if (g && !g.latest) g.latest = events[i];
+  }
+  return out;
+}
+function homeView() {
+  currentGroup = overview() ? [...groups.keys()][0] || "" : "";
+  glide(() => centerOn(overview() ? "" : "/root"));
+  if (overview()) updateGroups();
+}
+function selectGroup(key) {
+  const g = groups.get(key);
+  if (!g?.visible) return;
+  currentGroup = key;
+  selected = null;
+  focusId = "";
+  glide(() => {
+    centerOn(g.root.path);
+    panTo(g.root.x - g.x, g.root.y - g.y - (macHost ? 22 : 0));
+  });
+  updateGroups();
+  feed();
+}
+function activity(e) {
+  return name(e.src) + (e.dst ? " → " + name(e.dst) : " · " + e.kind);
+}
+function updateGroups(simulated) {
+  [...$("clusterTabs").children].forEach((b, i) => {
+    const g = [...groups.values()][i];
+    if (!g) return;
+    b.classList.toggle("chosen", g.key === currentGroup);
+    b.title = "定位 " + g.row.title;
+    b.disabled = !g.visible;
+  });
+  const e = simulated || events[endIndex - 1],
+    g = groups.get(e?.cluster),
+    line = $("now");
+  const badge =
+    cursor !== null ? "历史回放" : window.demo ? "模拟动态" : "最新动态";
+  line.hidden = !e || !g;
+  if (line.hidden) return;
+  line.querySelector(".air").textContent = badge;
+  if (e === lastNotice) return;
+  lastNotice = e;
+  line.style.setProperty("--accent", g.color);
+  line.querySelector("time").textContent = clock(e.time);
+  line.querySelector("b").textContent = g.letter + " · " + activity(e);
+  line.querySelector(".cut").textContent = e.text || e.kind;
+  if (!scrubbing) {
+    reveal(line.querySelector("b"), 4);
+    reveal(line.querySelector(".cut"), 4);
+  }
+  line.onclick = () => {
+    currentGroup = g.key;
+    locate(e.src);
+  };
+}
+function paintGroups() {
+  const c = ctx;
+  for (const g of groups.values()) {
+    if (!g.visible) continue;
+    const x = g.x,
+      y = g.head;
+    if (
+      ox + x < -210 ||
+      ox + x > width + 210 ||
+      oy + y < -80 ||
+      oy + y > height + 70
+    )
+      continue;
+    c.save();
+    c.translate(x, y);
+    c.textAlign = "center";
+    const accent = rack
+      ? g.color
+      : ["#89deca", "#c6b4f9", "#8dcbf2", "#ffb890"][
+          g.letter.charCodeAt(0) - 65
+        ];
+    c.font = "600 17px -apple-system, BlinkMacSystemFont, sans-serif";
+    const text = shortLabel(c, g.row.title, 309);
+    const half = c.measureText(text).width / 2;
+    const cx = -half - 8;
+    hex(cx, -13, 15);
+    c.fillStyle = g.color;
+    c.fill();
+    c.fillStyle = rack ? "#213f39" : "#e4f3ff";
+    c.fillText(text, 14, -7);
+    c.fillStyle = "#fff";
+    c.font = "bold 13px Georgia";
+    c.fillText(g.letter, cx, -9);
+    c.font = "500 12px -apple-system, BlinkMacSystemFont, sans-serif";
+    c.fillStyle = rack ? "#526860" : "#b8cee1";
+    c.fillText(
+      shortLabel(
+        c,
+        source(g.row) +
+          "   /   " +
+          machine(g.row) +
+          "   /   " +
+          g.count +
+          " Agent" +
+          (g.partial ? " · 节选" : ""),
+        353,
+      ),
+      0,
+      15,
+    );
+    if (g.latest) {
+      c.fillStyle = accent;
+      c.font = "500 12px -apple-system, BlinkMacSystemFont, sans-serif";
+      const msg =
+        g.latest.text &&
+        g.latest.text !== "正文未同步" &&
+        g.latest.kind !== g.latest.text
+          ? " · " + g.latest.text
+          : "";
+      const line = activity(g.latest) + msg;
+      const label = shortLabel(c, line, 351);
+      changingText("group:" + g.key, label, (s, off) =>
+        c.fillText(s, 0, 36 + off),
+      );
+    }
+    c.restore();
+    hits.push({ x, y, w: 354, h: 76, group: g.key });
+  }
+}
+
+  const { bezierPoint } = use("draw-edges");
+const $ = (x) => scope.getElementById(x),
   ctx = $("space").getContext("2d"),
   esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 const clock = (s) => new Date(s).toTimeString().slice(0, 8),
   date = (s) => new Date(s).toLocaleString("sv-SE").slice(0, 19),
-  name = (p) => (p === "/root" ? "主 Agent" : p.split("/").pop()),
+  name = (p) =>
+    p.endsWith("/root")
+      ? "主 Agent"
+      : p
+          .split("/")
+          .pop()
+          .replace(/^agent-([a-f0-9]{6})[a-f0-9]{6}$/, "Agent · $1"),
   icon = (d) => '<svg viewBox="0 0 20 20"><path d="' + d + '"/></svg>';
 const cyan = "#3588b6",
   purple = "#9269c3",
   mint = "#15876f",
   gold = "#c77b2d",
   pink = "#dc5379";
+const stateColors = {
+  运行中: mint,
+  完成: cyan,
+  失败: pink,
+  中断: "#b56a32",
+  静默: "#7d8497",
+  待同步: "#ac8144",
+};
 const color = (e) =>
   e.dst
     ? e.kind === "回传"
@@ -2488,12 +3431,13 @@ const color = (e) =>
       : e.kind === "失败"
         ? pink
         : mint;
-document
+scope
   .querySelectorAll("[data-icon]")
   .forEach((b) => (b.innerHTML = icon(b.dataset.icon)));
+let syncInfo = null;
 let pending = null,
   rows = [],
-  id = "",
+  id = initialKey,
   rev = 0,
   nodes = [],
   events = [],
@@ -2508,7 +3452,7 @@ let pending = null,
   selected = null,
   hover = "",
   showTools = true;
-let width = 0,
+let width = board.clientWidth,
   height = 0,
   ox = 0,
   oy = 0,
@@ -2521,7 +3465,52 @@ let width = 0,
   edges = [],
   hits = [],
   busy = false;
-const small = () => innerWidth <= 840;
+const small = () => width <= 840;
+function reveal(element, offset = 7) {
+  if (reduced.matches || !element.animate) return;
+  element.getAnimations().forEach((a) => a.cancel());
+  element.animate(
+    [
+      { opacity: 0.28, transform: "translateY(" + offset + "px)" },
+      { opacity: 1, transform: "translateY(0)" },
+    ],
+    { duration: 215, easing: "cubic-bezier(.2,.7,.25,1)" },
+  );
+}
+function machine(r) {
+  return r?.origin === "server"
+    ? "服务器 · " + r.deviceLabel + (r.stale ? " · 上次快照" : "")
+    : r?.deviceLabel || $("source").textContent;
+}
+function machineKey(r) {
+  return r.origin === "server" ? "remote:" + r.device : "local";
+}
+function refreshStatus() {
+  const stale = syncInfo && syncInfo.state !== "已同步";
+  $("status").textContent = window.demo
+    ? "演示"
+    : syncInfo
+      ? (syncInfo.mode === "hybrid" ? "混合" : "服务器") +
+        " · " +
+        syncInfo.state
+      : macHost && $("source").textContent.includes("本地")
+        ? "本机已连接"
+        : "已连接";
+  $("status").style.color = window.demo || stale ? gold : mint;
+}
+$("swarm").onclick = () => {
+  if (!overview()) choose("@all:" + id);
+  else homeView();
+};
+$("single").onclick = () => {
+  if (overview())
+    choose(
+      groups.get(currentGroup)?.row.id ||
+        [...groups.values()][0]?.row.id ||
+        rows[0]?.id ||
+        "",
+    );
+};
 $("dock").hidden = small();
 // All world coordinates are CSS pixels. Only the backing store uses device pixels.
 function centerOn(path) {
@@ -2544,19 +3533,66 @@ function camera() {
   // Initially center the graph, unless that would put the root off screen.
   const anchor =
     agents.get(anchorPath) ||
-    (root &&
+    ((!overview() || w < 970 || (root && Math.abs(root.x) > w / 2 - 75)) &&
+    root &&
     (Math.abs(root.x) + 100 > w / 2 || Math.abs(root.y) + 200 > height / 2)
       ? root
       : null);
   ox = w / 2 + dx - (anchor?.x ?? 0);
-  oy = height / 2 + dy - (anchor?.y ?? 0);
+  oy =
+    height / 2 +
+    dy -
+    (anchor?.y ?? 0) -
+    (macHost && overview() && !anchor ? 22 : 0);
+  if (glideState) {
+    glideState.tx = ox;
+    glideState.ty = oy;
+    stepGlide(performance.now());
+  }
   $("legend").style.right = side + 22 + "px";
   $("toggle").classList.toggle("on", !$("dock").hidden);
 }
+let glideState = null;
+function glide(change) {
+  const x = ox,
+    y = oy;
+  glideState = null;
+  change();
+  const distance = Math.hypot(ox - x, oy - y);
+  if (reduced.matches || !agents.size || distance < 1) return;
+  if (distance > Math.max(width, height) * 2) {
+    reveal(cv);
+    return;
+  }
+  glideState = { x, y, tx: ox, ty: oy, start: performance.now() };
+  ox = x;
+  oy = y;
+  invalidate();
+}
+function stopGlide() {
+  if (glideState) {
+    dx += ox - glideState.tx;
+    dy += oy - glideState.ty;
+    glideState = null;
+  }
+}
+function stepGlide(ts) {
+  const g = glideState;
+  if (!g) return;
+  const f = 1 - Math.pow(1 - Math.max(0, Math.min(1, (ts - g.start) / 255)), 3);
+  ox = g.x + (g.tx - g.x) * f;
+  oy = g.y + (g.ty - g.y) * f;
+  if (f === 1) {
+    glideState = null;
+    invalidate();
+  }
+}
 let pixelRatio = 1;
 function resize() {
-  width = innerWidth;
-  height = innerHeight;
+  glideState = null;
+  width = board.clientWidth;
+  height = board.clientHeight;
+  if (!width || !height) return;
   const native = devicePixelRatio || 1;
   const d = Math.max(
     native,
@@ -2574,8 +3610,10 @@ function resize() {
   timeline();
 }
 function toggle(v) {
+  if ($("dock").hidden === v) return;
   $("dock").hidden = v;
-  camera();
+  if (!v) reveal($("dock"));
+  glide(camera);
 }
 $("toggle").onclick = () => {
   $("dock").dataset.explicit = "yes";
@@ -2585,6 +3623,7 @@ $("task").onclick = () => {
   $("chooser").hidden = !$("chooser").hidden;
   if (!$("chooser").hidden) {
     list();
+    reveal($("chooser"), -6);
     $("search").focus();
   }
 };
@@ -2595,11 +3634,12 @@ function list() {
   const q = $("search").value.toLowerCase(),
     rs = rows.filter(
       (r) =>
+        (!$("machine").value || machineKey(r) === $("machine").value) &&
         ($("runtime").value === "all" ||
           $("runtime").value === (r.runtime || "codex")) &&
         ($("project").value === "all" || r.cwd === $("project").value) &&
         (!$("multi").checked || r.count > 1) &&
-        (r.title + r.project + r.cwd).toLowerCase().includes(q),
+        (r.title + r.project + r.cwd + machine(r)).toLowerCase().includes(q),
     );
   $("tasks").innerHTML =
     rs
@@ -2611,6 +3651,8 @@ function list() {
           esc(r.title) +
           '</b><small class="cut">' +
           source(r) +
+          " · " +
+          esc(machine(r)) +
           " · " +
           date(r.start).slice(5, 16) +
           "　" +
@@ -2625,14 +3667,23 @@ function list() {
     .forEach((b, i) => (b.onclick = () => choose(rs[i].id)));
   return rs;
 }
-for (let key of ["runtime", "multi", "project", "search"])
+for (let key of ["machine", "runtime", "multi", "project", "search"])
   $(key).oninput = list;
 function choose(v) {
+  if (v === id && rev) {
+    $("chooser").hidden = true;
+    return;
+  }
+  const wasOverview = overview();
+  glideState = null;
   folded.clear();
   packets = [];
   pendingSeek = null;
   pending = null;
   id = v;
+  switchMode(wasOverview);
+  textFrames.clear();
+  textUntil = 0;
   rev = 0;
   events = [];
   nodes = [];
@@ -2646,14 +3697,20 @@ function choose(v) {
   update();
   poll();
 }
+function embedded(key) {
+  return readFromHost(key, pending?.rev ?? rev);
+}
 function localRead(key) {
-  return fetch("?" + key, {
+  if (window.demoRead) return window.demoRead(key);
+  return fetch("?" + encodeURIComponent(key), {
+    signal,
     headers: rev ? { "If-None-Match": '"' + (pending?.rev ?? rev) + '"' } : {},
   });
 }
 // A normal poll appends to an unchanged prefix. Keep existing row identities
 // and index only the suffix. Late inserts and corrections take the full path.
 function acceptSnapshot(d) {
+  if (overview()) acceptGroups(d);
   const next = d.events;
   let shared = 0;
   while (shared < events.length && shared < next.length) {
@@ -2683,26 +3740,83 @@ function acceptSnapshot(d) {
     events = next;
   }
   rows = d.rows;
+  syncInfo = d.sync || null;
+  refreshStatus();
   nodes = d.nodes;
   rev = d.rev;
 }
 async function poll() {
-  if (busy) return;
+  if (busy || signal.aborted) return;
   let key = id;
   busy = true;
   try {
     let r = await /*READ*/ localRead(key);
+    if (board.dataset.hosted && [401, 403].includes(r.status)) {
+      location.replace("/");
+      return;
+    }
     if (!r.ok && r.status !== 304) throw Error();
-    $("status").textContent = window.demo ? "演示" : "已连接";
-    $("status").style.color = window.demo ? gold : mint;
-    if (key !== id || r.status === 304) return;
-    const d = await r.json();
+    if (signal.aborted) return;
+    refreshStatus();
     if (key !== id) return;
+    if (r.status === 304) {
+      if (
+        cursor === null &&
+        !window.demo &&
+        [...agents.values()].some(
+          (n) =>
+            n.status === "运行中" && Date.now() - Date.parse(n.last) > 300000,
+        )
+      )
+        update();
+      return;
+    }
+    const d = await r.json();
+    if (key === id && d.sync) {
+      syncInfo = d.sync;
+      refreshStatus();
+    }
+    if (key !== id || signal.aborted) return;
+    if (
+      cursor !== null &&
+      (d.sync?.state === "查看权限失效" ||
+        !d.rows.some((row) => row.id === id)) &&
+      (overview()
+        ? d.sync?.state === "查看权限失效" ||
+          [...groups.values()].some(
+            (g) => !d.rows.some((r) => r.id === g.row.id),
+          )
+        : rows.find((r) => r.id === id)?.origin === "server")
+    ) {
+      pending = null;
+      cursor = null;
+      playing = false;
+      packets = [];
+    }
     if (cursor !== null) {
       pending = d;
       return;
     }
+    const entering = !rev && key;
     acceptSnapshot(d);
+    if (entering) {
+      reveal(cv);
+      reveal($("title"));
+    }
+    const machines = new Map(
+      rows.map((r) => [
+        machineKey(r),
+        r.origin === "server" ? r.deviceLabel + " · " + r.device : "本机",
+      ]),
+    );
+    const sourcePicker = $("machine"),
+      prior = sourcePicker.value;
+    sourcePicker.replaceChildren(
+      new Option("全部设备", ""),
+      ...[...machines].map(([k, v]) => new Option(v, k)),
+    );
+    sourcePicker.value = machines.has(prior) ? prior : "";
+    sourcePicker.hidden = machines.size < 2;
     const picker = $("project"),
       previous = picker.value;
     const dirs = [...new Set(rows.map((r) => r.cwd).filter(Boolean))].sort();
@@ -2720,16 +3834,19 @@ async function poll() {
     picker.value = dirs.includes(previous) ? previous : "all";
     if (
       nodes.length > 5 &&
-      innerWidth < 1280 &&
+      width < 1280 &&
       $("dock").dataset.explicit !== "yes"
     )
       toggle(true);
-    if (!key || !rows.some((r) => r.id === key)) {
+    if (!overview() && (!key || !rows.some((r) => r.id === key))) {
       const rs = list(),
         target =
-          rows.find((r) => r.id === location.hash.slice(1)) || rs[0] || rows[0];
-      if (target) {
-        busy = false;
+          rows.find(
+            (r) => encodeURIComponent(r.id) === location.hash.slice(1),
+          ) ||
+          rs[0] ||
+          rows[0];
+      if (target && target.id !== key) {
         choose(target.id);
         return;
       }
@@ -2737,17 +3854,18 @@ async function poll() {
     if (!$("chooser").hidden) list();
     update();
   } catch (err) {
+    if (signal.aborted) return;
     $("status").textContent = "连接中断";
     $("status").style.color = pink;
     console.warn(err);
   } finally {
     busy = false;
-    if (key !== id && !rev) setTimeout(poll, 50);
+    if (!signal.aborted && key !== id && !rev) queueMicrotask(poll);
   }
 }
-function startLocal() {
+function start() {
   poll();
-  setInterval(poll, 1100);
+  if (!window.demo) interval(poll, window !== parent ? 2500 : 1100);
 }
 let lastFrame = 0,
   prev = 0,
@@ -2764,11 +3882,16 @@ function flushSeek() {
   }
 }
 function frame(ts) {
+  if (signal.aborted) return;
+  stepGlide(ts);
   if (pixelRatio !== (devicePixelRatio || 1)) resize();
   flushSeek();
   const running = cursor === null || playing;
-  if (running && !document.hidden && !reduced.matches)
-    motion += Math.min(90, ts - (lastFrame || ts));
+  const elapsed = Math.max(0, Math.min(75, ts - (lastFrame || ts)));
+  if (!document.hidden && !reduced.matches) {
+    if (running) motion += elapsed;
+    layoutTime += elapsed;
+  }
   lastFrame = ts;
   if (
     window.demo &&
@@ -2781,15 +3904,26 @@ function frame(ts) {
       .get("")
       .通信.slice(-10)
       .map((i) => events[i]);
-    if (demo.length) animateEvents([demo[demoIndex++ % demo.length]]);
+    if (demo.length) {
+      const item = demo[demoIndex++ % demo.length];
+      animateEvents([item]);
+      if (overview()) {
+        const g = groups.get(item.cluster);
+        if (g) g.latest = item;
+        updateGroups(item);
+      }
+    }
     lastDemo = motion;
   }
   const rate =
     ts < dirtyUntil ||
-    (running && !reduced.matches && (packets.length || motion < layoutUntil))
+    glideState ||
+    (!reduced.matches &&
+      ((running && (packets.length || motion < textUntil)) ||
+        layoutTime < layoutUntil))
       ? 0
       : running && !reduced.matches && nodes.some((a) => a.state === "运行中")
-        ? 48
+        ? 32
         : 1000;
   if (!document.hidden && ts - prev >= rate) {
     prev = ts;
@@ -2807,8 +3941,8 @@ for (const event of [
   "resize",
   "click",
 ])
-  window.addEventListener(event, invalidate, { passive: true });
-document.addEventListener("visibilitychange", invalidate);
+  on(board, event, invalidate, { passive: true });
+on(document, "visibilitychange", invalidate);
 let barData,
   barBins = 0;
 function timeline() {
@@ -2897,20 +4031,23 @@ let feedState = {},
 function feed() {
   const list = historyIndex.paths.get(focusId)?.[panel] || [];
   const count = before(list, endIndex);
+  const focus = agents.get(focusId);
+  const note = focus ? roleOf(focus) + " · " + focus.status : "";
   if (
     feedState.list === list &&
     feedState.count === count &&
+    feedState.note === note &&
     feedState.limit === limit &&
     feedState.selected === selected
   )
     return;
-  feedState = { list, count, limit, selected };
-  document
+  feedState = { list, count, limit, selected, note };
+  scope
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("on", b.textContent === panel));
   $("context").innerHTML =
     '<span class="cut">' +
-    esc(focusId ? name(focusId) : "全部节点") +
+    esc(focusId ? name(focusId) + (note ? " · " + note : "") : "全部节点") +
     " · " +
     count +
     ' 条</span><span class="space"></span>' +
@@ -2936,7 +4073,7 @@ function feed() {
   if (
     cursor !== null &&
     !selected &&
-    (playing || document.activeElement === $("tick"))
+    (playing || scope.activeElement === $("tick"))
   )
     container.scrollTop = 0;
   const pool = new Map();
@@ -2956,7 +4093,9 @@ function feed() {
       row.innerHTML =
         '<summary><div class="row"><b></b><span class="space"></span><time></time></div><p></p></summary><pre></pre><button>定位到此刻 ↗</button>';
       row.querySelector("b").textContent =
-        name(e.src) + (e.dst ? " → " + name(e.dst) : " · " + e.kind);
+        (e.cluster ? groups.get(e.cluster)?.letter + " · " : "") +
+        name(e.src) +
+        (e.dst ? " → " + name(e.dst) : " · " + e.kind);
       row.querySelector("time").textContent = clock(e.time);
       row.querySelector("p").textContent = String(e.text ?? "").slice(0, 240);
       row.querySelector("summary").onclick = () => {
@@ -2964,7 +4103,10 @@ function feed() {
         if (!row.open) row.querySelector("pre").textContent = e.text;
         invalidate();
       };
-      row.querySelector("button").onclick = () => seek(i);
+      row.querySelector("button").onclick = () => {
+        seek(i);
+        reveal(cv);
+      };
     }
     if (e === selected || expanded.has(e)) {
       row.open = true;
@@ -2990,6 +4132,32 @@ function feed() {
     container.append(more);
   }
 }
+let summaryKey = "";
+function stateSummary() {
+  const groups = new Map();
+  for (const agent of agents.values()) {
+    const state = agent.status || "未知";
+    if (!groups.has(state)) groups.set(state, []);
+    groups.get(state).push(agent.path);
+  }
+  const key = JSON.stringify([...groups]);
+  if (key === summaryKey) return;
+  summaryKey = key;
+  const rank = ["失败", "中断", "待同步", "运行中", "静默", "完成"];
+  $("signals").replaceChildren(
+    ...[...groups]
+      .sort(([a], [b]) => rank.indexOf(a) - rank.indexOf(b))
+      .map(([state, paths]) => {
+        const button = document.createElement("button");
+        button.textContent = paths.length + " " + state;
+        button.style.setProperty("--c", stateColors[state] || "#7d8497");
+        button.title = "定位下一位" + state + "的 Agent";
+        button.onclick = () =>
+          locate(paths[(paths.indexOf(focusId) + 1) % paths.length]);
+        return button;
+      }),
+  );
+}
 function update() {
   invalidate();
   let r = rows.find((x) => x.id === id);
@@ -2999,19 +4167,31 @@ function update() {
   }
   endIndex = cursor === null ? events.length : cursor + 1;
   const total = historyIndex.paths.get("");
-  $("projectName").textContent = r?.project || "选择项目";
+  $("projectName").textContent = r?.project || "选择对话";
   $("heading").textContent = r?.title || "";
   $("heading").title = r?.title || "";
+  $("start").title = r?.stale ? "上次上报 " + date(r.seen * 1000) : "";
   $("start").textContent = r
     ? source(r) +
+      (r.origin || window.demo ? "  /  " + machine(r) : "") +
       "  /  " +
       date(r.start) +
       "  /  " +
       (cursor === null ? "当前进度" : "历史回放")
     : "";
+  $("source").hidden = !!(r?.origin || window.demo);
+  if (overview()) $("projectName").textContent = "近期对话 · " + groups.size;
   $("empty").hidden = !!nodes.length;
-  $("empty").textContent = r ? "正在载入任务…" : "暂无会话，点击左上角选择项目";
+  $("empty").textContent = r
+    ? "正在载入任务…"
+    : board.dataset.hosted
+      ? "等待执行设备上报…"
+      : macHost
+        ? "暂无会话，按 ⌘K 选择对话"
+        : "暂无会话，点击左上角选择对话";
   layout();
+  stateSummary();
+  if (overview()) updateGroups();
   $("stats").innerHTML = [
     [agents.size, "Agent", cyan],
     [before(total.通信, endIndex), "通信", mint],
@@ -3034,8 +4214,10 @@ function seek(v) {
   }
   cursor = v;
   playing = false;
+  scrubbing = v !== null;
   selected = null;
   update();
+  scrubbing = false;
 }
 $("play").onclick = () => {
   if (!events.length) return;
@@ -3059,7 +4241,7 @@ $("speed").onclick = () => {
   $("speed").textContent = speed + "×";
 };
 let lastStep = 0;
-setInterval(() => {
+interval(() => {
   if (
     playing &&
     performance.now() - lastStep >=
@@ -3075,6 +4257,7 @@ setInterval(() => {
   }
 }, 45);
 $("tick").oninput = (e) => {
+  glideState = null;
   pendingSeek = +e.target.value;
   playing = false;
   $("head").style.left =
@@ -3086,13 +4269,17 @@ $("live").onclick = () => {
     cursor = events.length - 1;
     playing = false;
     timeline();
-  } else seek(null);
+  } else {
+    seek(null);
+    reveal(cv);
+  }
 };
 $("locate").onchange = (e) => locate(e.target.value);
-document.querySelectorAll("nav button").forEach(
+scope.querySelectorAll("nav button").forEach(
   (b) =>
     (b.onclick = () => {
       panel = b.textContent;
+      reveal($("feed"));
       limit = 24;
       feed();
     }),
@@ -3104,18 +4291,27 @@ $("tools").onclick = () => {
 };
 $("pop").onclick = () =>
   window.open(
-    location.pathname + "#" + id,
+    location.pathname + "#" + encodeURIComponent(id),
     "_blank",
     "noopener,width=1260,height=820",
   );
+if (window.demo) {
+  $("source").textContent = "模拟数据";
+  $("pop").hidden = true;
+}
 const macHost = navigator.userAgent.includes("FlowScopeMac");
-if (macHost) document.documentElement.classList.add("mac-host");
+if (macHost) {
+  document.documentElement.classList.add("mac-host");
+  board.querySelector(".actions").prepend($("status"));
+}
 if (window !== parent || macHost) $("pop").hidden = true;
-$("center").onclick = () => centerOn("/root");
+
+$("center").onclick = () => homeView();
 const cv = $("space");
 cv.onwheel = (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey || drag) return;
+  stopGlide();
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1;
   if (e.shiftKey && !e.deltaX) panTo(dx - e.deltaY * unit, dy);
   else panTo(dx - e.deltaX * unit, dy - e.deltaY * unit);
@@ -3123,19 +4319,26 @@ cv.onwheel = (e) => {
 };
 for (const gesture of ["gesturestart", "gesturechange"])
   cv.addEventListener(gesture, (e) => e.preventDefault(), { passive: false });
-const hit = (e) =>
-  hits.findLast(
+const relative = (e) => {
+  const rect = board.getBoundingClientRect();
+  return { clientX: e.clientX - rect.left, clientY: e.clientY - rect.top };
+};
+const hit = (event) => {
+  const e = relative(event);
+  return hits.findLast(
     (h) =>
       Math.abs(e.clientX - ox - h.x) < h.w / 2 &&
       Math.abs(e.clientY - oy - h.y) < h.h / 2 &&
       (!h.hex ||
         Math.abs(e.clientX - ox - h.x) / Math.sqrt(3) +
           Math.abs(e.clientY - oy - h.y) <=
-          102),
+          82),
   );
+};
 cv.onpointerdown = (e) => {
   if (!e.isPrimary || e.button !== 0) return;
-  document.activeElement?.blur();
+  stopGlide();
+  scope.activeElement?.blur();
   cv.setPointerCapture(e.pointerId);
   drag = [e.clientX, e.clientY, dx, dy, e.pointerId];
   dragged = false;
@@ -3157,7 +4360,11 @@ cv.onpointermove = (e) => {
   hover = h?.path || "";
   cv.style.cursor = h ? "pointer" : "grab";
   cv.title = h?.path
-    ? h.path +
+    ? prettyPath(h.path) +
+      " · " +
+      roleOf(agents.get(h.path)) +
+      " · " +
+      (agents.get(h.path)?.status || "") +
       " · " +
       (agents.get(h.path)?.model || "") +
       " · 百分比为最近一次上下文占用估计"
@@ -3175,6 +4382,12 @@ cv.onpointerup = (e) => {
   cv.style.cursor = "grab";
   if (dragged) return;
   let h = hit(e);
+  if (h?.group) {
+    selectGroup(h.group);
+    return;
+  }
+  if (overview() && h?.path)
+    currentGroup = agents.get(h.path)?.cluster || currentGroup;
   if (h?.fold && agents.has(h.path)) {
     if (folded.has(h.path)) folded.delete(h.path);
     else folded.add(h.path);
@@ -3196,6 +4409,7 @@ cv.onpointerup = (e) => {
     panel = h.e ? (h.e.dst ? "通信" : "工具") : "全部";
   }
   if (selected) {
+    if (overview() && selected.cluster) currentGroup = selected.cluster;
     focusId = selected.src;
   }
   update();
@@ -3206,7 +4420,7 @@ cv.onpointerup = (e) => {
         if (b.event === selected) b.scrollIntoView({ block: "center" });
       });
 };
-window.onkeydown = (e) => {
+on(window, "keydown", (e) => {
   if (e.key === "Escape") {
     $("chooser").hidden = true;
     focusId = "";
@@ -3217,10 +4431,54 @@ window.onkeydown = (e) => {
     e.preventDefault();
     $("play").click();
   }
-};
-window.onresize = resize;
+});
+const observer = new ResizeObserver(() => {
+  if (width !== board.clientWidth || height !== board.clientHeight) resize();
+});
+observer.observe(board);
+on(reduced, "change", () => {
+  if (reduced.matches) {
+    for (const a of board.getAnimations({ subtree: true })) a.cancel();
+    packets = [];
+    glideState = null;
+    textFrames.clear();
+    layoutUntil = textUntil = 0;
+    for (const n of agents.values()) {
+      n.fromX = n.x;
+      n.fromY = n.y;
+    }
+    camera();
+  }
+  invalidate();
+});
 installConsole();
+switchMode(false);
+window.flowShowMode = (mode) => {
+  if (overview() !== (mode === "overview"))
+    $(mode === "overview" ? "swarm" : "single").click();
+};
 requestAnimationFrame(frame);
+/*CHECK*/
+on(window, "pagehide", (e) => {
+  if (!e.persisted) {
+    lifecycle.abort();
+    observer.disconnect();
+  }
+});
+return { start, choose };
+
+}
+let primary;
+function startLocal() {
+  const all =
+    location.hash === "#overview" ||
+    (!location.hash &&
+      (document.querySelector("main").dataset.hosted ||
+        window.demo ||
+        navigator.userAgent.includes("FlowScopeMac")));
+  primary = mountBoard(all ? "@all:" : "");
+  primary.start();
+}
 /*BOOT*/ startLocal();
 
 </script></html>

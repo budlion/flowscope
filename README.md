@@ -28,6 +28,16 @@ python3 -I -B src/monitor.py
 
 The browser opens a random loopback URL. Keep the terminal open and use Control-C to stop. Set `CODEX_HOME` for a nonstandard Codex installation. On first use, a large log directory can take a while to index.
 
+## One canvas, multiple tasks
+
+The Mac app, hosted viewer and offline demo open in **总览**. The task view is **对话**. Select a letter to pan to a cluster. Its heading shows the execution source, agent count and latest event. The activity strip jumps to the latest sender. Each cluster has isolated node identities. The overview keeps the selected turn and prioritizes recent active turns, up to four tasks with 128 nodes and 120 recent events each. Timelines use device timestamps. Check clock differences before comparing hosts.
+
+Small, fixed-size cells have separate role labels, status text and indicator lights. Changing lines fade in place. Scrubbing and Reduce Motion use immediate updates. The Mac app has a native toolbar, a SwiftUI inspector, ⌘K for task selection and ⌥⌘I for activity.
+
+## Optional sync and hosted Web
+
+[Set up a private server, browser access or local and remote viewing](docs/Sync.md). [Manage a per-user reporter](docs/Service.md) using `./flowscope service start` or `./flowscope service enable --now`. Local viewing works without credentials or a running reporter. The hosted dashboard only displays reported snapshots.
+
 ## Local install
 
 [Mac installer and Claude Code setup](docs/INSTALL.md) · [中文安装指南](INSTALL.zh-CN.md)
@@ -39,7 +49,7 @@ Unzip the Mac download and run **Install.command**. Select Claude Code or Codex 
 | Surface | Start here | What to expect |
 | --- | --- | --- |
 | Web | Run the command above or double-click `Web.command` on macOS | Canvas, per-agent activity, tool groups, event replay, detachable windows |
-| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.5-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.4.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
 | Claude Code | Optional Install-Claude.command after Mac installation | Local stdio MCP, user scope, Claude logs only |
 | Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
 | Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |
@@ -48,7 +58,7 @@ The Mac app is ad hoc signed and **not notarized**. macOS may block a downloaded
 
 ## Canvas and playback
 
-On macOS the title bar and the header below it share a background that follows the system appearance. The canvas theme is independent. The native inspector only polls while open.
+On macOS the native toolbar follows system appearance. The canvas theme is independent. The native inspector only polls while open.
 
 Choose **瓷白** for porcelain hexagons or **夜色** for dark mode. The viewer respects reduced motion. Newly received messages travel along directed paths. Tool calls and local progress pulse at the source. Only the offline demo loops sample events.
 

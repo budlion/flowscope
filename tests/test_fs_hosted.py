@@ -1,0 +1,150 @@
+"""Check the hosted viewer over loopback with generated reader and writer keys."""
+import http.client
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+from urllib.parse import urlencode
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import fs_hosted
+import fs_server
+
+
+class HostedTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        reader, writer = fs_server.provision(self.root, "station", "Sample", init=True)
+        self.reader = json.loads(reader.read_text())["token"]
+        self.writer = json.loads(writer.read_text())["token"]
+        self.db = self.root / "server.sqlite3"
+        # The server must work even without local sessions or the exported files.
+        reader.unlink()
+        writer.unlink()
+        for target in ("monitor.Store", "fs_sync.load_config"):
+            guard = patch(target, side_effect=AssertionError("Read local configuration"))
+            guard.start()
+            self.addCleanup(guard.stop)
+        self.start()
+
+    def start(self, origin=None):
+        self.server = fs_server.SyncServer(self.db, 0, origin)
+        self.origin = self.server.web.origin
+        self.addCleanup(self.server.server_close)
+        worker = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
+        worker.start()
+        self.addCleanup(worker.join, 2)
+        self.addCleanup(self.server.shutdown)
+
+    def request(self, path, body=None, **headers):
+        conn = http.client.HTTPConnection(*self.server.server_address, timeout=3)
+        try:
+            if body is not None:
+                headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
+            conn.request("GET" if body is None else "POST", path, body, headers)
+            response = conn.getresponse()
+            return response.status, response.headers, response.read()
+        finally:
+            conn.close()
+
+    def login(self, **headers):
+        code, h, _ = self.request("/login", urlencode(dict(token=self.reader)), Origin=self.origin, **headers)
+        self.assertEqual(code, 303)
+        self.assertEqual(h["Location"], "/view/")
+        cookie = h["Set-Cookie"]
+        for attr in ["HttpOnly", "SameSite=Strict", "Max-Age=1800"]:
+            self.assertIn(attr, cookie)
+        self.assertNotIn(self.reader, cookie)
+        return cookie
+
+    def test_only_reader_can_view(self):
+        self.assertEqual(self.request("/view/")[0], 303)
+        self.assertEqual(self.request("/view/?")[0], 401)
+        code, headers, page = self.request("/")
+        self.assertEqual(code, 200)
+        self.assertNotIn(self.reader.encode(), page)
+        self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+        self.assertIn("nonce-", headers["Content-Security-Policy"])
+        self.assertEqual(self.request("/login", urlencode(dict(token=self.writer)), Origin=self.origin)[0], 401)
+        cookie = self.login().split(";")[0]
+        self.assertEqual(self.request("/v1/snapshots", Cookie=cookie)[0], 401)
+        self.assertEqual(self.request("/v1/snapshots", b"{}", Cookie=cookie, Origin=self.origin)[0], 403)
+        code, h, page = self.request("/view/", Cookie=cookie)
+        self.assertEqual(code, 200)
+        self.assertIn('data-hosted="true"', page.decode())
+        self.assertIn('action="/logout"', page.decode())
+        self.assertNotIn(self.reader.encode(), page)
+        self.assertIn("no-store", h["Cache-Control"])
+        self.assertIn(b"<script nonce=", page)
+
+    def test_snapshot_view_and_revoke(self):
+        cookie = self.login().split(";")[0]
+        attack = "</script><script>unexpected()</script>"
+        row = dict(id="t", runtime="codex", title=attack, project="", active=True,
+                   cwd="", start="", last="", count=1)
+        agent = dict(path="/root", tools=0, state="运行中", start="", last="", nick="", model="")
+        packet = dict(device="station", seq=1, rows=[row], details={"t": dict(nodes=[agent], events=[])})
+        code, _, _ = self.request("/v1/snapshots", json.dumps(packet), **{
+            "Authorization": "Bearer " + self.writer, "Content-Type": "application/json"})
+        self.assertEqual(code, 200)
+        self.assertNotIn(attack.encode(), self.request("/view/", Cookie=cookie)[2])
+        url = "/view/?sync.station.t"
+        code, h, data = self.request(url, Cookie=cookie)
+        self.assertEqual(code, 200)
+        parsed = json.loads(data)
+        self.assertEqual(parsed["nodes"], [agent])
+        self.assertEqual(parsed["rows"][0]["title"], attack)
+        self.assertEqual(parsed["rows"][0]["origin"], "server")
+        self.assertEqual(parsed["sync"]["devices"], 1)
+        self.assertTrue(0 < parsed["rev"] < 2**53)
+        self.assertEqual(h["ETag"], '"%s"' % parsed["rev"])
+        cached = {"Cookie": cookie, "If-None-Match": h["ETag"]}
+        self.assertEqual(self.request(url, **cached)[0], 304)
+        overview = json.loads(self.request("/view/?%40all%3A", Cookie=cookie)[2])
+        self.assertEqual(overview["clusters"][0]["id"], "sync.station.t")
+        fs_server.revoke_device(self.root, "station")
+        updated = json.loads(self.request(url, **cached)[2])
+        self.assertEqual(updated["nodes"], [])
+        self.assertEqual(updated["rows"], [])
+        fs_server.rotate_reader(self.root)
+        self.assertEqual(self.request(url, **cached)[0], 401)
+
+    def test_host_csrf_logout_and_expiry(self):
+        self.assertEqual(self.request("/", Host="wrong.invalid")[0], 403)
+        self.assertEqual(self.request("/login", b"token=invalid")[0], 403)
+        cookie = self.login().split(";")[0]
+        self.assertEqual(self.request("/logout", b"", Origin="https://wrong.invalid", Cookie=cookie)[0], 403)
+        self.assertEqual(self.request("/view/?", Cookie=cookie)[0], 200)
+        code, headers, _ = self.request("/logout", b"", Origin=self.origin, Cookie=cookie)
+        self.assertEqual(code, 303)
+        self.assertIn("Max-Age=0", headers["Set-Cookie"])
+        self.assertEqual(self.request("/view/?", Cookie=cookie)[0], 401)
+        with patch.object(fs_hosted, "LIFETIME", 0):
+            _, h, _ = self.request("/login", "token=" + self.reader, Origin=self.origin)
+            cookie = h["Set-Cookie"].split(";")[0]
+            self.assertEqual(self.request("/view/?", Cookie=cookie)[0], 401)
+
+    def test_session_limit(self):
+        with patch.object(fs_hosted, "MAX_SESSIONS", 2):
+            oldest = self.login().split(";")[0]
+            self.login()
+            current = self.login().split(";")[0]
+            self.assertEqual(self.request("/view/?", Cookie=oldest)[0], 401)
+            self.assertEqual(self.request("/view/?", Cookie=current)[0], 200)
+
+    def test_external_origin(self):
+        for bad in ("http://bad.invalid", "https://bad.invalid/", "https://good.invalid@bad.invalid"):
+            with self.assertRaises(ValueError):
+                fs_hosted.external_origin(bad)
+        self.start("https://sync.example.org")
+        self.assertEqual(self.request("/")[0], 403)
+        self.assertIn("; Secure", self.login(Host="sync.example.org"))
+
+
+if __name__ == "__main__":
+    unittest.main()

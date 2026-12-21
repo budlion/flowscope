@@ -41,7 +41,31 @@ for i,t in enumerate([118,127,147,136],4):add(t,i,'完成','已完成')
 events.sort(key=lambda e:e['time'])
 for i,e in enumerate(events):e.update(context=[64000,37000,52000,27000,12000,15000,26000,14000][paths.index(e['src'])]+i*130,limit=128000)
 nodes=[dict(path=p,nick=['','Atlas','Iris','Echo','','','',''][i],state='完成' if i>1 else '运行中',start=at((12 if i<4 else 10)*i),last=at(185),model='Codex',tools=0) for i,p in enumerate(paths)]
-data=dict(rows=[dict(project='Example / Search',id='demo',cwd='demo',title='全局搜索 · 接口联调与交互验证',start=at(0),count=len(paths))],nodes=nodes,events=events,rev=1)
+for n,role in zip(nodes,['主控','前端开发','接口开发','测试','键盘导航','布局检查','缓存检查','测试数据']):
+ n['role']=role
+rows=[dict(project='Example / Search',id='demo',cwd='demo',title='全局搜索 · 接口联调与交互验证',start=at(0),count=len(paths),origin='local',deviceLabel='本机',runtime='codex'),
+      dict(project='Example / Audio',id='demo-b',cwd='audio',title='音频预览 · 波形与播放验证',start=at(2),count=4,origin='server',device='studio',deviceLabel='Mac Studio',runtime='claude')]
+other=['/root','/root/waveform','/root/decoder','/root/audio_test']
+names=dict(zip(paths,other))
+nb=[dict(n,path=path,role=role,model='Claude Code',state='失败' if i==3 else n['state'])
+    for i,(n,path,role) in enumerate(zip(nodes,other,['主控','界面开发','音频解码','测试']))]
+eb=[]
+for i,e in enumerate(events):
+ if e['src'] not in names or e['dst'] and e['dst'] not in names:continue
+ src=names[e['src']]; dst=names.get(e['dst'],'')
+ kind='失败' if src==other[3] and e['kind']=='完成' else e['kind']
+ if e['kind']=='回传' and src==other[3]:continue
+ msg={'派工':'检查音频预览链路。','消息':'请确认波形与播放时间一致。','工具':['Read · Wave','Test · Audio','Edit · Track'][i%3],'回传':'已验证解码输出。'}.get(kind,kind)
+ eb.append(dict(e,src=src,dst=dst,text=msg,kind=kind))
+data={'demo':dict(nodes=nodes,events=events),'demo-b':dict(nodes=nb,events=eb)}
 base=Path(__file__).resolve().parent.parent
-s=(base/'src/index.html').read_text().replace('/*BOOT*/ startLocal()',"""window.demo=true;$('source').textContent='模拟数据';$('pop').hidden=true;localRead=async()=>({ok:true,json:async()=>"""+'('+json.dumps(data,ensure_ascii=False)+')'+""" });poll()""")
+import sys
+from types import SimpleNamespace
+sys.path.insert(0,str(base/'src'))
+from monitor import dashboard
+mock=SimpleNamespace(rev=1,rows=rows,detail=lambda uid:data[uid])
+data["@all:"]=json.loads(dashboard(mock,"@all:"))
+payload=json.dumps(dict(rows=rows,data=data),ensure_ascii=False)
+boot="""window.demo=true;const fixture="""+payload+""";window.demoRead=async key=>({ok:true,json:async()=>({rows:fixture.rows,rev:1,...fixture.data[key.startsWith('@all:')?'@all:':key||'demo']})});startLocal()"""
+s=(base/'src/index.html').read_text().replace('/*BOOT*/ startLocal()',boot)
 (base/'Demo.html').write_text(s)

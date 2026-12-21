@@ -16,3 +16,10 @@ dist/
 .env.*
 *.pem
 *.key
+
+# Local relay exports, user credentials and pending activity
+reader*.json
+reporter*.json
+reporter.lock
+client.json
+server.sqlite3*

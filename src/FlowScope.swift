@@ -5,11 +5,14 @@ import AppKit
 
 struct TaskRow:Decodable,Identifiable {
     let id,project,cwd,title,start,last,runtime:String
+    let deviceLabel:String?
+    let stale:Bool?
     let count:Int
     let active:Bool
 }
 struct Agent:Decodable,Identifiable {
     let path,nick,model,state,last,start:String
+    let role:String?
     let tools:Int
     var id:String {path}
 }
@@ -18,6 +21,8 @@ struct Event:Decodable,Identifiable {
     var id:String {time+src+kind+dst+String(text.prefix(18))}
 }
 struct Snapshot:Decodable {
+    struct Sync:Decodable {let mode,state:String}
+    var sync:Sync? = nil
     let rev:Int
     let rows:[TaskRow]
     let nodes:[Agent]
@@ -46,7 +51,14 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
     @Published var focus=""
     @Published var cursor:Int?
     @Published var highlighted:Event?
-    let remote=FileManager.default.fileExists(atPath:NSHomeDirectory()+"/.config/flowscope/ssh-host") || ProcessInfo.processInfo.environment["FLOWSCOPE_SSH"] != nil
+    let remote:Bool = {
+        let env=ProcessInfo.processInfo.environment
+        if !(env["FLOWSCOPE_SSH"] ?? "").isEmpty {return true}
+        let dir=URL(fileURLWithPath:env["FLOWSCOPE_CONFIG_DIR"] ?? NSHomeDirectory()+"/.config/flowscope")
+        if let b=try? Data(contentsOf:dir.appendingPathComponent("client.json")),
+           let c=try? JSONDecoder().decode([String:String].self,from:b) {return c["mode"]=="ssh"}
+        return FileManager.default.fileExists(atPath:dir.appendingPathComponent("ssh-host").path)
+    }()
     private var child: Process?
     private var control: FileHandle?
     var rows:[TaskRow] {data.rows.filter{(runtime.isEmpty || $0.runtime==runtime) && (directory.isEmpty || $0.cwd==directory) && (!multi || $0.count>1) && (query.isEmpty || ($0.project+$0.title+$0.cwd).localizedCaseInsensitiveContains(query))}}
@@ -107,11 +119,14 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
             if data.rev>0{req.setValue("\"\(data.rev)\"",forHTTPHeaderField:"If-None-Match")}
             let (bytes,res)=try await URLSession.shared.data(for:req)
             guard !Task.isCancelled,key==selected else{return}
-            if (res as? HTTPURLResponse)?.statusCode==304{status=remote ? "SSH 已连接":"本地已连接";return}
+            if (res as? HTTPURLResponse)?.statusCode==304{return}
             let snap=try JSONDecoder().decode(Snapshot.self,from:bytes)
             if !directory.isEmpty && !snap.rows.contains(where:{$0.cwd==directory}){directory=""}
-            data=snap;status=remote ? "SSH 已连接":"本地已连接";reconcile()
-        }catch{if Task.isCancelled{return};status=remote ? "SSH 连接中断":"本地连接中断"}
+            data=snap
+            if let sync=snap.sync {status=(sync.mode=="hybrid" ? "本机 + 服务器":"服务器")+" · "+sync.state}
+            else {status=remote ? "SSH 已连接":"本地已连接"}
+            reconcile()
+        }catch{if Task.isCancelled{return};status="查看端连接中断"}
     }
 }
 struct Graph:View {
@@ -170,12 +185,13 @@ struct Graph:View {
                         let own=events.filter{$0.src==n.path && $0.dst.isEmpty}
                         let last=own.last?.kind ?? ""
                         let quiet=n.state=="运行中" && Date().timeIntervalSince(iso.date(from:n.last) ?? Date())>300
-                        let state=m.cursor==nil ? (quiet ? "静默":n.state) : (["完成","中断","失败"].contains(last) ? last:"运行中")
+                        let stale=m.current?.stale==true && n.state=="运行中"
+                        let state=m.cursor==nil ? (stale ? "待同步":quiet ? "静默":n.state) : (["完成","中断","失败"].contains(last) ? last:"运行中")
                         Button {
                             m.focus=m.focus==n.path ? "":n.path;m.highlighted=nil
                         }label:{
                             VStack(alignment:.leading,spacing:8){
-                                HStack{Text(n.nick.isEmpty ? (root ? "ORCHESTRATOR":"AGENT"):n.nick).font(.caption).opacity(0.8);Spacer();Text("● "+state).font(.caption).foregroundStyle(state=="运行中" ? Color.orange:(root ? .mint:teal))}
+                                HStack{Text(n.role?.isEmpty == false ? (n.role ?? "") : (root ? "主控":"子 Agent")).font(.caption).lineLimit(1).opacity(0.8);Spacer();Text("● "+state).font(.caption).foregroundStyle(state=="运行中" ? Color.orange:(root ? .mint:teal))}
                                 Text(label(n.path)).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
                                 Text("\(n.model)  ·  \(own.filter{$0.kind=="工具"}.count) 工具").font(.caption).opacity(0.8)
                             }.padding(14).frame(width:192,height:102).foregroundStyle(root ? Color.white:Color.primary).background(root ? ink:Color(nsColor:.controlBackgroundColor),in:RoundedRectangle(cornerRadius:14)).overlay(RoundedRectangle(cornerRadius:14).stroke(m.focus==n.path ? Color.mint:Color.secondary.opacity(0.2),lineWidth:m.focus==n.path ? 3:1)).shadow(color:.black.opacity(0.06),radius:5,y:3)
@@ -242,19 +258,23 @@ struct Dashboard:View {
             }.labelsHidden()
             TextField("搜索会话或任务",text:$m.query).textFieldStyle(.roundedBorder)
             HStack{Text("任务 · \(m.rows.count)").bold();Spacer();Toggle("仅多 Agent",isOn:$m.multi).toggleStyle(.checkbox)}
-            ScrollView {
-                LazyVStack(spacing:5){
-                    ForEach(m.rows){r in
-                        Button{m.pick(r.id)}label:{
-                            VStack(alignment:.leading,spacing:7){
-                                Text((r.runtime=="claude" ? "Claude · ":"Codex · ")+r.project).font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)
-                                Text(r.title).lineLimit(2).multilineTextAlignment(.leading)
-                                Text("\(stamp(r.start,true))　·　\(r.count) Agent").font(.caption).foregroundStyle(.secondary)
-                            }.padding(11).frame(maxWidth:.infinity,alignment:.leading).background(m.selected==r.id ? teal.opacity(0.14):.clear,in:RoundedRectangle(cornerRadius:10)).contentShape(Rectangle())
-                        }.buttonStyle(.plain).help(r.cwd+"\n"+r.title)
-                    }
+            List(m.rows,selection:Binding<String?>(
+                get:{m.selected.isEmpty ? nil : m.selected},
+                set:{if let key=$0 {m.pick(key)}}
+            )){r in
+                VStack(alignment:.leading,spacing:5){
+                    Text((r.runtime=="claude" ? "Claude · ":"Codex · ")+(r.deviceLabel ?? r.project)+(r.stale==true ? " · 上次快照":""))
+                        .font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)
+                    Text(r.title).lineLimit(2)
+                    Text("\(stamp(r.start,true))　·　\(r.count) Agent")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
+                .padding(.vertical,5).tag(r.id).help(r.cwd+"\n"+r.title)
             }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .padding(.horizontal,-10)
+            .accessibilityLabel("对话列表")
         }.padding(14).onChange(of:m.runtime){_,_ in m.reconcile()}.onChange(of:m.directory){_,_ in m.reconcile()}.onChange(of:m.query){_,_ in m.reconcile()}.onChange(of:m.multi){_,_ in m.reconcile()}
     }
     var body:some View {
@@ -265,7 +285,7 @@ struct Dashboard:View {
             VStack(alignment:.leading,spacing:0){
                 if let r=m.current{
                     VStack(alignment:.leading,spacing:10){
-                        Text(r.project+"   /   "+stamp(r.start,true)).foregroundStyle(.secondary)
+                        Text((r.deviceLabel.map{$0+" · "} ?? "")+r.project+"   /   "+stamp(r.start,true)).foregroundStyle(.secondary)
                         Text(r.title).font(.title3.bold()).lineLimit(2).help(r.title)
                         Text("\(r.count) Agent     ·     \(ev.filter{!$0.dst.isEmpty}.count) 通信     ·     \(ev.filter{$0.kind=="工具"}.count) 工具调用").monospacedDigit()
                     }.padding(18)
@@ -283,10 +303,7 @@ struct Dashboard:View {
             }.frame(minWidth:480,maxWidth:.infinity,maxHeight:.infinity).background(Color(nsColor:.textBackgroundColor).opacity(0.58))
             Divider()
             Feed(m:m,events:ev).id(m.selected).frame(width:306)
-        }.frame(minHeight:580).toolbar{
-            ToolbarItem{Text("● "+m.status).font(.caption).foregroundStyle(teal)}
-            ToolbarItem{Button{if let u=URL(string:m.url){NSWorkspace.shared.open(u)}}label:{Label("打开 Web",systemImage:"safari")}.disabled(m.url.isEmpty).help("在浏览器中打开本地 Web 版")}
-        }
+        }.frame(minHeight:580)
         .task(id:m.selected) { await m.followSelection() }
         .onDisappear { m.releaseSnapshot() }
         .onChange(of:m.selected){_,_ in playing=false}.onReceive(pulse){_ in
@@ -294,59 +311,163 @@ struct Dashboard:View {
         }
     }
 }
+enum StudioMode:String {
+    case overview, task, inspector
+}
+
+// WKUserContentController retains its handler. Keep only a weak link back to WebKit.
+@MainActor final class CanvasBridge:NSObject,ObservableObject,WKScriptMessageHandler {
+    enum Action:String { case task, center, finish, toggle }
+    @Published private(set) var mode:StudioMode = .overview
+    @Published private(set) var ready=false
+    weak var view:WKWebView?
+    private var requested:StudioMode?
+
+    func select(_ value:StudioMode) {
+        guard mode != value else {return}
+        mode=value
+        if value == .inspector {
+            ready=false
+            requested=nil
+        } else if ready {
+            show(value)
+        } else {
+            // A picker change can arrive during the first navigation.
+            requested=value
+        }
+    }
+
+    private func show(_ value:StudioMode) {
+        view?.evaluateJavaScript("window.flowShowMode?.('\(value.rawValue)')")
+    }
+
+    func click(_ action:Action) {
+        guard ready, mode != .inspector, let view else {return}
+        if action == .task {view.window?.makeFirstResponder(view)}
+        view.evaluateJavaScript("document.getElementById('\(action.rawValue)')?.click()")
+    }
+
+    func userContentController(_ controller:WKUserContentController, didReceive message:WKScriptMessage) {
+        guard let view, message.webView === view, message.frameInfo.isMainFrame,
+              message.name=="flowMode", mode != .inspector,
+              let key=message.body as? String, let value=StudioMode(rawValue:key),
+              value != .inspector else {return}
+        if !ready {ready=true}
+        if let requested {
+            self.requested=nil
+            if value != requested {show(requested)}
+        } else if value != mode {
+            mode=value
+        }
+    }
+}
+
 struct FlowCanvas:NSViewRepresentable {
     let url:URL
+    let bridge:CanvasBridge
+    func makeCoordinator()->CanvasBridge {bridge}
     func makeNSView(context:Context)->WKWebView {
         let config=WKWebViewConfiguration()
         config.applicationNameForUserAgent="FlowScopeMac"
         config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(bridge,name:"flowMode")
         let view=WKWebView(frame:.zero,configuration:config)
         view.allowsMagnification=false
         view.underPageBackgroundColor = .windowBackgroundColor
+        bridge.view=view
         view.load(URLRequest(url:url))
         return view
     }
     func updateNSView(_ view:WKWebView,context:Context){}
-    static func dismantleNSView(_ view:WKWebView, coordinator:Void) {
+    static func dismantleNSView(_ view:WKWebView, coordinator:CanvasBridge) {
+        view.configuration.userContentController.removeScriptMessageHandler(forName:"flowMode")
+        if coordinator.view === view {coordinator.view=nil}
         view.stopLoading()
         // Discard the document and its animation timers even during a transition.
         view.loadHTMLString("", baseURL:nil)
     }
 }
+
 struct Studio:View {
+    @StateObject private var m=Monitor()
+    @StateObject private var bridge=CanvasBridge()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
-    // The Mac header and the native toolbar share a solid sRGB surface.
-    private var chrome: Color {
-        scheme == .dark
-            ? Color(.sRGB, red:32/255, green:35/255, blue:42/255)
-            : Color(.sRGB, red:1, green:254/255, blue:250/255)
-    }
-    @StateObject var m=Monitor()
-    @State private var inspector=false
-    var body:some View{
-        ZStack{
-            if inspector && !m.url.isEmpty {Dashboard(m:m)}
-            else if let url=URL(string:m.url), !m.url.isEmpty {FlowCanvas(url:url)}
-            else {VStack(spacing:16){ProgressView();Text(m.status)}.frame(maxWidth:.infinity,maxHeight:.infinity)}
+    private var inspector:Bool {bridge.mode == .inspector}
+    private var surface:some View {
+        ZStack {
+            if inspector && !m.url.isEmpty {
+                Dashboard(m:m)
+            } else if !m.url.isEmpty, let url=URL(string:m.url+(bridge.mode == .task ? "#task":"")) {
+                FlowCanvas(url:url,bridge:bridge)
+            } else {
+                VStack(spacing:16){ProgressView();Text(m.status)}
+                    .frame(maxWidth:.infinity,maxHeight:.infinity)
+            }
         }
         .frame(minWidth:1040,minHeight:680)
-        .background(chrome.ignoresSafeArea())
-        .toolbarBackground(.hidden, for: .windowToolbar)
-        .toolbar {
-            ToolbarItem(placement:.principal) {
-                Picker("视图",selection:$inspector){
-                    Text("协作画布").tag(false)
-                    Text("原生检查器").tag(true)
-                }.pickerStyle(.segmented).labelsHidden().frame(width:210)
-            }
-            if !inspector {
-                ToolbarItem {
-                    Button{if let u=URL(string:m.url){NSWorkspace.shared.open(u)}}label:{Label("打开 Web",systemImage:"safari")}.disabled(m.url.isEmpty).help("在浏览器中打开")
+    }
+    @ViewBuilder private var windowContent:some View {
+        if #available(macOS 26.0, *) {
+            // Let the system toolbar provide its own glass, contrast and appearance.
+            surface
+        } else {
+            let chrome = scheme == .dark
+                ? Color(.sRGB, red:32/255, green:35/255, blue:42/255)
+                : Color(.sRGB, red:1, green:254/255, blue:250/255)
+            surface.background(chrome.ignoresSafeArea())
+                .toolbarBackground(.hidden, for:.windowToolbar)
+        }
+    }
+    var body:some View {
+        windowContent
+            .animation(reduceMotion ? nil : .easeOut(duration:0.16),value:inspector)
+            .toolbar {
+                if !inspector {
+                    ToolbarItem(placement:.navigation) {
+                        Button("选择对话",systemImage:"text.magnifyingglass"){bridge.click(.task)}
+                            .keyboardShortcut("k").help("搜索或选择对话 (⌘K)")
+                            .disabled(!bridge.ready)
+                    }
+                }
+                ToolbarItem(placement:.principal) {
+                    Picker("视图",selection:Binding(get:{bridge.mode},set:bridge.select)) {
+                        Text("总览").tag(StudioMode.overview)
+                        Text("对话").tag(StudioMode.task)
+                        Text("检查器").tag(StudioMode.inspector)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(minWidth:230)
+                    .disabled(m.url.isEmpty)
+                }
+                if inspector {
+                    ToolbarItem(placement:.primaryAction) {
+                        Label(m.status,systemImage:"antenna.radiowaves.left.and.right")
+                            .labelStyle(.titleAndIcon).font(.callout).foregroundStyle(.secondary)
+                    }
+                } else {
+                    ToolbarItemGroup(placement:.primaryAction) {
+                        Button("回到主节点",systemImage:"scope"){bridge.click(.center)}
+                            .help("回到主节点").disabled(!bridge.ready)
+                        Button("切换画布外观",systemImage:"circle.lefthalf.filled"){bridge.click(.finish)}
+                            .help("切换瓷白和夜色").disabled(!bridge.ready)
+                        Button("活动侧栏",systemImage:"sidebar.right"){bridge.click(.toggle)}
+                            .keyboardShortcut("i",modifiers:[.command,.option])
+                            .help("显示或隐藏活动侧栏 (⌥⌘I)").disabled(!bridge.ready)
+                    }
+                }
+                #if compiler(>=6.2)
+                if #available(macOS 26.0, *) {
+                    ToolbarSpacer(.fixed,placement:.primaryAction)
+                }
+                #endif
+                ToolbarItem(placement:.primaryAction) {
+                    Button("打开 Web",systemImage:"safari") {
+                        if let url=URL(string:m.url) {NSWorkspace.shared.open(url)}
+                    }.disabled(m.url.isEmpty).help("在浏览器中打开")
                 }
             }
-        }
-        .task { await m.start() }
-        .onDisappear { m.stop() }
+            .task { await m.start() }
+            .onDisappear { m.stop() }
     }
 }
 class Delegate:NSObject,NSApplicationDelegate {
@@ -354,5 +475,5 @@ class Delegate:NSObject,NSApplicationDelegate {
 }
 @main struct FlowScope:App {
     @NSApplicationDelegateAdaptor(Delegate.self) var delegate
-    var body:some Scene{Window("FlowScope  ·  Agent 协作监控",id:"main"){Studio().tint(teal)}.defaultSize(width:1320,height:850)}
+    var body:some Scene{Window("FlowScope",id:"main"){Studio()}.windowToolbarStyle(.unified).defaultSize(width:1320,height:850)}
 }

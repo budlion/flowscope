@@ -8,11 +8,23 @@
 
 ## 快速体验
 
-下载 [离线演示](https://github.com/budlion/flowscope/releases/latest/download/Demo.html)，用浏览器打开。演示包含虚构的搜索功能开发任务，不会读取本机日志。按空格回放，拖动或滚动画布平移，按住 Shift 滚轮横移。蜂窝节点始终保持默认尺寸。
+下载 [离线演示](https://github.com/budlion/flowscope/releases/latest/download/Demo.html)，用浏览器打开。演示包含虚构的搜索与音频预览开发任务，不会读取本机日志。按空格回放，拖动或滚动画布平移，按住 Shift 滚轮横移。蜂窝节点始终保持默认尺寸。
+
+## 单画布总览
+
+在「总览」中，最多四个近期任务共用一张画布和一条时间轴。每一簇都有自己的标题、执行来源和最新事件。点击字母或簇标题平移定位，再选「对话」查看单个任务。底部动态栏可以定位到最近的事件。总览优先保留切入时选中的任务，再按活动状态和最近更新时间补足。每簇最多展示 128 个节点和最近 120 条事件，截断时标注「节选」。同一个会话的不同轮次按任务分别显示。跨机先后顺序取决于设备时间，事件相邻并不表示存在因果关系。
+
+蜂窝保持固定尺寸，只能平移。角色标签优先使用会话提供的类型，缺少类型时标注层级。绿色指示灯表示运行中，蓝色对勾表示完成，红色叉号表示失败。状态、上下文占用与工具名有变化时，所在行淡出再淡入。拖动时间轴直接显示目标事件。开启系统的「减少动态效果」可关闭过渡。
+
+Mac 版使用原生工具栏和「总览 / 对话 / 检查器」分段控件。按 ⌘K 选对话，按 ⌥⌘I 开关活动记录。标题栏跟随系统，画布可单独切换瓷白或夜色。Web 版和 Codex 内嵌视图用顶部「总览 / 对话」切换。
+
+## 设备接入
+
+默认只读本机 Codex 和 Claude Code 日志。需要跨设备时，使用[同步与托管 Web 部署指南](docs/Sync.zh-CN.md)和[用户级上报服务](docs/Service.md)。执行机可用 `./flowscope service start` 立即启动已配置的上报器，使用 `./flowscope service enable --now` 同时启用登录自启。仅查看本机时不用配置服务器。服务器网页只显示已上报的任务，查看端的混合模式另可直接读取本地日志。
 
 ## 本地安装
 
-[下载 Mac 安装包](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.5-macos-arm64.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
+[下载 Mac 安装包](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.4.0-macos-arm64.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
 
 解压后双击 **Install.command**。默认读取本机 Codex 与 Claude Code 两种来源。在左上角选择「全部来源」切换。查看本地日志无需 MCP。另附可选的 Install-Claude.command，供希望在 Claude Code 内调用 FlowScope 工具的用户安装。
 
@@ -30,7 +42,7 @@ python3 -I -B src/monitor.py
 
 | 入口 | 使用方式 |
 | --- | --- |
-| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.5-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
+| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.4.0-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
 | Web | 执行上方命令，或在 Mac 双击 Web.command |
 | Codex | 保留完整源码目录，执行 Install-Plugin.command。新开对话输入「使用 FlowScope 查看最新任务，项目选 all」。宿主需支持 MCP Apps 才能显示内嵌画布 |
 | 远程 | 在已建立 SSH 信任的机器之间按[远程指南](docs/REMOTE.md)配置。默认不开公网端口 |
@@ -39,7 +51,7 @@ Mac 应用为本地临时签名，未经 Apple 公证。若系统拦截，可选
 
 ## 画布与回放
 
-Mac 的标题栏和下方工具区使用相同底色，跟随系统浅色或深色外观。画布主题可独立选择。原生检查器仅在打开时轮询数据。
+Mac 使用系统统一工具栏。原生检查器仅在打开时轮询数据。
 
 默认「瓷白」主题使用暖白六边形蜂窝节点和玻璃珠，点击右上角可切换「夜色」。按系统的「减少动态效果」偏好关闭动画。
 
