@@ -13,7 +13,9 @@ flowchart LR
 
 ## Collection
 
-The Python collector indexes the session tree once and resumes from byte offsets. It waits for a newline before consuming a record. File replacement and truncation reset the reader. Web mode polls the tree about once per second and uses a revision number to avoid retransmitting unchanged snapshots. MCP tools refresh on request. Initial indexing and memory use scale with the log history.
+The Python collector indexes the session tree once and resumes from byte offsets. It waits for a newline before consuming a record. File replacement and truncation reset the reader. Web mode polls the tree about once per second and uses a revision number to avoid retransmitting unchanged snapshots. MCP tools refresh on request. Initial indexing and memory use scale with the log history. The serialized response cache holds at most 12 entries and 8 MiB in total, with the oldest entry evicted first. Larger responses bypass the cache without truncation. This budget excludes the in-memory event index and active responses.
+
+The Mac window owns the collector input pipe. Closing the window signals the collector to shut down. SwiftUI cancels the inspector polling task when its selection changes or the inspector disappears. Leaving the inspector releases its snapshot. Removing the WebKit view discards its document. Switching system appearance only changes the native background and the CSS header, keeping the canvas intact.
 
 ## Identity and inference
 

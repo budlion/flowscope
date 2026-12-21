@@ -54,6 +54,36 @@ class CollectorTest(unittest.TestCase):
             out.write(text)
         self.store.scan()
 
+    def test_snapshot_budget_and_rotation(self):
+        self.append(line("task_started", turn_id="b"))
+        a, b = (self.store.data("root_"+turn) for turn in "ab")
+        self.store.cache.clear()
+        self.store.CACHE_BYTES = max(len(a),len(b))
+        self.assertEqual(self.store.data("root_a"), a)
+        self.assertEqual(self.store.data("root_b"), b)
+        self.assertEqual(list(self.store.cache), ["root_b"])
+        self.store.CACHE_BYTES = 1
+        self.assertEqual(self.store.data("root_a"), a)
+        self.assertNotIn("root_a", self.store.cache)
+        self.log.write_text("")
+        self.store.scan()
+        self.assertFalse(self.store.cache)
+        self.assertFalse(self.store.rows)
+
+    def test_title_lifetime(self):
+        import weakref
+        idx = self.store.index.path
+        idx.write_text(json.dumps(dict(id="root",thread_name="test label"))+"\n")
+        self.store.scan()
+        self.assertEqual(self.store.rows[0]["project"],"test label")
+        idx.write_text("")
+        self.store.scan()
+        self.assertEqual(self.store.rows[0]["project"],"example")
+        self.assertFalse(self.store.index.names)
+        ref = weakref.ref(self.store)
+        del self.store
+        self.assertIsNone(ref())
+
     def test_partial_line_and_cache(self):
         before = self.store.data("root_a")
         self.append(line("task_complete").rstrip())

@@ -12,7 +12,7 @@
 
 ## 本地安装
 
-[下载 Mac 安装包](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.3-macos-arm64.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
+[下载 Mac 安装包](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.4-macos-arm64.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
 
 解压后双击 **Install.command**。默认读取本机 Codex 与 Claude Code 两种来源。在左上角选择「全部来源」切换。查看本地日志无需 MCP。另附可选的 Install-Claude.command，供希望在 Claude Code 内调用 FlowScope 工具的用户安装。
 
@@ -30,7 +30,7 @@ python3 -I -B src/monitor.py
 
 | 入口 | 使用方式 |
 | --- | --- |
-| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.3-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
+| macOS | [下载 Apple Silicon 版](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.3.4-macos-arm64.zip)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
 | Web | 执行上方命令，或在 Mac 双击 Web.command |
 | Codex | 保留完整源码目录，执行 Install-Plugin.command。新开对话输入「使用 FlowScope 查看最新任务，项目选 all」。宿主需支持 MCP Apps 才能显示内嵌画布 |
 | 远程 | 在已建立 SSH 信任的机器之间按[远程指南](docs/REMOTE.md)配置。默认不开公网端口 |
@@ -39,7 +39,7 @@ Mac 应用为本地临时签名，未经 Apple 公证。若系统拦截，可选
 
 ## 画布与回放
 
-Mac 的标题栏、工具栏和原生检查器跟随系统浅色或深色外观，画布主题可独立选择。
+Mac 的标题栏和下方工具区使用相同底色，跟随系统浅色或深色外观。画布主题可独立选择。原生检查器仅在打开时轮询数据。
 
 默认「瓷白」主题使用暖白六边形蜂窝节点和玻璃珠，点击右上角可切换「夜色」。按系统的「减少动态效果」偏好关闭动画。
 

@@ -175,6 +175,49 @@ footer{position:absolute;bottom:20px;left:22px;right:22px;height:69px;padding:0 
 #feed details {
   contain: layout style;
 }
+/* Match Studio.chrome. Only the native window header follows system appearance. */
+.mac-host header {
+  --line: #d9ddd8;
+  --mint: #167b68;
+  --fade: #53675f;
+  --ink: #223e37;
+  --button: linear-gradient(#fff, #eeeee6);
+  --press: #edeee8;
+  color: var(--ink);
+  background: #fffefa;
+  border-bottom-color: var(--line);
+  box-shadow: none;
+}
+.mac-host header .stats b {
+  color: var(--ink);
+}
+.mac-host header .on,
+.mac-host header #finish {
+  color: var(--mint);
+  background: var(--button);
+  border-color: var(--line);
+  border-radius: 12px;
+  box-shadow: 0 2px 3px #0001;
+}
+.mac-host header button:hover,
+.mac-host header #finish:hover {
+  background: var(--press);
+  color: var(--ink);
+}
+@media (prefers-color-scheme: dark) {
+  .mac-host header {
+    --line: #41444d;
+    --mint: #78dfc5;
+    --fade: #b6c1cc;
+    --ink: #f2f5fa;
+    --button: linear-gradient(#393e47, #2d313a);
+    --press: #414752;
+    background: #20232a;
+  }
+  .mac-host #status {
+    filter: brightness(1.8);
+  }
+}
 
 </style>
 <main><canvas id="space"></canvas>
@@ -2514,8 +2557,13 @@ function resize() {
     Math.min(2, Math.sqrt(6000000 / (width * height))),
   );
   pixelRatio = native;
-  $("space").width = width * d;
-  $("space").height = height * d;
+  // Reassigning even an identical dimension discards the high-DPI buffer.
+  const surface = $("space");
+  if (surface.width !== Math.round(width * d))
+    surface.width = Math.round(width * d);
+  if (surface.height !== Math.round(height * d))
+    surface.height = Math.round(height * d);
+  invalidate();
   camera();
   timeline();
 }
@@ -3054,8 +3102,9 @@ $("pop").onclick = () =>
     "_blank",
     "noopener,width=1260,height=820",
   );
-if (window !== parent || navigator.userAgent.includes("FlowScopeMac"))
-  $("pop").hidden = true;
+const macHost = navigator.userAgent.includes("FlowScopeMac");
+if (macHost) document.documentElement.classList.add("mac-host");
+if (window !== parent || macHost) $("pop").hidden = true;
 $("zoom").onclick = $("fit").onclick = fit;
 function magnify(k, x = ox, y = oy) {
   const z = Math.max(0.44, Math.min(Math.max(4, 2 / base), zoom * k));

@@ -47,8 +47,8 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
     @Published var cursor:Int?
     @Published var highlighted:Event?
     let remote=FileManager.default.fileExists(atPath:NSHomeDirectory()+"/.config/flowscope/ssh-host") || ProcessInfo.processInfo.environment["FLOWSCOPE_SSH"] != nil
-    let child=Process(), input=Pipe(),output=Pipe()
-    var loading=false
+    private var child: Process?
+    private var control: FileHandle?
     var rows:[TaskRow] {data.rows.filter{(runtime.isEmpty || $0.runtime==runtime) && (directory.isEmpty || $0.cwd==directory) && (!multi || $0.count>1) && (query.isEmpty || ($0.project+$0.title+$0.cwd).localizedCaseInsensitiveContains(query))}}
     var current:TaskRow? {data.rows.first{$0.id==selected}}
     var events:[Event] {cursor.map{Array(data.events.prefix($0+1))} ?? data.events}
@@ -56,42 +56,62 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
         if selected==key{return}
         selected=key;focus="";cursor=nil;highlighted=nil
         data=Snapshot(rev:0,rows:data.rows,nodes:[],events:[])
-        Task{await refresh()}
     }
     func reconcile(){if !rows.contains(where:{$0.id==selected}){pick(rows.first?.id ?? "")}}
-    func start(){
-        guard url.isEmpty,!child.isRunning else{return}
+    func start() async {
+        guard child == nil, !Task.isCancelled else { return }
+        let process = Process(), input = Pipe(), output = Pipe()
         guard let py=["/opt/homebrew/bin/python3","/usr/local/bin/python3","/usr/bin/python3"].first(where:{FileManager.default.isExecutableFile(atPath:$0)}),let script=Bundle.main.path(forResource:"monitor",ofType:"py") else{status="缺少 Python 3 或采集器";return}
-        child.executableURL=URL(fileURLWithPath:py)
-        child.arguments=["-I","-B",script,"--native"]
-        child.standardInput=input;child.standardOutput=output
-        do{try child.run()}catch{status=error.localizedDescription;return}
-        let f=output.fileHandleForReading
-        Task{
-            let bytes=await Task.detached{f.availableData}.value
-            let address=String(decoding:bytes,as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
-            guard address.hasPrefix("http://127.0.0.1:") else{status="采集器启动失败，请检查 Python 3";return}
-            url=address
-            while !Task.isCancelled {
-                await refresh()
-                try? await Task.sleep(nanoseconds:1_100_000_000)
-            }
+        process.executableURL=URL(fileURLWithPath:py)
+        process.arguments=["-I","-B",script,"--native"]
+        process.standardInput=input
+        process.standardOutput=output
+        do { try process.run() } catch { status=error.localizedDescription; return }
+        child=process
+        control=input.fileHandleForWriting
+        let reader=output.fileHandleForReading
+        let bytes=await Task.detached { reader.availableData }.value
+        guard child === process, !Task.isCancelled else { return }
+        let address=String(decoding:bytes,as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
+        guard address.hasPrefix("http://127.0.0.1:") else {
+            stop()
+            status="采集器启动失败，请检查 Python 3"
+            return
+        }
+        url=address
+    }
+    func stop() {
+        // The local collector shuts down on EOF, including its SSH pipe.
+        try? control?.close()
+        control=nil
+        child=nil
+        url=""
+        releaseSnapshot()
+    }
+    func releaseSnapshot() {
+        data=Snapshot(rev:0,rows:[],nodes:[],events:[])
+        highlighted=nil
+    }
+    // Owned by the inspector view. The WebKit canvas already polls for itself.
+    func followSelection() async {
+        while !Task.isCancelled {
+            await refresh()
+            do { try await Task.sleep(for:.milliseconds(1100)) } catch { return }
         }
     }
-    func refresh() async {
+    private func refresh() async {
         let key=selected
-        guard !url.isEmpty,!loading,let endpoint=URL(string:url+"?"+key) else{return}
-        loading=true;defer{loading=false}
+        guard !url.isEmpty,let endpoint=URL(string:url+"?"+key) else{return}
         do {
             var req=URLRequest(url:endpoint,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:6)
             if data.rev>0{req.setValue("\"\(data.rev)\"",forHTTPHeaderField:"If-None-Match")}
             let (bytes,res)=try await URLSession.shared.data(for:req)
-            guard key==selected else{return}
+            guard !Task.isCancelled,key==selected else{return}
             if (res as? HTTPURLResponse)?.statusCode==304{status=remote ? "SSH 已连接":"本地已连接";return}
             let snap=try JSONDecoder().decode(Snapshot.self,from:bytes)
             if !directory.isEmpty && !snap.rows.contains(where:{$0.cwd==directory}){directory=""}
             data=snap;status=remote ? "SSH 已连接":"本地已连接";reconcile()
-        }catch{status=remote ? "SSH 连接中断":"本地连接中断"}
+        }catch{if Task.isCancelled{return};status=remote ? "SSH 连接中断":"本地连接中断"}
     }
 }
 struct Graph:View {
@@ -262,11 +282,14 @@ struct Dashboard:View {
                 }else{ContentUnavailableView("暂无匹配任务",systemImage:"point.3.connected.trianglepath.dotted",description:Text(m.status+" · 可切换到全部项目"))}
             }.frame(minWidth:480,maxWidth:.infinity,maxHeight:.infinity).background(Color(nsColor:.textBackgroundColor).opacity(0.58))
             Divider()
-            Feed(m:m,events:ev).frame(width:306)
+            Feed(m:m,events:ev).id(m.selected).frame(width:306)
         }.frame(minHeight:580).toolbar{
             ToolbarItem{Text("● "+m.status).font(.caption).foregroundStyle(teal)}
             ToolbarItem{Button{if let u=URL(string:m.url){NSWorkspace.shared.open(u)}}label:{Label("打开 Web",systemImage:"safari")}.disabled(m.url.isEmpty).help("在浏览器中打开本地 Web 版")}
-        }.onAppear{m.start()}.onChange(of:m.selected){_,_ in playing=false}.onReceive(pulse){_ in
+        }
+        .task(id:m.selected) { await m.followSelection() }
+        .onDisappear { m.releaseSnapshot() }
+        .onChange(of:m.selected){_,_ in playing=false}.onReceive(pulse){_ in
             if playing{let next=(m.cursor ?? 0)+1;if next<m.data.events.count{m.cursor=next}else{playing=false}}
         }
     }
@@ -283,17 +306,31 @@ struct FlowCanvas:NSViewRepresentable {
         return view
     }
     func updateNSView(_ view:WKWebView,context:Context){}
+    static func dismantleNSView(_ view:WKWebView, coordinator:Void) {
+        view.stopLoading()
+        // Discard the document and its animation timers even during a transition.
+        view.loadHTMLString("", baseURL:nil)
+    }
 }
 struct Studio:View {
+    @Environment(\.colorScheme) private var scheme
+    // The Mac header and the native toolbar share a solid sRGB surface.
+    private var chrome: Color {
+        scheme == .dark
+            ? Color(.sRGB, red:32/255, green:35/255, blue:42/255)
+            : Color(.sRGB, red:1, green:254/255, blue:250/255)
+    }
     @StateObject var m=Monitor()
     @State private var inspector=false
     var body:some View{
-        Group{
-            if inspector{Dashboard(m:m)}
+        ZStack{
+            if inspector && !m.url.isEmpty {Dashboard(m:m)}
             else if let url=URL(string:m.url), !m.url.isEmpty {FlowCanvas(url:url)}
             else {VStack(spacing:16){ProgressView();Text(m.status)}.frame(maxWidth:.infinity,maxHeight:.infinity)}
         }
         .frame(minWidth:1040,minHeight:680)
+        .background(chrome.ignoresSafeArea())
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement:.principal) {
                 Picker("视图",selection:$inspector){
@@ -306,7 +343,9 @@ struct Studio:View {
                     Button{if let u=URL(string:m.url){NSWorkspace.shared.open(u)}}label:{Label("打开 Web",systemImage:"safari")}.disabled(m.url.isEmpty).help("在浏览器中打开")
                 }
             }
-        }.onAppear{m.start()}
+        }
+        .task { await m.start() }
+        .onDisappear { m.stop() }
     }
 }
 class Delegate:NSObject,NSApplicationDelegate {

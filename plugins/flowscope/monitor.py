@@ -27,9 +27,10 @@ class Log:
         self.model=''
     def update(self):
         st=self.path.stat()
-        if st.st_size<self.pos or getattr(self,'inode',st.st_ino)!=st.st_ino: self.__init__(self.path)
+        reset=st.st_size<self.pos or getattr(self,'inode',st.st_ino)!=st.st_ino
+        if reset:self.__init__(self.path)
         self.inode=st.st_ino
-        if self.skip or self.pos==st.st_size: return False
+        if self.skip or self.pos==st.st_size: return reset
         old=self.pos
         with self.path.open('rb') as f:
             f.seek(self.pos)
@@ -41,7 +42,7 @@ class Log:
                 try: self.accept(read(line))
                 except (ValueError,AttributeError,TypeError,KeyError,IndexError): continue
                 if self.skip: break
-        return old!=self.pos
+        return reset or old!=self.pos
     def accept(self,d):
         p=d.get('payload',{})
         t=p.get('type',d.get('type'))
@@ -285,15 +286,29 @@ def claude_groups(files):
             yield row,group
 
 
+class TitleIndex(Log):
+    def __init__(self,path):
+        super().__init__(path)
+        self.names={}
+
+    def accept(self,p):
+        self.names[p['id']]=p['thread_name']
+
+
 class Store:
+    CACHE_BYTES=8*1024*1024
+    CACHE_ENTRIES=12
     def __init__(self):
-        self.claude={};self.files={};self.names={};self.cache={};self.rev=0;self.index=Log(HOME/'session_index.jsonl')
-        self.index.accept=lambda p:self.names.update({p['id']:p['thread_name']})
+        self.claude={};self.files={};self.cache={};self.rev=0;self.index=TitleIndex(HOME/'session_index.jsonl')
     def scan(self):
         dirty=False
         paths=set()
         if RUNTIME in ('codex','all'):
             try:dirty=self.index.update()
+            except FileNotFoundError:
+                if self.index.pos:
+                    self.index=TitleIndex(self.index.path)
+                    dirty=True
             except OSError:pass
             paths=set((HOME/'sessions').glob('**/rollout-*.jsonl'))
         if RUNTIME in ('claude','all'):
@@ -332,7 +347,7 @@ class Store:
                     groups.setdefault((root.id,key),[]).append((f,a))
             self.groups={};self.rows=[]
             for (rid,key),group in groups.items():
-                root=logs[rid];title=self.names.get(rid) or Path(root.cwd).name or rid[:12]
+                root=logs[rid];title=self.index.names.get(rid) or Path(root.cwd).name or rid[:12]
                 group.sort(key=lambda x:(x[0]!=root,x[1]['start']))
                 first=group[0][1];uid=rid+'_'+key
                 row=dict(id=uid,runtime='codex',project=title,cwd=root.cwd,title=first['title'] or title,start=first['start'],last=max(a['last'] for f,a in group),count=len(group),
@@ -352,10 +367,15 @@ class Store:
         return dict(nodes=nodes,events=events)
     def data(self,uid):
         if uid not in self.groups:uid=''
-        if len(self.cache)>12:self.cache.clear()
-        if uid not in self.cache:
-            self.cache[uid]=json.dumps(dict(rev=self.rev,rows=self.rows,**self.detail(uid)),ensure_ascii=False).encode()
-        return self.cache[uid]
+        if uid in self.cache:
+            return self.cache[uid]
+        payload=json.dumps(dict(rev=self.rev,rows=self.rows,**self.detail(uid)),ensure_ascii=False).encode()
+        if len(payload)<=self.CACHE_BYTES:
+            while self.cache and (len(self.cache)>=self.CACHE_ENTRIES or
+                                  sum(map(len,self.cache.values()))+len(payload)>self.CACHE_BYTES):
+                del self.cache[next(iter(self.cache))]
+            self.cache[uid]=payload
+        return payload
 
 URI='ui://flowscope/dashboard.html'
 MIME='text/html;profile=mcp-app'
@@ -378,7 +398,7 @@ def mcp(req,store):
     out=dict(jsonrpc='2.0',id=req['id'])
     if method=='initialize':
         v=p.get('protocolVersion')
-        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.3.2'),capabilities=dict(tools={},resources={}))
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.3.4'),capabilities=dict(tools={},resources={}))
     elif method=='tools/list':result=dict(tools=TOOLS)
     elif method=='ping':result={}
     elif method=='resources/list':result=dict(resources=[RESOURCE])
@@ -425,7 +445,7 @@ def lines(store,raw=False):
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2.3.2/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2.3.4/src/monitor.py '+mode]
 
 def run():
     import subprocess

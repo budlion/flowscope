@@ -158,3 +158,46 @@
 #feed details {
   contain: layout style;
 }
+/* Match Studio.chrome. Only the native window header follows system appearance. */
+.mac-host header {
+  --line: #d9ddd8;
+  --mint: #167b68;
+  --fade: #53675f;
+  --ink: #223e37;
+  --button: linear-gradient(#fff, #eeeee6);
+  --press: #edeee8;
+  color: var(--ink);
+  background: #fffefa;
+  border-bottom-color: var(--line);
+  box-shadow: none;
+}
+.mac-host header .stats b {
+  color: var(--ink);
+}
+.mac-host header .on,
+.mac-host header #finish {
+  color: var(--mint);
+  background: var(--button);
+  border-color: var(--line);
+  border-radius: 12px;
+  box-shadow: 0 2px 3px #0001;
+}
+.mac-host header button:hover,
+.mac-host header #finish:hover {
+  background: var(--press);
+  color: var(--ink);
+}
+@media (prefers-color-scheme: dark) {
+  .mac-host header {
+    --line: #41444d;
+    --mint: #78dfc5;
+    --fade: #b6c1cc;
+    --ink: #f2f5fa;
+    --button: linear-gradient(#393e47, #2d313a);
+    --press: #414752;
+    background: #20232a;
+  }
+  .mac-host #status {
+    filter: brightness(1.8);
+  }
+}

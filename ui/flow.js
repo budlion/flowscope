@@ -90,8 +90,13 @@ function resize() {
     Math.min(2, Math.sqrt(6000000 / (width * height))),
   );
   pixelRatio = native;
-  $("space").width = width * d;
-  $("space").height = height * d;
+  // Reassigning even an identical dimension discards the high-DPI buffer.
+  const surface = $("space");
+  if (surface.width !== Math.round(width * d))
+    surface.width = Math.round(width * d);
+  if (surface.height !== Math.round(height * d))
+    surface.height = Math.round(height * d);
+  invalidate();
   camera();
   timeline();
 }
@@ -630,8 +635,9 @@ $("pop").onclick = () =>
     "_blank",
     "noopener,width=1260,height=820",
   );
-if (window !== parent || navigator.userAgent.includes("FlowScopeMac"))
-  $("pop").hidden = true;
+const macHost = navigator.userAgent.includes("FlowScopeMac");
+if (macHost) document.documentElement.classList.add("mac-host");
+if (window !== parent || macHost) $("pop").hidden = true;
 $("zoom").onclick = $("fit").onclick = fit;
 function magnify(k, x = ox, y = oy) {
   const z = Math.max(0.44, Math.min(Math.max(4, 2 / base), zoom * k));

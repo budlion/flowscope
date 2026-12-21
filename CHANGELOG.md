@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.4
+
+- Match the native macOS title bar and canvas header across both system appearances and canvas themes.
+- Scope native polling to the visible inspector, discard detached WebKit documents and close the collector pipe with the window.
+- Avoid reassigning the canvas backing dimensions on theme changes. Clear completed plugin request timers.
+- Limit serialized response caching to 8 MiB and 12 entries. Release stale title data after log rotation or truncation.
+- Remote users should redeploy the matching scripts with Remote.command.
+
 ## 2.3.3 (macOS)
 
 - The native title bar, toolbar and inspector now follow the system appearance. The canvas theme remains independent. The collector, plugin and remote deployment remain at 2.3.2.
