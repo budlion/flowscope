@@ -1,23 +1,5 @@
-const fs = require("fs"),
-  ts = require("typescript");
+const fs = require("fs");
 process.chdir(__dirname);
-let lib =
-  'const mods={},cache={};function use(n){n=n.split("/").pop();if(!cache[n]){cache[n]={};mods[n](cache[n],use)}return cache[n]}\n';
-for (let file of fs
-  .readdirSync("vendor")
-  .filter((f) => f.endsWith(".ts"))
-  .sort()) {
-  const src = fs.readFileSync("vendor/" + file, "utf8");
-  const out = ts.transpileModule(src, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020,
-      removeComments: true,
-    },
-  }).outputText;
-  lib +=
-    'mods["' + file.slice(0, -3) + '"]=(exports,require)=>{' + out + "};\n";
-}
 const {codex, claude, flowscope} = require("./brands/build.cjs");
 const page = fs
   .readFileSync("page.html", "utf8")
@@ -30,7 +12,6 @@ const page = fs
   .replace("/*JOINS*/", () => fs.readFileSync("joins.js", "utf8"))
   .replace("/*CONSOLE_CSS*/", () => ["console.css", "joins.css", "tooltip.css","review.css","delivery.css","toolbar.css","glass.css"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
   .replace("/*CONSOLE_JS*/", () => fs.readFileSync("console.js", "utf8"))
-  .replace("/*ENGINE*/", () => lib)
   .replace("/*GRAPH*/", () => fs.readFileSync("graph.js", "utf8"))
   .replace("/*HIVE*/", () => fs.readFileSync("overview.js", "utf8"))
   .replace("/*WORKSPACE*/", () => fs.readFileSync("workspace.js", "utf8"))

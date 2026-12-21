@@ -1,4 +1,5 @@
 """Check the hosted viewer over loopback with generated reader and writer keys."""
+import gzip
 import http.client
 import json
 from pathlib import Path
@@ -89,6 +90,30 @@ class HostedTest(unittest.TestCase):
         self.assertNotIn(self.reader.encode(), page)
         self.assertIn("no-store", h["Cache-Control"])
         self.assertIn(b"<script nonce=", page)
+
+    def test_fast_shell_separates_auth_and_snapshot(self):
+        cookie = self.login().split(";")[0]
+        with patch.object(self.server.web, "load", side_effect=AssertionError("Decoded shell data")):
+            code, plain_headers, plain = self.request("/view/", Cookie=cookie,
+                                                       **{"Accept-Encoding": "gzip;q=0, br"})
+            self.assertEqual(code, 200)
+            self.assertIsNone(plain_headers["Content-Encoding"])
+            code, headers, body = self.request("/view/", Cookie=cookie,
+                                               **{"Accept-Encoding": "br, GZip; q=0.8"})
+            self.assertEqual(code, 200)
+            self.assertEqual(headers["Vary"], "Accept-Encoding")
+            self.assertEqual(headers["Content-Encoding"], "gzip")
+            self.assertEqual(int(headers["Content-Length"]), len(body))
+            self.assertLess(len(body), len(plain))
+            self.assertIn("no-store", headers["Cache-Control"])
+            self.assertNotEqual(plain_headers["Content-Security-Policy"], headers["Content-Security-Policy"])
+            for header, html in [(plain_headers, plain), (headers, gzip.decompress(body))]:
+                nonce = header["Content-Security-Policy"].split("'nonce-")[1].split("'")[0]
+                self.assertIn(('<script nonce="' + nonce + '">').encode(), html)
+                self.assertNotIn(self.reader.encode(), html)
+            fs_server.rotate_reader(self.root)
+            self.assertEqual(self.request("/view/", Cookie=cookie)[0], 303)
+        self.assertEqual(self.request("/view/?%40all%3A", Cookie=cookie)[0], 401)
 
     def test_snapshot_view_and_revoke(self):
         cookie = self.login().split(";")[0]

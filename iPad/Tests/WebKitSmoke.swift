@@ -48,7 +48,12 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         config.applicationNameForUserAgent = size.width < 500 ? "FlowScopePhone" : "FlowScopePad"
         let view = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: config)
         view.navigationDelegate = self
-        view.configuration.userContentController.add(try await OriginRules.make(for: url))
+        let prepared = try await OriginRules.Prepared(for: url)
+        guard let rules = prepared.matching(url),
+              prepared.matching(URL(string: "https://other.example.org/")!) == nil,
+              prepared.matching(URL(string: "http://127.0.0.1:1/")!) == nil
+        else { throw URLError(.badURL) }
+        view.configuration.userContentController.add(rules)
         if url.isFileURL { view.loadFileURL(url, allowingReadAccessTo: url) }
         else { view.load(URLRequest(url: url)) }
         return view

@@ -15,10 +15,9 @@ Open Demo.html to check replay without reading any sessions. For a live test, po
 
 ## Rebuild the bundled UI
 
-Use Node 22 and TypeScript 5.9.3. Edit ui/page.html, ui/flow.js and ui/console.{css,js}, the Python collector under src, or src/bridge.js. Do not edit the generated plugin copies or HTML directly.
+Use Node 22. The bundler uses only built-in Node modules. Edit ui/page.html, ui/flow.js and ui/console.{css,js}, the Python collector under src, or src/bridge.js. Do not edit the generated plugin copies or HTML directly.
 
 ```sh
-npm install --no-save --no-package-lock --ignore-scripts typescript@5.9.3
 node ui/build.cjs
 python3 -B ui/demo.py
 python3 -B -m unittest discover -s tests -v
@@ -35,6 +34,17 @@ node tests/recap.cjs
 node tests/delivery.cjs
 node tests/review.cjs "$CHROMIUM"
 ```
+
+## Reproduce startup and interaction measurements
+
+Build the UI first. Set `CHROMIUM` to the browser executable and make Playwright available to Node. Each run creates a temporary home with 320 synthetic tasks, starts a fresh collector and opens a new browser context. An optional baseline is a second, already built checkout. The browser process is shared, so these results do not include launching Chrome.
+
+```sh
+node tests/performance.cjs "$CHROMIUM"
+FLOW_RUNS=7 node tests/performance.cjs "$CHROMIUM" /path/to/baseline .
+```
+
+The comparison alternates the order and prints the median and maximum in milliseconds or counts. `totalMs` starts at collector launch and ends at the first canvas image draw. Browser paint timings start at navigation. The interaction probe batches 96 seek events, counts redraws for 1.25 seconds after settling, then delays a superseded task request by 400 ms. Use the counts to diagnose redundant work. The elapsed times are local observations, not frame rates or release thresholds.
 
 ## macOS
 

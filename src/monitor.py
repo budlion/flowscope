@@ -1,20 +1,29 @@
 """Local read-only Codex and Claude Code monitor. No third party packages."""
-import os, sys, json, time, threading, secrets, webbrowser, re
+import os, sys, json, time, threading, secrets, re
 from datetime import datetime
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = Path(os.environ.get("CODEX_HOME") or Path.home()/".codex")
 def read(raw):
-    try: return json.loads(raw)
+    try:
+        # Compact JSONL is UTF-8. Leave BOM, UTF-16/32, indented and text
+        # inputs to json.loads' normal encoding detection.
+        if isinstance(raw,bytes) and raw.startswith(b'{"'):
+            raw=raw.decode('utf-8','surrogatepass')
+        return json.loads(raw)
     except (ValueError, UnicodeError): return {}
 
 def body(p):
     return "\n".join(x.get("text","") for x in p.get("content",[]) if isinstance(x,dict)).strip()
 
+_CREDENTIAL = re.compile(r'(?i)(bearer\s+|sk-|ghp_|(?:token|password|api_key)\s*[:=]\s*)[\w./+=-]{6,}')
 def clip(s):
     if s.startswith('gAAAAA'):return '正文已加密'
-    return re.sub(r'(?i)(bearer\s+|sk-|ghp_|(?:token|password|api_key)\s*[:=]\s*)[\w./+=-]{6,}',r'\1••••',s)[:1600]
+    # Every credential prefix contains punctuation or whitespace. Skip
+    # regex replacement for plain tool names without retaining input text.
+    if s.isalnum():return s[:1600]
+    return _CREDENTIAL.sub(r'\1••••',s)[:1600]
 
 class Log:
     def __init__(self,path):
@@ -37,8 +46,17 @@ class Log:
             for line in f:
                 if not line.endswith(b'\n'): break
                 self.pos+=len(line)
-                if self.id and (len(line)>8000000 or not any(x in line[:160] for x in (b'"response_item"',b'"event_msg"',b'"turn_context"'))): continue
-                if self.id and any(x in line[:185] for x in (b'"reasoning"',b'"item_completed"',b'"function_call_output"',b'"custom_tool_call_output"')): continue
+                if self.id:
+                    # The cold scan visits every line, including discarded tool output.
+                    # Slice each prefix once rather than allocating two generators per line.
+                    if len(line)>8000000:continue
+                    head=line[:160]
+                    if not (b'"response_item"' in head or b'"event_msg"' in head or b'"turn_context"' in head):
+                        continue
+                    head=line[:185]
+                    if (b'"reasoning"' in head or b'"item_completed"' in head or
+                        b'"function_call_output"' in head or b'"custom_tool_call_output"' in head):
+                        continue
                 try: self.accept(read(line))
                 except (ValueError,AttributeError,TypeError,KeyError,IndexError): continue
                 if self.skip: break
@@ -440,6 +458,8 @@ class Store:
 
 def dashboard(store,uid):
     """Build a bounded overview from one revision. Namespaces also isolate identical /root paths."""
+    if uid=='@first:':
+        return store.data(store.rows[0]['id'] if store.rows else '')
     if not uid.startswith('@all:'):
         return store.data(uid)
     import hashlib
@@ -559,11 +579,12 @@ def run():
     if settings and (fs_sync.reporter_here() or not os.environ.get('FLOWSCOPE_SSH')):
         if settings['mode']!='ssh':hostalias=''
         elif not hostalias:raise ValueError('Choose a host with Remote.command')
-    if not hostalias and settings.get('mode') in ('server','hybrid'):
-        local=Store(fs_sync.LocalNames()) if settings['mode']=='hybrid' and not settings.get('this_device') else None
-        store=fs_sync.ClientStore(local,RUNTIME,settings,native=native).start()
-    else:
-        store=Store(None if hostalias else fs_sync.LocalNames())
+    def create_store():
+        if not hostalias and settings.get('mode') in ('server','hybrid'):
+            local=Store(fs_sync.LocalNames()) if settings['mode']=='hybrid' and not settings.get('this_device') else None
+            return fs_sync.ClientStore(local,RUNTIME,settings,native=native).start()
+        return Store(None if hostalias else fs_sync.LocalNames())
+    store=create_store()
     if '--stdio' in sys.argv:
         if hostalias:
             cmd=ssh(hostalias,'--stdio-local')
@@ -574,6 +595,8 @@ def run():
             if isinstance(store,fs_sync.ClientStore):store.close()
     remote=subprocess.Popen(ssh(hostalias,'--pipe'),stdin=subprocess.PIPE,stdout=subprocess.PIPE) if hostalias else None
     lock=threading.Lock()
+    indexed=threading.Event()
+    initial_ok=False
     token=secrets.token_urlsafe(24)
     view=secrets.token_urlsafe(12)
     template=Path(__file__).with_name('index.html').read_text()
@@ -584,8 +607,28 @@ def run():
         if isinstance(store,fs_sync.ClientStore) and store.mode=='server':
             html=html.replace('本地只读','服务器快照').replace('正在索引本地会话','正在读取上报快照')
         return html.encode()
+    def select_source():
+        # Called under lock. A reporter can appear while the initial scan is
+        # running, even before the first background refresh.
+        nonlocal store,view
+        if isinstance(store,fs_sync.ClientStore):
+            if store.local and fs_sync.reporter_here():
+                store.scan()  # Drops the local side of a hybrid reader.
+        elif fs_sync.reporter_here():
+            before=store.rev
+            view=secrets.token_urlsafe(12)
+            store=fs_sync.ClientStore(None,RUNTIME,{'mode':'server'}).start()
+            store.rev=before
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
+        def ready(self):
+            # Only static HTML and connection metadata can bypass cold indexing.
+            if remote:return True
+            indexed.wait()
+            if initial_ok:return True
+            self.send_error(503)
+            return False
         def valid_connection_request(self, path='connection', action='settings'):
             return (not remote and self.path == base+path and
                     self.headers.get_all('Host') == [host] and
@@ -629,6 +672,7 @@ def run():
             if not rename and not self.valid_connection_request():
                 self.send_error(403)
                 return
+            if not self.ready():return
             lengths=self.headers.get_all('Content-Length',[])
             if ('Transfer-Encoding' in self.headers or self.headers.get_content_type()!='application/json'
                 or len(lengths)!=1 or not re.fullmatch('[1-9][0-9]{0,3}',lengths[0]) or int(lengths[0])>8192):
@@ -683,6 +727,12 @@ def run():
                 self.send_error(404);return
             mime='text/html'
             if '?' in self.path:
+                if not self.ready():return
+                # The network worker is already fetching. Wait briefly without
+                # holding the store lock, then use the current source under lock.
+                client=store
+                if isinstance(client,fs_sync.ClientStore) and client.mode=='server':
+                    client._first.wait(0.35)
                 from urllib.parse import unquote
                 uid=unquote(self.path.split('?',1)[1])
                 previous=self.headers.get('If-None-Match','').strip('"')
@@ -696,6 +746,9 @@ def run():
                             tag='"'+str(obj['rev'])+'"'
                         except (ValueError,OSError):self.send_error(503);return
                     else:
+                        select_source()
+                        if isinstance(store,fs_sync.ClientStore) and store.mode=='server':
+                            store.scan()  # Adopt a completed pull before checking the ETag.
                         tag='"'+str(store.rev)+'"'
                         if previous==str(store.rev):
                             self.send_response(304);self.end_headers();return
@@ -709,28 +762,41 @@ def run():
             self.send_header('Cache-Control','no-store')
             self.send_header('Referrer-Policy','no-referrer')
             self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-            self.end_headers();self.wfile.write(data)
+            self.end_headers()
+            try:self.wfile.write(data)
+            except (BrokenPipeError,ConnectionResetError):pass  # Superseded task read.
     server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
     host='127.0.0.1:'+str(server.server_port);base='/'+token+'/'
     url='http://'+host+base
     shutdown=threading.Event()
     def watch():
-        nonlocal store,view
+        nonlocal store,initial_ok
+        # A failed index never becomes visible. Return 503 until a fresh
+        # index succeeds, without requiring the native viewer to relaunch.
+        while not initial_ok:
+            try:
+                store.scan()
+                initial_ok=True
+            except Exception as error:
+                print('Initial index unavailable, retrying:',type(error).__name__,file=sys.stderr)
+            finally:
+                indexed.set()
+            if not initial_ok:
+                if shutdown.wait(1):return
+                if isinstance(store,fs_sync.ClientStore):store.close()
+                store=create_store()
         while not shutdown.wait(1):
             with lock:
-                if not isinstance(store,fs_sync.ClientStore) and fs_sync.reporter_here():
-                    before=store.rev
-                    view=secrets.token_urlsafe(12)
-                    store=fs_sync.ClientStore(None,RUNTIME,{'mode':'server'}).start()
-                    store.rev=before
+                select_source()
                 store.scan()
     if not remote:
-        store.scan()
         threading.Thread(target=watch,daemon=True).start()
     print(url,flush=True)
     if '--native' in sys.argv:
         threading.Thread(target=lambda:(sys.stdin.read(),server.shutdown()),daemon=True).start()
-    else:webbrowser.open(url)
+    else:
+        import webbrowser
+        webbrowser.open(url)
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:

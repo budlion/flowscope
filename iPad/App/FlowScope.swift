@@ -21,13 +21,14 @@ private struct Home: View {
     @AppStorage("lastHost") private var lastHost = ""
     @AppStorage("lastPort") private var lastPort = ""
     @State private var session: HTTPCookie?
+    @State private var prepared: OriginRules.Prepared?
     @State private var workspace: Workspace? = CommandLine.arguments.contains("--demo") ? .demo : nil
 
     var body: some View {
         ZStack {
             if let workspace {
-                Dashboard(workspace:workspace,session:session,onConnected:saveAddress) {
-                    self.workspace=nil;session=nil
+                Dashboard(workspace:workspace,session:session,prepared:prepared,onConnected:saveAddress) {
+                    self.workspace=nil;session=nil;prepared=nil
                 }.privacySensitive()
             } else {
                 GeometryReader { proxy in
@@ -70,7 +71,7 @@ private struct Home: View {
     private func open(_ server:Server,_ key:String) async throws {
         guard !key.isEmpty else {
             // Existing servers still support their own hosted sign-in screen.
-            session=nil;workspace = .hosted(server);return
+            session=nil;prepared=nil;workspace = .hosted(server);return
         }
         guard Vault.valid(key) else {throw PairFailure("查看密钥格式无效。")}
         var request=URLRequest(url:server.root.appendingPathComponent("login"),timeoutInterval:12)
@@ -78,6 +79,7 @@ private struct Home: View {
         request.setValue(server.origin,forHTTPHeaderField:"Origin")
         request.setValue("application/x-www-form-urlencoded",forHTTPHeaderField:"Content-Type")
         request.httpBody=Data(("token="+key).utf8)
+        async let protection = try? OriginRules.Prepared(for: server.root)
         let (_,response)=try await PairAPI.send(request)
         if response.statusCode == 401 {throw PairFailure("此设备的授权已失效，请重新配对。")}
         let secure=server.root.scheme=="https"
@@ -88,8 +90,10 @@ private struct Home: View {
                   .first(where:{$0.name==name && $0.isHTTPOnly && $0.domain==server.host &&
                                 $0.path=="/" && (!secure || $0.isSecure)})
         else {throw PairFailure("未取得有效的查看会话，请检查服务器。")}
+        let rules = await protection
         try Task.checkCancellation()
         try Vault.put(key,for:server)
+        prepared=rules
         session=cookie
         saveAddress(server)
         workspace = .hosted(server)

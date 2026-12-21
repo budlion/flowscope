@@ -28,10 +28,11 @@ private final class Station: ObservableObject {
         guard let canvas, message.webView === canvas, message.frameInfo.isMainFrame,
               let item = message.body as? [String:Any], let text = item["title"] as? String,
               let all = item["overview"] as? Bool, let problem = item["alert"] as? Bool else { return }
-        name = String(text.prefix(128))
-        overview = all
-        alert = problem
-        connected = true
+        let title = String(text.prefix(128))
+        if name != title { name = title }
+        if overview != all { overview = all }
+        if alert != problem { alert = problem }
+        if !connected { connected = true }
     }
 
     private var generation = 0
@@ -127,6 +128,7 @@ private struct BarGlass: ViewModifier {
 struct Dashboard: View {
     let workspace: Workspace
     var session: HTTPCookie? = nil
+    var prepared: OriginRules.Prepared? = nil
     let onConnected: (Server) -> Void
     let disconnect: () -> Void
     @State private var loading = true
@@ -138,7 +140,7 @@ struct Dashboard: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                HostedView(workspace: workspace, session: session, onConnected: onConnected,
+                HostedView(workspace: workspace, session: session, prepared: prepared, onConnected: onConnected,
                            loading: $loading, problem: $problem, refresh: refresh, station: station)
                     .opacity(problem == nil ? 1 : 0)
                     .accessibilityHidden(problem != nil)
@@ -288,6 +290,7 @@ struct Dashboard: View {
 private struct HostedView: UIViewRepresentable {
     let workspace: Workspace
     var session: HTTPCookie? = nil
+    var prepared: OriginRules.Prepared? = nil
     let onConnected: (Server) -> Void
     @Binding var loading: Bool
     @Binding var problem: String?
@@ -359,7 +362,12 @@ private struct HostedView: UIViewRepresentable {
                 }
                 if !installed {
                     do {
-                        let list = try await OriginRules.make(for: url)
+                        let list: WKContentRuleList
+                        if let existing = parent.prepared?.matching(url) {
+                            list = existing
+                        } else {
+                            list = try await OriginRules.make(for: url)
+                        }
                         guard !Task.isCancelled else { return }
                         view.configuration.userContentController.add(list)
                         installed = true

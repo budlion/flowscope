@@ -45,6 +45,8 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
     @Published var selected=""
     @Published var status="正在连接数据源…"
     @Published var url=""
+    @Published private(set) var collectorStarted=false
+    @Published private(set) var startFailed=false
     @Published var sourceGeneration=0
     @Published var arrival:String?
     func agentLabel(_ path:String) -> String {
@@ -80,8 +82,10 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
     func reconcile(){if !rows.contains(where:{$0.id==selected}){pick(rows.first?.id ?? "")}}
     func start() async {
         guard child == nil, !Task.isCancelled else { return }
+        startFailed=false
+        status="正在连接数据源…"
         let process = Process(), input = Pipe(), output = Pipe()
-        guard let py=["/opt/homebrew/bin/python3","/usr/local/bin/python3","/usr/bin/python3"].first(where:{FileManager.default.isExecutableFile(atPath:$0)}),let script=Bundle.main.path(forResource:"monitor",ofType:"py") else{status="缺少 Python 3 或采集器";return}
+        guard let py=["/opt/homebrew/bin/python3","/usr/local/bin/python3","/usr/bin/python3"].first(where:{FileManager.default.isExecutableFile(atPath:$0)}),let script=Bundle.main.path(forResource:"monitor",ofType:"py") else{status="缺少 Python 3 或采集器";startFailed=true;return}
         process.executableURL=URL(fileURLWithPath:py)
         process.arguments=["-I","-B",script,"--native"]
         var bootstrap: Data?
@@ -94,17 +98,20 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
         }
         process.standardInput=input
         process.standardOutput=output
-        do { try process.run() } catch { status=error.localizedDescription; return }
+        do { try process.run() } catch { status=error.localizedDescription; startFailed=true; return }
         child=process
         control=input.fileHandleForWriting
         if let bootstrap {control?.write(bootstrap+Data([10]))}
+        collectorStarted=true
         let reader=output.fileHandleForReading
         let bytes=await Task.detached { reader.availableData }.value
-        guard child === process, !Task.isCancelled else { return }
+        guard child === process else { return }
+        guard !Task.isCancelled else {stop();return}
         let address=String(decoding:bytes,as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
         guard address.hasPrefix("http://127.0.0.1:") else {
             stop()
             status="采集器启动失败，请检查 Python 3"
+            startFailed=true
             return
         }
         url=address
@@ -114,6 +121,7 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
         try? control?.close()
         control=nil
         child=nil
+        collectorStarted=false
         url=""
         releaseSnapshot()
     }
@@ -129,16 +137,22 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
             do { try await Task.sleep(for:.milliseconds(1100)) } catch { return }
         }
     }
+    // Decoding a large task should not block pointer and keyboard events.
+    private nonisolated static func decodeSnapshot(_ bytes:Data) async throws -> Snapshot {
+        try Task.checkCancellation()
+        return try JSONDecoder().decode(Snapshot.self,from:bytes)
+    }
     private func refresh() async {
-        let key=selected
+        let key=selected, generation=sourceGeneration
         guard !url.isEmpty,let endpoint=URL(string:url+"?"+key) else{return}
         do {
             var req=URLRequest(url:endpoint,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:6)
             if data.rev>0{req.setValue("\"\(data.rev)\"",forHTTPHeaderField:"If-None-Match")}
             let (bytes,res)=try await URLSession.shared.data(for:req)
-            guard !Task.isCancelled,key==selected else{return}
+            guard !Task.isCancelled, key==selected, generation==sourceGeneration else{return}
             if (res as? HTTPURLResponse)?.statusCode==304{return}
-            let snap=try JSONDecoder().decode(Snapshot.self,from:bytes)
+            let snap=try await Self.decodeSnapshot(bytes)
+            guard !Task.isCancelled, key==selected, generation==sourceGeneration else {return}
             if !directory.isEmpty && !snap.rows.contains(where:{$0.cwd==directory}){directory=""}
             if let old=current, let updated=snap.rows.first(where:{$0.id==key}),
                 !data.nodes.isEmpty, old.stale != true, updated.stale != true,
@@ -154,34 +168,65 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
             if let sync=snap.sync {status=(sync.mode=="hybrid" ? "本机 + 服务器":"服务器")+" · "+sync.state}
             else {status=remote ? "SSH 已连接":"本地已连接"}
             reconcile()
-        }catch{if Task.isCancelled{return};status="查看端连接中断"}
+        }catch{if Task.isCancelled || key != selected || generation != sourceGeneration{return};status="查看端连接中断"}
     }
 }
+// Prepare positions and event summaries once for a graph update, never in a frame.
+struct InspectorLayout {
+    struct Activity {
+        var last=""
+        var tools=0
+    }
+    let size:CGSize
+    let positions:[String:CGPoint]
+    let edges:[(CGPoint,CGPoint)]
+    let activity:[String:Activity]
+
+    init(nodes:[Agent],events:[Event]) {
+        let levels=Dictionary(grouping:nodes){max(0,$0.path.split(separator:"/").count-1)}
+        let height=CGFloat(levels.values.map(\.count).max() ?? 1)*132+20
+        size=CGSize(width:CGFloat((levels.keys.max() ?? 0)+1)*282-46,height:height)
+        var points=[String:CGPoint]()
+        for (depth,column) in levels {
+            for (i,node) in column.enumerated() {
+                points[node.path]=CGPoint(x:118+CGFloat(depth)*282,y:height/2+CGFloat(2*i-column.count+1)*66)
+            }
+        }
+        positions=points
+        edges=nodes.compactMap { n -> (CGPoint,CGPoint)? in
+            guard let split=n.path.lastIndex(of:"/"), let a=points[String(n.path[..<split])],
+                  let b=points[n.path] else {return nil}
+            return (a,b)
+        }
+        var stats=[String:Activity]()
+        for event in events where event.dst.isEmpty {
+            stats[event.src,default:Activity()].last=event.kind
+            if event.kind=="工具" {stats[event.src,default:Activity()].tools += 1}
+        }
+        activity=stats
+    }
+}
+
 struct Graph:View {
     @ObservedObject var m:Monitor
     let events:[Event]
     let playing:Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var began=Date.distantPast
+    @State private var finished=Date.distantPast
     @State private var frozen:TimeInterval=0
     var body:some View {
         let nodes=m.data.nodes.filter{m.cursor==nil || $0.start <= (events.last?.time ?? "")}
-        let depth={ (a:Agent) in max(0,a.path.split(separator:"/").count-1) }
-        let levels=Dictionary(grouping:nodes,by:depth)
-        let height=CGFloat(levels.values.map{$0.count}.max() ?? 1)*132+20
-        let width=CGFloat((levels.keys.max() ?? 0)+1)*282-46
+        let layout=InspectorLayout(nodes:nodes,events:events)
         let link=m.highlighted ?? events.last
         let moving=playing || m.cursor==nil
-        let point={ (n:Agent) -> CGPoint in
-            let column=levels[depth(n)] ?? []
-            let i=column.firstIndex{$0.id==n.id} ?? 0
-            return CGPoint(x:118+CGFloat(depth(n))*282,y:height/2+CGFloat(2*i-column.count+1)*66)
-        }
+        let settled=reduceMotion || finished==began
+        let staleTask=m.current?.stale==true
         GeometryReader{box in
             ScrollView([.horizontal,.vertical]){
                 ZStack(alignment:.topLeading){
-                    TimelineView(.animation(minimumInterval:1.0/30,paused:reduceMotion || !moving)){ timeline in
-                    let phase=min(1.0,max(0.0,(moving ? timeline.date.timeIntervalSince(began):frozen)/0.72))
+                    TimelineView(.animation(minimumInterval:1.0/30,paused:settled || !moving)){ timeline in
+                    let phase=settled && moving ? 1.0 : min(1.0,max(0.0,(moving ? timeline.date.timeIntervalSince(began):frozen)/0.72))
                     Canvas { context,size in
                         func draw(_ a:CGPoint,_ b:CGPoint,_ color:Color,_ active:Bool){
                             let dir:CGFloat=b.x>a.x ? 1 : -1
@@ -193,27 +238,30 @@ struct Graph:View {
                             let d:CGFloat=a.x==b.x ? 1:dir
                             var tip=Path();tip.move(to:q);tip.addLine(to:CGPoint(x:q.x-d*9,y:q.y-5));tip.addLine(to:CGPoint(x:q.x-d*9,y:q.y+5));tip.closeSubpath();context.fill(tip,with:.color(color))
                         }
-                        for n in nodes {
-                            let parent=String(n.path.prefix(upTo:n.path.lastIndex(of:"/") ?? n.path.startIndex))
-                            if let a=nodes.first(where:{$0.path==parent}){draw(point(a),point(n),teal.opacity(0.68),false)}
-                        }
-                        if let e=link,let a=nodes.first(where:{$0.path==e.src}),let b=nodes.first(where:{$0.path==e.dst}){draw(point(a),point(b),.orange,true)}
-                        if !reduceMotion, phase<1,let e=link,let a=nodes.first(where:{$0.path==e.src}){
-                            let p=point(a)
+                        for (a,b) in layout.edges {draw(a,b,teal.opacity(0.68),false)}
+                        if let e=link,let a=layout.positions[e.src],let b=layout.positions[e.dst]{draw(a,b,.orange,true)}
+                        if !reduceMotion, phase<1,let e=link,let p=layout.positions[e.src]{
                             let rect=CGRect(x:p.x-99,y:p.y-54,width:198,height:108).insetBy(dx:-8*phase,dy:-8*phase)
                             context.stroke(Path(roundedRect:rect,cornerRadius:18),with:.color(Color.orange.opacity(1-phase)),lineWidth:3)
                         }
                     }}
-                    .onChange(of:events.count){_,_ in began=Date();frozen=0}
+                    .task(id:began) {
+                        guard finished != began, moving else {return}
+                        let start=began
+                        let left=max(0,0.72-Date().timeIntervalSince(start))
+                        do {try await Task.sleep(for:.seconds(left))} catch {return}
+                        if !Task.isCancelled, began==start {finished=start}
+                    }
+                    .onChange(of:events.last?.id){_,_ in began=Date();frozen=0}
                     .onChange(of:moving){_,running in
-                        if running {began=Date().addingTimeInterval(-frozen)} else {frozen=Date().timeIntervalSince(began)}
+                        if running {began=Date().addingTimeInterval(-frozen)} else {frozen=min(0.72,Date().timeIntervalSince(began))}
                     }
                     ForEach(nodes){ n in
                         let root=n.path=="/root"
-                        let own=events.filter{$0.src==n.path && $0.dst.isEmpty}
-                        let last=own.last?.kind ?? ""
+                        let own=layout.activity[n.path] ?? InspectorLayout.Activity()
+                        let last=own.last
                         let quiet=n.state=="运行中" && Date().timeIntervalSince(iso.date(from:n.last) ?? Date())>300
-                        let stale=m.current?.stale==true && n.state=="运行中"
+                        let stale=staleTask && n.state=="运行中"
                         let state=m.cursor==nil ? (stale ? "待同步":quiet ? "静默":n.state) : (["完成","中断","失败"].contains(last) ? last:"运行中")
                         Button {
                             m.focus=m.focus==n.path ? "":n.path;m.highlighted=nil
@@ -221,11 +269,11 @@ struct Graph:View {
                             VStack(alignment:.leading,spacing:8){
                                 HStack{Text(n.role?.isEmpty == false ? (n.role ?? "") : (root ? "主控":"子 Agent")).font(.caption).lineLimit(1).opacity(0.8);Spacer();Text("● "+state).font(.caption).foregroundStyle(state=="运行中" ? Color.orange:(root ? .mint:teal))}
                                 Text(n.nick.isEmpty ? label(n.path) : n.nick).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                                Text("\(n.model)  ·  \(own.filter{$0.kind=="工具"}.count) 工具").font(.caption).opacity(0.8)
+                                Text("\(n.model)  ·  \(own.tools) 工具").font(.caption).opacity(0.8)
                             }.padding(14).frame(width:192,height:102).foregroundStyle(root ? Color.white:Color.primary).background(root ? ink:Color(nsColor:.controlBackgroundColor),in:RoundedRectangle(cornerRadius:14)).overlay(RoundedRectangle(cornerRadius:14).stroke(m.focus==n.path ? Color.mint:Color.secondary.opacity(0.2),lineWidth:m.focus==n.path ? 3:1)).shadow(color:.black.opacity(0.06),radius:5,y:3)
-                        }.buttonStyle(.plain).position(point(n)).help(n.path)
+                        }.buttonStyle(.plain).position(layout.positions[n.path] ?? .zero).help(n.path)
                     }
-                }.frame(width:width,height:height).frame(minWidth:box.size.width,minHeight:box.size.height)
+                }.frame(width:layout.size.width,height:layout.size.height).frame(minWidth:box.size.width,minHeight:box.size.height)
             }
         }.background(Canvas{ctx,size in
             for x in stride(from:8.0,to:size.width,by:17){for y in stride(from:8.0,to:size.height,by:17){ctx.fill(Path(ellipseIn:CGRect(x:x,y:y,width:1.6,height:1.6)),with:.color(.secondary.opacity(0.23)))}}
@@ -270,7 +318,6 @@ struct Feed:View {
 struct Dashboard:View {
     @ObservedObject var m:Monitor
     @State var playing=false
-    let pulse=Timer.publish(every:0.42,on:.main,in:.common).autoconnect()
     var sidebar:some View {
         VStack(alignment:.leading,spacing:12){
             Picker("来源",selection:$m.runtime){
@@ -351,8 +398,14 @@ struct Dashboard:View {
         }
         .task(id:m.selected) { await m.followSelection() }
         .onDisappear { m.releaseSnapshot() }
-        .onChange(of:m.selected){_,_ in playing=false}.onReceive(pulse){_ in
-            if playing{let next=(m.cursor ?? 0)+1;if next<m.data.events.count{m.cursor=next}else{playing=false}}
+        .onChange(of:m.selected){_,_ in playing=false}
+        .task(id:playing) {
+            while playing {
+                do {try await Task.sleep(for:.milliseconds(420))} catch {return}
+                guard !Task.isCancelled, playing else {return}
+                let next=(m.cursor ?? 0)+1
+                if next<m.data.events.count {m.cursor=next} else {playing=false}
+            }
         }
     }
 }
@@ -400,9 +453,10 @@ enum StudioMode:String {
               message.name=="flowMode", mode != .inspector else {return}
         if let item=message.body as? [String:Any], let name=item["title"] as? String,
            let detail=item["detail"] as? String, let alert=item["alert"] as? Bool {
-            headline=String(name.prefix(128))
-            subtitle=String(detail.prefix(160))
-            hasAlert=alert
+            let title=String(name.prefix(128)), note=String(detail.prefix(160))
+            if headline != title {headline=title}
+            if subtitle != note {subtitle=note}
+            if hasAlert != alert {hasAlert=alert}
             return
         }
         guard let key=message.body as? String, let value=StudioMode(rawValue:key),
@@ -417,24 +471,40 @@ enum StudioMode:String {
     }
 }
 
+// Start an empty, non-persistent document while Python is preparing the URL.
+// A given view takes exactly one real navigation, including across mode changes.
+final class CanvasWebView: WKWebView {
+    private var started = false
+    func prepare() {
+        guard !started else { return }
+        loadHTMLString("<meta name='color-scheme' content='light dark'>",baseURL:nil)
+    }
+    func openIfReady(_ url:URL?) {
+        guard !started, let url else {return}
+        started = true
+        load(URLRequest(url:url))
+    }
+}
+
 struct FlowCanvas:NSViewRepresentable {
-    let url:URL
+    let url:URL?
     let bridge:CanvasBridge
     func makeCoordinator()->CanvasBridge {bridge}
-    func makeNSView(context:Context)->WKWebView {
+    func makeNSView(context:Context)->CanvasWebView {
         let config=WKWebViewConfiguration()
         config.applicationNameForUserAgent="FlowScopeMac"
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(bridge,name:"flowMode")
-        let view=WKWebView(frame:.zero,configuration:config)
+        let view=CanvasWebView(frame:.zero,configuration:config)
         view.allowsMagnification=false
         view.underPageBackgroundColor = .windowBackgroundColor
         bridge.view=view
-        view.load(URLRequest(url:url))
+        if url == nil {view.prepare()}
+        view.openIfReady(url)
         return view
     }
-    func updateNSView(_ view:WKWebView,context:Context){}
-    static func dismantleNSView(_ view:WKWebView, coordinator:CanvasBridge) {
+    func updateNSView(_ view:CanvasWebView,context:Context) { view.openIfReady(url) }
+    static func dismantleNSView(_ view:CanvasWebView, coordinator:CanvasBridge) {
         view.configuration.userContentController.removeScriptMessageHandler(forName:"flowMode")
         if coordinator.view === view {coordinator.view=nil}
         view.stopLoading()
@@ -523,6 +593,7 @@ private struct ServerForm: View {
 
 struct Studio:View {
     @State private var showServer = false
+    @State private var startupAttempt = 0
     @StateObject private var m=Monitor()
     @StateObject private var bridge=CanvasBridge()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -532,11 +603,19 @@ struct Studio:View {
         ZStack {
             if inspector && !m.url.isEmpty {
                 Dashboard(m:m)
-            } else if !m.url.isEmpty, let url=URL(string:m.url+(bridge.mode == .task ? "#task":"")) {
+            } else if m.collectorStarted {
+                let url = m.url.isEmpty ? nil : URL(string:m.url+(bridge.mode == .task ? "#task":""))
                 FlowCanvas(url:url,bridge:bridge).id(m.sourceGeneration)
-            } else {
-                VStack(spacing:16){ProgressView();Text(m.status)}
-                    .frame(maxWidth:.infinity,maxHeight:.infinity)
+                    .opacity(m.url.isEmpty ? 0 : 1)
+                    .accessibilityHidden(m.url.isEmpty)
+                    .allowsHitTesting(!m.url.isEmpty)
+            }
+            if m.url.isEmpty {
+                VStack(spacing:16) {
+                    if !m.startFailed {ProgressView()}
+                    Text(m.status)
+                    if m.startFailed {Button("重试"){startupAttempt += 1}}
+                }.frame(maxWidth:.infinity,maxHeight:.infinity)
             }
         }
         .frame(minWidth:1040,minHeight:680)
@@ -613,7 +692,7 @@ struct Studio:View {
                 }
             }
             .sheet(isPresented:$showServer) { ServerForm(monitor:m) }
-            .task { await m.start() }
+            .task(id:startupAttempt) { await m.start() }
             .onDisappear { m.stop() }
     }
 }

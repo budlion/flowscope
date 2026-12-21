@@ -84,6 +84,29 @@ $("tick").value=1
 $("tick").dispatchEvent(new Event("input"))
 $("tick").dispatchEvent(new Event("change"))
 check(cursor===1&&endIndex===2,"last change")
+// The fake frame queue lets us check both sides of the idle/wake boundary.
+layoutTime+=500
+frame(4200)
+check(frameHandle===null,"paused canvas sleeps")
+const playGlyph=$("play").firstChild
+$("tick").value=2
+$("tick").dispatchEvent(new Event("input"))
+check(frameHandle!==null,"range wakes sleeping canvas")
+frame(4217)
+check(cursor===2 && frameHandle===null,"seek settles in one frame")
+check(playGlyph===$("play").firstChild,"preserve play glyph")
+speed=8
+$("play").click()
+const startTime=lastStep
+frame(startTime+100);check(cursor===2,"replay clock before first step")
+frame(startTime+125);check(cursor===3,"replay clock advances")
+frame(startTime+226);check(cursor===4,"replay keeps fractional time")
+$("play").click();speed=1
+seek(1)
+reveal(cv)
+const firstReveal=reveals.get(cv)
+reveal(cv)
+check(firstReveal&&reveals.get(cv)===firstReveal,"coalesce rapid transitions")
 // Fixed world units across replay, large sessions, panel toggles, and DPR.
 const fixedScale=()=>{
  paint(motion)
@@ -104,6 +127,14 @@ wheel({shiftKey:true,deltaY:2,deltaMode:1})
 check(ox===beforePan[0]-77&&oy===beforePan[1]+60,"horizontal scroll")
 wheel({deltaY:100,ctrlKey:true})
 check(ox===beforePan[0]-77&&oy===beforePan[1]+60,"pinch ignored")
+const releaseOrigin=[ox,oy]
+drag=[0,0,dx,dy,7];dragged=false
+cv.onpointermove({clientX:4,clientY:-17,pointerId:7})
+cv.onpointerup({clientX:17,clientY:-23,pointerId:7})
+check(ox===releaseOrigin[0]+17 && oy===releaseOrigin[1]-23 && !drag,"final drag sample")
+drag=[0,0,dx,dy,7]
+cv.onlostpointercapture({pointerId:7})
+check(!drag,"lost pointer capture")
 fixed()
 toggle(false);fixed();toggle(true);fixed()
 seek(0);$("center").click();stepGlide(performance.now()+500);fixed()
@@ -207,7 +238,7 @@ document.title='PASS'
 if __name__ == '__main__':
     demo = (Path(__file__).resolve().parents[1] / 'Demo.html').read_text()
     # Drive the animation clock deterministically, retaining the actual canvas renderer.
-    html = demo.replace('requestAnimationFrame(frame);', '').replace('/*CHECK*/', ';'+CHECK)
+    html = demo.replace('frameHandle = requestAnimationFrame(frame);', 'frameHandle = 1;').replace('/*CHECK*/', ';'+CHECK)
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder).resolve() / 'test.html'
         page.write_text(html)

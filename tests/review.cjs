@@ -160,6 +160,49 @@ async function exercise(browser) {
   await live.evaluate(()=>probe.removeLockedTask());
   await live.waitForFunction(()=>document.querySelector("main").classList.contains("overview"));
   await live.close();
+  // A live refresh must not rewind the chooser. A move to server-only or
+  // revocation must discard the old source, even during paused local replay.
+  const picker = await browser.newPage({viewport:{width:1200,height:760}});
+  picker.setDefaultTimeout(5000);
+  picker.on("pageerror", e=>errors.push(e.message));
+  await picker.setContent(readFileSync(demo,"utf8").replace("/*CHECK*/",probe));
+  await picker.waitForSelector("#clusterTabs button");
+  await picker.click("#task");
+  await picker.locator(".openTask").filter({hasText:"全局搜索"}).click();
+  await picker.waitForFunction(()=>document.querySelector("#heading").textContent.includes("全局搜索"));
+  await picker.evaluate(async()=>{
+    const d=probe.snapshot();
+    d.sync.mode="hybrid";
+    d.rows=d.rows.concat(Array.from({length:96},(_,i)=>({...d.rows[1],id:"extra"+i,title:"Shared "+i})));
+    await probe.accept(d);
+    document.querySelector("#task").click();
+    const buttons=document.querySelectorAll(".openTask");
+    buttons[buttons.length-1].focus();
+  });
+  const position = () => picker.evaluate(()=>[document.querySelector("#chooser").scrollTop,
+    document.activeElement.innerText,document.querySelectorAll(".openTask").length]);
+  const before=await position();
+  assert.ok(before[0]>0 && before[2]>=80);
+  await picker.evaluate(()=>probe.accept({...probe.snapshot(),sync:{mode:"hybrid",state:"已同步"}}));
+  assert.deepEqual(await position(),before);
+  await picker.evaluate(async()=>{
+    document.querySelector("#task").click();
+    document.querySelector("#stepBack").click();
+    if (!probe.paused()) throw Error("expected paused hybrid replay");
+    const d=probe.snapshot();
+    await probe.accept({...d,rows:d.rows.filter(r=>r.origin==="local"),sync:{mode:"hybrid",state:"查看权限失效"}});
+  });
+  assert.equal(await picker.evaluate(()=>probe.paused()),false);
+  assert.equal(await picker.locator(".openTask").count(),0);
+  await picker.evaluate(async()=>{
+    document.querySelector("#stepBack").click();
+    if (!probe.paused()) throw Error("expected second paused replay");
+    await probe.accept({rows:[],nodes:[],events:[],rev:99,sync:{mode:"server",state:"连接中"}});
+  });
+  assert.equal(await picker.evaluate(()=>probe.paused()),false);
+  assert.equal(await picker.innerText("#empty"),"正在读取服务器快照…");
+  assert.equal(await picker.innerText("#heading"),"");
+  await picker.close();
   assert.deepEqual(errors,[]);
   console.log("Review, markers, watches, evidence, trace, revocation and station controls passed at five sizes");
 }

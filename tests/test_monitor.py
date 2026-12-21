@@ -124,6 +124,17 @@ class CollectorTest(unittest.TestCase):
         self.assertNotIn(b"PRIVATE_TEST", self.store.data("root_a"))
         self.assertNotIn("example_123", monitor.clip("Bearer example_123"))
 
+    def test_fast_paths_preserve_encoding_and_redaction(self):
+        sample = '{"label":"校验"}'
+        for encoding in ('utf-8','utf-8-sig','utf-16','utf-32'):
+            self.assertEqual(monitor.read(sample.encode(encoding)), {"label":"校验"})
+        self.assertEqual(monitor.read(b'{"label":"\xff"}'), {})
+        self.assertEqual(monitor.clip("工具Read"), "工具Read")
+        self.assertEqual(monitor.clip("gAAAAA123456789"), "正文已加密")
+        self.assertEqual(len(monitor.clip("a"*1700)), 1600)
+        for prefix in ("Bearer ", "sk-", "ghp_", "Password:", "token=", "api_key = "):
+            self.assertEqual(monitor.clip(prefix+"example123"), prefix+"••••")
+
     def test_ssh_alias(self):
         self.assertIn("-oStrictHostKeyChecking=yes", monitor.ssh("example", "--pipe"))
         with self.assertRaises(ValueError):

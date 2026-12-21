@@ -64,6 +64,7 @@ let layoutTime = 0,
   snapLayout = false,
   layoutUntil = 0;
 function layout() {
+  invalidate();
   snapLayout = scrubbing;
   const previous = agents;
   const offline = rows.find((row) => row.id === id)?.stale;
@@ -591,7 +592,9 @@ function drawCell(a, t, accent) {
   if (a.children.length || a.hidden)
     hits.push({ x, y: y + 58, w: 27, h: 27, path: a.path, fold: true });
 }
+let visibleRunning = false;
 function paint(t) {
+  visibleRunning = false;
   const c = ctx,
     d = cv.width / width;
   c.setTransform(d, 0, 0, cv.height / height, 0, 0);
@@ -676,6 +679,7 @@ function paint(t) {
       Math.abs(oy + a.py - height / 2) > height / 2 + 125
     )
       continue;
+    if (a.status === "运行中") visibleRunning = true;
     const muted = review.dim(a);
     if (muted) c.globalAlpha = 0.42;
     drawCell(a, t, accents.get(a));

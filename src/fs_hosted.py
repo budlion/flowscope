@@ -2,6 +2,7 @@
 from contextlib import closing
 from hashlib import sha256
 import base64
+import gzip
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -126,6 +127,21 @@ def app_icon():
     return base64.b64decode(data[1],validate=True) if data else b""
 
 
+def accepts_gzip(headers):
+    for line in headers.get_all("Accept-Encoding", []):
+        for entry in line.lower().split(","):
+            coding, _, params = entry.partition(";")
+            if coding.strip() != "gzip":
+                continue
+            if not params.strip():
+                return True
+            weight = re.fullmatch(r"q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)", params.strip())
+            return bool(weight and float(weight[1]) > 0)
+    return False
+
+
+# Cache the two static page templates, never a nonce or task data.
+@lru_cache(maxsize=2)
 def dashboard_html(allow_renaming=False):
     page = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
     page = page.replace("<style>", '<link rel="apple-touch-icon" href="/apple-touch-icon.png"><style>',1)
@@ -211,9 +227,9 @@ class Hosted:
                 self.projections[role] = tag, devices, expired, snapshot
             return snapshot
 
-    def reply(self, req, code, body=b"", *, html=False, location=None, cookie=None, etag=None):
+    def reply(self, req, code, body=b"", *, html=False, location=None, cookie=None, etag=None, dashboard=False):
         nonce = secrets.token_urlsafe(24)
-        if html:
+        if html or dashboard:
             body = body.replace("<script>", f'<script nonce="{nonce}">', 1).encode()
         req.send_response(code)
         req.send_header("Cache-Control", "private, no-store")
@@ -228,6 +244,13 @@ class Hosted:
                         "default-src 'none'; frame-ancestors 'none'; form-action 'self'; "
                         "base-uri 'none'; img-src 'self' data:; style-src 'unsafe-inline'; connect-src 'self'; "
                         f"script-src 'nonce-{nonce}'")
+        if dashboard:
+            # Only the static UI uses compression. Login and snapshot bodies
+            # are separate responses and never share its compression context.
+            req.send_header("Vary", "Accept-Encoding")
+            if accepts_gzip(req.headers):
+                body = gzip.compress(body, compresslevel=3, mtime=0)
+                req.send_header("Content-Encoding", "gzip")
         if cookie is not None:
             age = LIFETIME if cookie else 0
             req.send_header("Set-Cookie", f"{self.cookie}={cookie}; Max-Age={age}; Path=/; "
@@ -237,7 +260,7 @@ class Hosted:
         if etag:
             req.send_header("ETag", etag)
         if code != 304:
-            mime = "text/html" if html else "application/json"
+            mime = "text/html" if html or dashboard else "application/json"
             req.send_header("Content-Type", mime + "; charset=utf-8")
             req.send_header("Content-Length", str(len(body)))
         req.end_headers()
@@ -313,14 +336,18 @@ class Hosted:
             key = self.session(sid)
             if key and not req.server.allowed("web:read"):
                 return self.reply(req, 429)
+            if not query:
+                # Authenticate before serving the shell. Delay decoding the
+                # project snapshots until the first actual data request.
+                if not key or not fs_pair.reader(db, key):
+                    self.session(sid, remove=True)
+                    return self.reply(req, 303, location="/")
+                editable = req.server.allow_renaming and not fs_pair.viewer(db, key)
+                return self.reply(req, 200, dashboard_html(editable), dashboard=True)
             snapshot = self.load(db, key, read_all) if key else None
             if not snapshot:
                 self.session(sid, remove=True)
-                if query:
-                    return self.reply(req, 401)
-                return self.reply(req, 303, location="/")
-            if not query:
-                return self.reply(req, 200, dashboard_html(req.server.allow_renaming and not fs_pair.viewer(db,key)), html=True)
+                return self.reply(req, 401)
             tag = f'"{snapshot.rev}"'
             if h.get("If-None-Match") == tag:
                 return self.reply(req, 304, etag=tag)

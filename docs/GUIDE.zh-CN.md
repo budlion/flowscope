@@ -54,10 +54,10 @@ Mac 版使用原生工具栏和「总览 / 对话 / 检查器」分段控件。�
 - **iPhone 和 iPad**　打开 [iOS 应用](../iPad/README.md)，可先试用离线演示。查看实时数据时，填写 HTTPS 域名和端口，点击「连接服务器」，用查看密钥登录。若通过 SSH 隧道访问，需要在手机或平板上单独建立本地转发。移动浏览器也能直接登录托管页面。
 - **Web**　双击 Web.command，或在项目目录执行 `python3 -I -B src/monitor.py`。保留终端窗口，按 Control-C 退出。访问地址带随机路径，只在本机有效，不要分享。蜂窝节点保持默认大小。可拖拽、滚轮或触控板平移，按住 Shift 滚轮横移。
 - **Codex 插件**　保留完整目录，双击 Install-Plugin.command。它会把当前文件夹添加到 Codex 本地插件市场并安装 flowscope@flowscope-local，需要已安装 Codex CLI 和 Python 3。重新打开 Codex，在新对话输入「使用 FlowScope 查看最新任务的协作图」。支持 MCP Apps 的宿主可显示交互图，其他宿主可读取任务摘要，完整交互界面可用 Web.command 打开。插件使用当前 Codex CLI 的本地市场缓存路径，不要修改市场名、插件名和版本号。卸载可运行 `codex plugin remove flowscope@flowscope-local`。
-- **构建**　安装 Xcode 命令行工具后运行 build.command。采集器和 Web 无需 npm 和 pip。修改 ui/page.html、ui/flow.js、src/monitor.py 或 src/bridge.js 后在根目录运行以下命令重新打包界面、演示和原生版，再更新插件。开发时需要 Node 和 TypeScript，运行发行版不需要。
+- **构建**　安装 Xcode 命令行工具后运行 build.command。采集器和 Web 无需 npm 和 pip。修改 ui/page.html、ui/flow.js、src/monitor.py 或 src/bridge.js 后在根目录运行以下命令重新打包界面、演示和原生版，再更新插件。构建界面需要 Node，运行发行版不需要。
 
 ```sh
-NODE_PATH="$(npm root -g)" node ui/build.cjs
+node ui/build.cjs
 python3 ui/demo.py
 ./build.command
 ```
@@ -98,6 +98,17 @@ codex mcp add flowscope-http --url http://127.0.0.1:8767/mcp --bearer-token-env-
 ```
 
 只选一个 MCP 入口即可。HTTP 方案面向可建立隧道的客户端，不包含公网托管、OAuth 或 ChatGPT 目录发布。
+
+## 复测启动和交互性能
+
+重新打包界面后，确保 Node 能加载 Playwright，并将 `CHROMIUM` 设为本机浏览器的可执行文件路径。测试会在临时目录创建 320 个模拟任务，每次重启采集进程并新建浏览器上下文。对照测试需要另一份已构建的旧版目录，两个版本交替运行。
+
+```sh
+node tests/performance.cjs "$CHROMIUM"
+FLOW_RUNS=7 node tests/performance.cjs "$CHROMIUM" /path/to/baseline .
+```
+
+结果依次列出中位数和最大值。`totalMs` 从启动采集进程计到画布第一次绘制图像，不含浏览器进程启动时间。浏览器绘制指标从页面导航开始计时。交互测试会连续定位 96 次，统计暂停稳定后 1.25 秒内的重绘次数，再将旧请求延迟 400 毫秒并切换任务。这些耗时受本机负载影响，无法据此推算设备帧率。
 
 ## 数据范围
 

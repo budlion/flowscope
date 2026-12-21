@@ -11,4 +11,4 @@ FlowScope is an independent derivative of [DFearing/multi-agent-flow](https://gi
 | components/agent-visualizer/canvas/draw-tool-calls.ts | ui/vendor/ | Captions and placement |
 | components/agent-visualizer/canvas/draw-misc.ts, draw-particles.ts, render-cache.ts, viewport.ts | ui/vendor/ | Relocated |
 
-The TypeScript files are flattened for a small CommonJS module loader. The generated HTML bundles include these modules. FlowScope does not bundle the upstream VS Code extension, Next.js server, Claude hooks, cost estimator or benchmark suite. Keep the upstream notices when redistributing builds. No trademark rights are granted by the code license.
+The source tree retains the original TypeScript modules for attribution and reference. The generated HTML uses just the cubic Bézier helper adapted in ui/flow.js from ui/vendor/draw-edges.ts. FlowScope does not bundle the upstream VS Code extension, Next.js server, Claude hooks, cost estimator or benchmark suite. Keep the upstream notices when redistributing builds. No trademark rights are granted by the code license.
