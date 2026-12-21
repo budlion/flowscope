@@ -38,8 +38,8 @@ async function test() {
   const browser = await chromium.launch({executablePath:process.argv[2],headless:true});
   const errors=[];
   try {
-    const page = async url => {
-      const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const page = async (url, options={viewport:{width:390,height:844},isMobile:true,hasTouch:true}) => {
+      const p=await browser.newPage(options);
       p.setDefaultTimeout(8000);
       p.on("pageerror",e=>{errors.push(e.message); console.warn(e.message)});
       await p.goto(url); return p;
@@ -67,9 +67,44 @@ async function test() {
     await a.tap("#serverSave");
     await a.waitForFunction(()=>document.querySelector("#heading").textContent.startsWith("Codex ·"));
     const original=await a.innerText("#heading");
+    // This synthetic snapshot has a single agent at the center of the overview.
+    const openTip = async (p, method) => {
+      await p[method]("#space");
+      await p.waitForSelector("#agentTip:not([hidden])");
+      assert.match(await p.innerText("#agentTip"),/主控协调/);
+      assert.equal(await p.isVisible("#dock"),false);
+      const box=await p.locator("#agentTip").boundingBox();
+      const {width,height}=p.viewportSize();
+      assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=width+1 && box.y+box.height<=height+1,
+        "Agent tip must fit the viewport");
+    };
+    const inspect = async (p, method) => {
+      await p[method]("#tipInspect");
+      await p.waitForSelector("#dock");
+      assert.match(await p.innerText("#context"),/主控协调/);
+      await p.waitForSelector("#agentTip",{state:"hidden"});
+    };
+    const desktop=await page(origin,{viewport:{width:1024,height:768}});
+    await desktop.setInputFiles("#file",reader);
+    await desktop.waitForSelector("#clusterTabs button");
+    await openTip(desktop,"hover");
+    await desktop.hover("#tipInspect");
+    await desktop.keyboard.press("Escape");
+    await desktop.waitForSelector("#agentTip",{state:"hidden"});
+    await openTip(desktop,"hover");
+    await inspect(desktop,"click");
+    await desktop.close();
+
     const b=await page(origin);
     await b.setInputFiles("#file",reader);
     await b.waitForSelector("#clusterTabs button");
+    await openTip(b,"tap");
+    await b.tap("#space",{position:{x:20,y:b.viewportSize().height/2}});
+    await b.waitForSelector("#agentTip",{state:"hidden"});
+    await openTip(b,"tap");
+    await inspect(b,"tap");
+    await b.tap("#toggle");
+    await b.waitForSelector("#dock",{state:"hidden"});
     for (const [width,height] of [[320,568],[375,667],[390,844],[844,390],[768,1024],[1024,768],[1194,834]]) {
       await b.setViewportSize({width,height});
       await b.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
@@ -119,7 +154,7 @@ async function test() {
     await b.tap(".joinBanner.show .joinClose");
     assert.equal(await b.locator(".joinBanner.show").count(),0);
     assert.deepEqual(errors,[]);
-    console.log("Mobile viewports, connection, local and shared names, replay and reset OK");
+    console.log("Hover and touch agent tips, mobile viewports, connection, local and shared names, replay and reset OK");
   } finally {await browser.close()}
 }
 test().catch(e=>{console.error(e.stack.split("Call log")[0]);process.exitCode=1}).finally(()=>{

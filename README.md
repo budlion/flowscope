@@ -16,7 +16,7 @@ FlowScope turns Codex and Claude Code sessions into a live graph. Read local log
 
 ## Try it in a minute
 
-**No logs needed.** Download [Demo.html](https://github.com/budlion/flowscope/releases/latest/download/Demo.html) and open it in a modern browser. Press Space for replay, drag to pan or scroll vertically and horizontally. Hold Shift while scrolling to pan sideways. Hexagons stay at their default size.
+**No logs needed.** Download [Demo.html](https://github.com/budlion/flowscope/releases/latest/download/Demo.html) and open it in a modern browser. Press Space for replay, drag to pan or scroll vertically and horizontally. Hold Shift while scrolling to pan sideways. The canvas only pans. Each view uses a fixed cell size.
 
 **For your own sessions**, use a machine running Codex or Claude Code with Python 3.10 or newer. The web viewer uses the Python standard library and ships with a prebuilt UI.
 
@@ -32,7 +32,9 @@ The browser opens a random loopback URL. Keep the terminal open and use Control-
 
 The Mac app, hosted viewer and offline demo open in **总览**. The task view is **对话**. Select a letter to pan to a cluster. Its heading shows the execution source, agent count and latest event. The activity strip jumps to the latest sender. Each cluster has isolated node identities. The overview keeps the selected turn and prioritizes recent active turns, up to four tasks with 128 nodes and 120 recent events each. Timelines use device timestamps. Check clock differences before comparing hosts.
 
-Small, fixed-size cells have separate role labels, status text and indicator lights. Changing lines fade in place. Scrubbing and Reduce Motion use immediate updates. The Mac app has a native toolbar, a SwiftUI inspector, ⌘K for task selection and ⌥⌘I for activity.
+The overview uses compact cells (86 × 100 CSS pixels). Task view keeps the larger 142 × 164 cells. Hover or tap a cell to see the full name, role, state and latest activity. Use the popover to locate the agent, collapse or expand its branch, or open **查看详情**. Press Escape or tap the background to dismiss it. With the canvas focused, Enter opens the selected agent or group root.
+
+Each state has a distinct symbol. Only the three bars inside a running agent’s badge move. Changing lines fade in place. Scrubbing and Reduce Motion use immediate updates. The Mac app has a native toolbar, a SwiftUI inspector, ⌘K for task selection and ⌥⌘I for activity.
 
 ## Connect other devices
 
@@ -73,13 +75,13 @@ The Mac app uses an ad hoc signature and lacks Apple notarization. macOS may blo
 
 ## Canvas and playback
 
-On a phone or tablet, drag the background with one finger to pan, tap a hexagon to open its activity, or drag the timeline to scrub. Nodes stay at their original size. On narrow screens the activity panel overlays the canvas. Use the toolbar's **活动面板** button to close it.
+On a phone or tablet, drag the background with one finger to pan, tap a hexagon and choose **查看详情** to open its activity, or drag the timeline to scrub. Nodes stay at their original size. On narrow screens the activity panel overlays the canvas. Use the toolbar's **活动面板** button to close it.
 
 On macOS the native toolbar follows system appearance. The canvas theme is independent. The native inspector only polls while open.
 
 On wider screens, choose **瓷白** for porcelain hexagons or **夜色** for dark mode. The viewer respects reduced motion. Newly received messages travel along directed paths. Tool calls and local progress pulse at the source. Only the offline demo loops sample events.
 
-Use **暂停实时** to freeze and **跟随实时** to catch up. Play starts an event-ordered replay. Collapse a subtree with the minus sign at the bottom of a hexagon. Its external traffic rolls up to the visible ancestor. **定位 Agent** expands and centers a node by full path. Solid lines show ownership, dashed lines show other directions of communication.
+Use **暂停实时** to freeze and **跟随实时** to catch up. Play starts an event-ordered replay. In the task view, the minus sign on a parent also collapses its branch. Its external traffic rolls up to the visible ancestor. **定位 Agent** expands and centers a node by full path. Solid lines show ownership, dashed lines show other directions of communication.
 
 See the [developer workflow](docs/Agent-Workflow.md) for 15 roles, five workflows and four modes in Codex and Claude Code. Profiles do not launch agents automatically.
 
@@ -96,7 +98,7 @@ Keyboard shortcuts work when the canvas page has focus. Click an empty part of t
 
 - Select the project name in the upper left to switch tasks. Search by title, project or working directory. The current task stays selected as new ones appear.
 - Arrows point to recipients. Purple marks delegation, green marks child-to-parent traffic, and blue marks other messages. A count combines messages in one direction. Gold labels group recent tool calls.
-- Select a node or label, then open a record in the right panel. Use **定位到此刻** to jump to that event. **跟随实时** resumes the latest view.
+- Select a node and choose **查看详情**, then open a record in the activity panel. Use **定位到此刻** to jump to that event. **跟随实时** resumes the latest view.
 - The bottom strip follows event order. Replay speed ranges from 1× to 8×. Context percentages use the latest available token count and window size. They are estimates, not cost figures.
 
 ## Before connecting real sessions

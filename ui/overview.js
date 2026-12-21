@@ -3,7 +3,9 @@ let groups = new Map(),
   currentGroup = "",
   lastNotice = null;
 const overview = () => id.startsWith("@all:");
-const swatches = ["#148672", "#7762b4", "#287eaf", "#b6673a"];
+// Two fixed layouts. Never scale the canvas or its text to fit the window.
+const overviewRadius = 50;
+const swatches = ["#126f5e", "#69569f", "#216489", "#95512f"];
 const prettyPath = (p) =>
   overview()
     ? (groups.get(p.split("/")[0])?.letter || "") +
@@ -86,6 +88,7 @@ function swarmGraph() {
     representative: new Map(),
     edges: [],
     hive: false,
+    w: 0,
   };
 
   const boxes = [];
@@ -103,34 +106,40 @@ function swarmGraph() {
     g.latest = null;
     g.visible = !!cells.length;
     if (!cells.length) continue;
+    // Pack at a 113px pitch, leaving room for directed links.
+    for (const a of cells) {
+      a.x *= 0.6;
+      a.y *= 0.6;
+    }
     const bounds = (axis) => {
       const values = cells.map((n) => n[axis]);
       return Math.max(...values) - Math.min(...values);
     };
-    const w = Math.max(368, bounds("x") + 146),
-      h = bounds("y") + 168;
+    const w = Math.max(258, bounds("x") + 94),
+      h = bounds("y") + 105;
     boxes.push({ g, graph, cells, w, h });
   }
   const bandHeight = (idx) =>
     Math.max(0, ...boxes.slice(idx, idx + 2).map((b) => b.h));
-  const fullHeight = bandHeight(0) + 164 + bandHeight(2);
+  const fullHeight = bandHeight(0) + 89 + bandHeight(2);
   const shift =
     boxes.length > 2 && fullHeight < height - (macHost ? 195 : 235)
-      ? -(164 + bandHeight(2)) / 2
+      ? -(89 + bandHeight(2)) / 2
       : 0;
   let top = 0;
   for (let i = 0; i < boxes.length; i += 2) {
     const band = boxes.slice(i, i + 2);
     const h = Math.max(...band.map((b) => b.h));
-    const gap = 110;
+    const gap = 44;
     let x =
       -(band.reduce((sum, b) => sum + b.w, 0) + (band.length - 1) * gap) / 2;
+    out.w = Math.max(out.w, -2 * x);
     const y = i === 0 ? shift : top + h / 2;
-    top = y + h / 2 + 164;
+    top = y + h / 2 + 89;
     for (const { g, graph, cells, w } of band) {
       g.x = x + w / 2;
       g.y = y;
-      g.head = y - h / 2 - 55;
+      g.head = y - h / 2 - 36;
       g.root = cells.find((n) => n.path === g.key + "/root") || cells[0];
       g.count = cells.length;
       for (const a of cells) {
@@ -138,7 +147,7 @@ function swarmGraph() {
         a.y += g.y;
         a.packed = graph.hive;
         a.bandY = y;
-        a.bandH = graph.h;
+        a.bandH = graph.h * 0.6;
         out.visible.set(a.path, a);
       }
       for (const [k, v] of graph.representative) out.representative.set(k, v);
@@ -171,6 +180,7 @@ function selectGroup(key) {
   feed();
 }
 function activity(e) {
+  if (hiddenTool(e)) return name(e.src) + " · 调用工具";
   return name(e.src) + (e.dst ? " → " + name(e.dst) : " · " + e.kind);
 }
 function updateGroups(simulated) {
@@ -194,7 +204,7 @@ function updateGroups(simulated) {
   line.style.setProperty("--accent", g.color);
   line.querySelector("time").textContent = clock(e.time);
   line.querySelector("b").textContent = g.letter + " · " + activity(e);
-  line.querySelector(".cut").textContent = e.text || e.kind;
+  line.querySelector(".cut").textContent = hiddenTool(e) ? "已隐藏详情" : e.text || e.kind;
   if (!scrubbing) {
     reveal(line.querySelector("b"), 4);
     reveal(line.querySelector(".cut"), 4);
@@ -225,41 +235,36 @@ function paintGroups() {
       : ["#89deca", "#c6b4f9", "#8dcbf2", "#ffb890"][
           g.letter.charCodeAt(0) - 65
         ];
-    c.font = "600 17px -apple-system, BlinkMacSystemFont, sans-serif";
-    const text = shortLabel(c, g.row.title, 309);
+    c.font = "600 14px -apple-system, BlinkMacSystemFont, sans-serif";
+    const text = shortLabel(c, g.row.title, 190);
     const half = c.measureText(text).width / 2;
-    const cx = -half - 8;
-    hex(cx, -13, 15);
+    const cx = -half - 20;
+    hex(cx, -9, 12);
     c.fillStyle = g.color;
     c.fill();
     c.fillStyle = rack ? "#213f39" : "#e4f3ff";
-    c.fillText(text, 14, -7);
-    c.fillStyle = "#fff";
-    c.font = "bold 13px Georgia";
-    c.fillText(g.letter, cx, -9);
-    c.font = "500 12px -apple-system, BlinkMacSystemFont, sans-serif";
-    c.fillStyle = rack ? "#526860" : "#b8cee1";
-    const meta = shortLabel(c, source(g.row) + "   /   " + machine(g.row) +
-      "   /   " + g.count + " Agent" + (g.partial ? " · 节选" : ""), 321);
+    c.fillText(text, 1, -4);
     const app = appImages[g.row.runtime];
-    if (app?.naturalWidth) c.drawImage(app, -c.measureText(meta).width / 2 - 10, 3, 15, 15);
-    c.fillText(meta, 9, 15);
+    if (app?.naturalWidth) c.drawImage(app, half + 8, -19, 20, 20);
+    c.fillStyle = "#fff";
+    c.font = "bold 12px Georgia";
+    c.fillText(g.letter, cx, -5);
     if (g.latest) {
       c.fillStyle = accent;
       c.font = "500 12px -apple-system, BlinkMacSystemFont, sans-serif";
       const msg =
-        g.latest.text &&
+        !hiddenTool(g.latest) && g.latest.text &&
         g.latest.text !== "正文未同步" &&
         g.latest.kind !== g.latest.text
           ? " · " + g.latest.text
           : "";
-      const line = activity(g.latest) + msg;
-      const label = shortLabel(c, line, 351);
+      const line = g.count + (g.partial ? " 个 Agent（节选） · " : " 个 Agent · ") + activity(g.latest) + msg;
+      const label = shortLabel(c, line, 250);
       changingText("group:" + g.key, label, (s, off) =>
-        c.fillText(s, 0, 36 + off),
+        c.fillText(s, 0, 15 + off),
       );
     }
     c.restore();
-    hits.push({ x, y, w: 354, h: 76, group: g.key });
+    hits.push({ x, y, w: 254, h: 46, group: g.key });
   }
 }

@@ -19,7 +19,18 @@ footer{position:absolute;bottom:20px;left:22px;right:22px;height:69px;padding:0 
 @media(max-width:1080px){.stats{gap:9px}#task{max-width:210px}#legend,#source{display:none}#dock{width:270px}}@media(max-width:840px){.stats,.extra{display:none}header{padding:0 12px;gap:5px}#title{left:16px;max-width:90vw}#dock{top:136px;bottom:98px;right:10px;width:min(330px,95vw)}footer{left:10px;right:10px;bottom:10px;padding:0 10px;gap:6px}#task{max-width:36vw}.actions{left:10px;bottom:90px}strong{font-size:16px}}@media(max-width:540px){strong,.divider,#elapsed{display:none}#task{max-width:45vw}#title h1{font-size:16px}}
 /*CONSOLE_CSS*/
 </style>
-<main><canvas id="space"></canvas>
+<main><canvas id="space" tabindex="0" aria-label="Agent 画布。拖动平移，按回车查看已定位的 Agent。" aria-haspopup="dialog" aria-controls="agentTip"></canvas>
+<section id="agentTip" role="dialog" aria-labelledby="tipName" hidden>
+  <div class="tipHead"><span id="tipIcon"></span><b id="tipName"></b><span id="tipState"></span>
+    <button type="button" id="tipClose" aria-label="关闭提示" data-icon="M5 5l10 10M15 5 5 15"></button>
+  </div>
+  <div id="tipTask"></div><div id="tipMeta"></div><div id="tipEvent"></div>
+  <div class="tipActions">
+    <button type="button" id="tipLocate">定位</button>
+    <button type="button" id="tipFold">折叠</button>
+    <button type="button" id="tipInspect">查看详情</button>
+  </div>
+</section>
 <header><svg class="logo" viewBox="0 0 32 32"><path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg><strong>FlowScope</strong><span class="divider"></span><button class="row" id="task"><b id="projectName">选择对话</b><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><span class="space"></span><div class="stats" id="stats"></div><span class="divider"></span><span class="badge" id="status">连接中</span><div id="modes" role="group" aria-label="视图"><button id="swarm" title="在一张画布中查看多个对话">总览</button><button id="single" title="查看选中的对话">对话</button></div><button id="serverSettings" hidden type="button" title="服务器连接" aria-label="服务器连接"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="6" rx="2"/><rect x="2" y="11" width="16" height="6" rx="2"/><path d="M5 6h2m-2 8h2"/></svg></button><button id="finish" aria-label="拟物主题">拟物</button><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button><button id="toggle" title="活动面板" data-icon="M3 3h14v14H3z M12 3v14"></button></header>
 <div id="title"><div class="taskTitle"><span id="sourceIcon" hidden></span><h1 class="cut" id="heading"></h1><button id="renameTask" class="pencil" hidden aria-label="修改任务名称" title="修改任务名称" data-icon="M12.5 4.5l3 3M3 17l3.5-.5L17 6q1-1 0-2l-1-1q-1-1-2 0L3.5 13.5Z"></button></div><div class="mono"><span id="start"></span><span id="source">本地只读</span></div><div id="signals" aria-label="按状态定位可见 Agent"></div></div>
 <div id="chooser" class="panel" hidden><select id="machine" aria-label="执行设备" style="width:100%;margin-bottom:10px" hidden></select><select aria-label="会话来源" id="runtime" style="width:100%;margin-bottom:10px"><option value="all">全部来源</option><option value="codex">Codex</option><option value="claude">Claude Code</option></select><div class="row"><select id="project" style="max-width:62%"><option value="all">全部项目</option></select><label class="sub"><input type="checkbox" id="multi"> 仅多 Agent</label></div><input type="search" id="search" placeholder="搜索任务、项目、目录"><div id="tasks"></div></div>
@@ -71,6 +82,7 @@ function mountBoard(initialKey){
   /*CONSOLE_JS*/
   /*HIVE*/
   /*JOINS*/
+  /*TOOLTIP*/
   /*FLOW*/
 }
 /*WORKSPACE*/

@@ -58,10 +58,13 @@ $("tick").dispatchEvent(new Event("input"))
 $("tick").dispatchEvent(new Event("change"))
 check(cursor===1&&endIndex===2,"last change")
 // Fixed world units across replay, large sessions, panel toggles, and DPR.
-const fixed=()=>{
+const fixedScale=()=>{
  paint(motion)
  const matrix=ctx.getTransform()
  check(Math.abs(matrix.a*width/cv.width-1)<.0001&&Math.abs(matrix.d*height/cv.height-1)<.0001,"unexpected canvas scaling")
+}
+const fixed=()=>{
+ fixedScale()
  check(hits.some(h=>h.hex&&h.w===142&&h.h===164),"default cell size")
 }
 fixed()
@@ -79,34 +82,8 @@ toggle(false);fixed();toggle(true);fixed()
 seek(0);$("center").click();stepGlide(performance.now()+500);fixed()
 check(ox===width/2&&oy===height/2,"center")
 seek(null);fixed()
-const f=hits.find(h=>h.fold&&h.path==="/root/search_ui")
-const press={clientX:ox+f.x,clientY:oy+f.y,pointerId:1}
-drag=[press.clientX,press.clientY,dx,dy,1]
-cv.onpointerup(press);fixed()
-const moved=hits.find(h=>h.fold&&h.path===f.path)
-check(folded.has(f.path)&&Math.abs(ox+moved.x-press.clientX)<1&&Math.abs(oy+moved.y-press.clientY)<1,"stable fold")
-folded.clear()
-nodes=[nodes[0],...Array.from({length:100},(_,i)=>({...nodes[0],path:"/root/worker"+i}))]
-update();locate("/root/worker99");motion+=500;layoutTime+=500;stepGlide(performance.now()+500);fixed()
-check(hit({clientX:width/2,clientY:height/2}).path==="/root/worker99","locate at 100%")
-check(hits.filter(h=>h.hex).length<10,"offscreen cells culled")
-$("center").click();stepGlide(performance.now()+500);fixed()
-check(hit({clientX:width/2,clientY:height/2}).path==="/root","return to root")
-// The overview uses a single surface and a timeline shared by isolated task paths.
-localRead=liveFixture;window.demo=true;$("swarm").click()
-await new Promise(r=>setTimeout(r,30));paint(motion)
-check(overview()&&groups.size===2&&agents.size===12&&document.querySelectorAll("canvas").length===1,"single overview")
-check(edges.every(edge=>edge.a.cluster===edge.b.cluster),"no cross-task edges")
-check($("now").textContent.includes("模拟动态"),"live activity")
-const parts=[...groups.values()]
-check(parts.every(g=>g.visible&&g.root&&g.latest),"per-task activity")
-const firstRoot=parts[0].root
-selectGroup(parts[1].key)
-check(!!glideState,"camera movement")
-stepGlide(performance.now()+330)
-check(currentGroup===parts[1].key,"group navigation")
-homeView();stepGlide(performance.now()+330);paint(motion)
-const changing=agents.get(firstRoot.path);
+// Detailed status labels crossfade on the single-task canvas.
+const changing=agents.get("/root");
 const saved=changing.status;
 const labelKey=changing.path+"|16"
 check(textFrames.get(labelKey)?.value.startsWith(saved),"state text")
@@ -120,6 +97,77 @@ motion+=135;paint(motion)
 check(draws.some(([alpha,y])=>alpha>0&&alpha<1&&y>16),"incoming text fade")
 motion+=150;paint(motion);ctx.fillText=fill
 check(textFrames.get(labelKey)?.previous===null,"text settled")
+changing.status=saved
+const f=hits.find(h=>h.fold&&h.path==="/root/search_ui")
+const press={clientX:ox+f.x,clientY:oy+f.y,pointerId:1}
+drag=[press.clientX,press.clientY,dx,dy,1]
+cv.onpointerup(press);fixed()
+const moved=hits.find(h=>h.fold&&h.path===f.path)
+check(folded.has(f.path)&&Math.abs(ox+moved.x-press.clientX)<1&&Math.abs(oy+moved.y-press.clientY)<1,"stable fold")
+folded.clear()
+nodes=[nodes[0],...Array.from({length:100},(_,i)=>({...nodes[0],path:"/root/worker"+i}))]
+update();locate("/root/worker99");motion+=500;layoutTime+=500;stepGlide(performance.now()+500);fixed()
+check(hit({clientX:width/2,clientY:height/2}).path==="/root/worker99","locate at 100%")
+check(hits.filter(h=>h.hex).length<10,"offscreen cells culled")
+$("center").click();stepGlide(performance.now()+500);fixed()
+check(hit({clientX:width/2,clientY:height/2}).path==="/root","return to root")
+// The running glyph uses replay time. Other shapes must remain static.
+const glyph=(status,time,compact)=>{
+ ctx.save();ctx.setTransform(1,0,0,1,50,80);ctx.clearRect(-40,-80,80,80);
+ drawStatus(status,time,compact);ctx.restore()
+ return ctx.getImageData(20,0,60,80).data.join(",")
+}
+for(const compact of [false,true]){
+ const shapes=new Set()
+ for(const state of ["运行中","完成","失败","中断","静默","待同步"]){
+   const a=glyph(state,0,compact),b=glyph(state,450,compact)
+   check((a!==b)===(state==="运行中"),"state motion: "+state)
+   shapes.add(a)
+ }
+ check(shapes.size===6,"distinct status icons")
+}
+const taskCell=hits.find(h=>h.hex)
+// The overview uses a single surface and a timeline shared by isolated task paths.
+localRead=liveFixture;window.demo=true;$("swarm").click()
+await new Promise(r=>setTimeout(r,30));paint(motion)
+check(overview()&&groups.size===2&&agents.size===12&&document.querySelectorAll("canvas").length===1,"single overview")
+check(edges.every(edge=>edge.a.cluster===edge.b.cluster),"no cross-task edges")
+check($("now").textContent.includes("模拟动态"),"live activity")
+const parts=[...groups.values()]
+check(parts.every(g=>g.visible&&g.root&&g.latest),"per-task activity")
+fixedScale()
+const compact=hits.filter(h=>h.hex)
+check(compact.length>0&&compact.every(h=>h.w>0&&h.h>0&&h.w<taskCell.w&&h.h<taskCell.h),"compact overview cells")
+const activeRoot=parts[0].root.path
+tips.show(activeRoot)
+check(!$("tipFold").hidden,"fold control visible")
+$("tipFold").click();paint(motion)
+check($("agentTip").hidden && folded.has(activeRoot),"popover collapse")
+tips.show(activeRoot)
+check($("tipFold").textContent==="展开","popover expand action")
+$("tipFold").click()
+check(!folded.has(activeRoot),"popover expand")
+layoutTime+=350;paint(motion)
+tips.show(activeRoot);$("tipLocate").click()
+stepGlide(performance.now()+300)
+check(focusId===activeRoot && $("agentTip").hidden,"popover locate")
+homeView();stepGlide(performance.now()+300);paint(motion)
+tips.show(activeRoot)
+const origin=[ox,oy]
+wheel({deltaX:28,deltaY:-18})
+check($("agentTip").hidden && ox===origin[0]-28&&oy===origin[1]+18,"overview pan")
+wheel({deltaY:-100,ctrlKey:true})
+wheel({deltaY:100,metaKey:true})
+fixedScale()
+check(ox===origin[0]-28&&oy===origin[1]+18,"overview pinch ignored")
+const sizes=new Map(compact.map(h=>[h.path,h]))
+const remaining=hits.filter(h=>h.hex&&sizes.has(h.path))
+check(remaining.length>0&&remaining.every(h=>h.w===sizes.get(h.path).w&&h.h===sizes.get(h.path).h),"fixed overview cell size")
+selectGroup(parts[1].key)
+check(!!glideState,"camera movement")
+stepGlide(performance.now()+330)
+check(currentGroup===parts[1].key,"group navigation")
+homeView();stepGlide(performance.now()+330);paint(motion)
 seek(0);paint(motion)
 check(groups.size===2&&[...groups.values()].filter(g=>g.latest).length<2,"no future events")
 seek(null);$("single").click();await new Promise(r=>setTimeout(r,30))
@@ -142,4 +190,4 @@ if __name__ == '__main__':
             '--dump-dom', page.as_uri()+"#task"], timeout=45)
         if b'<title>PASS</title>' not in result:
             raise SystemExit(result.split(b'<title>')[-1].split(b'</title>')[0][:150])
-        print('Canvas motion, freeze, resume, replay, focus, fixed-size pan, 101 nodes, overview isolation, text fade and night theme passed')
+        print('Canvas motion, freeze, resume, replay, focus, fixed-size pan, 101 nodes, compact overview, text fade and night theme passed')

@@ -102,16 +102,6 @@ export const ANIM_SPEED = {
 /** Distance from bottom (px) before a scroll container is considered "at bottom" */
 export const AUTO_SCROLL_THRESHOLD = 60
 
-// ─── Camera / interaction constants ─────────────────────────────────────────
-
-export const CAMERA = {
-  zoomStepDown: 0.92,
-  zoomStepUp: 1.08,
-  minZoom: 0.2,
-  maxZoom: 4,
-  velocityScale: 0.016,
-} as const
-
 // ─── Force simulation config ────────────────────────────────────────────────
 
 export const FORCE = {

@@ -157,18 +157,19 @@ function locate(path) {
   if (agents.has(path)) glide(() => centerOn(path));
 }
 function route(a, b) {
+  const inset = overview() ? 43 : 71, far = overview() ? 135 : 224;
   if (a.packed || graph.hive) {
     const dx = b.px - a.px,
       dy = b.py - a.py,
       len = Math.hypot(dx, dy) || 1;
     const nx = dx / len,
       ny = dy / len,
-      offset = len > 224 ? 17 : 10;
-    const x = a.px + nx * 71 - ny * offset,
-      y = a.py + ny * 71 + nx * offset;
-    const u = b.px - nx * 71 - ny * offset,
-      v = b.py - ny * 71 + nx * offset;
-    const bend = len > 224 ? Math.min(185, len * 0.36) : 0;
+      offset = len > far ? 15 : overview() ? 6 : 10;
+    const x = a.px + nx * inset - ny * offset,
+      y = a.py + ny * inset + nx * offset;
+    const u = b.px - nx * inset - ny * offset,
+      v = b.py - ny * inset + nx * offset;
+    const bend = len > far ? Math.min(185, len * 0.36) : 0;
     return [
       x,
       y,
@@ -183,17 +184,17 @@ function route(a, b) {
   const sign = Math.sign(b.px - a.px);
   if (!sign) {
     const side = a.py < b.py ? 1 : -1,
-      x = a.px + side * 71;
+      x = a.px + side * inset;
     return [x, a.py, x + side * 64, a.py, x + side * 64, b.py, x, b.py];
   }
-  const x = a.px + sign * 71,
-    u = b.px - sign * 71,
+  const x = a.px + sign * inset,
+    u = b.px - sign * inset,
     y = a.py + sign * 10,
     v = b.py + sign * 10;
   if (Math.abs(a.depth - b.depth) > 1) {
-    const lane = (a.bandY || 0) - sign * ((a.bandH || graph.h) / 2 - 28),
-      l = x + sign * 58,
-      r = u - sign * 58;
+    const lane = (a.bandY || 0) - sign * ((a.bandH || graph.h) / 2 - (overview() ? 17 : 28)),
+      l = x + sign * (overview() ? 32 : 58),
+      r = u - sign * (overview() ? 32 : 58);
     return [
       x,
       y,
@@ -273,31 +274,32 @@ function porcelain(col, root, density) {
     shellCache.clear();
     lastDensity = d;
   }
-  const key = col + root + rack;
+  const radius = overview() ? overviewRadius : 82;
+  const key = col + root + rack + radius;
   let pic = shellCache.get(key);
   if (pic) return pic;
   pic = document.createElement("canvas");
-  pic.width = 184 * d;
-  pic.height = 212 * d;
+  pic.width = (radius + 10) * 2 * d;
+  pic.height = (radius + 24) * 2 * d;
   const c = pic.getContext("2d");
-  c.setTransform(d, 0, 0, d, 92 * d, 106 * d);
+  c.setTransform(d, 0, 0, d, pic.width / 2, pic.height / 2);
   c.shadowColor = rack ? "#44371c42" : "#0009";
   c.shadowBlur = 8 * d;
   c.shadowOffsetY = 5 * d;
-  hex(0, 3, 82, c);
+  hex(0, overview() ? 2 : 3, radius, c);
   c.fillStyle = rack ? "#ccc6b6" : "#081021";
   c.fill();
   c.shadowColor = "transparent";
   const g = c.createLinearGradient(-32, -68, 32, 80);
   g.addColorStop(0, rack ? "#fffefa" : "#2b405d");
   g.addColorStop(1, rack ? "#eeeade" : "#142239");
-  hex(0, 0, 82, c);
+  hex(0, 0, radius, c);
   c.fillStyle = g;
   c.fill();
   c.lineWidth = 1.6;
   c.strokeStyle = rack ? "white" : "#627697";
   c.stroke();
-  hex(0, 0, 76, c);
+  hex(0, 0, radius - (overview() ? 4 : 6), c);
   c.fillStyle = col + (root ? "1f" : "09");
   c.fill();
   c.strokeStyle = col + (root ? "b8" : "70");
@@ -381,15 +383,77 @@ function changingText(key, value, draw) {
   }
   ctx.globalAlpha = alpha;
 }
+// Inset status icons stay legible without colour. Only the running glyph
+// moves, driven by the same clock as the replay (no per-agent timers).
+const badgeColors = new Map([
+  ["运行中", ["#239279", "#0c745f"]], ["完成", ["#3d8fbe", "#246c9d"]],
+  ["失败", ["#dd5475", "#bd3353"]], ["中断", ["#b67735", "#9c4d25"]],
+  ["静默", ["#778194", "#5b687d"]], ["待同步", ["#aa7843", "#875525"]],
+]);
+function drawStatus(status, t, compact) {
+  const r = compact ? 9 : 13, c = ctx;
+  const colors = badgeColors.get(status) || badgeColors.get("静默");
+  c.save();
+  c.translate(0, compact ? -25 : -50);
+  const rim = c.createLinearGradient(0, -r, 0, r);
+  rim.addColorStop(0, rack ? "#233c3840" : "#060e21ad");
+  rim.addColorStop(1, rack ? "#fffffffa" : "#ffffff55");
+  dot(0, 0, r + 1.6, rim);
+  const fill = c.createLinearGradient(0, -r, 0, r);
+  fill.addColorStop(0, colors[0]);
+  fill.addColorStop(1, colors[1]);
+  dot(0, 0, r, fill);
+  c.lineCap = c.lineJoin = "round";
+  c.lineWidth = compact ? 1.8 : 2.4;
+  c.strokeStyle = "#fff";
+  c.beginPath();
+  const move = (x, y) => c.moveTo(x * r, y * r);
+  const line = (x, y) => c.lineTo(x * r, y * r);
+  switch (status) {
+    case "运行中":
+      for (let i = 0; i < 3; i++) {
+        const x = (i - 1) * 0.39;
+        const wave = reduced.matches ? 0 : 0.11 * Math.sin(t * Math.PI / 900 + i * 2.1);
+        const h = [0.24, 0.45, 0.30][i] + wave;
+        move(x, -h);
+        line(x, h);
+      }
+      break;
+    case "完成":
+      move(-0.46, 0); line(-0.11, 0.33); line(0.49, -0.32);
+      break;
+    case "失败":
+      move(-0.34, -0.34); line(0.34, 0.34);
+      move(-0.34, 0.34); line(0.34, -0.34);
+      break;
+    case "中断":
+      move(-0.21, -0.32); line(-0.21, 0.32);
+      move(0.21, -0.32); line(0.21, 0.32);
+      break;
+    case "待同步":
+      c.lineWidth = compact ? 1.35 : 1.8;
+      c.arc(0, 0, r * 0.58, 0, Math.PI * 2);
+      move(0, -0.32); line(0, 0); line(0.22, 0.13);
+      break;
+    default:
+      for (const x of [-0.42, 0, 0.42]) dot(x * r, 0, r * 0.115, "#fff");
+      c.beginPath();
+  }
+  c.stroke();
+  c.restore();
+}
+function hiddenTool(event) {
+  return event?.kind === "工具" && event.text === "工具调用 · 已隐藏详情";
+}
 function drawCell(a, t, hot) {
-  const col = [mint, purple, cyan, gold][a.depth % 4],
-    light = stateColors[a.status] || "#889293";
+  const col = [mint, purple, cyan, gold][a.depth % 4];
   const c = ctx,
     x = a.px,
     y = a.py;
   const main = rack ? "#1e3831" : "#eef6ff",
     sub = rack ? "#486158" : "#bad0e7";
   c.save();
+  const compact = overview(), radius = compact ? overviewRadius : 82;
   const density = cv.width / width;
   const align = (v, o) => Math.round((o + v) * density) / density - o;
   c.translate(align(x, ox), align(y, oy));
@@ -399,48 +463,36 @@ function drawCell(a, t, hot) {
     focusId === a.path ||
     (selected && [selected.src, selected.dst].includes(a.path))
   ) {
-    hex(0, 0, 87);
+    hex(0, 0, radius + (compact ? 3 : 5));
     c.fillStyle = col + "22";
     c.fill();
     c.strokeStyle = col;
     c.lineWidth = 2;
     c.stroke();
   }
-  c.drawImage(porcelain(col, !a.depth, density), -92, -106, 184, 212);
+  const w = radius + 10, h = radius + 24;
+  c.drawImage(porcelain(col, !a.depth, density), -w, -h, w * 2, h * 2);
   c.textAlign = "center";
   function label(str, y, size, weight, ink, max) {
     c.font =
       weight + " " + size + "px -apple-system,BlinkMacSystemFont,sans-serif";
     c.fillStyle = ink;
     const text = shortLabel(c, str, max);
-    if (y === 16 || y === 36 || y === -23) {
+    if (compact || y === 16 || y === 36 || y === -23) {
       changingText(a.path + "|" + y, text, (line, off) =>
         c.fillText(line, 0, y + off),
       );
     } else c.fillText(text, 0, y);
   }
-  if (a.status === "运行中" && !reduced.matches) {
-    const phase = (t / 1650 + a.depth * 0.2) % 1;
-    c.globalAlpha = 1 - phase;
-    dot(0, -48, 12 + phase * 10, light + "70");
-    c.globalAlpha = 1;
+  drawStatus(a.status, t, compact);
+  if (compact) {
+    label(name(a.path), 2, 13, 650, main, 74);
+    label(a.status + (a.hidden ? " +" + a.hidden : ""), 19, 11, 550,
+      rack && a.status === "失败" ? "#b33b54" : sub, 69);
+    c.restore();
+    hits.push({ x, y, w: 86, h: radius * 2, path: a.path, hex: true });
+    return;
   }
-  jewel(0, -48, 10.5, light);
-  c.lineWidth = 2;
-  c.strokeStyle = "#fff";
-  c.beginPath();
-  if (a.status === "完成") {
-    c.moveTo(-4, -48);
-    c.lineTo(-1, -45);
-    c.lineTo(5, -51);
-  }
-  if (a.status === "失败" || a.status === "中断") {
-    c.moveTo(-3, -51);
-    c.lineTo(3, -45);
-    c.moveTo(-3, -45);
-    c.lineTo(3, -51);
-  }
-  c.stroke();
   label(
     roleOf(a),
     -23,
@@ -451,20 +503,22 @@ function drawCell(a, t, hot) {
   );
   label(name(a.path), -3, 16, 700, main, 121);
   const pct = a.usage?.limit
-    ? " · " +
+    ? " · 上下文 " +
       Math.min(100, Math.round((a.usage.context / a.usage.limit) * 100)) +
       "%"
     : "";
   label(
     a.status + pct,
     16,
-    13,
+    pct ? 12 : 13,
     600,
     rack && a.status === "失败" ? "#b33b54" : sub,
     116,
   );
   const tool = showTools && a.tool;
-  const info = tool ? tool.text : a.model || "";
+  const info = tool
+    ? hiddenTool(tool) ? "工具调用 " + a.calls + " 次" : tool.text
+    : a.model || "";
   label(info, 36, 12, 500, sub, 99);
   if (a.children.length || a.hidden) {
     dot(0, 58, 11.5, rack ? "#fffefa" : "#101d31");
@@ -506,7 +560,8 @@ function paint(t) {
   if (overview()) paintGroups();
   const hot = new Set();
   for (const { a, b, e, tree, count } of edges) {
-    if (Math.hypot(b.px - a.px, b.py - a.py) < 142) continue;
+    const distance = Math.hypot(b.px - a.px, b.py - a.py);
+    if (distance < (overview() ? 86 : 142)) continue;
     if (a.packed || graph.hive || Math.abs(a.depth - b.depth) <= 1) {
       const pad = graph.hive || a.packed ? 210 : 170;
       if (
@@ -531,24 +586,31 @@ function paint(t) {
     c.stroke();
     c.setLineDash([]);
     if (e) {
-      const [x, y] = point(p, 0.64),
-        [u, v] = point(p, 0.63);
+      const tight = overview() && distance < 150;
+      const arrow = tight ? 0.56 : 0.76;
+      const [x, y] = point(p, arrow),
+        [u, v] = point(p, arrow - 0.01);
       c.save();
       c.translate(x, y);
       c.rotate(Math.atan2(y - v, x - u));
       c.beginPath();
-      c.moveTo(-5, -5);
+      const head = tight ? 3.5 : 5;
+      c.moveTo(-head, -head);
       c.lineTo(2, 0);
-      c.lineTo(-5, 5);
+      c.lineTo(-head, head);
       c.stroke();
       c.restore();
-      const [mx, my] = point(p, 0.38);
-      if (count > 1) {
-        dot(mx, my, 10, rack ? "#fffcf5" : "#162132");
+      const [mx, my] = point(p, tight ? 0.5 : 0.30);
+      if (count > 1 && !tight) {
+        c.globalAlpha = focusId && !lit ? 0.28 : 1;
+        dot(mx, my, count < 100 ? 9 : 11.5, rack ? "#fffcf5" : "#162132");
+        c.strokeStyle = col + "55";
+        c.lineWidth = 1;
+        c.stroke();
         c.textAlign = "center";
-        c.font = "600 11px sans-serif";
-        c.fillStyle = col;
-        c.fillText(count, mx, my + 4);
+        c.font = "600 11px -apple-system,sans-serif";
+        c.fillStyle = rack ? "#37554e" : "#e7f4ff";
+        c.fillText(count > 99 ? "99+" : count, mx, my + 3.7);
         c.textAlign = "left";
       }
       hits.push({ x: mx, y: my, w: 25, h: 25, e });
@@ -578,7 +640,7 @@ function paint(t) {
       c.lineWidth = 3;
       c.strokeStyle = col;
       c.beginPath();
-      hex(b.px, b.py, 85 + k * 17);
+      hex(b.px, b.py, overview() ? overviewRadius + 2 + k * 10 : 85 + k * 17);
       c.stroke();
       c.globalAlpha = 1;
     }
@@ -591,4 +653,5 @@ function paint(t) {
       continue;
     drawCell(a, t, hot.has(a.path));
   }
+  tips.place();
 }

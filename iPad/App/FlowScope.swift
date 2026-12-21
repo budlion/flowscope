@@ -130,7 +130,7 @@ private struct Home: View {
                 .onChange(of: value.wrappedValue) { error = false }
                 .padding(.horizontal, 14).frame(minHeight: 48)
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
-                .overlay { RoundedRectangle(cornerRadius: 14).stroke(focus == input ? .accentColor : .clear) }
+                .overlay { RoundedRectangle(cornerRadius: 14).stroke(focus == input ? Color.accentColor : Color.clear) }
                 .accessibilityLabel(title)
         }
     }

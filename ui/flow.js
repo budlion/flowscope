@@ -133,12 +133,14 @@ $("single").onclick = () => {
 $("dock").hidden = small();
 // All world coordinates are CSS pixels. Only the backing store uses device pixels.
 function centerOn(path) {
+  tips.close();
   anchorPath = path;
   dx = dy = 0;
   camera();
   invalidate();
 }
 function panTo(x, y) {
+  tips.close();
   ox += x - dx;
   oy += y - dy;
   dx = x;
@@ -157,7 +159,9 @@ function camera() {
     (Math.abs(root.x) + 100 > w / 2 || Math.abs(root.y) + 200 > height / 2)
       ? root
       : null);
-  ox = w / 2 + dx - (anchor?.x ?? 0);
+  // A short screen may need vertical panning even when both columns fit.
+  const fitsAcross = overview() && !anchorPath && graph?.w <= w - 24;
+  ox = w / 2 + dx - (fitsAcross ? 0 : anchor?.x ?? 0);
   oy =
     height / 2 +
     dy -
@@ -208,6 +212,7 @@ function stepGlide(ts) {
 }
 let pixelRatio = 1;
 function resize() {
+  tips.close();
   glideState = null;
   width = board.clientWidth;
   height = board.clientHeight;
@@ -226,7 +231,8 @@ function resize() {
   if (surface.height !== Math.round(height * d))
     surface.height = Math.round(height * d);
   invalidate();
-  camera();
+  if (overview() && graph) layout();
+  else camera();
   timeline();
 }
 function toggle(v) {
@@ -911,6 +917,7 @@ function update() {
         ? "暂无会话，按 ⌘K 选择对话"
         : "暂无会话，点击左上角选择对话";
   layout();
+  tips.refresh();
   stateSummary();
   if (overview()) updateGroups();
   $("stats").innerHTML = [
@@ -1029,6 +1036,7 @@ if (window !== parent || macHost || /FlowScope(Pad|Phone)/.test(navigator.userAg
 
 $("center").onclick = () => homeView();
 const cv = $("space");
+const tips = installTips(cv);
 cv.onwheel = (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey || drag) return;
@@ -1036,7 +1044,6 @@ cv.onwheel = (e) => {
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1;
   if (e.shiftKey && !e.deltaX) panTo(dx - e.deltaY * unit, dy);
   else panTo(dx - e.deltaX * unit, dy - e.deltaY * unit);
-  hover = "";
 };
 for (const gesture of ["gesturestart", "gesturechange"])
   cv.addEventListener(gesture, (e) => e.preventDefault(), { passive: false });
@@ -1053,7 +1060,7 @@ const hit = (event) => {
       (!h.hex ||
         Math.abs(e.clientX - ox - h.x) / Math.sqrt(3) +
           Math.abs(e.clientY - oy - h.y) <=
-          82),
+          h.h / 2),
   );
 };
 cv.onpointerdown = (e) => {
@@ -1077,19 +1084,10 @@ cv.onpointermove = (e) => {
     }
     return;
   }
-  let h = hit(e);
-  hover = h?.path || "";
+  if (e.pointerType === "touch") return;
+  const h = hit(e);
   cv.style.cursor = h ? "pointer" : "grab";
-  cv.title = h?.path
-    ? prettyPath(h.path) +
-      " · " +
-      roleOf(agents.get(h.path)) +
-      " · " +
-      (agents.get(h.path)?.status || "") +
-      " · " +
-      (agents.get(h.path)?.model || "") +
-      " · 百分比为最近一次上下文占用估计"
-    : h?.e?.text || "";
+  tips.preview(h?.hex ? h.path : "");
 };
 cv.onpointercancel = (e) => {
   if (e.pointerId === drag?.[4]) {
@@ -1097,6 +1095,19 @@ cv.onpointercancel = (e) => {
     cv.style.cursor = "grab";
   }
 };
+function foldBranch(path) {
+  const branch = agents.get(path);
+  if (!branch) return;
+  if (folded.has(path)) folded.delete(path);
+  else folded.add(path);
+  focusId = "";
+  selected = null;
+  // Keep the branch under the pointer while its children relayout.
+  const x = ox + branch.px, y = oy + branch.py;
+  centerOn(path);
+  panTo(x - ox - branch.x, y - oy - branch.y);
+  update();
+}
 cv.onpointerup = (e) => {
   if (!drag || e.pointerId !== drag[4]) return;
   drag = null;
@@ -1109,19 +1120,8 @@ cv.onpointerup = (e) => {
   }
   if (overview() && h?.path)
     currentGroup = agents.get(h.path)?.cluster || currentGroup;
-  if (h?.fold && agents.has(h.path)) {
-    if (folded.has(h.path)) folded.delete(h.path);
-    else folded.add(h.path);
-    focusId = "";
-    // Keep the branch under the pointer while its children relayout.
-    const branch = agents.get(h.path);
-    const x = ox + branch.px,
-      y = oy + branch.py;
-    centerOn(h.path);
-    panTo(x - ox - branch.x, y - oy - branch.y);
-    update();
-    return;
-  }
+  if (h?.fold && agents.has(h.path)) return foldBranch(h.path);
+  if (h?.hex) return tips.show(h.path);
   selected = h?.e || null;
   focusId = h?.path === focusId ? "" : h?.path || "";
   if (h) {
@@ -1143,6 +1143,9 @@ cv.onpointerup = (e) => {
 };
 on(window, "keydown", (e) => {
   if (e.key === "Escape" && !scope.querySelector("dialog[open]")) {
+    const hadTip = !$("agentTip").hidden;
+    tips.close();
+    if (hadTip) return;
     $("chooser").hidden = true;
     focusId = "";
     selected = null;

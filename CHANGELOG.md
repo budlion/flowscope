@@ -2,6 +2,9 @@
 
 ## 2.5.0
 
+- Use compact overview cells, larger runtime icons and six distinct status symbols. Only the running badge animates. The canvas pans at a fixed size.
+- Hover or tap a node to inspect its activity, center it, or collapse and expand a branch.
+
 - Link a host and port across Apple devices through a user-selected iCloud Drive file. Credentials stay separate.
 - Show Codex and Claude icons, function-based agent names and in-app join alerts with live navigation.
 - Add opt-in `--summaries` to share local action and topic labels without verbatim text, commands or tool output.

@@ -838,8 +838,8 @@ header #swarm {
   #chooser { bottom:6px }
 }
 
-#tasks b img, #sourceIcon img { width:18px; height:18px; vertical-align:-4px; margin-right:7px }
-#sourceIcon img { width:22px; height:22px; margin-right:3px }
+#tasks b img, #sourceIcon img { width:21px; height:21px; vertical-align:-5px; margin-right:7px }
+#sourceIcon img { width:26px; height:26px; margin-right:3px }
 #sourceIcon { flex:none }
 
 .joinBanner {
@@ -916,8 +916,68 @@ header #swarm {
   white-space: nowrap;
 }
 
+#space:focus-visible { outline:2px solid var(--mint); outline-offset:-2px }
+#agentTip {
+  position:absolute;
+  z-index:6;
+  width:min(286px, calc(100% - 20px));
+  max-height:calc(100% - 24px);
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:11px 14px 13px;
+  color:#f1f6ff;
+  background:#18263aee;
+  border:1px solid #ffffff29;
+  box-shadow:0 12px 36px #071e3840, 0 2px 6px #0a173524;
+  border-radius:20px;
+  font:13px/1.45 -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow-wrap:anywhere;
+  -webkit-backdrop-filter:blur(24px) saturate(1.45);
+  backdrop-filter:blur(24px) saturate(1.45);
+}
+.rack #agentTip {
+  background:linear-gradient(130deg,#fffffff7,#fafbf4ed);
+  color:#183c33;
+  border-color:white;
+  box-shadow:0 12px 32px #18372a21,0 1px 4px #263e3130,inset 0 -1px 1px #dfdfd9;
+}
+.tipHead, .tipActions { display:flex; align-items:center; gap:7px }
+.tipHead { min-height:28px }
+#tipIcon, #tipIcon img { display:block; width:23px; height:23px }
+#tipName { font:650 16px/1.3 -apple-system, BlinkMacSystemFont, sans-serif }
+#tipState { flex:none; display:flex; align-items:center; gap:5px; font-size:12px; margin-left:auto }
+#tipState::before {
+  content:""; width:8px; height:8px; border-radius:50%;
+  background:var(--state); box-shadow:inset 0 1px 2px #ffffff66,0 0 0 3px color-mix(in srgb,var(--state) 14%, transparent);
+}
+#tipClose { margin-right:-6px; padding:0; width:30px; height:30px; flex:none; border-radius:50%; display:grid; place-items:center }
+#tipClose svg { width:16px; height:16px }
+#tipMeta { font-size:12px; color:var(--fade); margin-top:3px }
+#tipTask { font-weight:550; margin-top:5px }
+#tipEvent { text-wrap:pretty; margin-top:7px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
+#tipEvent:empty { display:none }
+.tipActions { margin-top:12px }
+#agentTip .tipActions button { min-height:34px; padding:0 9px; flex:1; background:#8e9fba26; color:inherit; border-radius:12px; font-weight:550; white-space:nowrap }
+#agentTip .tipActions #tipInspect { background:linear-gradient(#187c6b,#117361); color:white; flex:1.55 }
+#agentTip .tipActions button:hover { filter:brightness(1.12); box-shadow:inset 0 0 0 1px #528d8455 }
+@media (pointer:coarse) {
+  #agentTip .tipActions button, #tipClose { min-height:44px }
+  #tipClose { width:40px }
+}
+
 </style>
-<main><canvas id="space"></canvas>
+<main><canvas id="space" tabindex="0" aria-label="Agent 画布。拖动平移，按回车查看已定位的 Agent。" aria-haspopup="dialog" aria-controls="agentTip"></canvas>
+<section id="agentTip" role="dialog" aria-labelledby="tipName" hidden>
+  <div class="tipHead"><span id="tipIcon"></span><b id="tipName"></b><span id="tipState"></span>
+    <button type="button" id="tipClose" aria-label="关闭提示" data-icon="M5 5l10 10M15 5 5 15"></button>
+  </div>
+  <div id="tipTask"></div><div id="tipMeta"></div><div id="tipEvent"></div>
+  <div class="tipActions">
+    <button type="button" id="tipLocate">定位</button>
+    <button type="button" id="tipFold">折叠</button>
+    <button type="button" id="tipInspect">查看详情</button>
+  </div>
+</section>
 <header><svg class="logo" viewBox="0 0 32 32"><path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg><strong>FlowScope</strong><span class="divider"></span><button class="row" id="task"><b id="projectName">选择对话</b><svg viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button><span class="space"></span><div class="stats" id="stats"></div><span class="divider"></span><span class="badge" id="status">连接中</span><div id="modes" role="group" aria-label="视图"><button id="swarm" title="在一张画布中查看多个对话">总览</button><button id="single" title="查看选中的对话">对话</button></div><button id="serverSettings" hidden type="button" title="服务器连接" aria-label="服务器连接"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="6" rx="2"/><rect x="2" y="11" width="16" height="6" rx="2"/><path d="M5 6h2m-2 8h2"/></svg></button><button id="finish" aria-label="拟物主题">拟物</button><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button><button id="toggle" title="活动面板" data-icon="M3 3h14v14H3z M12 3v14"></button></header>
 <div id="title"><div class="taskTitle"><span id="sourceIcon" hidden></span><h1 class="cut" id="heading"></h1><button id="renameTask" class="pencil" hidden aria-label="修改任务名称" title="修改任务名称" data-icon="M12.5 4.5l3 3M3 17l3.5-.5L17 6q1-1 0-2l-1-1q-1-1-2 0L3.5 13.5Z"></button></div><div class="mono"><span id="start"></span><span id="source">本地只读</span></div><div id="signals" aria-label="按状态定位可见 Agent"></div></div>
 <div id="chooser" class="panel" hidden><select id="machine" aria-label="执行设备" style="width:100%;margin-bottom:10px" hidden></select><select aria-label="会话来源" id="runtime" style="width:100%;margin-bottom:10px"><option value="all">全部来源</option><option value="codex">Codex</option><option value="claude">Claude Code</option></select><div class="row"><select id="project" style="max-width:62%"><option value="all">全部项目</option></select><label class="sub"><input type="checkbox" id="multi"> 仅多 Agent</label></div><input type="search" id="search" placeholder="搜索任务、项目、目录"><div id="tasks"></div></div>
@@ -1049,8 +1109,8 @@ function emptyContextBreakdown() {
 };
 mods["canvas-constants"]=(exports,require)=>{"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PERF_STRESS_MULTIPLIER = exports.PERF_OVERLAY_ENABLED = exports.PARTICLE_DRAW = exports.COMPLETE_FX = exports.SPAWN_FX = exports.BUBBLE_DRAW = exports.COST_PANEL = exports.COST_DRAW = exports.TOOL_DRAW = exports.STATS_OVERLAY = exports.CONTEXT_RING = exports.CONTEXT_BAR = exports.AGENT_DRAW = exports.COST_RATE = exports.TOOL_MAX_CARD_W = exports.DISC_BOUNDS_HALF_H = exports.DISC_BOUNDS_HALF_W = exports.DISC_LINE_H = exports.DISC_HEADER_H = exports.DISC_PADDING = exports.DISC_MAX_W = exports.DISC_MIN_W = exports.DISC_LABEL_CHAR_W = exports.DISC_CHAR_W = exports.TOOL_SLOT = exports.FORCE = exports.CAMERA = exports.AUTO_SCROLL_THRESHOLD = exports.ANIM_SPEED = exports.BUBBLE_VISIBLE_S = exports.DISCOVERY_LERP_SPEED = exports.DISCOVERY_HOLD_S = exports.TOOL_MAX_RUNNING_S = exports.TOOL_MIN_DISPLAY_S = exports.TOOL_CARD_H = exports.TOOL_CARD_W = exports.BUBBLE_MAX_LINES = exports.BUBBLE_GAP = exports.BUBBLE_MAX_W = exports.BUBBLE_FADE_OUT = exports.BUBBLE_FADE_IN = exports.BUBBLE_HOLD = exports.MOCK_END_BUFFER_S = exports.SOUND_PREF_KEY = exports.TOOL_DEDUP_WINDOW_S = exports.AGENT_SPAWN_DISTANCE = exports.MIN_VISIBLE_OPACITY = exports.FALLBACK_CONTEXT_SIZE = exports.DEFAULT_CONTEXT_SIZE = exports.MODEL_FAMILY_CONTEXT = void 0;
-exports.HIT_DETECTION = exports.PERF_OVERLAY = void 0;
+exports.PERF_OVERLAY = exports.PERF_STRESS_MULTIPLIER = exports.PERF_OVERLAY_ENABLED = exports.PARTICLE_DRAW = exports.COMPLETE_FX = exports.SPAWN_FX = exports.BUBBLE_DRAW = exports.COST_PANEL = exports.COST_DRAW = exports.TOOL_DRAW = exports.STATS_OVERLAY = exports.CONTEXT_RING = exports.CONTEXT_BAR = exports.AGENT_DRAW = exports.COST_RATE = exports.TOOL_MAX_CARD_W = exports.DISC_BOUNDS_HALF_H = exports.DISC_BOUNDS_HALF_W = exports.DISC_LINE_H = exports.DISC_HEADER_H = exports.DISC_PADDING = exports.DISC_MAX_W = exports.DISC_MIN_W = exports.DISC_LABEL_CHAR_W = exports.DISC_CHAR_W = exports.TOOL_SLOT = exports.FORCE = exports.AUTO_SCROLL_THRESHOLD = exports.ANIM_SPEED = exports.BUBBLE_VISIBLE_S = exports.DISCOVERY_LERP_SPEED = exports.DISCOVERY_HOLD_S = exports.TOOL_MAX_RUNNING_S = exports.TOOL_MIN_DISPLAY_S = exports.TOOL_CARD_H = exports.TOOL_CARD_W = exports.BUBBLE_MAX_LINES = exports.BUBBLE_GAP = exports.BUBBLE_MAX_W = exports.BUBBLE_FADE_OUT = exports.BUBBLE_FADE_IN = exports.BUBBLE_HOLD = exports.MOCK_END_BUFFER_S = exports.SOUND_PREF_KEY = exports.TOOL_DEDUP_WINDOW_S = exports.AGENT_SPAWN_DISTANCE = exports.MIN_VISIBLE_OPACITY = exports.FALLBACK_CONTEXT_SIZE = exports.DEFAULT_CONTEXT_SIZE = exports.MODEL_FAMILY_CONTEXT = void 0;
+exports.HIT_DETECTION = void 0;
 exports.getDiscoveryCardDimensions = getDiscoveryCardDimensions;
 exports.MODEL_FAMILY_CONTEXT = [
     { pattern: /(opus|sonnet)-\d/, size: 1000000 },
@@ -1091,13 +1151,6 @@ exports.ANIM_SPEED = {
     defaultDeltaTime: 0.016,
 };
 exports.AUTO_SCROLL_THRESHOLD = 60;
-exports.CAMERA = {
-    zoomStepDown: 0.92,
-    zoomStepUp: 1.08,
-    minZoom: 0.2,
-    maxZoom: 4,
-    velocityScale: 0.016,
-};
 exports.FORCE = {
     chargeStrength: -1200,
     centerStrength: 0.03,
@@ -2930,18 +2983,19 @@ function locate(path) {
   if (agents.has(path)) glide(() => centerOn(path));
 }
 function route(a, b) {
+  const inset = overview() ? 43 : 71, far = overview() ? 135 : 224;
   if (a.packed || graph.hive) {
     const dx = b.px - a.px,
       dy = b.py - a.py,
       len = Math.hypot(dx, dy) || 1;
     const nx = dx / len,
       ny = dy / len,
-      offset = len > 224 ? 17 : 10;
-    const x = a.px + nx * 71 - ny * offset,
-      y = a.py + ny * 71 + nx * offset;
-    const u = b.px - nx * 71 - ny * offset,
-      v = b.py - ny * 71 + nx * offset;
-    const bend = len > 224 ? Math.min(185, len * 0.36) : 0;
+      offset = len > far ? 15 : overview() ? 6 : 10;
+    const x = a.px + nx * inset - ny * offset,
+      y = a.py + ny * inset + nx * offset;
+    const u = b.px - nx * inset - ny * offset,
+      v = b.py - ny * inset + nx * offset;
+    const bend = len > far ? Math.min(185, len * 0.36) : 0;
     return [
       x,
       y,
@@ -2956,17 +3010,17 @@ function route(a, b) {
   const sign = Math.sign(b.px - a.px);
   if (!sign) {
     const side = a.py < b.py ? 1 : -1,
-      x = a.px + side * 71;
+      x = a.px + side * inset;
     return [x, a.py, x + side * 64, a.py, x + side * 64, b.py, x, b.py];
   }
-  const x = a.px + sign * 71,
-    u = b.px - sign * 71,
+  const x = a.px + sign * inset,
+    u = b.px - sign * inset,
     y = a.py + sign * 10,
     v = b.py + sign * 10;
   if (Math.abs(a.depth - b.depth) > 1) {
-    const lane = (a.bandY || 0) - sign * ((a.bandH || graph.h) / 2 - 28),
-      l = x + sign * 58,
-      r = u - sign * 58;
+    const lane = (a.bandY || 0) - sign * ((a.bandH || graph.h) / 2 - (overview() ? 17 : 28)),
+      l = x + sign * (overview() ? 32 : 58),
+      r = u - sign * (overview() ? 32 : 58);
     return [
       x,
       y,
@@ -3046,31 +3100,32 @@ function porcelain(col, root, density) {
     shellCache.clear();
     lastDensity = d;
   }
-  const key = col + root + rack;
+  const radius = overview() ? overviewRadius : 82;
+  const key = col + root + rack + radius;
   let pic = shellCache.get(key);
   if (pic) return pic;
   pic = document.createElement("canvas");
-  pic.width = 184 * d;
-  pic.height = 212 * d;
+  pic.width = (radius + 10) * 2 * d;
+  pic.height = (radius + 24) * 2 * d;
   const c = pic.getContext("2d");
-  c.setTransform(d, 0, 0, d, 92 * d, 106 * d);
+  c.setTransform(d, 0, 0, d, pic.width / 2, pic.height / 2);
   c.shadowColor = rack ? "#44371c42" : "#0009";
   c.shadowBlur = 8 * d;
   c.shadowOffsetY = 5 * d;
-  hex(0, 3, 82, c);
+  hex(0, overview() ? 2 : 3, radius, c);
   c.fillStyle = rack ? "#ccc6b6" : "#081021";
   c.fill();
   c.shadowColor = "transparent";
   const g = c.createLinearGradient(-32, -68, 32, 80);
   g.addColorStop(0, rack ? "#fffefa" : "#2b405d");
   g.addColorStop(1, rack ? "#eeeade" : "#142239");
-  hex(0, 0, 82, c);
+  hex(0, 0, radius, c);
   c.fillStyle = g;
   c.fill();
   c.lineWidth = 1.6;
   c.strokeStyle = rack ? "white" : "#627697";
   c.stroke();
-  hex(0, 0, 76, c);
+  hex(0, 0, radius - (overview() ? 4 : 6), c);
   c.fillStyle = col + (root ? "1f" : "09");
   c.fill();
   c.strokeStyle = col + (root ? "b8" : "70");
@@ -3154,15 +3209,77 @@ function changingText(key, value, draw) {
   }
   ctx.globalAlpha = alpha;
 }
+// Inset status icons stay legible without colour. Only the running glyph
+// moves, driven by the same clock as the replay (no per-agent timers).
+const badgeColors = new Map([
+  ["运行中", ["#239279", "#0c745f"]], ["完成", ["#3d8fbe", "#246c9d"]],
+  ["失败", ["#dd5475", "#bd3353"]], ["中断", ["#b67735", "#9c4d25"]],
+  ["静默", ["#778194", "#5b687d"]], ["待同步", ["#aa7843", "#875525"]],
+]);
+function drawStatus(status, t, compact) {
+  const r = compact ? 9 : 13, c = ctx;
+  const colors = badgeColors.get(status) || badgeColors.get("静默");
+  c.save();
+  c.translate(0, compact ? -25 : -50);
+  const rim = c.createLinearGradient(0, -r, 0, r);
+  rim.addColorStop(0, rack ? "#233c3840" : "#060e21ad");
+  rim.addColorStop(1, rack ? "#fffffffa" : "#ffffff55");
+  dot(0, 0, r + 1.6, rim);
+  const fill = c.createLinearGradient(0, -r, 0, r);
+  fill.addColorStop(0, colors[0]);
+  fill.addColorStop(1, colors[1]);
+  dot(0, 0, r, fill);
+  c.lineCap = c.lineJoin = "round";
+  c.lineWidth = compact ? 1.8 : 2.4;
+  c.strokeStyle = "#fff";
+  c.beginPath();
+  const move = (x, y) => c.moveTo(x * r, y * r);
+  const line = (x, y) => c.lineTo(x * r, y * r);
+  switch (status) {
+    case "运行中":
+      for (let i = 0; i < 3; i++) {
+        const x = (i - 1) * 0.39;
+        const wave = reduced.matches ? 0 : 0.11 * Math.sin(t * Math.PI / 900 + i * 2.1);
+        const h = [0.24, 0.45, 0.30][i] + wave;
+        move(x, -h);
+        line(x, h);
+      }
+      break;
+    case "完成":
+      move(-0.46, 0); line(-0.11, 0.33); line(0.49, -0.32);
+      break;
+    case "失败":
+      move(-0.34, -0.34); line(0.34, 0.34);
+      move(-0.34, 0.34); line(0.34, -0.34);
+      break;
+    case "中断":
+      move(-0.21, -0.32); line(-0.21, 0.32);
+      move(0.21, -0.32); line(0.21, 0.32);
+      break;
+    case "待同步":
+      c.lineWidth = compact ? 1.35 : 1.8;
+      c.arc(0, 0, r * 0.58, 0, Math.PI * 2);
+      move(0, -0.32); line(0, 0); line(0.22, 0.13);
+      break;
+    default:
+      for (const x of [-0.42, 0, 0.42]) dot(x * r, 0, r * 0.115, "#fff");
+      c.beginPath();
+  }
+  c.stroke();
+  c.restore();
+}
+function hiddenTool(event) {
+  return event?.kind === "工具" && event.text === "工具调用 · 已隐藏详情";
+}
 function drawCell(a, t, hot) {
-  const col = [mint, purple, cyan, gold][a.depth % 4],
-    light = stateColors[a.status] || "#889293";
+  const col = [mint, purple, cyan, gold][a.depth % 4];
   const c = ctx,
     x = a.px,
     y = a.py;
   const main = rack ? "#1e3831" : "#eef6ff",
     sub = rack ? "#486158" : "#bad0e7";
   c.save();
+  const compact = overview(), radius = compact ? overviewRadius : 82;
   const density = cv.width / width;
   const align = (v, o) => Math.round((o + v) * density) / density - o;
   c.translate(align(x, ox), align(y, oy));
@@ -3172,48 +3289,36 @@ function drawCell(a, t, hot) {
     focusId === a.path ||
     (selected && [selected.src, selected.dst].includes(a.path))
   ) {
-    hex(0, 0, 87);
+    hex(0, 0, radius + (compact ? 3 : 5));
     c.fillStyle = col + "22";
     c.fill();
     c.strokeStyle = col;
     c.lineWidth = 2;
     c.stroke();
   }
-  c.drawImage(porcelain(col, !a.depth, density), -92, -106, 184, 212);
+  const w = radius + 10, h = radius + 24;
+  c.drawImage(porcelain(col, !a.depth, density), -w, -h, w * 2, h * 2);
   c.textAlign = "center";
   function label(str, y, size, weight, ink, max) {
     c.font =
       weight + " " + size + "px -apple-system,BlinkMacSystemFont,sans-serif";
     c.fillStyle = ink;
     const text = shortLabel(c, str, max);
-    if (y === 16 || y === 36 || y === -23) {
+    if (compact || y === 16 || y === 36 || y === -23) {
       changingText(a.path + "|" + y, text, (line, off) =>
         c.fillText(line, 0, y + off),
       );
     } else c.fillText(text, 0, y);
   }
-  if (a.status === "运行中" && !reduced.matches) {
-    const phase = (t / 1650 + a.depth * 0.2) % 1;
-    c.globalAlpha = 1 - phase;
-    dot(0, -48, 12 + phase * 10, light + "70");
-    c.globalAlpha = 1;
+  drawStatus(a.status, t, compact);
+  if (compact) {
+    label(name(a.path), 2, 13, 650, main, 74);
+    label(a.status + (a.hidden ? " +" + a.hidden : ""), 19, 11, 550,
+      rack && a.status === "失败" ? "#b33b54" : sub, 69);
+    c.restore();
+    hits.push({ x, y, w: 86, h: radius * 2, path: a.path, hex: true });
+    return;
   }
-  jewel(0, -48, 10.5, light);
-  c.lineWidth = 2;
-  c.strokeStyle = "#fff";
-  c.beginPath();
-  if (a.status === "完成") {
-    c.moveTo(-4, -48);
-    c.lineTo(-1, -45);
-    c.lineTo(5, -51);
-  }
-  if (a.status === "失败" || a.status === "中断") {
-    c.moveTo(-3, -51);
-    c.lineTo(3, -45);
-    c.moveTo(-3, -45);
-    c.lineTo(3, -51);
-  }
-  c.stroke();
   label(
     roleOf(a),
     -23,
@@ -3224,20 +3329,22 @@ function drawCell(a, t, hot) {
   );
   label(name(a.path), -3, 16, 700, main, 121);
   const pct = a.usage?.limit
-    ? " · " +
+    ? " · 上下文 " +
       Math.min(100, Math.round((a.usage.context / a.usage.limit) * 100)) +
       "%"
     : "";
   label(
     a.status + pct,
     16,
-    13,
+    pct ? 12 : 13,
     600,
     rack && a.status === "失败" ? "#b33b54" : sub,
     116,
   );
   const tool = showTools && a.tool;
-  const info = tool ? tool.text : a.model || "";
+  const info = tool
+    ? hiddenTool(tool) ? "工具调用 " + a.calls + " 次" : tool.text
+    : a.model || "";
   label(info, 36, 12, 500, sub, 99);
   if (a.children.length || a.hidden) {
     dot(0, 58, 11.5, rack ? "#fffefa" : "#101d31");
@@ -3279,7 +3386,8 @@ function paint(t) {
   if (overview()) paintGroups();
   const hot = new Set();
   for (const { a, b, e, tree, count } of edges) {
-    if (Math.hypot(b.px - a.px, b.py - a.py) < 142) continue;
+    const distance = Math.hypot(b.px - a.px, b.py - a.py);
+    if (distance < (overview() ? 86 : 142)) continue;
     if (a.packed || graph.hive || Math.abs(a.depth - b.depth) <= 1) {
       const pad = graph.hive || a.packed ? 210 : 170;
       if (
@@ -3304,24 +3412,31 @@ function paint(t) {
     c.stroke();
     c.setLineDash([]);
     if (e) {
-      const [x, y] = point(p, 0.64),
-        [u, v] = point(p, 0.63);
+      const tight = overview() && distance < 150;
+      const arrow = tight ? 0.56 : 0.76;
+      const [x, y] = point(p, arrow),
+        [u, v] = point(p, arrow - 0.01);
       c.save();
       c.translate(x, y);
       c.rotate(Math.atan2(y - v, x - u));
       c.beginPath();
-      c.moveTo(-5, -5);
+      const head = tight ? 3.5 : 5;
+      c.moveTo(-head, -head);
       c.lineTo(2, 0);
-      c.lineTo(-5, 5);
+      c.lineTo(-head, head);
       c.stroke();
       c.restore();
-      const [mx, my] = point(p, 0.38);
-      if (count > 1) {
-        dot(mx, my, 10, rack ? "#fffcf5" : "#162132");
+      const [mx, my] = point(p, tight ? 0.5 : 0.30);
+      if (count > 1 && !tight) {
+        c.globalAlpha = focusId && !lit ? 0.28 : 1;
+        dot(mx, my, count < 100 ? 9 : 11.5, rack ? "#fffcf5" : "#162132");
+        c.strokeStyle = col + "55";
+        c.lineWidth = 1;
+        c.stroke();
         c.textAlign = "center";
-        c.font = "600 11px sans-serif";
-        c.fillStyle = col;
-        c.fillText(count, mx, my + 4);
+        c.font = "600 11px -apple-system,sans-serif";
+        c.fillStyle = rack ? "#37554e" : "#e7f4ff";
+        c.fillText(count > 99 ? "99+" : count, mx, my + 3.7);
         c.textAlign = "left";
       }
       hits.push({ x: mx, y: my, w: 25, h: 25, e });
@@ -3351,7 +3466,7 @@ function paint(t) {
       c.lineWidth = 3;
       c.strokeStyle = col;
       c.beginPath();
-      hex(b.px, b.py, 85 + k * 17);
+      hex(b.px, b.py, overview() ? overviewRadius + 2 + k * 10 : 85 + k * 17);
       c.stroke();
       c.globalAlpha = 1;
     }
@@ -3364,6 +3479,7 @@ function paint(t) {
       continue;
     drawCell(a, t, hot.has(a.path));
   }
+  tips.place();
 }
 
   // A single coordinate system and playback clock. Paths are scoped to a task on the collector.
@@ -3371,7 +3487,9 @@ let groups = new Map(),
   currentGroup = "",
   lastNotice = null;
 const overview = () => id.startsWith("@all:");
-const swatches = ["#148672", "#7762b4", "#287eaf", "#b6673a"];
+// Two fixed layouts. Never scale the canvas or its text to fit the window.
+const overviewRadius = 50;
+const swatches = ["#126f5e", "#69569f", "#216489", "#95512f"];
 const prettyPath = (p) =>
   overview()
     ? (groups.get(p.split("/")[0])?.letter || "") +
@@ -3454,6 +3572,7 @@ function swarmGraph() {
     representative: new Map(),
     edges: [],
     hive: false,
+    w: 0,
   };
 
   const boxes = [];
@@ -3471,34 +3590,40 @@ function swarmGraph() {
     g.latest = null;
     g.visible = !!cells.length;
     if (!cells.length) continue;
+    // Pack at a 113px pitch, leaving room for directed links.
+    for (const a of cells) {
+      a.x *= 0.6;
+      a.y *= 0.6;
+    }
     const bounds = (axis) => {
       const values = cells.map((n) => n[axis]);
       return Math.max(...values) - Math.min(...values);
     };
-    const w = Math.max(368, bounds("x") + 146),
-      h = bounds("y") + 168;
+    const w = Math.max(258, bounds("x") + 94),
+      h = bounds("y") + 105;
     boxes.push({ g, graph, cells, w, h });
   }
   const bandHeight = (idx) =>
     Math.max(0, ...boxes.slice(idx, idx + 2).map((b) => b.h));
-  const fullHeight = bandHeight(0) + 164 + bandHeight(2);
+  const fullHeight = bandHeight(0) + 89 + bandHeight(2);
   const shift =
     boxes.length > 2 && fullHeight < height - (macHost ? 195 : 235)
-      ? -(164 + bandHeight(2)) / 2
+      ? -(89 + bandHeight(2)) / 2
       : 0;
   let top = 0;
   for (let i = 0; i < boxes.length; i += 2) {
     const band = boxes.slice(i, i + 2);
     const h = Math.max(...band.map((b) => b.h));
-    const gap = 110;
+    const gap = 44;
     let x =
       -(band.reduce((sum, b) => sum + b.w, 0) + (band.length - 1) * gap) / 2;
+    out.w = Math.max(out.w, -2 * x);
     const y = i === 0 ? shift : top + h / 2;
-    top = y + h / 2 + 164;
+    top = y + h / 2 + 89;
     for (const { g, graph, cells, w } of band) {
       g.x = x + w / 2;
       g.y = y;
-      g.head = y - h / 2 - 55;
+      g.head = y - h / 2 - 36;
       g.root = cells.find((n) => n.path === g.key + "/root") || cells[0];
       g.count = cells.length;
       for (const a of cells) {
@@ -3506,7 +3631,7 @@ function swarmGraph() {
         a.y += g.y;
         a.packed = graph.hive;
         a.bandY = y;
-        a.bandH = graph.h;
+        a.bandH = graph.h * 0.6;
         out.visible.set(a.path, a);
       }
       for (const [k, v] of graph.representative) out.representative.set(k, v);
@@ -3539,6 +3664,7 @@ function selectGroup(key) {
   feed();
 }
 function activity(e) {
+  if (hiddenTool(e)) return name(e.src) + " · 调用工具";
   return name(e.src) + (e.dst ? " → " + name(e.dst) : " · " + e.kind);
 }
 function updateGroups(simulated) {
@@ -3562,7 +3688,7 @@ function updateGroups(simulated) {
   line.style.setProperty("--accent", g.color);
   line.querySelector("time").textContent = clock(e.time);
   line.querySelector("b").textContent = g.letter + " · " + activity(e);
-  line.querySelector(".cut").textContent = e.text || e.kind;
+  line.querySelector(".cut").textContent = hiddenTool(e) ? "已隐藏详情" : e.text || e.kind;
   if (!scrubbing) {
     reveal(line.querySelector("b"), 4);
     reveal(line.querySelector(".cut"), 4);
@@ -3593,42 +3719,37 @@ function paintGroups() {
       : ["#89deca", "#c6b4f9", "#8dcbf2", "#ffb890"][
           g.letter.charCodeAt(0) - 65
         ];
-    c.font = "600 17px -apple-system, BlinkMacSystemFont, sans-serif";
-    const text = shortLabel(c, g.row.title, 309);
+    c.font = "600 14px -apple-system, BlinkMacSystemFont, sans-serif";
+    const text = shortLabel(c, g.row.title, 190);
     const half = c.measureText(text).width / 2;
-    const cx = -half - 8;
-    hex(cx, -13, 15);
+    const cx = -half - 20;
+    hex(cx, -9, 12);
     c.fillStyle = g.color;
     c.fill();
     c.fillStyle = rack ? "#213f39" : "#e4f3ff";
-    c.fillText(text, 14, -7);
-    c.fillStyle = "#fff";
-    c.font = "bold 13px Georgia";
-    c.fillText(g.letter, cx, -9);
-    c.font = "500 12px -apple-system, BlinkMacSystemFont, sans-serif";
-    c.fillStyle = rack ? "#526860" : "#b8cee1";
-    const meta = shortLabel(c, source(g.row) + "   /   " + machine(g.row) +
-      "   /   " + g.count + " Agent" + (g.partial ? " · 节选" : ""), 321);
+    c.fillText(text, 1, -4);
     const app = appImages[g.row.runtime];
-    if (app?.naturalWidth) c.drawImage(app, -c.measureText(meta).width / 2 - 10, 3, 15, 15);
-    c.fillText(meta, 9, 15);
+    if (app?.naturalWidth) c.drawImage(app, half + 8, -19, 20, 20);
+    c.fillStyle = "#fff";
+    c.font = "bold 12px Georgia";
+    c.fillText(g.letter, cx, -5);
     if (g.latest) {
       c.fillStyle = accent;
       c.font = "500 12px -apple-system, BlinkMacSystemFont, sans-serif";
       const msg =
-        g.latest.text &&
+        !hiddenTool(g.latest) && g.latest.text &&
         g.latest.text !== "正文未同步" &&
         g.latest.kind !== g.latest.text
           ? " · " + g.latest.text
           : "";
-      const line = activity(g.latest) + msg;
-      const label = shortLabel(c, line, 351);
+      const line = g.count + (g.partial ? " 个 Agent（节选） · " : " 个 Agent · ") + activity(g.latest) + msg;
+      const label = shortLabel(c, line, 250);
       changingText("group:" + g.key, label, (s, off) =>
-        c.fillText(s, 0, 36 + off),
+        c.fillText(s, 0, 15 + off),
       );
     }
     c.restore();
-    hits.push({ x, y, w: 354, h: 76, group: g.key });
+    hits.push({ x, y, w: 254, h: 46, group: g.key });
   }
 }
 
@@ -3788,6 +3909,153 @@ signal.addEventListener("abort", () => {
   joinLive?.remove();
 }, { once: true });
 
+  // A single non-modal popover. Keep only a path so replay and new snapshots
+// cannot leave an obsolete node or event bound to the buttons.
+function installTips(canvas) {
+  const tip = $("agentTip");
+  let path = "", pendingPath = "", timer, pinned = false;
+  let metrics = null;
+  function cancel() {
+    clearTimeout(timer);
+    pendingPath = "";
+    timer = null;
+  }
+  function close() {
+    cancel();
+    if (!path && !hover) return;
+    if (tip.contains(scope.activeElement)) canvas.focus({ preventScroll: true });
+    path = hover = "";
+    pinned = false;
+    tip.hidden = true;
+    metrics = null;
+    invalidate();
+  }
+  function place() {
+    if (!path || !metrics) return;
+    const a = agents.get(path);
+    if (!a) return close();
+    const x = ox + (a.px ?? a.x), y = oy + (a.py ?? a.y);
+    if (x < 0 || x > width || y < 0 || y > height) return close();
+    const { w, h } = metrics;
+    const side = overview() ? 50 : 79, vertical = overview() ? 58 : 90;
+    let left = x + side, top = y - h / 2;
+    if (left + w > width - 10) {
+      if (x - side - w >= 10) left = x - side - w;
+      else {
+        left = x - w / 2;
+        const above = y - vertical - h;
+        top = above >= 12 || y > height / 2 ? above : y + vertical;
+      }
+    }
+    left = Math.round(Math.max(10, Math.min(left, width - w - 10)));
+    top = Math.round(Math.max(10, Math.min(top, height - h - 10)));
+    if (left !== metrics.left) tip.style.left = (metrics.left = left) + "px";
+    if (top !== metrics.top) tip.style.top = (metrics.top = top) + "px";
+  }
+  function refresh() {
+    if (!path) return;
+    const a = agents.get(path);
+    if (!a || scrubbing) return close();
+    const group = groups.get(a.cluster);
+    const row = group?.row || rows.find((r) => r.id === id);
+    if (!row) return close();
+    const indices = historyIndex.paths.get(path)?.全部 || [];
+    const e = events[indices[before(indices, endIndex) - 1]];
+    const usage = a.usage?.limit
+      ? "上下文\u00a0" + Math.min(100, Math.round(100 * a.usage.context / a.usage.limit)) + "%" : "";
+    const values = {
+      tipName: name(path),
+      tipState: a.status,
+      tipTask: (group ? group.letter + " · " : "") + row.title,
+      tipMeta: [roleOf(a), a.model || source(row), "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
+      tipEvent: e ? [clock(e.time), e.kind, hiddenTool(e) ? "已隐藏详情" : e.text !== e.kind ? e.text : ""].filter(Boolean).join(" · ") : "",
+      tipFold: a.hidden ? "展开" : "折叠",
+    };
+    const key = JSON.stringify([values, row.runtime, !!a.children.length, !!a.hidden]);
+    if (metrics?.key === key) return;
+    for (const [id, value] of Object.entries(values)) {
+      const el = $(id);
+      if (el.textContent !== value) {
+        el.textContent = value;
+        if (metrics && (id === "tipEvent" || id === "tipState")) reveal(el, 3);
+      }
+    }
+    $("tipState").style.setProperty("--state", stateColors[a.status] || "#889293");
+    if ($("tipIcon").dataset.runtime !== row.runtime) {
+      $("tipIcon").innerHTML = runtimeIcon(row);
+      $("tipIcon").dataset.runtime = row.runtime || "";
+    }
+    $("tipFold").hidden = !a.children.length && !a.hidden;
+    tip.hidden = false;
+    metrics = { key, w: tip.offsetWidth, h: tip.offsetHeight };
+    place();
+  }
+  function show(next, pin = true) {
+    cancel();
+    if (!agents.has(next)) return close();
+    const changed = next !== path;
+    if (changed) metrics = null;
+    path = hover = next;
+    pinned = pin;
+    refresh();
+    if (changed && !tip.hidden) reveal(tip, 4);
+    invalidate();
+  }
+  function preview(next) {
+    if (pinned || tip.contains(scope.activeElement)) return;
+    if (next === path) return cancel();
+    if (timer && pendingPath === next) return;
+    cancel();
+    pendingPath = next;
+    // Grace period for moving across the small gap into the popover.
+    timer = setTimeout(() => next ? show(next, false) : close(), next ? 170 : 260);
+  }
+  on(tip, "pointerenter", cancel);
+  on(tip, "pointerleave", (e) => {
+    if (e.pointerType === "mouse") preview("");
+  });
+  on(tip, "focusin", cancel);
+  on(tip, "focusout", (e) => {
+    if (!tip.contains(e.relatedTarget)) close();
+  });
+  on(scope, "pointerdown", (e) => {
+    if (!tip.contains(e.target)) close();
+  }, { capture:true });
+  on(canvas, "pointerleave", (e) => {
+    if (e.pointerType === "mouse" && !drag) preview("");
+  });
+  on(canvas, "keydown", (e) => {
+    if (e.key !== "Enter") return;
+    const target = path || focusId || groups.get(currentGroup)?.root?.path || "/root";
+    if (!agents.has(target)) return;
+    e.preventDefault();
+    show(target);
+    if (path) $("tipInspect").focus({ preventScroll:true });
+  });
+  on(window, "blur", close);
+  signal.addEventListener("abort", cancel, { once:true });
+  $("tipClose").onclick = close;
+  $("tipLocate").onclick = () => {
+    const target = path;
+    close();
+    locate(target);
+  };
+  $("tipInspect").onclick = () => {
+    const target = path;
+    close();
+    if (!agents.has(target)) return;
+    $("dock").dataset.explicit = "yes";
+    toggle(false);
+    locate(target);
+  };
+  $("tipFold").onclick = () => {
+    const target = path;
+    close();
+    if (agents.has(target)) foldBranch(target);
+  };
+  return { show, close, preview, refresh, place };
+}
+
   const { bezierPoint } = use("draw-edges");
 const $ = (x) => scope.getElementById(x),
   ctx = $("space").getContext("2d"),
@@ -3923,12 +4191,14 @@ $("single").onclick = () => {
 $("dock").hidden = small();
 // All world coordinates are CSS pixels. Only the backing store uses device pixels.
 function centerOn(path) {
+  tips.close();
   anchorPath = path;
   dx = dy = 0;
   camera();
   invalidate();
 }
 function panTo(x, y) {
+  tips.close();
   ox += x - dx;
   oy += y - dy;
   dx = x;
@@ -3947,7 +4217,9 @@ function camera() {
     (Math.abs(root.x) + 100 > w / 2 || Math.abs(root.y) + 200 > height / 2)
       ? root
       : null);
-  ox = w / 2 + dx - (anchor?.x ?? 0);
+  // A short screen may need vertical panning even when both columns fit.
+  const fitsAcross = overview() && !anchorPath && graph?.w <= w - 24;
+  ox = w / 2 + dx - (fitsAcross ? 0 : anchor?.x ?? 0);
   oy =
     height / 2 +
     dy -
@@ -3998,6 +4270,7 @@ function stepGlide(ts) {
 }
 let pixelRatio = 1;
 function resize() {
+  tips.close();
   glideState = null;
   width = board.clientWidth;
   height = board.clientHeight;
@@ -4016,7 +4289,8 @@ function resize() {
   if (surface.height !== Math.round(height * d))
     surface.height = Math.round(height * d);
   invalidate();
-  camera();
+  if (overview() && graph) layout();
+  else camera();
   timeline();
 }
 function toggle(v) {
@@ -4701,6 +4975,7 @@ function update() {
         ? "暂无会话，按 ⌘K 选择对话"
         : "暂无会话，点击左上角选择对话";
   layout();
+  tips.refresh();
   stateSummary();
   if (overview()) updateGroups();
   $("stats").innerHTML = [
@@ -4819,6 +5094,7 @@ if (window !== parent || macHost || /FlowScope(Pad|Phone)/.test(navigator.userAg
 
 $("center").onclick = () => homeView();
 const cv = $("space");
+const tips = installTips(cv);
 cv.onwheel = (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey || drag) return;
@@ -4826,7 +5102,6 @@ cv.onwheel = (e) => {
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1;
   if (e.shiftKey && !e.deltaX) panTo(dx - e.deltaY * unit, dy);
   else panTo(dx - e.deltaX * unit, dy - e.deltaY * unit);
-  hover = "";
 };
 for (const gesture of ["gesturestart", "gesturechange"])
   cv.addEventListener(gesture, (e) => e.preventDefault(), { passive: false });
@@ -4843,7 +5118,7 @@ const hit = (event) => {
       (!h.hex ||
         Math.abs(e.clientX - ox - h.x) / Math.sqrt(3) +
           Math.abs(e.clientY - oy - h.y) <=
-          82),
+          h.h / 2),
   );
 };
 cv.onpointerdown = (e) => {
@@ -4867,19 +5142,10 @@ cv.onpointermove = (e) => {
     }
     return;
   }
-  let h = hit(e);
-  hover = h?.path || "";
+  if (e.pointerType === "touch") return;
+  const h = hit(e);
   cv.style.cursor = h ? "pointer" : "grab";
-  cv.title = h?.path
-    ? prettyPath(h.path) +
-      " · " +
-      roleOf(agents.get(h.path)) +
-      " · " +
-      (agents.get(h.path)?.status || "") +
-      " · " +
-      (agents.get(h.path)?.model || "") +
-      " · 百分比为最近一次上下文占用估计"
-    : h?.e?.text || "";
+  tips.preview(h?.hex ? h.path : "");
 };
 cv.onpointercancel = (e) => {
   if (e.pointerId === drag?.[4]) {
@@ -4887,6 +5153,19 @@ cv.onpointercancel = (e) => {
     cv.style.cursor = "grab";
   }
 };
+function foldBranch(path) {
+  const branch = agents.get(path);
+  if (!branch) return;
+  if (folded.has(path)) folded.delete(path);
+  else folded.add(path);
+  focusId = "";
+  selected = null;
+  // Keep the branch under the pointer while its children relayout.
+  const x = ox + branch.px, y = oy + branch.py;
+  centerOn(path);
+  panTo(x - ox - branch.x, y - oy - branch.y);
+  update();
+}
 cv.onpointerup = (e) => {
   if (!drag || e.pointerId !== drag[4]) return;
   drag = null;
@@ -4899,19 +5178,8 @@ cv.onpointerup = (e) => {
   }
   if (overview() && h?.path)
     currentGroup = agents.get(h.path)?.cluster || currentGroup;
-  if (h?.fold && agents.has(h.path)) {
-    if (folded.has(h.path)) folded.delete(h.path);
-    else folded.add(h.path);
-    focusId = "";
-    // Keep the branch under the pointer while its children relayout.
-    const branch = agents.get(h.path);
-    const x = ox + branch.px,
-      y = oy + branch.py;
-    centerOn(h.path);
-    panTo(x - ox - branch.x, y - oy - branch.y);
-    update();
-    return;
-  }
+  if (h?.fold && agents.has(h.path)) return foldBranch(h.path);
+  if (h?.hex) return tips.show(h.path);
   selected = h?.e || null;
   focusId = h?.path === focusId ? "" : h?.path || "";
   if (h) {
@@ -4933,6 +5201,9 @@ cv.onpointerup = (e) => {
 };
 on(window, "keydown", (e) => {
   if (e.key === "Escape" && !scope.querySelector("dialog[open]")) {
+    const hadTip = !$("agentTip").hidden;
+    tips.close();
+    if (hadTip) return;
     $("chooser").hidden = true;
     focusId = "";
     selected = null;
