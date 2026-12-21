@@ -3,7 +3,7 @@
 ## 2.5.0
 
 - Link a host and port across Apple devices through a user-selected iCloud Drive file. Credentials stay separate.
-- Show Codex and Claude icons, stable per-task agent names and in-app join alerts with live navigation.
+- Show Codex and Claude icons, function-based agent names and in-app join alerts with live navigation.
 - Add opt-in `--summaries` to share local action and topic labels without verbatim text, commands or tool output.
 - Connect from iPhone and iPad using the SwiftUI app or a mobile browser. The app includes the offline demo and uses the hosted Web dashboard for live updates and replay.
 - Verify and save a server host, port and reader key from Mac (`⌘,`), local Web or `./flowscope client server --host … --port … --reader …`.

@@ -46,7 +46,7 @@ Small, fixed-size cells have separate role labels, status text and indicator lig
 
 **Share a connection.** In server settings on Mac, iPhone or iPad, save `FlowScope.json` to iCloud Drive and link the same file from each device. It carries the HTTPS host and port only. Import the reader credential separately. Confirm updates to the linked file when the address changes.
 
-**Follow new agents.** Runtime icons distinguish Codex and Claude. The reporter assigns each agent a stable display name. Tap a join notification to locate that agent in the live graph. Historical replay never triggers a join.
+**Follow new agents.** Runtime icons distinguish Codex and Claude. The reporter assigns each agent a function-based name, such as code review or mobile development. Tap a join notification to locate that agent in the live graph. Historical replay never triggers a join.
 
 **Optional summaries.** Configure the reporter with `--summaries` to share short action and topic labels inferred locally. Unrecognized content is omitted. No prose excerpts, commands or tool output enter summaries. See [reporting modes](docs/Sync.md).
 

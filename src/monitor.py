@@ -297,13 +297,57 @@ class TitleIndex(Log):
         self.names[p['id']]=p['thread_name']
 
 
-def agent_name(task, path):
-    """Stable per task, independent of the discovery order and raw log nickname."""
-    import hashlib
-    tag = hashlib.sha256((task+'\0'+path).encode('utf-8')).digest()
-    first = '星云青远霁清向沐晓明亦知若辰南千风晴初安夏北溪望秋冬长微景林海凌'
-    last = '舟川屿岚羽澜墨野月禾辰帆光言山桐宁歌松白竹石雨泉鹿蓝枫树然尘溪桥'
-    return first[tag[0] % len(first)] + last[tag[1] % len(last)] + ' · ' + tag[2:4].hex().upper()
+# Only these public function names may leave a reporting computer. Infer
+# from the declared role first, then the agent's own task name (not its parent).
+FUNCTIONS = (
+    ("安全审查", "security|compliance|安全|合规"),
+    ("代码审查", "reviewer|review|audit|审查|评审"),
+    ("代码探索", "explore|explorer|scout|探索|查阅"),
+    ("架构设计", "architect|architecture|架构"),
+    ("产品规划", "product|planner|plan|产品|规划"),
+    ("交互设计", "ux|design|designer|体验设计|交互设计"),
+    ("性能优化", "performance|perf|benchmark|性能"),
+    ("测试验证", "quality|qa|test|tests|testing|verify|verification|validator|测试|验证"),
+    ("文档编写", "doc|docs|documentation|writer|guides|文档|指南"),
+    ("版本发布", "release|packaging|publish|发布|打包"),
+    ("部署运维", "devops|ops|deploy|infra|deployment|部署|运维"),
+    ("数据采集", "collector|reporter|telemetry|采集|上报"),
+    ("协议对接", "protocol|mcp|协议"),
+    ("图形渲染", "visualization|graph|canvas|render|渲染|可视化"),
+    ("数据同步", "sync|relay|同步"),
+    ("后台服务", "service|daemon|后台服务"),
+    ("服务端开发", "backend|server|api|hub|服务端|后端|接口"),
+    ("移动端开发", "ipad|iphone|ios|mobile|android|移动端"),
+    ("桌面端开发", "desktop|macos|mac|native|桌面"),
+    ("前端开发", "frontend|ui|web|client|前端|界面开发"),
+    ("数据存储", "data|db|database|storage|数据库|存储"),
+    ("问题排查", "debug|diagnostics|排查"),
+    ("信息调研", "research|researcher|调研"),
+    ("任务协调", "lead|coordinator|orchestrator|协调"),
+    ("代码实现", "coder|developer|implementation|engineer|实现|开发"),
+)
+RULES = [(name, re.compile(r'(?<![a-z0-9])(?:'+pattern+r')(?![a-z])',re.I))
+         for name,pattern in FUNCTIONS]
+
+
+def agent_function(node):
+    if node['path']=='/root':
+        return '主控协调'
+    for value in (node.get('role'),node['path'].rsplit('/',1)[-1],node.get('nick')):
+        if not isinstance(value,str) or not value:continue
+        text=re.sub(r'([a-z])([A-Z])',r'\1 \2',value[:128])
+        for label,pattern in RULES:
+            if pattern.search(text):return label
+    return '通用执行'
+
+
+def agent_names(nodes):
+    counts, names = {}, {}
+    for node in sorted(nodes,key=lambda n:(n['start'],n['path'])):
+        label=agent_function(node)
+        rank=counts[label]=counts.get(label,0)+1
+        names[node['path']]=label if rank==1 else f'{label} {rank}'
+    return names
 
 
 class Store:
@@ -376,9 +420,11 @@ class Store:
     def detail(self,uid):
         nodes=[];events=[]
         for f,a in self.groups.get(uid,[]):
-            nodes.append(dict(path=f.pathName,nick=f.nick or agent_name(uid,f.pathName),role=f.role,model=a.get('model') or '',state=a['state'],last=a['last'],start=a['start'],tools=sum(e['kind']=='工具' for e in a['events'])))
+            nodes.append(dict(path=f.pathName,nick=f.nick,role=f.role,model=a.get('model') or '',state=a['state'],last=a['last'],start=a['start'],tools=sum(e['kind']=='工具' for e in a['events'])))
             events.extend(a['events'])
         events.sort(key=lambda e:e['time'])
+        names=agent_names(nodes)
+        for node in nodes:node['nick']=names[node['path']]
         return dict(nodes=nodes,events=events)
     def data(self,uid):
         if uid not in self.groups:uid=''

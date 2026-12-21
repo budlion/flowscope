@@ -22,4 +22,4 @@ Local aliases in `task-names.json` stay on that computer. The server defaults to
 
 ## Shared settings and summaries
 
-The iCloud Drive profile contains a version, HTTPS host and port only. Anyone who can modify it can suggest another endpoint. Review the host before entering a reader credential. Profile changes do not silently reconnect an active viewer. In optional summary mode, local topic and action labels can disclose work categories. All authenticated readers can see those labels, stable task-scoped agent aliases and any manually entered task names. Avoid sensitive names. Full content sharing is a separate opt-in.
+The iCloud Drive profile contains a version, HTTPS host and port only. Anyone who can modify it can suggest another endpoint. Review the host before entering a reader credential. Profile changes do not silently reconnect an active viewer. In optional summary mode, local topic and action labels can disclose work categories. All authenticated readers can see those labels, task-scoped role names and any manually entered task names. Avoid sensitive names. Full content sharing is a separate opt-in.

@@ -85,6 +85,18 @@ class ReporterTests(unittest.TestCase):
         self.assertEqual(exchange.call_args.args[1]['details'], first['details'])
         self.assertIsNone(service.state['pending'])
 
+    def test_functional_names_use_roles_then_leaf_and_never_echo_raw_names(self):
+        nodes = [dict(path=path,role=role,start=str(i),nick="PRIVATE") for i,(path,role) in enumerate([
+            ("/root",""),("/root/test","reviewer"),("/root/api","worker"),
+            ("/root/api/sidebar",""),("/root/mobileClient",""),("/root/web-2",""),
+            ("/root/search_ui","worker"),("/root/unlisted","qa-engineer"),
+            ("/root/service",""),("/root/reader","technical-writer")])]
+        names=monitor.agent_names(nodes)
+        self.assertEqual(names,monitor.agent_names(list(reversed(nodes))))
+        self.assertEqual([names[n["path"]] for n in nodes],[
+            "主控协调","代码审查","服务端开发","通用执行","移动端开发","前端开发",
+            "前端开发 2","测试验证","后台服务","文档编写"])
+
     @patch.object(reporter, 'exchange', side_effect=accepted)
     def test_local_summaries_and_stable_names(self, exchange):
         with self.log.open("a") as log:
@@ -98,7 +110,7 @@ class ReporterTests(unittest.TestCase):
         fs_server.validate(payload)
         data=payload['details'][reporter.task_id('HIDDEN_a')]
         names=[n['nick'] for n in data["nodes"]]
-        self.assertTrue(all(names))
+        self.assertEqual(names,['主控协调','通用执行'])
         self.assertEqual(len(set(names)),2)
         self.assertIn("摘要 · 修复 · 移动端、界面",[e["text"] for e in data["events"]])
         self.assertEqual({e["text"] for e in data["events"] if e["kind"]=="工具"},{"工具调用 · 已隐藏详情"})

@@ -40,14 +40,15 @@ add(146,6,'回传','缓存命中验证通过。',2)
 for i,t in enumerate([118,127,147,136],4):add(t,i,'完成','已完成')
 events.sort(key=lambda e:e['time'])
 for i,e in enumerate(events):e.update(context=[64000,37000,52000,27000,12000,15000,26000,14000][paths.index(e['src'])]+i*130,limit=128000)
-nodes=[dict(path=p,nick=['','Atlas','Iris','Echo','','','',''][i],state='完成' if i>1 else '运行中',start=at((12 if i<4 else 10)*i),last=at(185),model='Codex',tools=0) for i,p in enumerate(paths)]
+nodes=[dict(path=p,nick='',state='完成' if i>1 else '运行中',start=at((12 if i<4 else 10)*i),last=at(185),model='Codex',tools=0) for i,p in enumerate(paths)]
 for n,role in zip(nodes,['主控','前端开发','接口开发','测试','键盘导航','布局检查','缓存检查','测试数据']):
- n['role']=role
+ n['nick']='主控协调' if i==0 else role
+ n['role']='主控' if i==0 else '子 Agent'
 rows=[dict(project='Example / Search',id='demo',cwd='demo',title='全局搜索 · 接口联调与交互验证',start=at(0),count=len(paths),origin='local',deviceLabel='本机',runtime='codex'),
       dict(project='Example / Audio',id='demo-b',cwd='audio',title='音频预览 · 波形与播放验证',start=at(2),count=4,origin='server',device='studio',deviceLabel='Mac Studio',runtime='claude')]
 other=['/root','/root/waveform','/root/decoder','/root/audio_test']
 names=dict(zip(paths,other))
-nb=[dict(n,path=path,role=role,model='Claude Code',state='失败' if i==3 else n['state'])
+nb=[dict(n,path=path,nick='主控协调' if i==0 else role,model='Claude Code',state='失败' if i==3 else n['state'])
     for i,(n,path,role) in enumerate(zip(nodes,other,['主控','界面开发','音频解码','测试']))]
 eb=[]
 for i,e in enumerate(events):

@@ -147,11 +147,12 @@ def task_snapshot(row, detail, include_content, budget, summaries=False):
     data = dict(nodes=nodes, events=events)
     # Leave room for array separators, the detail key and the truncation label.
     left = budget - len(encoded(out)) - len(encoded(data)) - 128
+    names = monitor.agent_names(detail['nodes'][:MAX_NODES])
     for node in detail['nodes'][:MAX_NODES]:
         if node['path'] != '/root' and not node['path'].startswith('/root/'):
             continue
         state = node['state'] if node['state'] in STATES else '未知'
-        item = dict(path=alias(node['path']), nick=monitor.agent_name(row['id'],node['path']),
+        item = dict(path=alias(node['path']), nick=names[node['path']],
                     model='', state=state,
                     last=stamp(node['last']), start=stamp(node['start']), tools=node['tools'])
         # Only public, generic role names may cross the metadata-only boundary.

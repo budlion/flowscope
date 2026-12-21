@@ -109,7 +109,7 @@ async function test() {
     };
     addAgent(1);
     await b.waitForSelector(".joinBanner.show");
-    assert.match(await b.innerText(".joinWho"),/[A-F0-9]{4}/);
+    assert.match(await b.innerText(".joinWho"),/通用执行/);
     assert.match(await b.innerText("#start"),/历史回放/);
     if (process.env.FLOW_TEST_OUTPUT)
       await b.screenshot({path:join(process.env.FLOW_TEST_OUTPUT,"join.png")});
