@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.1
+
+- Restored hexagonal nodes with a compact honeycomb layout, matching event ripples and hexagonal hit areas. Larger or crowded trees retain a layered layout with hexagonal nodes.
+
 ## 2.3.0
 
 - Added porcelain and night themes, moving messages, activity ripples, live freeze and event replay.

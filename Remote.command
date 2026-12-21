@@ -2,7 +2,7 @@
 set -eu
 cd "${0:A:h}"
 dir="$HOME/.config/flowscope"
-echo "输入已建立信任的 SSH 别名，回车恢复本机。连接时将上传采集脚本至远端新目录 ~/FlowScope-v2.3/src，不上传本机日志。"
+echo "输入已建立信任的 SSH 别名，回车恢复本机。连接时将上传采集脚本至远端新目录 ~/FlowScope-v2.3.1/src，不上传本机日志。"
 read -r aliasname
 if [[ -z "$aliasname" ]]; then
  if [[ -f "$dir/ssh-host" ]]; then mv "$dir/ssh-host" "$dir/previous-$(date +%s)"; fi
@@ -11,9 +11,9 @@ if [[ -z "$aliasname" ]]; then
 fi
 [[ "$aliasname" =~ '^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$' ]] || exit 1
 opts=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=6)
-ssh "$opts[@]" "$aliasname" 'set -e; python3 -V; if test -e FlowScope-v2.3; then test -f FlowScope-v2.3/src/monitor.py && test -f FlowScope-v2.3/src/index.html; else umask 077; mkdir -p FlowScope-v2.3/src; echo new; fi' > /dev/null
+ssh "$opts[@]" "$aliasname" 'set -e; python3 -V; if test -e FlowScope-v2.3.1; then test -f FlowScope-v2.3.1/src/monitor.py && test -f FlowScope-v2.3.1/src/index.html; else umask 077; mkdir -p FlowScope-v2.3.1/src; echo new; fi' > /dev/null
 for f in monitor.py bridge.js index.html remote_mcp.py; do
- ssh "$opts[@]" "$aliasname" "set -e; cd FlowScope-v2.3/src; if test -e $f; then cmp -s - $f; else set -C; cat > $f; fi" <"src/$f" || { echo "远端文件版本不同或无法写入，未覆盖。";exit 1; }
+ ssh "$opts[@]" "$aliasname" "set -e; cd FlowScope-v2.3.1/src; if test -e $f; then cmp -s - $f; else set -C; cat > $f; fi" <"src/$f" || { echo "远端文件版本不同或无法写入，未覆盖。";exit 1; }
 done
 mkdir -p "$dir"
 printf '%s\n' "$aliasname" > "$dir/ssh-host"

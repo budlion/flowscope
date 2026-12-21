@@ -31,4 +31,4 @@ FLOWSCOPE_RUNTIME=claude python3 -I -B src/monitor.py
 FLOWSCOPE_RUNTIME=codex python3 -I -B src/monitor.py
 ```
 
-The default is all. CODEX_HOME defaults to ~/.codex and CLAUDE_CONFIG_DIR defaults to ~/.claude. The source selector filters the display. Use the environment variable on the collector machine to prevent reading the other runtime. Remote mode requires redeploying the 2.3 scripts with Remote.command.
+The default is all. CODEX_HOME defaults to ~/.codex and CLAUDE_CONFIG_DIR defaults to ~/.claude. The source selector filters the display. Use the environment variable on the collector machine to prevent reading the other runtime. Remote mode requires redeploying the 2.3.1 scripts with Remote.command.

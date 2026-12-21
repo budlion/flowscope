@@ -113,7 +113,7 @@ class CollectorTest(unittest.TestCase):
 
     def test_theme_and_plugin_bootstrap(self):
         html = monitor.widget()
-        self.assertIn("drawCard", html)
+        self.assertIn("drawCell", html)
         self.assertIn("prefers-reduced-motion", html)
         self.assertIn("ui/initialize", html)
         self.assertNotIn("/*BOOT*/", html)

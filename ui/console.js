@@ -108,14 +108,37 @@ function locate(path) {
   camera();
 }
 function route(a, b) {
+  if (graph.hive) {
+    const dx = b.px - a.px,
+      dy = b.py - a.py,
+      len = Math.hypot(dx, dy) || 1;
+    const nx = dx / len,
+      ny = dy / len,
+      offset = len > 270 ? 17 : 10;
+    const x = a.px + nx * 88 - ny * offset,
+      y = a.py + ny * 88 + nx * offset;
+    const u = b.px - nx * 88 - ny * offset,
+      v = b.py - ny * 88 + nx * offset;
+    const bend = len > 270 ? Math.min(185, len * 0.36) : 0;
+    return [
+      x,
+      y,
+      x + dx * 0.12 - ny * bend,
+      y + dy * 0.12 + nx * bend,
+      u - dx * 0.12 - ny * bend,
+      v - dy * 0.12 + nx * bend,
+      u,
+      v,
+    ];
+  }
   const sign = Math.sign(b.px - a.px);
   if (!sign) {
     const side = a.py < b.py ? 1 : -1,
-      x = a.px + side * 106;
+      x = a.px + side * 88;
     return [x, a.py, x + side * 64, a.py, x + side * 64, b.py, x, b.py];
   }
-  const x = a.px + sign * 106,
-    u = b.px - sign * 106,
+  const x = a.px + sign * 88,
+    u = b.px - sign * 88,
     y = a.py + sign * 10,
     v = b.py + sign * 10;
   if (Math.abs(a.depth - b.depth) > 1) {
@@ -163,16 +186,21 @@ function dot(x, y, r, fill) {
   ctx.fillStyle = fill;
   ctx.fill();
 }
-function box(x, y, w, h, r, fill, stroke) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  if (stroke) {
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 1.3;
-    ctx.stroke();
+function hex(x, y, r) {
+  const c = ctx;
+  c.beginPath();
+  c.moveTo(x + (r * Math.sqrt(3)) / 4, y - 0.75 * r);
+  for (let i = 1; i <= 6; i++) {
+    const theta = (i * Math.PI) / 3 - Math.PI / 2;
+    c.arcTo(
+      x + Math.cos(theta) * r,
+      y + Math.sin(theta) * r,
+      x + Math.cos(theta + Math.PI / 3) * r,
+      y + Math.sin(theta + Math.PI / 3) * r,
+      r * 0.115,
+    );
   }
+  c.closePath();
 }
 function jewel(x, y, r, col) {
   const g = ctx.createRadialGradient(x - r * 0.32, y - r * 0.45, 1, x, y, r);
@@ -188,7 +216,7 @@ function jewel(x, y, r, col) {
   ctx.restore();
   dot(x - r * 0.29, y - r * 0.43, r * 0.17, "#ffffffed");
 }
-function drawCard(a, t, hot) {
+function drawCell(a, t, hot) {
   const col = ["失败", "中断"].includes(a.status)
     ? pink
     : [mint, purple, cyan, gold][a.depth % 4];
@@ -204,24 +232,45 @@ function drawCard(a, t, hot) {
     hover === a.path ||
     focusId === a.path ||
     (selected && [selected.src, selected.dst].includes(a.path));
-  if (highlight) box(-111, -53, 222, 106, 25, col + "24", col);
-  c.shadowColor = rack ? "#54452e36" : "#0008";
-  c.shadowBlur = 16 * scale;
-  c.shadowOffsetY = 9 * scale;
-  box(-106, -45, 212, 96, 21, rack ? "#d9d4c8" : "#101933");
+  if (highlight) {
+    hex(0, 0, 109);
+    c.fillStyle = col + "22";
+    c.fill();
+    c.strokeStyle = col;
+    c.lineWidth = 2.5;
+    c.stroke();
+  }
+  c.shadowColor = rack ? "#44371c40" : "#0009";
+  c.shadowBlur = 15 * scale;
+  c.shadowOffsetY = 8 * scale;
+  hex(0, 4, 102);
+  c.fillStyle = rack ? "#ccc6b6" : "#081021";
+  c.fill();
   c.shadowColor = "transparent";
-  const g = c.createLinearGradient(0, -48, 0, 48);
-  g.addColorStop(0, rack ? "#ffffff" : "#253754");
-  g.addColorStop(1, rack ? "#f7f4eb" : "#142239");
-  box(-106, -48, 212, 96, 21, g, rack ? "#fff" : "#526580");
+  const g = c.createLinearGradient(-40, -80, 40, 100);
+  g.addColorStop(0, rack ? "#fffefa" : "#2b405d");
+  g.addColorStop(1, rack ? "#efece1" : "#142239");
+  hex(0, 0, 102);
+  c.fillStyle = g;
+  c.fill();
+  c.lineWidth = 2;
+  c.strokeStyle = rack ? "white" : "#627697";
+  c.stroke();
+  hex(0, 0, 94);
+  c.fillStyle = col + (a.depth ? "0b" : "20");
+  c.fill();
+  c.strokeStyle = col + (a.depth ? "54" : "a8");
+  c.lineWidth = 1.6;
+  c.stroke();
   const running = a.status === "运行中";
   if (running && !reduced.matches) {
     const phase = (t / 1900 + a.depth * 0.2) % 1;
     c.globalAlpha = 1 - phase;
-    dot(-76, -15, 16 + phase * 11, col + "63");
+    dot(0, -48, 17 + phase * 16, col + "70");
     c.globalAlpha = 1;
   }
-  jewel(-76, -15, 15, col);
+  jewel(0, -48, 16, col);
+  c.textAlign = "center";
   function label(str, x, y, size, weight, ink, max) {
     c.font =
       weight + " " + size + "px -apple-system, BlinkMacSystemFont, sans-serif";
@@ -233,43 +282,43 @@ function drawCard(a, t, hot) {
     }
     c.fillText(s, x, y);
   }
-  label(name(a.path), -50, -17, 16, 650, main, 119);
+  label(name(a.path), 0, -3, 19, 650, main, 148);
   const pct = a.usage?.limit
     ? " · " +
       Math.min(100, Math.round((a.usage.context / a.usage.limit) * 100)) +
       "%"
     : "";
-  label(a.status + pct, -50, 2, 12, 500, sub, 128);
-  if (a.children.length || a.hidden) {
-    box(69, -34, 26, 26, 13, col + "1b");
-    c.textAlign = "center";
-    label(
-      a.hidden ? "+" + a.hidden : "−",
-      82,
-      -16,
-      a.hidden ? 11 : 18,
-      600,
-      col,
-      25,
-    );
-    c.textAlign = "left";
-  }
-  box(-92, 13, 184, 24, 10, rack ? "#ecebe380" : "#0d193484");
+  label(a.status + pct, 0, 21, 14, 500, sub, 140);
   const tool = showTools && a.tool;
   label(
-    tool ? "›  " + tool.text : a.nick || a.model || a.path,
-    -83,
-    30,
-    12,
+    tool ? tool.text : a.nick || a.model || a.path,
+    0,
+    46,
+    13,
     500,
     sub,
-    163,
+    117,
   );
+  if (a.children.length || a.hidden) {
+    dot(0, 74, 14, rack ? "#fffefa" : "#101d31");
+    c.lineWidth = 1;
+    c.strokeStyle = col + "70";
+    c.stroke();
+    label(
+      a.hidden ? "+" + a.hidden : "−",
+      0,
+      a.hidden ? 78 : 80,
+      a.hidden ? 11 : 20,
+      600,
+      rack ? col : "#fff",
+      26,
+    );
+  }
   c.restore();
-  hits.push({ x, y, w: 212, h: 96, path: a.path });
-  if (tool) hits.push({ x, y: y + 25, w: 184, h: 24, e: tool });
+  hits.push({ x, y, w: 177, h: 204, path: a.path, hex: true });
+  if (tool) hits.push({ x, y: y + 41, w: 120, h: 21, e: tool });
   if (a.children.length || a.hidden)
-    hits.push({ x: x + 82, y: y - 21, w: 30, h: 30, path: a.path, fold: true });
+    hits.push({ x, y: y + 74, w: 32, h: 32, path: a.path, fold: true });
 }
 function paint(t) {
   const c = ctx,
@@ -352,16 +401,10 @@ function paint(t) {
       c.lineWidth = 3;
       c.strokeStyle = col;
       c.beginPath();
-      c.roundRect(
-        b.px - 109 - k * 20,
-        b.py - 51 - k * 20,
-        218 + k * 40,
-        102 + k * 40,
-        24 + k * 15,
-      );
+      hex(b.px, b.py, 105 + k * 21);
       c.stroke();
       c.globalAlpha = 1;
     }
   }
-  for (const a of agents.values()) drawCard(a, t, hot.has(a.path));
+  for (const a of agents.values()) drawCell(a, t, hot.has(a.path));
 }

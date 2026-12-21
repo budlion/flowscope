@@ -18,7 +18,7 @@ async function embedded(key){
  let d=r._meta.snapshot
  return {ok:true,status:d.unchanged?304:200,json:async()=>d}
 }
-rpc('ui/initialize',{appInfo:{name:'FlowScope',version:'2.3.0'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(()=>{
+rpc('ui/initialize',{appInfo:{name:'FlowScope',version:'2.3.1'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(()=>{
  parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*')
  parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/size-changed',params:{height:760}},'*')
  ready=true;poll();setInterval(poll,2500)

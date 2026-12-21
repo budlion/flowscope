@@ -543,7 +543,11 @@ const hit = (e) =>
   hits.findLast(
     (h) =>
       Math.abs((e.clientX - ox) / scale - h.x) < h.w / 2 &&
-      Math.abs((e.clientY - oy) / scale - h.y) < h.h / 2,
+      Math.abs((e.clientY - oy) / scale - h.y) < h.h / 2 &&
+      (!h.hex ||
+        Math.abs((e.clientX - ox) / scale - h.x) / Math.sqrt(3) +
+          Math.abs((e.clientY - oy) / scale - h.y) <=
+          102),
   );
 cv.onpointerdown = (e) => {
   document.activeElement?.blur();

@@ -49,7 +49,7 @@ function projectGraph(nodes, active, live, folded) {
     depth = 0;
   function visit(a) {
     depth = Math.max(depth, a.depth);
-    if (!a.children.length) a.y = row++ * 142;
+    if (!a.children.length) a.y = row++ * 240;
     else {
       a.children.forEach(visit);
       a.y = (a.children[0].y + a.children.at(-1).y) / 2;
@@ -58,8 +58,10 @@ function projectGraph(nodes, active, live, folded) {
   roots.forEach(visit);
   for (const a of visible.values()) {
     a.x = (a.depth - depth / 2) * 340;
-    a.y -= (row - 1) * 71;
+    a.y -= (row - 1) * 120;
   }
+  const hive =
+    roots.length === 1 && visible.size <= 19 ? packHive(roots[0]) : null;
   const pairs = new Map();
   function pair(a, b) {
     const key = JSON.stringify([a.path, b.path]);
@@ -85,8 +87,9 @@ function projectGraph(nodes, active, live, folded) {
     visible,
     representative,
     edges: [...pairs.values()],
-    w: depth * 340 + 344,
-    h: row * 142 + (bypass ? 170 : 34),
+    hive: !!hive,
+    w: hive?.w ?? depth * 340 + 344,
+    h: hive?.h ?? row * 240 + (bypass ? 170 : 34),
   };
 }
 // Diff as a multiset so late arrivals and repeated identical records work.
@@ -104,4 +107,56 @@ function arrivals(old, next) {
     counts.set(k, n - 1);
     return false;
   });
+}
+
+// Axial hex coordinates. Keep ownership neighbours adjacent whenever possible.
+function packHive(root) {
+  const dirs = [
+    [1, 0],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [0, -1],
+    [1, -1],
+  ];
+  const order = [
+    [0],
+    [0],
+    [3, 0],
+    [3, 5, 1],
+    [4, 5, 2, 1],
+    [3, 4, 5, 1, 2],
+    [3, 4, 5, 0, 1, 2],
+  ];
+  const queue = [{ node: root, q: 0, r: 0 }],
+    used = new Set(["0,0"]);
+  for (const { node, q, r } of queue) {
+    if (node.children.length > 6) return null;
+    const choices = dirs
+      .map(([dq, dr], i) => ({ i, q: q + dq, r: r + dr }))
+      .filter((k) => !used.has([k.q, k.r].join()))
+      .sort((a, b) =>
+        node === root
+          ? 0
+          : Math.abs(a.r) - Math.abs(b.r) ||
+            Math.abs(a.q + a.r / 2) - Math.abs(b.q + b.r / 2),
+      );
+    if (node.children.length > choices.length) return null;
+    node.children.forEach((child, i) => {
+      const pos = choices[node === root ? order[node.children.length][i] : i];
+      used.add([pos.q, pos.r].join());
+      queue.push({ ...pos, node: child });
+    });
+  }
+  const xs = queue.map(({ q, r }) => (q + r / 2) * 258),
+    ys = queue.map(({ r }) => r * 129 * Math.sqrt(3));
+  const l = Math.min(...xs),
+    r = Math.max(...xs),
+    t = Math.min(...ys),
+    b = Math.max(...ys);
+  queue.forEach(({ node }, i) => {
+    node.x = xs[i] - (l + r) / 2;
+    node.y = ys[i] - (t + b) / 2;
+  });
+  return { w: r - l + 262, h: b - t + 254 };
 }

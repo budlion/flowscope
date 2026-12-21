@@ -34,3 +34,17 @@ assert.equal(projectGraph(nodes, [], false, new Set()).visible.size, 1);
 assert.deepEqual(arrivals([msg], [feed[1], msg, msg]), [feed[1], msg]);
 assert.deepEqual(arrivals(feed, feed), []);
 console.log("101 nodes, reverse links, folding, history and late events OK");
+const cells = projectGraph(
+  nodes
+    .slice(0, 1)
+    .concat(nodes.filter((n) => n.path.split("/").length === 3).slice(0, 6)),
+  [],
+  true,
+  new Set(),
+);
+assert.ok(cells.hive);
+assert.equal(cells.visible.size, 7);
+for (const n of cells.visible.values()) {
+  if (n.depth) assert.ok(Math.abs(Math.hypot(n.x, n.y) - 258) < 0.01);
+}
+assert.equal(graph.hive, false);

@@ -27,7 +27,7 @@ The collector does not ingest hidden thinking blocks, raw tool results or the de
 
 ## Display
 
-Each card shows the latest tool call. The side panel lists earlier calls. Tool counts count calls, not successes. The last recorded context size divided by the model window is an estimate for the current context. A running node with no recorded activity for five minutes is shown as quiet in the canvas. Replay uses event order and fixed playback steps, not wall-clock speed.
+Each hexagon shows the latest tool call. The side panel lists earlier calls. Tool counts count calls, not successes. The last recorded context size divided by the model window is an estimate for the current context. A running node with no recorded activity for five minutes is shown as quiet in the canvas. Replay uses event order and fixed playback steps, not wall-clock speed.
 
 ## Code map
 
@@ -37,7 +37,7 @@ Each card shows the latest tool call. The side panel lists earlier calls. Tool c
 | src/remote_mcp.py | Optional loopback HTTP transport |
 | ui/page.html, ui/flow.js | Layout, interactions, selection, replay |
 | ui/graph.js | Ownership tree, message aggregation, branch folding and event differences |
-| ui/console.js | Canvas paths, cards, particle animation and focus |
+| ui/console.js | Canvas paths, hexagons, particle animation and focus |
 | ui/vendor | Adapted upstream canvas primitives |
 | src/FlowScope.swift | Mac lifecycle, WebKit host, native inspector |
 | src/bridge.js | MCP Apps postMessage bridge |
