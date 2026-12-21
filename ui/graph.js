@@ -1,20 +1,66 @@
-// Paths define ownership. Message cycles never influence the tree.
-function projectGraph(nodes, active, live, folded) {
+// Sorted event offsets let replay read any prefix without scanning its history.
+function before(indices, end) {
+  let lo = 0,
+    hi = indices.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (indices[mid] < end) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+function indexEvents(events, previous) {
+  const paths = previous?.paths ?? new Map(),
+    pairs = previous?.pairs ?? new Map();
+  function group(path) {
+    if (!paths.has(path))
+      paths.set(path, { 全部: [], 通信: [], 工具: [], usage: [], local: [] });
+    return paths.get(path);
+  }
+  group("");
+  for (let i = previous?.events.length ?? 0; i < events.length; i++) {
+    const e = events[i];
+    const src = group(e.src);
+    for (const g of [group(""), src]) {
+      g.全部.push(i);
+      if (e.kind === "工具") g.工具.push(i);
+      if (e.dst) g.通信.push(i);
+    }
+    if (e.context != null) src.usage.push(i);
+    if (!e.dst) src.local.push(i);
+    else {
+      if (e.dst !== e.src) {
+        const dst = group(e.dst);
+        dst.全部.push(i);
+        dst.通信.push(i);
+      }
+      let targets = pairs.get(e.src);
+      if (!targets) pairs.set(e.src, (targets = new Map()));
+      if (!targets.has(e.dst)) targets.set(e.dst, []);
+      targets.get(e.dst).push(i);
+    }
+  }
+  return { events, paths, pairs };
+}
+function projectGraph(
+  nodes,
+  active,
+  live,
+  folded,
+  index = indexEvents(active),
+  end = active.length,
+) {
   const all = new Map(
     nodes.map((n) => [n.path, { ...n, children: [], calls: 0 }]),
   );
-  const seen = new Set(["/root"]);
-  for (const e of active) {
-    seen.add(e.src);
-    if (e.dst) seen.add(e.dst);
-    const a = all.get(e.src);
-    if (!a) continue;
-    if (e.context != null) a.usage = e;
-    if (!e.dst) a.lastKind = e.kind;
-    if (e.kind === "工具") {
-      a.calls++;
-      a.tool = e;
-    }
+  const last = (indices) => active[indices[before(indices, end) - 1]];
+  for (const a of all.values()) {
+    const g = index.paths.get(a.path);
+    if (!g || g.全部[0] >= end) continue;
+    a.usage = last(g.usage);
+    a.lastKind = last(g.local)?.kind;
+    a.calls = before(g.工具, end);
+    a.tool = active[g.工具[a.calls - 1]];
   }
   const roots = [],
     visible = new Map(),
@@ -22,7 +68,12 @@ function projectGraph(nodes, active, live, folded) {
   for (const a of [...all.values()].sort(
     (a, b) => a.path.length - b.path.length,
   )) {
-    if (!live && !seen.has(a.path) && !(a.start < active.at(-1)?.time))
+    if (
+      !live &&
+      a.path !== "/root" &&
+      !(index.paths.get(a.path)?.全部[0] < end) &&
+      !(a.start < active[end - 1]?.time)
+    )
       continue;
     const p = a.path.slice(0, a.path.lastIndexOf("/"));
     const owner = representative.get(p);
@@ -70,13 +121,21 @@ function projectGraph(nodes, active, live, folded) {
   }
   for (const a of visible.values())
     if (a.parentPath) pair(visible.get(a.parentPath), a).tree = true;
-  for (const e of active) {
-    const a = representative.get(e.src),
-      b = representative.get(e.dst);
-    if (a && b && a !== b) {
-      const edge = pair(a, b);
-      edge.e = e;
-      edge.count++;
+  for (const [src, targets] of index.pairs) {
+    const a = representative.get(src);
+    if (!a) continue;
+    for (const [dst, indices] of targets) {
+      const b = representative.get(dst);
+      if (!b || a === b) continue;
+      const count = before(indices, end);
+      if (!count) continue;
+      const edge = pair(a, b),
+        i = indices[count - 1];
+      edge.count += count;
+      if (edge.latest === undefined || i > edge.latest) {
+        edge.latest = i;
+        edge.e = active[i];
+      }
     }
   }
   const bypass = [...pairs.values()].some(

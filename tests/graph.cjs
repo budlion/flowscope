@@ -1,7 +1,8 @@
 const assert = require("node:assert/strict"),
   fs = require("node:fs");
-const { projectGraph, arrivals } = new Function(
-  fs.readFileSync("ui/graph.js", "utf8") + ";return {projectGraph,arrivals}",
+const { projectGraph, arrivals, indexEvents } = new Function(
+  fs.readFileSync("ui/graph.js", "utf8") +
+    ";return {projectGraph,arrivals,indexEvents}",
 )();
 const nodes = [{ path: "/root" }];
 for (let i = 0; i < 10; i++) {
@@ -48,3 +49,18 @@ for (const n of cells.visible.values()) {
   if (n.depth) assert.ok(Math.abs(Math.hypot(n.x, n.y) - 258) < 0.01);
 }
 assert.equal(graph.hive, false);
+
+const log = [
+  ...feed,
+  { time: "2", src: a, kind: "工具", text: "test" },
+  { time: "3", src: a, kind: "完成", context: 40, limit: 100 },
+];
+const index = indexEvents(log, indexEvents(log.slice(0, 2)));
+assert.deepEqual(index, indexEvents(log));
+for (let end = 0; end <= log.length; end++) {
+  const folded = new Set([branch]);
+  assert.deepEqual(
+    projectGraph(nodes, log, false, folded, index, end),
+    projectGraph(nodes, log.slice(0, end), false, folded),
+  );
+}

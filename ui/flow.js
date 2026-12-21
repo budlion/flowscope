@@ -33,13 +33,14 @@ let pending = null,
   rev = 0,
   nodes = [],
   events = [],
-  active = [],
+  endIndex = 0,
+  historyIndex = indexEvents(events),
   focusId = "",
   cursor = null,
   playing = false,
   speed = 1,
   panel = "通信",
-  limit = 80,
+  limit = 24,
   selected = null,
   hover = "",
   showTools = true;
@@ -77,12 +78,18 @@ function camera() {
   $("legend").style.right = side + 22 + "px";
   $("toggle").classList.toggle("on", !$("dock").hidden);
 }
-let worldW = 940,
+let pixelRatio = 1,
+  worldW = 940,
   worldH = 520;
 function resize() {
   width = innerWidth;
   height = innerHeight;
-  let d = Math.min(devicePixelRatio || 1, 2);
+  const native = devicePixelRatio || 1;
+  const d = Math.max(
+    native,
+    Math.min(2, Math.sqrt(6000000 / (width * height))),
+  );
+  pixelRatio = native;
   $("space").width = width * d;
   $("space").height = height * d;
   camera();
@@ -145,6 +152,7 @@ for (let key of ["runtime", "multi", "project", "search"])
 function choose(v) {
   folded.clear();
   packets = [];
+  pendingSeek = null;
   pending = null;
   id = v;
   rev = 0;
@@ -154,7 +162,7 @@ function choose(v) {
   cursor = null;
   selected = null;
   focusId = "";
-  limit = 80;
+  limit = 24;
   $("chooser").hidden = true;
   fit();
   update();
@@ -162,8 +170,43 @@ function choose(v) {
 }
 function localRead(key) {
   return fetch("?" + key, {
-    headers: rev ? { "If-None-Match": '"' + rev + '"' } : {},
+    headers: rev ? { "If-None-Match": '"' + (pending?.rev ?? rev) + '"' } : {},
   });
+}
+// A normal poll appends to an unchanged prefix. Keep existing row identities
+// and index only the suffix. Late inserts and corrections take the full path.
+function acceptSnapshot(d) {
+  const next = d.events;
+  let shared = 0;
+  while (shared < events.length && shared < next.length) {
+    const a = events[shared],
+      b = next[shared];
+    if (
+      a.time !== b.time ||
+      a.kind !== b.kind ||
+      a.src !== b.src ||
+      a.dst !== b.dst ||
+      a.text !== b.text ||
+      a.context !== b.context ||
+      a.limit !== b.limit
+    )
+      break;
+    next[shared] = a;
+    shared++;
+  }
+  if (shared === events.length) {
+    if (next.length !== shared) {
+      if (rev) animateEvents(next.slice(Math.max(shared, next.length - 48)));
+      historyIndex = indexEvents(next, historyIndex);
+      events = next;
+    }
+  } else {
+    if (rev) animateEvents(arrivals(events, next));
+    events = next;
+  }
+  rows = d.rows;
+  nodes = d.nodes;
+  rev = d.rev;
 }
 async function poll() {
   if (busy) return;
@@ -181,11 +224,7 @@ async function poll() {
       pending = d;
       return;
     }
-    if (rev) animateEvents(arrivals(events, d.events));
-    rows = d.rows;
-    nodes = d.nodes;
-    events = d.events;
-    rev = d.rev;
+    acceptSnapshot(d);
     const picker = $("project"),
       previous = picker.value;
     const dirs = [...new Set(rows.map((r) => r.cwd).filter(Boolean))].sort();
@@ -236,9 +275,19 @@ let lastFrame = 0,
   prev = 0,
   dirtyUntil = 0;
 function invalidate() {
-  dirtyUntil = performance.now() + 700;
+  dirtyUntil = performance.now() + 35;
+}
+let pendingSeek = null;
+function flushSeek() {
+  if (pendingSeek !== null) {
+    const v = pendingSeek;
+    pendingSeek = null;
+    seek(v);
+  }
 }
 function frame(ts) {
+  if (pixelRatio !== (devicePixelRatio || 1)) resize();
+  flushSeek();
   const running = cursor === null || playing;
   if (running && !document.hidden && !reduced.matches)
     motion += Math.min(90, ts - (lastFrame || ts));
@@ -246,17 +295,21 @@ function frame(ts) {
   if (
     window.demo &&
     cursor === null &&
-    active.length &&
+    endIndex &&
     !reduced.matches &&
     motion - lastDemo > 1350
   ) {
-    const demo = active.filter((e) => e.dst).slice(-10);
+    const demo = historyIndex.paths
+      .get("")
+      .通信.slice(-10)
+      .map((i) => events[i]);
     if (demo.length) animateEvents([demo[demoIndex++ % demo.length]]);
     lastDemo = motion;
   }
   const rate =
-    ts < dirtyUntil || (running && !reduced.matches && packets.length)
-      ? 15
+    ts < dirtyUntil ||
+    (running && !reduced.matches && (packets.length || motion < layoutUntil))
+      ? 0
       : running && !reduced.matches && nodes.some((a) => a.state === "运行中")
         ? 48
         : 1000;
@@ -278,6 +331,8 @@ for (const event of [
 ])
   window.addEventListener(event, invalidate, { passive: true });
 document.addEventListener("visibilitychange", invalidate);
+let barData,
+  barBins = 0;
 function timeline() {
   const n = events.length,
     i = cursor ?? n - 1;
@@ -289,44 +344,58 @@ function timeline() {
       Math.min(Math.floor($("scrub").clientWidth / 5), Math.max(22, n)),
     ),
     start = Date.parse(events[0]?.time),
-    end = Date.parse(events.at(-1)?.time);
-  let groups = Array.from({ length: bins }, () => []);
-  events.forEach((e, k) =>
-    groups[Math.min(bins - 1, Math.floor((k * bins) / n))].push(e),
+    lastBin = bins - 1;
+  if (barData !== events || barBins !== bins) {
+    barData = events;
+    barBins = bins;
+    let groups = Array.from({ length: bins }, () => []);
+    events.forEach((e, k) =>
+      groups[Math.min(lastBin, Math.floor((k * bins) / n))].push(e),
+    );
+    $("bars").innerHTML = groups
+      .map((g, j) => {
+        let e =
+            g.find((x) => x.dst) || g.find((x) => x.kind !== "工具") || g[0],
+          ts = g.length ? Date.parse(g.at(-1).time) - Date.parse(g[0].time) : 0;
+        const dt =
+          g.length && j
+            ? Date.parse(g[0].time) -
+              Date.parse(
+                events[Math.max(0, Math.ceil((j * n) / bins) - 1)].time,
+              )
+            : 0;
+        const h = g.length
+          ? Math.min(
+              36,
+              6 +
+                g.filter((x) => x.dst).length * 6 +
+                Math.min(20, (g.length * 24000) / (ts + dt + 3000)),
+            )
+          : 2;
+        return (
+          '<i style="height:' +
+          h +
+          "px;background:" +
+          (e ? color(e) : "#41516b") +
+          '"></i>'
+        );
+      })
+      .join("");
+  }
+  $("bars").style.setProperty(
+    "--played",
+    Math.min(
+      100,
+      (100 * (Math.floor((i * bins) / Math.max(1, n)) + 1)) / bins,
+    ) + "%",
   );
-  $("bars").innerHTML = groups
-    .map((g, j) => {
-      let e = g.find((x) => x.dst) || g.find((x) => x.kind !== "工具") || g[0],
-        ts = g.length ? Date.parse(g.at(-1).time) - Date.parse(g[0].time) : 0;
-      const dt =
-        g.length && j
-          ? Date.parse(g[0].time) -
-            Date.parse(events[Math.max(0, Math.ceil((j * n) / bins) - 1)].time)
-          : 0;
-      const h = g.length
-        ? Math.min(
-            36,
-            6 +
-              g.filter((x) => x.dst).length * 6 +
-              Math.min(20, (g.length * 24000) / (ts + dt + 3000)),
-          )
-        : 2;
-      return (
-        '<i style="height:' +
-        h +
-        "px;background:" +
-        (e ? color(e) : "#41516b") +
-        ";opacity:" +
-        ((j * n) / bins > i ? 0.2 : 0.87) +
-        '"></i>'
-      );
-    })
-    .join("");
   const sec =
-    Math.max(0, Math.floor((Date.parse(active.at(-1)?.time) - start) / 1000)) ||
-    0;
+    Math.max(
+      0,
+      Math.floor((Date.parse(events[endIndex - 1]?.time) - start) / 1000),
+    ) || 0;
   $("elapsed").textContent = Math.floor(sec / 60) + "m " + (sec % 60) + "s";
-  $("clock").textContent = active.length ? clock(active.at(-1).time) : "—";
+  $("clock").textContent = endIndex ? clock(events[endIndex - 1].time) : "—";
   $("play").innerHTML = icon(
     playing ? "M5 4h3v12H5zM12 4h3v12h-3z" : "M6 3l10 7L6 17z",
   );
@@ -345,22 +414,27 @@ function timeline() {
       : "继续播放";
   $("live").className = cursor === null ? "on" : "";
 }
+let feedState = {},
+  expanded = new WeakSet();
 function feed() {
-  const entries = active
-    .filter(
-      (e) =>
-        (!focusId || [e.src, e.dst].includes(focusId)) &&
-        (panel === "全部" || (panel === "通信" ? e.dst : e.kind === "工具")),
-    )
-    .reverse();
+  const list = historyIndex.paths.get(focusId)?.[panel] || [];
+  const count = before(list, endIndex);
+  if (
+    feedState.list === list &&
+    feedState.count === count &&
+    feedState.limit === limit &&
+    feedState.selected === selected
+  )
+    return;
+  feedState = { list, count, limit, selected };
   document
     .querySelectorAll("nav button")
-    .forEach((b) => (b.className = b.textContent === panel ? "on" : ""));
+    .forEach((b) => b.classList.toggle("on", b.textContent === panel));
   $("context").innerHTML =
     '<span class="cut">' +
     esc(focusId ? name(focusId) : "全部节点") +
     " · " +
-    entries.length +
+    count +
     ' 条</span><span class="space"></span>' +
     (focusId ? "<button>清除 ×</button>" : "<small>最新在前</small>");
   if (focusId)
@@ -369,56 +443,84 @@ function feed() {
       selected = null;
       update();
     };
-  const feed = $("feed"),
-    opened = new Set(
-      [...feed.querySelectorAll("details[open]")].map((b) => b.dataset.key),
-    );
-  feed.innerHTML =
-    entries
-      .slice(0, limit)
-      .map((e, i) => {
-        const key = esc(e.time + e.src + e.kind);
-        return (
-          '<details style="--c:' +
-          color(e) +
-          '" data-key="' +
-          key +
-          '" ' +
-          (e === selected || opened.has(key) ? "open" : "") +
-          '><summary><div class="row"><b>' +
-          esc(name(e.src) + (e.dst ? " → " + name(e.dst) : " · " + e.kind)) +
-          '</b><span class="space"></span><time>' +
-          clock(e.time) +
-          "</time></div><p>" +
-          esc(e.text) +
-          "</p></summary><pre>" +
-          esc(e.text) +
-          "</pre><button>定位到此刻 ↗</button></details>"
-        );
-      })
-      .join("") || '<p class="sub">暂无记录，试试「全部」。</p>';
-  feed.querySelectorAll("details").forEach((el, i) => {
-    el.querySelector("summary").onclick = () => {
-      selected = el.open ? null : entries[i];
-      layout();
+  const container = $("feed");
+  const offsets = list.slice(Math.max(0, count - limit), count).reverse();
+  if (selected) {
+    const i = events.indexOf(selected);
+    if (
+      i >= 0 &&
+      i < endIndex &&
+      !offsets.includes(i) &&
+      list[before(list, i)] === i
+    )
+      offsets.push(i);
+  }
+  if (
+    cursor !== null &&
+    !selected &&
+    (playing || document.activeElement === $("tick"))
+  )
+    container.scrollTop = 0;
+  const pool = new Map();
+  for (const row of container.querySelectorAll("details")) {
+    if (row.open) expanded.add(row.event);
+    else expanded.delete(row.event);
+    pool.set(row.event, row);
+  }
+  let anchor = container.firstElementChild;
+  for (const i of offsets) {
+    const e = events[i];
+    let row = pool.get(e);
+    if (!row) {
+      row = document.createElement("details");
+      row.event = e;
+      row.style.setProperty("--c", color(e));
+      row.innerHTML =
+        '<summary><div class="row"><b></b><span class="space"></span><time></time></div><p></p></summary><pre></pre><button>定位到此刻 ↗</button>';
+      row.querySelector("b").textContent =
+        name(e.src) + (e.dst ? " → " + name(e.dst) : " · " + e.kind);
+      row.querySelector("time").textContent = clock(e.time);
+      row.querySelector("p").textContent = String(e.text ?? "").slice(0, 240);
+      row.querySelector("summary").onclick = () => {
+        selected = row.open ? null : e;
+        if (!row.open) row.querySelector("pre").textContent = e.text;
+        invalidate();
+      };
+      row.querySelector("button").onclick = () => seek(i);
+    }
+    if (e === selected || expanded.has(e)) {
+      row.open = true;
+      row.querySelector("pre").textContent = e.text;
+    }
+    if (row !== anchor) container.insertBefore(row, anchor);
+    anchor = row.nextElementSibling;
+  }
+  while (anchor) {
+    const next = anchor.nextElementSibling;
+    anchor.remove();
+    anchor = next;
+  }
+  if (!count)
+    container.innerHTML = '<p class="sub">暂无记录，试试「全部」。</p>';
+  if (count > limit) {
+    const more = document.createElement("button");
+    more.textContent = "加载更多";
+    more.onclick = () => {
+      limit += 40;
+      feed();
     };
-    el.querySelector("button").onclick = () => seek(events.indexOf(entries[i]));
-  });
-  if (entries.length > limit) {
-    let b = document.createElement("button");
-    b.textContent = "加载更多";
-    b.onclick = () => {
-      limit += 80;
-      feedRender();
-    };
-    feed.append(b);
+    container.append(more);
   }
 }
-const feedRender = feed;
 function update() {
   invalidate();
   let r = rows.find((x) => x.id === id);
-  active = cursor === null ? events : events.slice(0, cursor + 1);
+  if (historyIndex.events !== events) {
+    historyIndex = indexEvents(events);
+    expanded = new WeakSet();
+  }
+  endIndex = cursor === null ? events.length : cursor + 1;
+  const total = historyIndex.paths.get("");
   $("projectName").textContent = r?.project || "选择项目";
   $("heading").textContent = r?.title || "";
   $("heading").title = r?.title || "";
@@ -434,8 +536,8 @@ function update() {
   layout();
   $("stats").innerHTML = [
     [agents.size, "Agent", cyan],
-    [active.filter((e) => e.dst).length, "通信", mint],
-    [active.filter((e) => e.kind === "工具").length, "工具", gold],
+    [before(total.通信, endIndex), "通信", mint],
+    [before(total.工具, endIndex), "工具", gold],
   ]
     .map(
       ([n, k, c]) =>
@@ -446,10 +548,10 @@ function update() {
   timeline();
 }
 function seek(v) {
+  pendingSeek = null;
   packets = [];
   if (v === null && pending) {
-    animateEvents(arrivals(events, pending.events));
-    ({ rows, nodes, events, rev } = pending);
+    acceptSnapshot(pending);
     pending = null;
   }
   cursor = v;
@@ -494,7 +596,13 @@ setInterval(() => {
     update();
   }
 }, 45);
-$("tick").oninput = (e) => seek(+e.target.value);
+$("tick").oninput = (e) => {
+  pendingSeek = +e.target.value;
+  playing = false;
+  $("head").style.left =
+    (100 * pendingSeek) / Math.max(1, events.length - 1) + "%";
+};
+$("tick").onchange = flushSeek;
 $("live").onclick = () => {
   if (cursor === null && events.length) {
     cursor = events.length - 1;
@@ -507,7 +615,7 @@ document.querySelectorAll("nav button").forEach(
   (b) =>
     (b.onclick = () => {
       panel = b.textContent;
-      limit = 80;
+      limit = 24;
       feed();
     }),
 );
@@ -600,15 +708,13 @@ cv.onpointerup = (e) => {
   }
   if (selected) {
     focusId = selected.src;
-    limit = Math.max(80, active.length - active.indexOf(selected));
   }
   update();
   if (selected)
     $("feed")
       .querySelectorAll("details[open]")
       .forEach((b) => {
-        if (b.dataset.key === selected.time + selected.src + selected.kind)
-          b.scrollIntoView({ block: "center" });
+        if (b.event === selected) b.scrollIntoView({ block: "center" });
       });
 };
 window.onkeydown = (e) => {

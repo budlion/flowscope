@@ -13,12 +13,12 @@ window.addEventListener('message',e=>{
  if(e.data.method==='ui/notifications/tool-result'&&e.data.params?._meta?.task_id){if(ready)choose(e.data.params._meta.task_id);else id=e.data.params._meta.task_id}
 })
 async function embedded(key){
- let r=await rpc('tools/call',{name:'flow_data',arguments:{task_id:key,revision:rev}})
+ let r=await rpc('tools/call',{name:'flow_data',arguments:{task_id:key,revision:pending?.rev??rev}})
  if(!r._meta?.snapshot)throw Error('unavailable')
  let d=r._meta.snapshot
  return {ok:true,status:d.unchanged?304:200,json:async()=>d}
 }
-rpc('ui/initialize',{appInfo:{name:'FlowScope',version:'2.3.1'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(()=>{
+rpc('ui/initialize',{appInfo:{name:'FlowScope',version:'2.3.2'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(()=>{
  parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*')
  parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/size-changed',params:{height:760}},'*')
  ready=true;poll();setInterval(poll,2500)

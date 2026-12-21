@@ -58,11 +58,19 @@ function animateEvents(batch) {
   );
   packets = packets.slice(-96);
 }
-let snapLayout = false;
+let snapLayout = false,
+  layoutUntil = 0;
 function layout() {
   snapLayout = cursor !== null && !playing;
   const previous = agents;
-  graph = projectGraph(nodes, active, cursor === null, folded);
+  graph = projectGraph(
+    nodes,
+    events,
+    cursor === null,
+    folded,
+    historyIndex,
+    endIndex,
+  );
   agents = graph.visible;
   edges = graph.edges;
   for (const a of agents.values()) {
@@ -70,6 +78,8 @@ function layout() {
     a.fromX = old?.px ?? a.x;
     a.fromY = old?.py ?? a.y;
     a.since = motion;
+    if (!snapLayout && (a.fromX !== a.x || a.fromY !== a.y))
+      layoutUntil = motion + 370;
     if (
       !window.demo &&
       cursor === null &&
@@ -224,9 +234,12 @@ function drawCell(a, t, hot) {
     x = a.px,
     y = a.py;
   const main = rack ? "#243d37" : "#eef6ff",
-    sub = rack ? "#586e66" : "#bad0e7";
+    sub = rack ? "#40594f" : "#bad0e7";
   c.save();
-  c.translate(x, y);
+  const density = cv.width / width;
+  const align = (v, o) =>
+    (Math.round((o + v * scale) * density) / density - o) / scale;
+  c.translate(align(x, ox), align(y, oy));
   const highlight =
     hot ||
     hover === a.path ||
@@ -275,27 +288,27 @@ function drawCell(a, t, hot) {
     c.font =
       weight + " " + size + "px -apple-system, BlinkMacSystemFont, sans-serif";
     c.fillStyle = ink;
-    let s = String(str);
+    let s = String(str).slice(0, 96);
     if (c.measureText(s).width > max) {
       while (s.length && c.measureText(s + "…").width > max) s = s.slice(0, -1);
       s += "…";
     }
     c.fillText(s, x, y);
   }
-  label(name(a.path), 0, -3, 19, 650, main, 148);
+  label(name(a.path), 0, -3, 20, 700, main, 148);
   const pct = a.usage?.limit
     ? " · " +
       Math.min(100, Math.round((a.usage.context / a.usage.limit) * 100)) +
       "%"
     : "";
-  label(a.status + pct, 0, 21, 14, 500, sub, 140);
+  label(a.status + pct, 0, 21, 16, 600, sub, 140);
   const tool = showTools && a.tool;
   label(
     tool ? tool.text : a.nick || a.model || a.path,
     0,
     46,
-    13,
-    500,
+    15,
+    550,
     sub,
     117,
   );
@@ -323,7 +336,7 @@ function drawCell(a, t, hot) {
 function paint(t) {
   const c = ctx,
     d = cv.width / width;
-  c.setTransform(d, 0, 0, d, 0, 0);
+  c.setTransform(d, 0, 0, cv.height / height, 0, 0);
   c.clearRect(0, 0, width, height);
   hits = [];
   if (!graph) return;
@@ -406,5 +419,12 @@ function paint(t) {
       c.globalAlpha = 1;
     }
   }
-  for (const a of agents.values()) drawCell(a, t, hot.has(a.path));
+  for (const a of agents.values()) {
+    if (
+      Math.abs(ox + scale * a.px - width / 2) > width / 2 + 125 * scale ||
+      Math.abs(oy + scale * a.py - height / 2) > height / 2 + 125 * scale
+    )
+      continue;
+    drawCell(a, t, hot.has(a.path));
+  }
 }

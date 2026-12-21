@@ -148,3 +148,13 @@
     transform: scale(0.95);
   }
 }
+#bars {
+  mask-image: linear-gradient(
+    to right,
+    #000e var(--played),
+    #0003 var(--played)
+  );
+}
+#feed details {
+  contain: layout style;
+}

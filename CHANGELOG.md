@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.2
+
+- Coalesce timeline drags once per frame and query indexed event offsets for graph state, counts and history.
+- Preserve expanded activity rows on append. Show 24 initial entries and load more on demand.
+- Improve canvas density, pixel alignment and text contrast on honeycomb nodes.
+
 ## 2.3.1
 
 - Restored hexagonal nodes with a compact honeycomb layout, matching event ripples and hexagonal hit areas. Larger or crowded trees retain a layered layout with hexagonal nodes.
