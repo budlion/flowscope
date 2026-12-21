@@ -108,10 +108,15 @@ $("task").onclick = () => {
     $("search").focus();
   }
 };
+function source(r) {
+  return r?.runtime === "claude" ? "Claude Code" : "Codex";
+}
 function list() {
   const q = $("search").value.toLowerCase(),
     rs = rows.filter(
       (r) =>
+        ($("runtime").value === "all" ||
+          $("runtime").value === (r.runtime || "codex")) &&
         ($("project").value === "all" || r.cwd === $("project").value) &&
         (!$("multi").checked || r.count > 1) &&
         (r.title + r.project + r.cwd).toLowerCase().includes(q),
@@ -125,6 +130,8 @@ function list() {
           '"><b>' +
           esc(r.title) +
           '</b><small class="cut">' +
+          source(r) +
+          " · " +
           date(r.start).slice(5, 16) +
           "　" +
           r.count +
@@ -138,7 +145,8 @@ function list() {
     .forEach((b, i) => (b.onclick = () => choose(rs[i].id)));
   return rs;
 }
-for (let key of ["multi", "project", "search"]) $(key).oninput = list;
+for (let key of ["runtime", "multi", "project", "search"])
+  $(key).oninput = list;
 function choose(v) {
   angles.clear();
   id = v;
@@ -332,7 +340,7 @@ function layout() {
       y,
       isMain: !i,
       name: name(n.path),
-      runtime: "codex",
+      runtime: rows.find((r) => r.id === id)?.runtime || "codex",
       state:
         status === "运行中"
           ? "thinking"
@@ -788,7 +796,11 @@ function update() {
   $("heading").textContent = r?.title || "";
   $("heading").title = r?.title || "";
   $("start").textContent = r
-    ? date(r.start) + "  /  " + (cursor === null ? "当前进度" : "历史回放")
+    ? source(r) +
+      "  /  " +
+      date(r.start) +
+      "  /  " +
+      (cursor === null ? "当前进度" : "历史回放")
     : "";
   $("empty").hidden = !!nodes.length;
   $("empty").textContent = r ? "正在载入任务…" : "暂无会话，点击左上角选择项目";

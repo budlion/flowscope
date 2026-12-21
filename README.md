@@ -4,11 +4,11 @@
 [![Release](https://img.shields.io/github/v/release/budlion/flowscope)](https://github.com/budlion/flowscope/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-**See which Codex agents worked on a task, who sent a message, and when a result came back.**
+**See which Codex and Claude Code agents worked on a task, who sent a message, and when a result came back.**
 
 [中文说明](README.zh-CN.md) · [Download](https://github.com/budlion/flowscope/releases/latest) · [How it works](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
-FlowScope reads local Codex sessions and draws a live, interactive graph. Select a node to see its activity, follow an arrow to inspect a message, or scrub through the task to revisit a handoff. The current interface is in Simplified Chinese.
+FlowScope reads local Codex and Claude Code sessions and draws a live, interactive graph. Select a node to see its activity, follow an arrow to inspect a message, or scrub through the task to revisit a handoff. The current interface is in Simplified Chinese.
 
 ![FlowScope showing an orchestrator and three agents exchanging messages during a simulated search feature rollout](Preview.png)
 
@@ -16,9 +16,9 @@ FlowScope reads local Codex sessions and draws a live, interactive graph. Select
 
 ## Try it in a minute
 
-**No Codex logs needed.** Download [Demo.html](https://github.com/budlion/flowscope/releases/latest/download/Demo.html) and open it in a modern browser. Press Space for replay, drag the canvas to pan and scroll to zoom.
+**No logs needed.** Download [Demo.html](https://github.com/budlion/flowscope/releases/latest/download/Demo.html) and open it in a modern browser. Press Space for replay, drag the canvas to pan and scroll to zoom.
 
-**For your own sessions**, use a machine running Codex with Python 3.10 or newer. The web viewer uses the Python standard library and ships with a prebuilt UI.
+**For your own sessions**, use a machine running Codex or Claude Code with Python 3.10 or newer. The web viewer uses the Python standard library and ships with a prebuilt UI.
 
 ```sh
 git clone https://github.com/budlion/flowscope.git
@@ -28,12 +28,19 @@ python3 -I -B src/monitor.py
 
 The browser opens a random loopback URL. Keep the terminal open and use Control-C to stop. Set `CODEX_HOME` for a nonstandard Codex installation. On first use, a large log directory can take a while to index.
 
+## Local install
+
+[Mac installer and Claude Code setup](docs/INSTALL.md) · [中文安装指南](INSTALL.zh-CN.md)
+
+Unzip the Mac download and run **Install.command**. Select Claude Code or Codex in the task chooser. Both sources are detected by default. No hooks, API keys or MCP registration are needed to view local logs. Use `FLOWSCOPE_RUNTIME=claude` or `FLOWSCOPE_RUNTIME=codex` for a single-source collector.
+
 ## Pick a way to run
 
 | Surface | Start here | What to expect |
 | --- | --- | --- |
 | Web | Run the command above or double-click `Web.command` on macOS | Canvas, per-agent activity, tool groups, event replay, detachable windows |
-| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.1.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/latest/download/FlowScope-2.2.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| Claude Code | Optional Install-Claude.command after Mac installation | Local stdio MCP, user scope, Claude logs only |
 | Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
 | Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |
 
@@ -61,7 +68,7 @@ Keyboard shortcuts work when the canvas page has focus. Click an empty part of t
 
 ## Before connecting real sessions
 
-The collector reads `sessions/**/rollout-*.jsonl` and `session_index.jsonl` under the Codex home directory. It does not change those logs. Project filters affect display only. Anyone with access to the viewer or its MCP tools may see session titles, paths, progress text and messages. Do not share the live URL. See [security and privacy](SECURITY.md).
+The collector reads `sessions/**/rollout-*.jsonl` and `session_index.jsonl` under the Codex home directory, plus transcripts and subagent metadata in the Claude Code projects directory under `CLAUDE_CONFIG_DIR` (default `~/.claude`). It does not change those logs. Project filters affect display only. Anyone with access to the viewer or its MCP tools may see session titles, paths, progress text and messages. Do not share the live URL. See [security and privacy](SECURITY.md).
 
 Log formats vary. Encrypted messages can show a sender, recipient and timestamp without a readable body. Missing records can leave gaps. FlowScope cannot automatically access hosted Codex tasks.
 

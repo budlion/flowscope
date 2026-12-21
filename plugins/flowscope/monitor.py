@@ -1,4 +1,4 @@
-"""Local read-only Codex monitor. No third party packages."""
+"""Local read-only Codex and Claude Code monitor. No third party packages."""
 import os, sys, json, time, threading, secrets, webbrowser, re
 from datetime import datetime
 from pathlib import Path
@@ -100,15 +100,209 @@ class Log:
             a['last']=stamp
             a['events'].append(dict(time=stamp,kind=kind,src=src,dst=dest,text=clip(msg)))
 
+CLAUDE_HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home()/".claude")
+RUNTIME = os.environ.get("FLOWSCOPE_RUNTIME", "all").lower()
+
+
+class ClaudeLog:
+    """Incremental Claude Code transcript. Keep only data used by the graph."""
+
+    def __init__(self, path):
+        self.path = path
+        self.child = path.parent.name == 'subagents'
+        self.session = path.parent.parent.name if self.child else path.stem
+        self.agent = path.stem.removeprefix('agent-') if self.child else ''
+        self.pos = 0
+        self.inode = None
+        self.meta = {}
+        self.meta_version = None
+        self.turns = []
+        self.calls = {}
+        self.cwd = self.title = ''
+
+    def update(self):
+        stat = self.path.stat()
+        reset = self.pos > stat.st_size or self.inode not in (None, stat.st_ino)
+        if reset:
+            self.__init__(self.path)
+        self.inode = stat.st_ino
+        changed = reset
+        if self.child:
+            meta = self.path.with_suffix('.meta.json')
+            version = meta.stat().st_mtime_ns if meta.is_file() else None
+            if version != self.meta_version:
+                val = read(meta.read_bytes()) if version else {}
+                self.meta = val if isinstance(val, dict) else {}
+                self.meta_version = version
+                changed = True
+        if self.pos == stat.st_size:
+            return changed
+        with self.path.open('rb') as f:
+            f.seek(self.pos)
+            for raw in f:
+                if not raw.endswith(b'\n'):
+                    break
+                self.pos += len(raw)
+                if len(raw) > 16_000_000:
+                    continue
+                try:
+                    self.accept(read(raw))
+                except (AttributeError, KeyError, TypeError, ValueError):
+                    continue
+                changed = True
+        return changed
+
+    def accept(self, d):
+        kind = d.get('type')
+        if kind in ('custom-title', 'ai-title'):
+            self.title = clip(d.get('customTitle') or d.get('aiTitle') or '')
+            return
+        if kind not in ('user', 'assistant', 'system') or not d.get('timestamp'):
+            return
+        stamp = d['timestamp']
+        self.cwd = d.get('cwd') or self.cwd
+        msg = d.get('message') or {}
+        body = msg.get('content', [])
+        blocks = [x for x in body if isinstance(x, dict)] if isinstance(body, list) else []
+        text = body if isinstance(body, str) else '\n'.join(
+            str(x.get('text', '')) for x in blocks if x.get('type') == 'text')
+        text = text.strip()
+        results = [b for b in blocks if b.get('type') == 'tool_result']
+        if kind == 'user' and text.startswith('<task-notification>'):
+            match = re.search(r'<tool-use-id>([^<]+)</tool-use-id>', text)
+            call = self.calls.get(match[1]) if match else None
+            if call:
+                status = re.search(r'<status>([^<]+)</status>', text)
+                if status and status[1] in ('completed', 'failed', 'killed', 'stopped'):
+                    call.update(end=stamp, status='完成' if status[1]=='completed' else '失败')
+            return
+        if results:
+            info = d.get('toolUseResult')
+            for b in results:
+                call = self.calls.get(b.get('tool_use_id'))
+                if not call:
+                    continue
+                if isinstance(info, dict):
+                    call['agent'] = info.get('agentId') or ''
+                    if info.get('isAsync') or info.get('status') == 'async_launched':
+                        continue
+                call.update(end=stamp, status='失败' if b.get('is_error') else '完成')
+            return
+        if kind == 'user' and not self.child:
+            if d.get('isMeta') or d.get('isSidechain') or not text or text.startswith((
+                    '<local-command-', '<command-', '<system-reminder>', '<teammate-message',
+                    '<bash-', '[Request interrupted')):
+                return
+            if self.turns and self.turns[-1]['state']=='运行中':
+                self.turns[-1]['state']='静默'
+            self.turns.append(dict(start=stamp,last=stamp,title=clip(' '.join(text.split()))[:130],
+                                   key=str(d.get('uuid') or self.pos),events=[],state='运行中',calls=[]))
+        if not self.turns and self.child:
+            self.turns.append(dict(start=stamp,last=stamp,events=[],state='运行中',calls=[]))
+        if not self.turns:
+            return
+        turn = self.turns[-1]
+
+        def emit(label, detail):
+            turn['last'] = stamp
+            turn['events'].append(dict(time=stamp,kind=label,src='/root',dst='',text=clip(detail)))
+
+        if not turn['events']:
+            emit('启动', '开始执行')
+        if kind == 'assistant':
+            turn['model'] = str(msg.get('model') or '')
+            for b in blocks:
+                if b.get('type') == 'text' and b.get('text'):
+                    emit('进展', b['text'])
+                if b.get('type') != 'tool_use':
+                    continue
+                name = str(b.get('name') or 'tool')
+                args = b.get('input') or {}
+                emit('工具', name)
+                if name in ('Task', 'Agent') and b.get('id'):
+                    call = dict(id=b['id'],start=stamp,role=clip(str(args.get('name') or
+                        args.get('subagent_type') or 'agent'))[:48],
+                        desc=clip(str(args.get('description') or '委派子任务')))
+                    self.calls[call['id']] = call
+                    turn['calls'].append(call)
+                elif name == 'SendMessage' and (args.get('to') or args.get('recipient')):
+                    emit('发送请求', '发送至 '+str(args.get('to') or args.get('recipient')))
+            stop = msg.get('stop_reason')
+            if stop in ('end_turn', 'stop_sequence', 'max_tokens', 'refusal'):
+                turn['state'] = '完成' if stop in ('end_turn','stop_sequence') else '中断'
+                emit(turn['state'],turn['state'])
+            elif blocks:
+                turn['state'] = '运行中'
+        if kind == 'system' and d.get('subtype')=='turn_duration' and turn['state']=='运行中':
+            turn['state']='完成'
+            emit('完成','完成')
+
+
+def claude_groups(files):
+    from types import SimpleNamespace
+    by_agent, by_call = {}, {}
+    for f in files:
+        if f.child:
+            by_agent[(f.session,f.agent)] = f
+            if f.meta.get('toolUseId'):
+                by_call[(f.session,f.meta['toolUseId'])] = f
+
+    for root in files:
+        if root.child:
+            continue
+        for turn in root.turns:
+            group, seen = [], set()
+
+            def visit(a, path, nick, depth):
+                events = [dict(e,src=path) for e in a['events']]
+                group.append((SimpleNamespace(pathName=path, nick=nick),dict(a,events=events)))
+                if depth >= 16:
+                    return
+                for i, call in enumerate(a['calls'],1):
+                    if call['id'] in seen:
+                        continue
+                    seen.add(call['id'])
+                    child = (by_call.get((root.session,call['id'])) or
+                             by_agent.get((root.session,call.get('agent'))))
+                    sub = child.turns[0].copy() if child and child.turns else dict(
+                        start=call['start'],last=call['start'],events=[],state='运行中',calls=[])
+                    role = re.sub(r'[^\w.-]+','_',call['role']) or 'agent'
+                    dest = f'{path}/{role}-{i}'
+                    events.append(dict(time=call['start'],kind='派工',src=path,dst=dest,text=call['desc']))
+                    if call.get('end'):
+                        sub.update(state=call['status'],last=max(sub['last'],call['end']))
+                        events.append(dict(time=call['end'],kind='回传',src=dest,dst=path,
+                                           text='子任务'+call['status']))
+                    visit(sub,dest,call['role'],depth+1)
+
+            visit(turn,'/root','Claude Code',0)
+            uid = 'claude_'+root.session+'_'+turn['key']
+            row = dict(id=uid,runtime='claude',project=root.title or Path(root.cwd).name or 'Claude Code',
+                       cwd=root.cwd,title=turn['title'],start=turn['start'],count=len(group),
+                       last=max(a['last'] for _,a in group),active=any(a['state']=='运行中' for _,a in group))
+            yield row,group
+
+
 class Store:
     def __init__(self):
-        self.files={};self.names={};self.cache={};self.rev=0;self.index=Log(HOME/'session_index.jsonl')
+        self.claude={};self.files={};self.names={};self.cache={};self.rev=0;self.index=Log(HOME/'session_index.jsonl')
         self.index.accept=lambda p:self.names.update({p['id']:p['thread_name']})
     def scan(self):
         dirty=False
-        try:dirty=self.index.update()
-        except OSError:pass
-        paths=set((HOME/'sessions').glob('**/rollout-*.jsonl'))
+        paths=set()
+        if RUNTIME in ('codex','all'):
+            try:dirty=self.index.update()
+            except OSError:pass
+            paths=set((HOME/'sessions').glob('**/rollout-*.jsonl'))
+        if RUNTIME in ('claude','all'):
+            projects=CLAUDE_HOME/'projects'
+            sessions=set(projects.glob('*/*.jsonl')) | set(projects.glob('*/*/subagents/agent-*.jsonl'))
+            for path in self.claude.keys()-sessions:
+                del self.claude[path]
+                dirty=True
+            for path in sessions:
+                try:dirty=self.claude.setdefault(path,ClaudeLog(path)).update() or dirty
+                except OSError:continue
         for path in self.files.keys()-paths: del self.files[path];dirty=True
         for path in paths:
             try:dirty=self.files.setdefault(path,Log(path)).update() or dirty
@@ -129,9 +323,12 @@ class Store:
                 root=logs[rid];title=self.names.get(rid) or Path(root.cwd).name or rid[:12]
                 group.sort(key=lambda x:(x[0]!=root,x[1]['start']))
                 first=group[0][1];uid=rid+'_'+key
-                row=dict(id=uid,project=title,cwd=root.cwd,title=first['title'] or title,start=first['start'],last=max(a['last'] for f,a in group),count=len(group),
+                row=dict(id=uid,runtime='codex',project=title,cwd=root.cwd,title=first['title'] or title,start=first['start'],last=max(a['last'] for f,a in group),count=len(group),
                     active=any(a['state']=='运行中' for f,a in group))
                 self.groups[uid]=group
+                self.rows.append(row)
+            for row,group in claude_groups(self.claude.values()):
+                self.groups[row['id']]=group
                 self.rows.append(row)
             self.rows.sort(key=lambda r:r['last'],reverse=True)
     def detail(self,uid):
@@ -160,8 +357,8 @@ def tool(name,description,props,ui=None):
     obj=dict(name=name,description=description,inputSchema=dict(type='object',properties=props,additionalProperties=False),annotations=dict(readOnlyHint=True,destructiveHint=False,openWorldHint=False))
     if ui:obj['_meta']=dict(ui=ui)
     return obj
-ARGS=dict(project=dict(type='string',description='Filter by project name or working directory. Omit for all projects.'),task_id=dict(type='string'))
-TOOLS=[tool('show_flow','Show the latest or a specified Codex task as a live agent graph.',ARGS,dict(resourceUri=URI)),tool('list_flows','List recent Codex task IDs and agent counts. No message contents.',dict(project=ARGS['project'])),tool('flow_data','Read dashboard data for the interactive view.',dict(task_id=dict(type='string'),revision=dict(type='integer')),dict(visibility=['app']))]
+ARGS=dict(runtime=dict(type='string',enum=['all','codex','claude']),project=dict(type='string',description='Filter by project name or working directory. Omit for all projects.'),task_id=dict(type='string'))
+TOOLS=[tool('show_flow','Show the latest or a specified Codex or Claude Code task as a live agent graph.',ARGS,dict(resourceUri=URI)),tool('list_flows','List recent Codex or Claude Code task IDs and agent counts. No message contents.',dict(project=ARGS['project'],runtime=ARGS['runtime'])),tool('flow_data','Read dashboard data for the interactive view.',dict(task_id=dict(type='string'),revision=dict(type='integer')),dict(visibility=['app']))]
 
 def mcp(req,store):
     method=req.get('method');p=req.get('params') or {}
@@ -169,7 +366,7 @@ def mcp(req,store):
     out=dict(jsonrpc='2.0',id=req['id'])
     if method=='initialize':
         v=p.get('protocolVersion')
-        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.1.0'),capabilities=dict(tools={},resources={}))
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='2.2.0'),capabilities=dict(tools={},resources={}))
     elif method=='tools/list':result=dict(tools=TOOLS)
     elif method=='ping':result={}
     elif method=='resources/list':result=dict(resources=[RESOURCE])
@@ -180,18 +377,22 @@ def mcp(req,store):
         store.scan()
         query=str(args.get('project','')).strip().casefold()
         rows=[r for r in store.rows if query in ('','all') or query in r['project'].casefold() or query in r['cwd'].casefold()]
+        rows=[r for r in rows if args.get('runtime','all') in ('all',r['runtime'])]
         uid=args.get('task_id') or (rows[0]['id'] if rows else '')
+        if name=='show_flow' and uid and not any(r['id']==uid for r in rows):
+            uid=''
         meta={}
         if name=='flow_data':
             uid=args.get('task_id','')
             meta['snapshot']=dict(unchanged=True) if args.get('revision')==store.rev else json.loads(store.data(uid))
             text='FlowScope dashboard'
         elif name=='list_flows':
-            text=json.dumps([{k:r[k] for k in ('id','start','count')} for r in rows[:30]])
+            text=json.dumps([{k:r[k] for k in ('id','start','count','runtime')} for r in rows[:30]])
         else:
             data=store.detail(uid)
             meta['task_id']=uid
-            text='FlowScope · '+str(len(data['nodes']))+' Agent · '+str(sum(bool(e['dst']) for e in data['events']))+' 条通信\n'+'\n'.join(n['path']+' · '+n['state'] for n in data['nodes'])
+            source='Claude Code' if uid.startswith('claude_') else 'Codex'
+            text='FlowScope · '+source+' · '+str(len(data['nodes']))+' Agent · '+str(sum(bool(e['dst']) for e in data['events']))+' 条通信\n'+'\n'.join(n['path']+' · '+n['state'] for n in data['nodes'])
             if not data['nodes']:text='没有匹配任务。可指定 project=all。'
         result=dict(content=[dict(type='text',text=text)],_meta=meta)
     else:return dict(out,error=dict(code=-32601,message='Unsupported method or resource'))
@@ -212,7 +413,7 @@ def lines(store,raw=False):
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2.1/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v2.2/src/monitor.py '+mode]
 
 def run():
     import subprocess

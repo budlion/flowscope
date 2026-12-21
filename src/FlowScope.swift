@@ -4,7 +4,7 @@ import SwiftUI
 import AppKit
 
 struct TaskRow:Decodable,Identifiable {
-    let id,project,cwd,title,start,last:String
+    let id,project,cwd,title,start,last,runtime:String
     let count:Int
     let active:Bool
 }
@@ -39,6 +39,7 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
     @Published var selected=""
     @Published var status="正在读取本地会话…"
     @Published var url=""
+    @Published var runtime=""
     @Published var directory=""
     @Published var multi=false
     @Published var query=""
@@ -48,7 +49,7 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
     let remote=FileManager.default.fileExists(atPath:NSHomeDirectory()+"/.config/flowscope/ssh-host") || ProcessInfo.processInfo.environment["FLOWSCOPE_SSH"] != nil
     let child=Process(), input=Pipe(),output=Pipe()
     var loading=false
-    var rows:[TaskRow] {data.rows.filter{(directory.isEmpty || $0.cwd==directory) && (!multi || $0.count>1) && (query.isEmpty || ($0.project+$0.title+$0.cwd).localizedCaseInsensitiveContains(query))}}
+    var rows:[TaskRow] {data.rows.filter{(runtime.isEmpty || $0.runtime==runtime) && (directory.isEmpty || $0.cwd==directory) && (!multi || $0.count>1) && (query.isEmpty || ($0.project+$0.title+$0.cwd).localizedCaseInsensitiveContains(query))}}
     var current:TaskRow? {data.rows.first{$0.id==selected}}
     var events:[Event] {cursor.map{Array(data.events.prefix($0+1))} ?? data.events}
     func pick(_ key:String){
@@ -192,6 +193,11 @@ struct Dashboard:View {
     let pulse=Timer.publish(every:0.42,on:.main,in:.common).autoconnect()
     var sidebar:some View {
         VStack(alignment:.leading,spacing:12){
+            Picker("来源",selection:$m.runtime){
+                Text("全部").tag("")
+                Text("Codex").tag("codex")
+                Text("Claude").tag("claude")
+            }.labelsHidden().pickerStyle(.segmented)
             Picker("项目",selection:$m.directory){
                 Text("全部项目").tag("")
                 ForEach(Set(m.data.rows.map(\.cwd)).filter{!$0.isEmpty}.sorted(),id:\.self){dir in
@@ -205,7 +211,7 @@ struct Dashboard:View {
                     ForEach(m.rows){r in
                         Button{m.pick(r.id)}label:{
                             VStack(alignment:.leading,spacing:7){
-                                Text(r.project).font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)
+                                Text((r.runtime=="claude" ? "Claude · ":"Codex · ")+r.project).font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)
                                 Text(r.title).lineLimit(2).multilineTextAlignment(.leading)
                                 Text("\(stamp(r.start,true))　·　\(r.count) Agent").font(.caption).foregroundStyle(.secondary)
                             }.padding(11).frame(maxWidth:.infinity,alignment:.leading).background(m.selected==r.id ? teal.opacity(0.14):.clear,in:RoundedRectangle(cornerRadius:10)).contentShape(Rectangle())
@@ -213,7 +219,7 @@ struct Dashboard:View {
                     }
                 }
             }
-        }.padding(14).onChange(of:m.directory){_,_ in m.reconcile()}.onChange(of:m.query){_,_ in m.reconcile()}.onChange(of:m.multi){_,_ in m.reconcile()}
+        }.padding(14).onChange(of:m.runtime){_,_ in m.reconcile()}.onChange(of:m.directory){_,_ in m.reconcile()}.onChange(of:m.query){_,_ in m.reconcile()}.onChange(of:m.multi){_,_ in m.reconcile()}
     }
     var body:some View {
         let ev=m.events
@@ -293,5 +299,5 @@ class Delegate:NSObject,NSApplicationDelegate {
 }
 @main struct FlowScope:App {
     @NSApplicationDelegateAdaptor(Delegate.self) var delegate
-    var body:some Scene{Window("FlowScope  ·  Codex 协作监控",id:"main"){Studio().tint(teal)}.defaultSize(width:1320,height:850)}
+    var body:some Scene{Window("FlowScope  ·  Agent 协作监控",id:"main"){Studio().tint(teal)}.defaultSize(width:1320,height:850)}
 }

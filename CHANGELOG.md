@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0
+
+- Discover Claude Code and Codex sessions together. Filter by source in the canvas and native inspector.
+- Link Claude Code Agent and Task calls to local subagent transcripts, including background task notifications.
+- Install the macOS app into the current account with Install.command. Install-Claude.command optionally registers Claude-only MCP tools.
+- Added tests for partial transcripts, asynchronous results, task boundaries and runtime isolation.
+
 ## 2.1.0
 
 - Added a console theme with context gauges, illuminated keys, cable traces and a time slider. The original hexagonal graph remains available.

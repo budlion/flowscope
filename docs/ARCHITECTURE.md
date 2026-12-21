@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-  A[Codex JSONL] --> B[Log per file]
+  A[Codex and Claude Code JSONL] --> B[Log per file]
   B --> C[Store by root thread and turn]
   C --> D[Loopback HTTP]
   C --> E[MCP tools]
@@ -18,6 +18,12 @@ The Python collector indexes the session tree once and resumes from byte offsets
 ## Identity and inference
 
 The store walks parent thread IDs to the root and groups records by root thread and root turn. If the root turn ID is absent, it uses the turn ID or timestamp. Agent paths provide structural parent links. Delivered agent messages provide directional links. These two kinds of evidence are distinct. Sender and recipient labels do not establish that an encrypted message was understood or acted upon.
+
+## Claude Code
+
+Root JSONL files in projects are split at user prompts. Tool results and task notifications do not create new prompts. Agent and legacy Task calls create child nodes. A subagent transcript is joined using its session and metadata toolUseId or the agentId in a tool result. The graph uses temporary child nodes when the transcript is unavailable. A background launch does not imply completion. The collector waits for an explicit result or notification before adding a return link. SendMessage is recorded as an attempted send, not proof of receipt.
+
+The collector does not ingest hidden thinking blocks, raw tool results or the delegated prompt field. Visible assistant text, task descriptions and user titles can still be sensitive. Context percentages from Codex are not synthesized for Claude. Formats and available evidence vary by client version.
 
 ## Display
 

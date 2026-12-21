@@ -1,6 +1,8 @@
-# FlowScope 2.1
+# FlowScope 2.2
 
-中文 Codex 多 Agent 协作监控。默认显示全部项目，可按工作目录筛选。协作画布直接采用 [multi-agent-flow](https://github.com/DFearing/multi-agent-flow/tree/a574a10/web) 的部分 Canvas 渲染代码。改动和 Apache 2.0 许可证见 ui/NOTICE.txt 与 ui/vendor/LICENSE。截图为模拟数据。
+[本地安装与 Claude Code 接入](../INSTALL.zh-CN.md)
+
+中文 Codex 与 Claude Code 多 Agent 协作监控。默认显示全部项目，可按工作目录筛选。协作画布直接采用 [multi-agent-flow](https://github.com/DFearing/multi-agent-flow/tree/a574a10/web) 的部分 Canvas 渲染代码。改动和 Apache 2.0 许可证见 ui/NOTICE.txt 与 ui/vendor/LICENSE。截图为模拟数据。
 
 ![Web 演示](../Preview.png)
 
@@ -33,13 +35,13 @@ python3 ui/demo.py
 
 默认不连接外部主机。三种入口共享 SSH 选择，如使用过旧版，请重新运行 Remote.command 部署新版。使用远端用户的 ~/.codex/sessions 和 session_index.jsonl。需要远端 Python 3、SSH 公钥登录和已经核实过的主机密钥。可先在终端验证 ssh 别名。远端机器须能直接读取对应 Codex 日志，不会自动获取托管云环境的会话。
 
-1. 运行 Remote.command，输入已配置的 SSH 别名或 user@host。脚本将采集和界面文件复制到远端 ~/FlowScope-v2.1/src，不上传本地日志，不覆盖内容不同的文件。
+1. 运行 Remote.command，输入已配置的 SSH 别名或 user@host。脚本将采集和界面文件复制到远端 ~/FlowScope-v2.2/src，不上传本地日志，不覆盖内容不同的文件。
 2. 重启应用、Web 服务或 Codex。采集器经 SSH 标准输入输出传输数据，不开放公网端口。配置保存在 ~/.config/flowscope/ssh-host。Mac 应用若无法使用 SSH 密钥，请检查 SSH Agent 和 ~/.ssh/config。
 3. 再运行 Remote.command 并直接回车，重启后恢复本地。远端脚本保留。只想临时连接已部署的主机，可运行 `FLOWSCOPE_SSH=myhost python3 -I -B src/monitor.py`。
 
 ### 可选的远程 MCP HTTP 接口
 
-已有 SSH 模式时无需启动。若客户端要求 Streamable HTTP，可在远端设置一个独立的高强度随机环境变量 FLOWSCOPE_TOKEN（至少 32 个字符），在远端运行 `python3 -I -B ~/FlowScope-v2.1/src/remote_mcp.py`。服务只监听 127.0.0.1:8767，客户端通过 `ssh -N -L 127.0.0.1:8767:127.0.0.1:8767 myhost` 转发。在客户端设置同一环境变量后运行以下命令。不要将令牌写入共享代码或聊天记录。
+已有 SSH 模式时无需启动。若客户端要求 Streamable HTTP，可在远端设置一个独立的高强度随机环境变量 FLOWSCOPE_TOKEN（至少 32 个字符），在远端运行 `python3 -I -B ~/FlowScope-v2.2/src/remote_mcp.py`。服务只监听 127.0.0.1:8767，客户端通过 `ssh -N -L 127.0.0.1:8767:127.0.0.1:8767 myhost` 转发。在客户端设置同一环境变量后运行以下命令。不要将令牌写入共享代码或聊天记录。
 
 ```sh
 codex mcp add flowscope-http --url http://127.0.0.1:8767/mcp --bearer-token-env-var FLOWSCOPE_TOKEN
@@ -49,4 +51,4 @@ codex mcp add flowscope-http --url http://127.0.0.1:8767/mcp --bearer-token-env-
 
 ## 数据范围
 
-只读扫描 CODEX_HOME（默认 ~/.codex）下的会话和索引。项目筛选只影响显示，不是访问控制。插件或远程 MCP 客户端拥有读取其他会话摘要和展示数据的能力，请仅连接自己信任的宿主。界面可能显示本地路径、任务文本、助手进展等敏感信息，基础遮盖不能保证清除全部秘密。不要共享实时地址、令牌或未经检查的截图。包内不含私人会话。
+同时读取 CLAUDE_CONFIG_DIR（默认 ~/.claude）中的 projects 会话目录。只读扫描 CODEX_HOME（默认 ~/.codex）下的会话和索引。项目筛选只影响显示，不是访问控制。插件或远程 MCP 客户端拥有读取其他会话摘要和展示数据的能力，请仅连接自己信任的宿主。界面可能显示本地路径、任务文本、助手进展等敏感信息，基础遮盖不能保证清除全部秘密。不要共享实时地址、令牌或未经检查的截图。包内不含私人会话。

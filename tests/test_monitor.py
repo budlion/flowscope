@@ -29,6 +29,9 @@ class CollectorTest(unittest.TestCase):
         override = patch.object(monitor, "HOME", home)
         override.start()
         self.addCleanup(override.stop)
+        scope = patch.multiple(monitor, CLAUDE_HOME=home/"claude", RUNTIME="all")
+        scope.start()
+        self.addCleanup(scope.stop)
         self.log = sessions / "rollout-root.jsonl"
         self.log.write_text(line("session_meta", id="root", cwd="/example") +
                             line("task_started", turn_id="a"))
@@ -104,3 +107,72 @@ class CollectorTest(unittest.TestCase):
         self.assertIn("ui/initialize", html)
         self.assertNotIn("/*BOOT*/", html)
         self.assertNotIn("/*READ*/", html)
+
+    def claude(self, name, *items):
+        f = monitor.CLAUDE_HOME / "projects" / "sample" / name
+        f.parent.mkdir(exist_ok=True, parents=True)
+        with f.open('a') as out:
+            for item in items:
+                out.write(json.dumps(dict(timestamp="2026-01-02T00:00:00Z",
+                                          sessionId="example", cwd="/sample", **item))+"\n")
+        self.store.scan()
+        return f
+
+    def test_parallel_agent_metadata_and_return(self):
+        self.claude("example.jsonl",
+                    dict(type="user", uuid="turn1", message=dict(content="Search example")),
+                    dict(type="assistant", message=dict(content=[
+                        dict(type="thinking", thinking="HIDDEN"),
+                        dict(type="tool_use", name="Agent", id="call1",
+                             input=dict(description="Check", prompt="HIDDEN"))])))
+        child = self.claude("example/subagents/agent-a.jsonl",
+                            dict(type="user", message=dict(content="HIDDEN")),
+                            dict(type="assistant", message=dict(content=[
+                                dict(type="tool_use", name="Read", input=dict(file_path="HIDDEN"))])))
+        child.with_suffix(".meta.json").write_text(json.dumps(dict(toolUseId="call1")))
+        self.store.scan()
+        uid = "claude_example_turn1"
+        data = self.store.detail(uid)
+        self.assertEqual(len(data["nodes"]), 2)
+        self.assertEqual(data["nodes"][1]["tools"], 1)
+        self.assertFalse(any(e["kind"]=="回传" for e in data["events"]))
+        self.claude("example.jsonl",
+                    dict(type="user", message=dict(content=[
+                        dict(type="tool_result", tool_use_id="call1", content="HIDDEN")]),
+                         toolUseResult=dict(status="async_launched", agentId="a")),
+                    dict(type="user", uuid="turn2", message=dict(content="New request")),
+                    dict(type="user", message=dict(content="<task-notification><tool-use-id>call1</tool-use-id><status>completed</status></task-notification>")))
+        self.assertEqual(self.store.detail(uid)["nodes"][1]["state"], "完成")
+        self.assertEqual(sum(e["kind"]=="回传" for e in self.store.detail(uid)["events"]), 1)
+        self.assertEqual(len(self.store.detail("claude_example_turn2")["nodes"]), 1)
+        self.assertNotIn(b"HIDDEN", self.store.data(uid))
+
+    def test_sync_task_and_runtime_filter(self):
+        self.claude("example.jsonl", dict(type="user", uuid="q", message=dict(content="hello")),
+                    dict(type="assistant", message=dict(content=[
+                        dict(type="tool_use", name="Task", id="id1", input={})])),
+                    dict(type="user", message=dict(content=[
+                        dict(type="tool_result", tool_use_id="id1")]),
+                         toolUseResult=dict(status="completed", agentId="a")))
+        req = dict(id=2,method="tools/call",params=dict(name="list_flows",arguments=dict(runtime="claude")))
+        result = monitor.mcp(req, self.store)["result"]
+        rows = json.loads(result["content"][0]["text"])
+        self.assertEqual([(r["runtime"],r["count"]) for r in rows], [("claude",2)])
+        with patch.object(monitor,"RUNTIME","codex"):
+            isolated=monitor.Store()
+            isolated.scan()
+            self.assertEqual([r["runtime"] for r in isolated.rows],["codex"])
+
+    def test_claude_partial_and_truncate(self):
+        f = self.claude("example.jsonl",dict(type="user", uuid="q", message=dict(content="one")))
+        with f.open("a") as out:
+            out.write('{"type":"assistant"')
+        self.store.scan()
+        self.assertEqual(self.store.detail("claude_example_q")["nodes"][0]["state"],"运行中")
+        with f.open("a") as out:
+            out.write(',"timestamp":"2026-01-02T01:00:00Z","message":{"stop_reason":"end_turn"}}\n')
+        self.store.scan()
+        self.assertEqual(self.store.detail("claude_example_q")["nodes"][0]["state"],"完成")
+        f.write_text("")
+        self.store.scan()
+        self.assertFalse(self.store.detail("claude_example_q")["nodes"])
