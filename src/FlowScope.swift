@@ -278,7 +278,7 @@ struct FlowCanvas:NSViewRepresentable {
         config.applicationNameForUserAgent="FlowScopeMac"
         config.websiteDataStore = .nonPersistent()
         let view=WKWebView(frame:.zero,configuration:config)
-        view.underPageBackgroundColor=NSColor(red:0.035,green:0.06,blue:0.11,alpha:1)
+        view.underPageBackgroundColor = .windowBackgroundColor
         view.load(URLRequest(url:url))
         return view
     }
@@ -293,7 +293,6 @@ struct Studio:View {
             else if let url=URL(string:m.url), !m.url.isEmpty {FlowCanvas(url:url)}
             else {VStack(spacing:16){ProgressView();Text(m.status)}.frame(maxWidth:.infinity,maxHeight:.infinity)}
         }
-        .preferredColorScheme(.dark)
         .frame(minWidth:1040,minHeight:680)
         .toolbar {
             ToolbarItem(placement:.principal) {

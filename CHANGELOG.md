@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.3 (macOS)
+
+- The native title bar, toolbar and inspector now follow the system appearance. The canvas theme remains independent. The collector, plugin and remote deployment remain at 2.3.2.
+
 ## 2.3.2
 
 - Coalesce timeline drags once per frame and query indexed event offsets for graph state, counts and history.
