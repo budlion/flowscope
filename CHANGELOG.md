@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Follow a CLI request, nested calls, returns, failures and interruptions across runtimes. Jump back to a caller, scrub through the exchange and inspect delivery and review history.
+- Read DSH sessions and Antigravity headless exports. Use [explicit tracing](docs/Harness.md) for additional CLIs, SDKs and hooks.
+- Check balances and quota windows with configurable in-app alerts. Sharing additional tasks and sharing usage are separate reporter options. Upgrade the relay before enabling either option.
+- Start the collector alongside the viewer, reduce idle redraws and cancel superseded task reads. Keep the original stable deployment separate from the updated SSH helper.
+- Respect per-turn project boundaries and the server-only policy on computers that also run a reporter.
+
 ## 3.0.0
 
 This stable release includes the features from 3.0 Preview 1. Existing preview deployments can reuse their database, paired devices and management key.

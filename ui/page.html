@@ -19,7 +19,7 @@ footer{position:absolute;bottom:20px;left:22px;right:22px;height:69px;padding:0 
 @media(max-width:1080px){.stats{gap:9px}#task{max-width:210px}#legend,#source{display:none}#dock{width:270px}}@media(max-width:840px){.stats,.extra{display:none}header{padding:0 12px;gap:5px}#title{left:16px;max-width:90vw}#dock{top:136px;bottom:98px;right:10px;width:min(330px,95vw)}footer{left:10px;right:10px;bottom:10px;padding:0 10px;gap:6px}#task{max-width:36vw}.actions{left:10px;bottom:90px}strong{font-size:16px}}@media(max-width:540px){strong,.divider,#elapsed{display:none}#task{max-width:45vw}#title h1{font-size:16px}}
 /*CONSOLE_CSS*/
 </style>
-<main><canvas id="space" tabindex="0" aria-label="Agent 画布。拖动平移，按回车查看已定位的 Agent。" aria-haspopup="dialog" aria-controls="agentTip"></canvas>
+<main><canvas id="space" tabindex="0" aria-label="协作画布。拖动平移，按回车查看已定位的节点。" aria-haspopup="dialog" aria-controls="agentTip"></canvas>
 <section id="agentTip" role="dialog" aria-labelledby="tipName" hidden>
   <div class="tipHead"><span id="tipIcon"></span><b id="tipName"></b><span id="tipState"></span>
     <button type="button" id="tipClose" aria-label="关闭提示" data-icon="M5 5l10 10M15 5 5 15"></button>
@@ -46,10 +46,10 @@ footer{position:absolute;bottom:20px;left:22px;right:22px;height:69px;padding:0 
     <button id="serverSettings" hidden type="button" title="服务器连接" aria-label="服务器连接"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="6" rx="2"/><rect x="2" y="11" width="16" height="6" rx="2"/><path d="M5 6h2m-2 8h2"/></svg></button><button id="finish" aria-label="拟物主题">拟物</button><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button>
   </div>
 </header>
-<div id="title"><div class="taskTitle"><span id="sourceIcon" hidden></span><h1 class="cut" id="heading"></h1><button id="renameTask" class="pencil" hidden aria-label="修改任务名称" title="修改任务名称" data-icon="M12.5 4.5l3 3M3 17l3.5-.5L17 6q1-1 0-2l-1-1q-1-1-2 0L3.5 13.5Z"></button></div><div class="mono"><span id="start"></span><span id="source">本地只读</span></div><div id="signals" aria-label="按状态定位可见 Agent"></div></div>
-<div id="chooser" class="panel" hidden><select id="machine" aria-label="执行设备" style="width:100%;margin-bottom:10px" hidden></select><select aria-label="会话来源" id="runtime" style="width:100%;margin-bottom:10px"><option value="all">全部来源</option><option value="codex">Codex</option><option value="claude">Claude Code</option></select><div class="row"><select id="project" style="max-width:62%"><option value="all">全部项目</option></select><label class="sub"><input type="checkbox" id="multi"> 仅多 Agent</label></div><input type="search" id="search" placeholder="搜索任务、项目、目录"><div id="tasks"></div></div>
+<div id="title"><div class="taskTitle"><span id="sourceIcon" hidden></span><h1 class="cut" id="heading"></h1><button id="renameTask" class="pencil" hidden aria-label="修改任务名称" title="修改任务名称" data-icon="M12.5 4.5l3 3M3 17l3.5-.5L17 6q1-1 0-2l-1-1q-1-1-2 0L3.5 13.5Z"></button></div><div class="mono"><span id="start"></span><span id="source">本地只读</span></div><div id="signals" aria-label="按状态定位可见节点"></div></div>
+<div id="chooser" class="panel" hidden><select id="machine" aria-label="执行设备" style="width:100%;margin-bottom:10px" hidden></select><select aria-label="会话来源" id="runtime" style="width:100%;margin-bottom:10px"><option value="all">全部来源</option><option value="codex">Codex</option><option value="claude">Claude Code</option></select><div class="row"><select id="project" style="max-width:62%"><option value="all">全部项目</option></select><label class="sub"><input type="checkbox" id="multi"> 仅多节点</label></div><input type="search" id="search" placeholder="搜索任务、项目、目录"><div id="tasks"></div></div>
 <div id="empty">正在索引本地会话…</div>
-<div class="actions"><button id="center" aria-label="回到主 Agent" title="回到主 Agent · Home" data-icon="M10 2v4 M10 14v4 M2 10h4 M14 10h4 M16 10a6 6 0 1 1-12 0a6 6 0 1 1 12 0"></button><button id="tools" class="on" title="显示最近工具" data-icon="M3 4l6 6-6 6 M11 16h6"></button><select id="locate" aria-label="定位 Agent"><option>定位 Agent</option></select></div>
+<div class="actions"><button id="center" aria-label="回到主 Agent" title="回到主 Agent · Home" data-icon="M10 2v4 M10 14v4 M2 10h4 M14 10h4 M16 10a6 6 0 1 1-12 0a6 6 0 1 1 12 0"></button><button id="tools" class="on" title="显示最近工具" data-icon="M3 4l6 6-6 6 M11 16h6"></button><select id="locate" aria-label="定位节点"><option>定位节点</option></select></div>
 <div id="clusterTabs" role="group" aria-label="定位对话" hidden></div>
 <button id="now" type="button" title="定位最近事件" hidden><span class="air">正在发生</span><time></time><b></b><span class="cut"></span><svg viewBox="0 0 20 20"><path d="m7 5 5 5-5 5"/></svg></button>
 <div id="legend"><span style="--c:#3588b6">消息</span><span style="--c:#9269c3">派工</span><span style="--c:#15876f">回传</span><span style="--c:#c77b2d">工具</span></div>
@@ -103,6 +103,7 @@ function mountBoard(initialKey){
   /*TOOLTIP*/
   /*REVIEW*/
   /*TOOLBAR*/
+  /*USAGE*/
 /*FLOW*/
 }
 /*WORKSPACE*/

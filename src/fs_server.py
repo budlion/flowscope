@@ -18,6 +18,7 @@ import time
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fs_pair
+import fs_harness
 
 PORT = 8768
 MAX_BODY = 2 * 1024 * 1024
@@ -142,7 +143,9 @@ def fields(obj, names, *, integers=(), flags=(), optional=()):
 
 def validate(snapshot):
     """Only the graph fields may cross this boundary. Reject partial snapshots."""
-    require(isinstance(snapshot, dict) and set(snapshot) == {"device", "seq", "rows", "details"})
+    import fs_sync
+    require(isinstance(snapshot, dict) and set(snapshot)-{"usage"} == {"device", "seq", "rows", "details"})
+    require(fs_sync.valid_usage(snapshot.get("usage",[])))
     seq = snapshot["seq"]
     require(type(seq) is int and 1 <= seq <= MAX_SEQ)
     rows, details = snapshot["rows"], snapshot["details"]
@@ -153,7 +156,7 @@ def validate(snapshot):
                integers=("count",), flags=("active", "truncated"), optional=("truncated",))
         uid = row["id"]
         require(re.fullmatch(r"[A-Za-z0-9_.-]+", uid) and uid not in ids and uid in details)
-        require(row["runtime"] in ("codex", "claude"))
+        require(isinstance(row["runtime"],str) and row["runtime"] in fs_harness.NAMES)
         ids.add(uid)
         data = details[uid]
         require(isinstance(data, dict) and set(data) == {"nodes", "events"})

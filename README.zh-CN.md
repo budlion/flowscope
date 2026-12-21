@@ -2,7 +2,9 @@
 
 **3.0.0 正式版** · [配对与升级](docs/Pairing.zh-CN.md) · [下载 3.0.0](https://github.com/budlion/flowscope/releases/tag/v3.0.0) · [旧版 2.6.0](https://github.com/budlion/flowscope/releases/tag/v2.6.0)
 
-**看清一次 Codex 或 Claude Code 任务用了哪些 Agent，谁给谁派了工，结果何时返回。**
+**追踪一个任务里 Agent 和工具之间的调用，查看谁发起、谁已返回、谁还在等待。**
+
+[开发版接入指南](docs/Harness.zh-CN.md)介绍了跨工具调用图、19 个具名来源、自定义接入和可选额度提醒。可按来源选择原生日志、导入事件流或主动追踪。上方下载链接仍指向此前的稳定版。
 
 [English](README.md) · [下载最新版](https://github.com/budlion/flowscope/releases/tag/v3.0.0) · [详细使用手册](docs/GUIDE.zh-CN.md) · [参与开发](CONTRIBUTING.md)
 

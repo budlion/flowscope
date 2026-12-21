@@ -64,9 +64,42 @@ import sys
 from types import SimpleNamespace
 sys.path.insert(0,str(base/'src'))
 from monitor import dashboard
+tools = len(sys.argv)==3 and sys.argv[1]=='--tools'
+if tools:
+    # A separate reproducible scenario for cross-runtime delegation.
+    rows=[dict(project='Example / Search',id='demo',cwd='demo',title='全局搜索 · 跨工具协作',
+               start=at(0),last=at(176),count=5,origin='local',deviceLabel='本机',runtime='codex')]
+    paths=['/root','/root/claude','/root/claude/antigravity','/root/claude/codex','/root/dsh']
+    events=[]
+    add(0,0,'启动','整理搜索需求')
+    add(5,0,'工具','Claude Code')
+    add(6,0,'调用','Claude Code',1)
+    add(10,1,'启动','检查实现')
+    add(17,1,'工具','Antigravity')
+    add(18,1,'调用','Antigravity',2)
+    add(29,0,'工具','DSH')
+    add(30,0,'调用','DSH',4)
+    add(47,2,'返回','Antigravity',1)
+    add(56,1,'工具','Codex')
+    add(57,1,'调用','Codex',3)
+    add(94,3,'返回','Codex',1)
+    add(128,1,'返回','Claude Code',0)
+    add(176,0,'进展','等待 DSH 的结果')
+    specs=[('主控协调','主控',0,176,'运行中'),('Claude Code','cli-linked:claude',6,128,'已返回'),
+           ('Antigravity','cli:antigravity',18,47,'已返回'),('Codex','cli:codex',57,94,'已返回'),
+           ('DSH','cli:dsh',30,30,'已请求')]
+    nodes=[dict(path=p,nick=n,role=r,state=st,start=at(a),last=at(b),model='',tools=0)
+           for p,(n,r,a,b,st) in zip(paths,specs)]
+    data={'demo':dict(nodes=nodes,events=events)}
 mock=SimpleNamespace(rev=1,rows=rows,detail=lambda uid:data[uid])
 data["@all:"]=json.loads(dashboard(mock,"@all:"))
 payload=json.dumps(dict(rows=rows,data=data),ensure_ascii=False)
 boot="""window.demo=true;const fixture="""+payload+""";window.demoRead=async key=>({ok:true,json:async()=>({rows:fixture.rows,rev:1,...fixture.data[key.startsWith('@all:')?'@all:':key||'demo']})});startLocal()"""
+if tools:
+    sample=[dict(provider=p,unit=u,remaining=n,label=l,source='模拟')
+            for p,u,n,l in [('codex','%',67,'5 小时'),('claude','%',18,'7 天'),
+                            ('dsh','CNY',42.65,'余额'),('antigravity','%',54,'每周')]]
+    boot=boot.replace('startLocal()', 'window.demoUsage='+json.dumps(sample)+
+        '.map(v=>({...v,asOf:Date.now()/1000}));primary=mountBoard("demo");primary.start()')
 s=(base/'src/index.html').read_text().replace('/*BOOT*/ startLocal()',boot)
-(base/'Demo.html').write_text(s)
+(Path(sys.argv[2]) if tools else base/'Demo.html').write_text(s)

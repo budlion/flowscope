@@ -30,7 +30,12 @@ def environment():
         source = os.environ.get(name) or Path.home() / default
         env[name] = os.path.abspath(source)
     env['FLOWSCOPE_RUNTIME'] = os.environ.get('FLOWSCOPE_RUNTIME', 'all').lower()
-    if env['FLOWSCOPE_RUNTIME'] not in ('all', 'codex', 'claude'):
+    from fs_harness import NAMES
+    if os.environ.get('DSH_HOME'):
+        env['DSH_HOME']=os.path.abspath(os.environ['DSH_HOME'])
+    elif not any(os.getenv(k) for k in ('CODEX_HOME','CLAUDE_CONFIG_DIR','FLOWSCOPE_CONFIG_DIR')):
+        env['DSH_HOME']=str(Path.home()/'.dsh')
+    if env['FLOWSCOPE_RUNTIME'] not in ('all', *NAMES):
         raise ValueError('Invalid FLOWSCOPE_RUNTIME')
     return env
 

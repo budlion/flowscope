@@ -2,12 +2,12 @@
 import sys, os, threading, secrets, json
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from monitor import Store,mcp
+from monitor import Store,ProtocolReader
 key=os.environ.get('FLOWSCOPE_TOKEN','')
 if len(key)<32:sys.exit('Set FLOWSCOPE_TOKEN to at least 32 random characters')
 port=int(os.environ.get('FLOWSCOPE_PORT','8767'))
 lock=threading.Lock()
-store=Store()
+reader=ProtocolReader(Store())
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def do_GET(self):self.send_error(405)
@@ -20,7 +20,7 @@ class Handler(BaseHTTPRequestHandler):
             n=int(self.headers['Content-Length'])
             if not 0<n<=1048576:raise ValueError()
             request=json.loads(self.rfile.read(n))
-            with lock:result=mcp(request,store)
+            with lock:result=reader.respond(request)
         except (ValueError,AttributeError,TypeError,KeyError):
             self.send_error(400);return
         data=json.dumps(result,ensure_ascii=False).encode() if result else b''
@@ -28,4 +28,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type','application/json')
         self.send_header('Content-Length',str(len(data)))
         self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
-ThreadingHTTPServer(('127.0.0.1',port),Handler).serve_forever()
+try:
+    with ThreadingHTTPServer(('127.0.0.1',port),Handler) as server:
+        server.serve_forever()
+finally:
+    reader.close()

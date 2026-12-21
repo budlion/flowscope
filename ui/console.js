@@ -67,7 +67,7 @@ function layout() {
   invalidate();
   snapLayout = scrubbing;
   const previous = agents;
-  const offline = rows.find((row) => row.id === id)?.stale;
+  const current = rows.find((row) => row.id === id);
   graph = overview()
     ? swarmGraph()
     : projectGraph(
@@ -124,7 +124,9 @@ function layout() {
     }
     if (!snapLayout && (a.fromX !== a.x || a.fromY !== a.y))
       layoutUntil = Math.max(layoutUntil, a.since + 300);
-    const stale = a.cluster ? groups.get(a.cluster)?.row.stale : offline;
+    const row = a.cluster ? groups.get(a.cluster)?.row : current;
+    if (a.cli && a.parentPath) a.invoker = callerLabel(a.parentPath, row);
+    const stale = row?.stale;
     if (cursor === null && stale && a.status === "运行中") a.status = "待同步";
     if (
       !window.demo &&
@@ -141,7 +143,7 @@ function layout() {
     paths.some((p, i) => picker.options[i + 1]?.value !== p)
   )
     picker.replaceChildren(
-      new Option(width < 651 ? "定位" : "定位 Agent", ""),
+      new Option(width < 651 ? "定位" : "定位节点", ""),
       ...paths.map((p) => new Option(prettyPath(p), p)),
     );
   picker.value = "";
@@ -360,6 +362,7 @@ const roleNames = new Map([
   ["default", "通用"],
 ]);
 function roleOf(a) {
+  if (a?.cli) return a.linked ? "CLI · 子会话" : "CLI 调用";
   return (
     roleNames.get(a?.role) ||
     a?.role ||
@@ -489,8 +492,37 @@ function drawStatus(status, t, compact) {
 function hiddenTool(event) {
   return event?.kind === "工具" && event.text === "工具调用 · 已隐藏详情";
 }
+// A restrained terminal key for invoked tools. Unlike an agent status
+// glyph, it never pulses: a request does not prove a process is running.
+function drawTerminal(col, compact) {
+  const c = ctx;
+  c.save();
+  c.translate(0, compact ? -23 : -48);
+  const w = compact ? 11 : 16, h = compact ? 8 : 11;
+  const fill = c.createLinearGradient(0, -h, 0, h);
+  fill.addColorStop(0, col);
+  fill.addColorStop(1, rack ? "#243340" : "#182139");
+  c.beginPath();
+  c.roundRect(-w, -h, 2*w, 2*h, compact ? 4 : 6);
+  c.fillStyle = fill;
+  c.fill();
+  c.strokeStyle = "#ffffff96";
+  c.lineWidth = 1;
+  c.stroke();
+  c.lineCap = c.lineJoin = "round";
+  c.beginPath();
+  c.moveTo(-w * .48, -h * .39);
+  c.lineTo(-w * .18, 0);
+  c.lineTo(-w * .48, h * .39);
+  c.moveTo(w * .04, h * .39);
+  c.lineTo(w * .46, h * .39);
+  c.lineWidth = compact ? 1.6 : 2;
+  c.strokeStyle = "#fff";
+  c.stroke();
+  c.restore();
+}
 function drawCell(a, t, accent) {
-  const col = [mint, purple, cyan, gold][a.depth % 4];
+  const col = a.cli ? harnessTint(a.cli) : [mint, purple, cyan, gold][a.depth % 4];
   const c = ctx,
     x = a.px,
     y = a.py;
@@ -536,11 +568,14 @@ function drawCell(a, t, accent) {
       );
     } else c.fillText(text, 0, y);
   }
-  changingText(a.path + "|badge", a.status, status => drawStatus(status, t, compact));
+  if (a.cli) drawTerminal(col, compact);
+  else changingText(a.path + "|badge", a.status, status => drawStatus(status, t, compact));
+  const statusInk = a.status === "失败" ? (rack ? "#b33b54" : "#ff95ac")
+    : a.cli && a.status === "已返回" ? (rack ? "#146e5d" : "#89deca")
+    : a.cli && a.status === "已请求" ? (rack ? "#935b22" : "#ffcb83") : sub;
   if (compact) {
-    label(name(a.path), 2, 13, 650, main, 74);
-    label(a.status + (a.hidden ? " +" + a.hidden : ""), 19, 11, 550,
-      rack && a.status === "失败" ? "#b33b54" : sub, 69);
+    label(name(a.path), 2, a.cli ? 11 : 13, 650, main, 74);
+    label(a.status + (a.hidden ? " +" + a.hidden : ""), 19, 11, 550, statusInk, 69);
     c.restore();
     hits.push({ x, y, w: 86, h: radius * 2, path: a.path, hex: true });
     return;
@@ -550,10 +585,10 @@ function drawCell(a, t, accent) {
     -23,
     11,
     600,
-    rack ? ["#146e5d", "#765298", "#276f94", "#996124"][a.depth % 4] : sub,
+    rack ? a.cli ? col : ["#146e5d", "#765298", "#276f94", "#996124"][a.depth % 4] : sub,
     94,
   );
-  label(name(a.path), -3, 16, 700, main, 121);
+  label(name(a.path), -3, a.cli ? 14 : 16, 700, main, 121);
   const pct = a.usage?.limit
     ? " · 上下文 " +
       Math.min(100, Math.round((a.usage.context / a.usage.limit) * 100)) +
@@ -564,13 +599,14 @@ function drawCell(a, t, accent) {
     16,
     pct ? 12 : 13,
     600,
-    rack && a.status === "失败" ? "#b33b54" : sub,
+    statusInk,
     116,
   );
-  const tool = showTools && a.tool;
-  const info = tool
-    ? hiddenTool(tool) ? "工具调用 " + a.calls + " 次" : tool.text
-    : a.model || "";
+  const tool = showTools && !a.cli && a.tool;
+  const info = a.cli
+    ? a.invoker ? "来自 " + (a.invoker==="Claude Code"?"Claude":a.invoker) : "CLI 调用"
+    : tool ? hiddenTool(tool) ? "工具调用 " + a.calls + " 次" : tool.text
+    : a.model || (a.runtime ? source(a) : "");
   label(info, 36, 12, 500, sub, 99);
   if (a.children.length || a.hidden) {
     dot(0, 58, 11.5, rack ? "#fffefa" : "#101d31");

@@ -47,3 +47,8 @@ assert.equal(changed([event(20, "工具", qa, root)]).reply, null);
 assert.deepEqual(deliveryUpdate(saved, branch, "关联环节", false), {});
 assert.deepEqual(deliveryRows({ ...task, nodes: [nodes[0]] }), []);
 console.log("Delivery direction, nested branches, view isolation and fresh returns OK");
+
+const invoked=event(10,"调用",root,qa), failed=event(12,"调用失败",qa,root);
+const calls=deliveryRows({...task,events:[invoked,failed]},{}).find(r=>r.node.path===qa);
+assert.equal(calls.assign,invoked);
+assert.equal(calls.reply,failed);

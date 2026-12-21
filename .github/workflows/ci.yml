@@ -30,8 +30,9 @@ jobs:
         with:
           node-version: '22'
       - run: node --check ui/console.js && node --check ui/flow.js && node --check src/bridge.js
-      - run: node tests/graph.cjs && node tests/joins.cjs && node tests/recap.cjs && node tests/delivery.cjs
+      - run: node tests/graph.cjs && node tests/joins.cjs && node tests/recap.cjs && node tests/delivery.cjs && node tests/usage.cjs
       - run: node ui/build.cjs && python3 -B ui/demo.py
+      - run: python3 -B ui/demo.py --tools "$RUNNER_TEMP/Harness.html" && test -s "$RUNNER_TEMP/Harness.html"
       - run: git diff --exit-code -- src/index.html plugins/flowscope Demo.html
       - name: Check the packaged Linux server
         run: |

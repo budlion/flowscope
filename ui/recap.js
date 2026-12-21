@@ -1,7 +1,7 @@
 // (since, until] is the viewing window, in milliseconds. Keep the original
 // events so the viewer can jump to an exact record even across timestamp ties.
 function recapChanges(tasks, since, until) {
-  const priority = ["失败", "中断", "已恢复", "回传", "完成", "运行中", "有变化"];
+  const priority = ["失败", "中断", "已恢复", "回传", "返回", "完成", "运行中", "有变化"];
   const rank = (item) => priority.indexOf(item.kind);
   const changes = [];
   for (const task of tasks) {
@@ -36,6 +36,9 @@ function recapChanges(tasks, since, until) {
         if (branch.state === "失败" && time === branch.last && !task.stale)
           remember("problem", "失败");
       }
+      if (e.kind === "调用中断" && e.dst) remember("problem", "中断");
+      if (e.kind === "调用失败" && e.dst) remember("problem", "失败");
+      if (e.kind === "返回" && e.dst) remember("reply", "返回");
       if (e.dst) continue;
       if (e.kind === "失败" || e.kind === "中断") remember("problem", e.kind);
       if (e.kind === "完成") remember("done", "完成");
@@ -79,7 +82,7 @@ function handoffTrail(events, target) {
       const e = events[i];
       if (e.cluster !== target.cluster || e.dst !== actor || !e.src ||
           e.src === actor || !(Date.parse(e.time) <= until)) continue;
-      if (e.kind === "派工") {
+      if (e.kind === "派工" || e.kind === "调用") {
         assignment = i;
         break;
       }
@@ -89,7 +92,7 @@ function handoffTrail(events, target) {
     // If the selected source has no recorded assignment, only look at
     // the last direct incoming handoff. Don't pull in siblings at an ancestor.
     if (assignment < 0) {
-      if (!incoming.size || end !== stop || target.kind === "派工") break;
+      if (!incoming.size || end !== stop || ["派工","调用"].includes(target.kind)) break;
       assignment = target.dst ? incoming.get(target.dst) : incoming.values().next().value;
       if (assignment === undefined) break;
     }

@@ -4,6 +4,28 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
+let harnessTitles = [
+    "codex":"Codex",
+    "claude":"Claude Code",
+    "dsh":"DSH",
+    "antigravity":"Antigravity",
+    "gemini":"Gemini CLI",
+    "opencode":"OpenCode",
+    "cursor":"Cursor",
+    "copilot":"Copilot CLI",
+    "kimi":"Kimi Code",
+    "qwen":"Qwen Code",
+    "pi":"Pi",
+    "aider":"Aider",
+    "cline":"Cline",
+    "goose":"Goose",
+    "amp":"Amp",
+    "droid":"Droid",
+    "hermes":"Hermes",
+    "openclaw":"OpenClaw",
+    "windsurf":"Windsurf",
+    "custom":"Custom",
+]
 struct TaskRow:Decodable,Identifiable {
     let id,project,cwd,title,start,last,runtime:String
     let deviceLabel:String?
@@ -16,6 +38,11 @@ struct Agent:Decodable,Identifiable {
     let role:String?
     let tools:Int
     var id:String {path}
+    var isCLI:Bool { role?.hasPrefix("cli:")==true || role?.hasPrefix("cli-linked:")==true }
+    var kindLabel:String {
+        if isCLI {return "CLI 调用"}
+        return role?.isEmpty==false ? (role ?? "") : (path=="/root" ? "主控":"子 Agent")
+    }
 }
 struct Event:Decodable,Identifiable {
     let time,kind,src,dst,text:String
@@ -158,7 +185,7 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
                 !data.nodes.isEmpty, old.stale != true, updated.stale != true,
                 updated.count > old.count, status != "查看端连接中断" {
                 let known=Set(data.nodes.map(\.path))
-                let joined=snap.nodes.filter{!known.contains($0.path) && $0.path != "/root"}
+                let joined=snap.nodes.filter{!$0.isCLI && !known.contains($0.path) && $0.path != "/root"}
                 if let first=joined.first {
                     let name=first.nick.isEmpty ? label(first.path) : first.nick
                     arrival=joined.count == 1 ? name+" 已加入" : name+" 等 \(joined.count) 位 Agent 已加入"
@@ -176,6 +203,7 @@ struct InspectorLayout {
     struct Activity {
         var last=""
         var tools=0
+        var result:String?
     }
     let size:CGSize
     let positions:[String:CGPoint]
@@ -199,7 +227,13 @@ struct InspectorLayout {
             return (a,b)
         }
         var stats=[String:Activity]()
-        for event in events where event.dst.isEmpty {
+        for event in events {
+            if !event.dst.isEmpty {
+                if event.kind=="调用失败" || event.kind=="调用中断" || event.kind=="返回" {
+                    stats[event.src,default:Activity()].result = event.kind=="返回" ? "已返回" : event.kind=="调用中断" ? "中断" : "失败"
+                }
+                continue
+            }
             stats[event.src,default:Activity()].last=event.kind
             if event.kind=="工具" {stats[event.src,default:Activity()].tools += 1}
         }
@@ -216,7 +250,8 @@ struct Graph:View {
     @State private var finished=Date.distantPast
     @State private var frozen:TimeInterval=0
     var body:some View {
-        let nodes=m.data.nodes.filter{m.cursor==nil || $0.start <= (events.last?.time ?? "")}
+        let requests = m.cursor == nil ? Set<String>() : Set(events.lazy.filter{$0.kind=="调用"}.map(\.dst))
+        let nodes=m.data.nodes.filter{m.cursor==nil || ($0.isCLI ? requests.contains($0.path) : $0.start <= (events.last?.time ?? ""))}
         let layout=InspectorLayout(nodes:nodes,events:events)
         let link=m.highlighted ?? events.last
         let moving=playing || m.cursor==nil
@@ -262,14 +297,14 @@ struct Graph:View {
                         let last=own.last
                         let quiet=n.state=="运行中" && Date().timeIntervalSince(iso.date(from:n.last) ?? Date())>300
                         let stale=staleTask && n.state=="运行中"
-                        let state=m.cursor==nil ? (stale ? "待同步":quiet ? "静默":n.state) : (["完成","中断","失败"].contains(last) ? last:"运行中")
+                        let state=m.cursor==nil ? (stale ? "待同步":quiet ? "静默":n.state) : n.isCLI ? (own.result ?? "已请求") : (["完成","中断","失败"].contains(last) ? last:"运行中")
                         Button {
                             m.focus=m.focus==n.path ? "":n.path;m.highlighted=nil
                         }label:{
                             VStack(alignment:.leading,spacing:8){
-                                HStack{Text(n.role?.isEmpty == false ? (n.role ?? "") : (root ? "主控":"子 Agent")).font(.caption).lineLimit(1).opacity(0.8);Spacer();Text("● "+state).font(.caption).foregroundStyle(state=="运行中" ? Color.orange:(root ? .mint:teal))}
+                                HStack{Text(n.kindLabel).font(.caption).lineLimit(1).opacity(0.8);Spacer();Text("● "+state).font(.caption).foregroundStyle(state=="运行中" ? Color.orange:(root ? .mint:teal))}
                                 Text(n.nick.isEmpty ? label(n.path) : n.nick).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                                Text("\(n.model)  ·  \(own.tools) 工具").font(.caption).opacity(0.8)
+                                Text(n.isCLI ? "来自 " + m.agentLabel((n.path as NSString).deletingLastPathComponent) : "\(n.model)  ·  \(own.tools) 工具").font(.caption).opacity(0.8)
                             }.padding(14).frame(width:192,height:102).foregroundStyle(root ? Color.white:Color.primary).background(root ? ink:Color(nsColor:.controlBackgroundColor),in:RoundedRectangle(cornerRadius:14)).overlay(RoundedRectangle(cornerRadius:14).stroke(m.focus==n.path ? Color.mint:Color.secondary.opacity(0.2),lineWidth:m.focus==n.path ? 3:1)).shadow(color:.black.opacity(0.06),radius:5,y:3)
                         }.buttonStyle(.plain).position(layout.positions[n.path] ?? .zero).help(n.path)
                     }
@@ -322,9 +357,10 @@ struct Dashboard:View {
         VStack(alignment:.leading,spacing:12){
             Picker("来源",selection:$m.runtime){
                 Text("全部").tag("")
-                Text("Codex").tag("codex")
-                Text("Claude").tag("claude")
-            }.labelsHidden().pickerStyle(.segmented)
+                ForEach(Set(m.data.rows.map(\.runtime)).union([m.runtime]).filter{!$0.isEmpty}.sorted(),id:\.self) { key in
+                    Text(harnessTitles[key] ?? "Custom").tag(key)
+                }
+            }.labelsHidden().pickerStyle(.menu)
             Picker("项目",selection:$m.directory){
                 Text("全部项目").tag("")
                 ForEach(Set(m.data.rows.map(\.cwd)).filter{!$0.isEmpty}.sorted(),id:\.self){dir in
@@ -332,19 +368,21 @@ struct Dashboard:View {
                 }
             }.labelsHidden()
             TextField("搜索会话或任务",text:$m.query).textFieldStyle(.roundedBorder)
-            HStack{Text("任务 · \(m.rows.count)").bold();Spacer();Toggle("仅多 Agent",isOn:$m.multi).toggleStyle(.checkbox)}
+            HStack{Text("任务 · \(m.rows.count)").bold();Spacer();Toggle("仅多节点",isOn:$m.multi).toggleStyle(.checkbox)}
             List(m.rows,selection:Binding<String?>(
                 get:{m.selected.isEmpty ? nil : m.selected},
                 set:{if let key=$0 {m.pick(key)}}
             )){r in
                 VStack(alignment:.leading,spacing:5){
                     HStack(spacing:5) {
-                        Image(r.runtime=="claude" ? "claude" : "codex").resizable().frame(width:16,height:16).accessibilityHidden(true)
-                        Text((r.runtime=="claude" ? "Claude · ":"Codex · ")+(r.deviceLabel ?? r.project)+(r.stale==true ? " · 上次快照":""))
+                        if r.runtime=="codex" || r.runtime=="claude" {
+                            Image(r.runtime).resizable().frame(width:16,height:16).accessibilityHidden(true)
+                        } else {Image(systemName:"terminal").accessibilityHidden(true)}
+                        Text((harnessTitles[r.runtime] ?? "Custom")+" · "+(r.deviceLabel ?? r.project)+(r.stale==true ? " · 上次快照":""))
                             .font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Text(r.title).lineLimit(2)
-                    Text("\(stamp(r.start,true))　·　\(r.count) Agent")
+                    Text("\(stamp(r.start,true))　·　\(r.count) 节点")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(.vertical,5).tag(r.id).help(r.cwd+"\n"+r.title)
@@ -365,7 +403,7 @@ struct Dashboard:View {
                     VStack(alignment:.leading,spacing:10){
                         Text((r.deviceLabel.map{$0+" · "} ?? "")+r.project+"   /   "+stamp(r.start,true)).foregroundStyle(.secondary)
                         Text(r.title).font(.title3.bold()).lineLimit(2).help(r.title)
-                        Text("\(r.count) Agent     ·     \(ev.filter{!$0.dst.isEmpty}.count) 通信     ·     \(ev.filter{$0.kind=="工具"}.count) 工具调用").monospacedDigit()
+                        Text("\(r.count) 节点     ·     \(ev.filter{!$0.dst.isEmpty}.count) 通信     ·     \(ev.filter{$0.kind=="工具"}.count) 工具调用").monospacedDigit()
                     }.padding(18)
                     Divider()
                     HStack{Text("协作拓扑").bold();Spacer();Text("━ 委派").foregroundStyle(teal);Text("➜ 选中或最近通信").foregroundStyle(.orange)}.padding(14)

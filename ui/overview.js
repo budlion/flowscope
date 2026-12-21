@@ -141,7 +141,7 @@ function swarmGraph() {
       g.y = y;
       g.head = y - h / 2 - 36;
       g.root = cells.find((n) => n.path === g.key + "/root") || cells[0];
-      g.count = cells.length;
+      g.countLabel = countNodes(cells);
       for (const a of cells) {
         a.x += g.x;
         a.y += g.y;
@@ -179,7 +179,26 @@ function selectGroup(key) {
   updateGroups();
   feed();
 }
+function invocationLabel(e) {
+  switch (e?.kind) {
+    case "调用": return "发起 CLI 调用";
+    case "返回": return "CLI 已返回";
+    case "调用中断": return "CLI 调用中断";
+    case "调用失败": return "CLI 调用失败";
+    default: return "";
+  }
+}
+function callerLabel(path, row) {
+  const caller = agents.get(path);
+  if (!caller || caller.cli) return name(path);
+  const tool = source(caller?.runtime ? caller : row);
+  return path.endsWith("/root") ? tool : tool + " · " + name(path);
+}
 function activity(e) {
+  if (e.dst && invocationLabel(e)) {
+    const row = groups.get(e.cluster)?.row || rows.find(r => r.id === id);
+    return callerLabel(e.src, row) + " → " + callerLabel(e.dst, row);
+  }
   if (hiddenTool(e)) return name(e.src) + " · 调用工具";
   return name(e.src) + (e.dst ? " → " + name(e.dst) : " · " + e.kind);
 }
@@ -204,7 +223,7 @@ function updateGroups(simulated) {
   line.style.setProperty("--accent", g.color);
   line.querySelector("time").textContent = clock(e.time);
   line.querySelector("b").textContent = g.letter + " · " + activity(e);
-  line.querySelector(".cut").textContent = hiddenTool(e) ? "已隐藏详情" : e.text || e.kind;
+  line.querySelector(".cut").textContent = invocationLabel(e) || (hiddenTool(e) ? "已隐藏详情" : e.text || e.kind);
   if (!scrubbing) {
     reveal(line.querySelector("b"), 4);
     reveal(line.querySelector(".cut"), 4);
@@ -246,6 +265,16 @@ function paintGroups() {
     c.fillText(text, 1, -4);
     const app = appImages[g.row.runtime];
     if (app?.naturalWidth) c.drawImage(app, half + 8, -19, 20, 20);
+    const mark = runtimeMark(g.row.runtime || "codex");
+    if (mark) {
+      c.beginPath();
+      c.roundRect(half + 8, -19, 20, 20, 6);
+      c.fillStyle = harnessTint(g.row.runtime);
+      c.fill();
+      c.fillStyle = "#fff";
+      c.font = "700 10px -apple-system, sans-serif";
+      c.fillText(mark, half + 18, -5.5);
+    }
     c.fillStyle = "#fff";
     c.font = "bold 12px Georgia";
     c.fillText(g.letter, cx, -5);
@@ -258,7 +287,8 @@ function paintGroups() {
         g.latest.kind !== g.latest.text
           ? " · " + g.latest.text
           : "";
-      const line = g.count + (g.partial ? " 个 Agent（节选） · " : " 个 Agent · ") + activity(g.latest) + msg;
+      const line = g.countLabel + (g.partial ? "（节选） · " : " · ") + activity(g.latest) +
+        (invocationLabel(g.latest) ? "" : msg);
       const label = shortLabel(c, line, 250);
       changingText("group:" + g.key, label, (s, off) =>
         c.fillText(s, 0, 15 + off),

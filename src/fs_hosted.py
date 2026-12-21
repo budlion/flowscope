@@ -156,6 +156,7 @@ class Snapshot:
     def __init__(self, devices, stale, revision):
         self.rev = revision
         self.sync = dict(mode="server", state="已同步", devices=len(devices))
+        if getattr(devices,"usage",None):self.sync["usage"]=devices.usage
         self.rows, self.details = [], {}
         for key, (label, seen, _, rows, details) in devices.items():
             for row in rows:

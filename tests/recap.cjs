@@ -80,3 +80,7 @@ assert.deepEqual(handoffTrail([direct, failureEvent], failureEvent), [direct, fa
 const deep = Array.from({ length: 16 }, (_, i) => event(i, "派工", "n" + i, "n" + (i+1)));
 assert.deepEqual(handoffTrail(deep, deep.at(-1)), deep.slice(-8));
 console.log("Recap time windows, recovery evidence, stale snapshots and handoff trails OK");
+
+const cli = [event(1,"调用",root,qa),event(2,"调用",qa,sub),event(3,"调用失败",sub,qa)];
+assert.deepEqual(handoffTrail(cli,cli[2]),cli);
+assert.equal(recapChanges([task("tools",cli)],ms(0),ms(4))[0].items[0].kind,"失败");

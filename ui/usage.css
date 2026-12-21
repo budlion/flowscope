@@ -1,0 +1,120 @@
+/* A small account sheet that follows the existing glass finish. */
+#usagePanel, #usageNotice {
+  --quota-ink:#f1f5ff; --quota-dim:#b5c7de; --quota-ok:#82e2cb; --quota-low:#ffd599;
+  --quota-line:#b6d6f629; --quota-field:#badbff14;
+  color:var(--quota-ink);
+  background:var(--frost-glint),var(--frost-reading);
+  border:1px solid var(--frost-edge);
+  box-shadow:0 14px 38px var(--frost-shadow),0 2px 5px var(--frost-shadow),
+    inset 0 1px 1px var(--frost-shine),inset 0 -1px var(--frost-line);
+  -webkit-backdrop-filter:blur(25px) saturate(1.55);
+  backdrop-filter:blur(25px) saturate(1.55);
+  font:14px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.rack :is(#usagePanel,#usageNotice) {
+  --quota-ink:#143831; --quota-dim:#546963; --quota-ok:#0a715e; --quota-low:#974610;
+  --quota-line:#48685c26; --quota-field:#265e4910;
+}
+#usagePanel {
+  width:min(452px,calc(100vw - 24px)); max-width:none;
+  max-height:min(690px,85dvh); overflow:hidden; border-radius:28px; padding:14px 19px 10px;
+}
+#usagePanel[open] { display:flex; flex-direction:column }
+#usagePanel::backdrop { background:#0b243129 }
+#usagePanel .usageHead { display:flex; align-items:center; justify-content:space-between }
+#usageTitle { margin:0; font-size:21px; letter-spacing:-.03em; font-weight:660 }
+#usagePanel #usageClose {
+  border-radius:50%; width:36px; height:36px; display:grid; place-items:center;
+  background:var(--quota-field); color:var(--quota-dim); padding:0;
+}
+#usageCaption { color:var(--quota-dim); font-size:12px; margin:3px 0 12px }
+#usageList {
+  list-style:none; overflow:auto; overscroll-behavior:contain; padding:0; margin:0;
+  scrollbar-width:thin; border-top:1px solid var(--quota-line); min-height:55px;
+}
+#usageList li {
+  --track:var(--quota-ok); display:grid; gap:4px 8px; grid-template-columns:minmax(0,1fr) auto;
+  align-items:center; padding:15px 1px; overflow-wrap:anywhere;
+}
+#usageList li+li { border-top:1px solid var(--quota-line) }
+#usageList .usageLow { --track:var(--quota-low) }
+#usageList .usageMissing { --track:var(--quota-dim) }
+#usageList .usageEmpty { padding:32px 7px; display:block; text-align:center; color:var(--quota-dim) }
+#usagePanel .usageProvider { display:flex; align-items:center; gap:7px; flex-wrap:wrap }
+#usagePanel .usageMark, #usagePanel .usageMark img { display:block; width:23px; height:23px }
+#usagePanel .usageProvider b { font-size:15px; font-weight:630 }
+#usagePanel .usageValue {
+  color:var(--track); text-align:right; font-size:20px; font-weight:650;
+  line-height:1.2; letter-spacing:-.03em; max-width:min(50vw,190px);
+}
+#usagePanel :is(.usageTime,.usageLabel,.usageFrom) { color:var(--quota-dim); font-size:12px }
+#usagePanel .usageTime, #usagePanel .usageGauge { grid-column:1/-1 }
+#usagePanel .usageState { color:var(--track); font-size:12px; text-align:right; font-weight:600 }
+#usagePanel .usageGauge {
+  height:5px; margin:5px 0; border-radius:6px; background:var(--quota-line);
+  box-shadow:inset 0 1px 2px #17202814; overflow:hidden;
+}
+#usagePanel .usageGauge i { display:block; height:100%; border-radius:inherit; background:var(--track) }
+#usageSettings { padding:0; border:0; border-top:1px solid var(--quota-line) }
+#usageSettings summary::before { display:none }
+#usageSettings summary {
+  display:flex; align-items:center; gap:6px; min-height:44px; cursor:pointer; padding:0;
+  font-size:13px; font-weight:600; color:inherit;
+}
+#usageSettings summary::-webkit-details-marker { display:none }
+#usageSettings summary::after { content:""; width:6px; height:6px; border:solid var(--quota-dim); border-width:0 1.5px 1.5px 0; transform:rotate(45deg) }
+#usageSettings[open] summary::after { transform:rotate(225deg) }
+#usageHint { margin-left:auto; font-size:12px; color:var(--quota-dim); font-weight:450; text-align:right }
+#usageForm { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; align-items:center; padding-bottom:5px }
+#usageForm :is(label,#usageSaved) { color:var(--quota-dim); font-size:12px }
+#usageForm input { width:100%; min-height:38px; margin-top:5px; color:var(--quota-ink); background:var(--quota-field); padding:6px 9px; border-radius:10px; font-size:16px; border:1px solid var(--quota-line) }
+#usageSaved { grid-column:1/3 }
+#usageForm button { color:white; background:#147968; font-weight:600; border-radius:24px; min-height:38px; font-size:14px }
+#usagePanel :is(summary,input,button):focus-visible { outline:2px solid var(--quota-ok); outline-offset:-2px }
+#recap #usageRecap { min-height:36px; min-width:44px; padding:0 6px; font:550 13px -apple-system,sans-serif; color:var(--accent); white-space:nowrap; border-radius:20px }
+#usageRecap, #usageOpen, #barMore { position:relative }
+#usageRecap.usageAlert::after, #usageOpen.usageAlert::after, #barMore.usageAlert::after {
+  position:absolute; content:""; width:7px; height:7px; right:4px; top:5px; border-radius:50%;
+  background:#f49a34; box-shadow:0 0 0 1.5px #fffa;
+}
+#usageNotice {
+  position:absolute; z-index:5; top:76px; left:50%; transform:translateX(-50%);
+  width:max-content; max-width:calc(100% - 28px); min-height:44px; padding:0 16px;
+  border-radius:24px; white-space:nowrap; color:var(--quota-low); font-weight:600;
+  text-overflow:ellipsis; overflow:hidden;
+}
+#usageNotice:active { transform:translateX(-50%) translateY(1px) }
+.mac-host #usageNotice { top:12px }
+main.nativeToolbar #usageNotice { top:66px }
+main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),#chooser:not([hidden]),#agentTip:not([hidden]))) #usageNotice,
+:is(.tracing,.station) #usageNotice { visibility:hidden }
+@media(pointer:coarse) {
+  #usagePanel #usageClose { width:44px; height:44px }
+  #recap #usageRecap, #usageForm :is(button,input) { min-height:44px }
+}
+@media(min-width:841px) and (min-height:560px) {
+  main:not(.overview) #usageNotice { top:auto; bottom:94px }
+}
+@media(max-width:840px) {
+  main:not(.overview) #usageNotice { top:100px }
+}
+@media(max-width:540px) {
+  #usagePanel { width:100%; max-height:88dvh; margin:auto auto 0; border-radius:26px 26px 0 0; padding:12px 16px max(10px,env(safe-area-inset-bottom)) }
+  #usageTitle { font-size:19px }
+}
+@media(max-width:360px) {
+  #recap .recapTitleRow { gap:2px }
+  #recap #stationStart { padding-inline:4px }
+  #usagePanel .usageValue { font-size:18px }
+}
+@media(max-height:500px) {
+  #usagePanel { display:block; max-height:94dvh; overflow:auto }
+  #usagePanel:not([open]) { display:none }
+}
+@media(prefers-reduced-transparency:reduce), (forced-colors:active) {
+  #usagePanel, #usageNotice { background:var(--frost-solid); -webkit-backdrop-filter:none; backdrop-filter:none }
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  #usagePanel, #usageNotice { background:var(--frost-solid) }
+}

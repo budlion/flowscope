@@ -6,7 +6,9 @@
 [![Release](https://img.shields.io/github/v/release/budlion/flowscope)](https://github.com/budlion/flowscope/releases/tag/v3.0.0)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-**See which Codex and Claude Code agents worked on a task, who sent a message, and when a result came back.**
+**Follow a task across agents and tools. See who called whom, what returned and what is still waiting.**
+
+The [development build](docs/Harness.md) adds a cross-tool graph, explicit tracing for 19 named runtimes and custom agents, and opt-in balance alerts. The guide distinguishes native logs, imported streams and instrumented calls. The download links above point to the earlier stable release.
 
 [中文说明](README.zh-CN.md) · [Download](https://github.com/budlion/flowscope/releases/tag/v3.0.0) · [How it works](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 

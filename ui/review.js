@@ -31,7 +31,7 @@ function installReview() {
   }
   const taskKey = r => deliveryKey([r.origin, r.device, r.runtime, r.id, r.start]);
   const isWatched = key => load("watch")[key] === true;
-  const issue = kind => kind === "失败" || kind === "中断";
+  const issue = kind => kind === "调用中断" || kind === "调用失败" || kind === "失败" || kind === "中断";
   let tab = "changes", selection = "", disconnected = false, noticeTimer;
   let station = false, dockBefore = true, previousView = null;
   let trace = null, step = 0, cutoff = 0;
@@ -56,7 +56,8 @@ function installReview() {
       if (!task || !graph.representative.has(n.path)) continue;
       const shown = agents.get(n.path);
       let state = shown?.status ?? n.state;
-      if (cursor !== null) {
+      if (cursor !== null && cliRole(n.role)) state = shown?.status || "未知";
+      else if (cursor !== null) {
         const local = historyIndex.paths.get(n.path)?.local || [];
         const event = events[local[before(local, endIndex) - 1]];
         state = event && ["完成", "失败", "中断"].includes(event.kind) ? event.kind : "未知";
@@ -87,7 +88,7 @@ function installReview() {
     if (!$("dock").hidden) toggle(true);
     for (const p of folded)
       if ([event.src, event.dst].some(s => s?.startsWith(p + "/"))) folded.delete(p);
-    const target = event.kind === "派工" ? event.dst : event.src;
+    const target = ["派工","调用"].includes(event.kind) ? event.dst : event.src;
     currentGroup = event.cluster || currentGroup;
     focusId = target;
     panel = "全部";
@@ -221,7 +222,7 @@ function installReview() {
     const visible = new Set(tasks.map(t => t.key));
     const ordered = [...tasks].sort((a,b) => Number(isWatched(b.key)) - Number(isWatched(a.key)));
     for (const task of ordered) {
-      const text = task.stale ? "上次快照" : task.nodes.length + " 个 Agent";
+      const text = task.stale ? "上次快照" : countNodes(task.nodes);
       taskLine(task, source(task.row) + " · " + text + (isWatched(task.key) ? " · 已关注" : ""),
         () => controls.locate(task.prefix + "/root"));
     }
@@ -346,7 +347,7 @@ function installReview() {
       if (!previous || previous.stale || taskKey(previous) !== key) continue;
       if (key === noticeKey) stillHere = true;
       const relevant = e => (e.cluster || "") === ref.key &&
-        ["回传","失败","中断","完成"].includes(e.kind);
+        ["回传","失败","中断","完成","返回","调用失败","调用中断"].includes(e.kind);
       const prior = events.filter(relevant);
       const incomingEvents = d.events.filter(relevant);
       const added = arrivals(prior, incomingEvents);
@@ -395,7 +396,7 @@ function installReview() {
     $("stationTitle").textContent = overview() ? "任务总览" : current?.title || "正在读取任务";
     $("stationStatus").textContent = (window.demo ? "模拟 · " : "") +
       (stale ? "上次快照 · 待同步" : active + " 个运行中") +
-      " · " + nodes.length + " 个 Agent";
+      " · " + countNodes(nodes);
     $("stationLock").setAttribute("aria-pressed", String(!overview()));
     $("stationLock").title = overview() ? "锁定当前任务" : "返回总览";
     $("stationLock").setAttribute("aria-label", $("stationLock").title);

@@ -1,5 +1,7 @@
 # FlowScope 上报服务 / Reporter service
 
+[额外来源与额度共享](Harness.zh-CN.md) · [Additional sources and quota sharing](Harness.md)
+
 [中文](#使用方法) · [English](#usage)
 
 ## 使用方法

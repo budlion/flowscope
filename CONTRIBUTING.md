@@ -25,6 +25,18 @@ python3 -B -m unittest discover -s tests -v
 
 Commit the generated HTML, demo and plugin copies together with their sources. When adapting vendor code, keep the license and update docs/UPSTREAM.md. For visual changes check an empty task, a single agent, several branches and a narrow viewport. Attach only synthetic screenshots.
 
+## Check cross-tool tracing and quotas
+
+Run these commands from the repository root. The browser checks use Playwright and the executable in CHROME. The demo contains only synthetic events. Use Python 3.14+ to exercise compressed DSH sessions.
+
+```sh
+python3 -B ui/demo.py --tools /tmp/Harness.html
+node tests/usage.cjs "$CHROME"
+node tests/harness.cjs "$CHROME" /tmp/Harness.html
+```
+
+Check the same runtime identifiers in the collector, quota reader, graph, Swift inspector and plugin schema. The [integration guide](docs/Harness.md) covers explicit traces, hooks and opt-in sharing.
+
 ## Check reviews and handoffs
 
 Run the pure tests with Node. For the integration check, make Playwright available to Node and pass the path to a local Chromium executable. The test uses synthetic snapshots, including late events, a dropped connection and loss of access during replay.

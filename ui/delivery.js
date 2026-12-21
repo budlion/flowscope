@@ -30,8 +30,8 @@ function deliveryRows(task, saved) {
   // Treat the two directions independently. A final message does not carry
   // a correlation ID that would pair it to one of several assignments.
   for (const e of task.events) {
-    if (e.kind !== "派工" && e.kind !== "回传") continue;
-    const send = e.kind === "派工";
+    if (!["派工","回传","调用","返回","调用失败","调用中断"].includes(e.kind)) continue;
+    const send = e.kind === "派工" || e.kind === "调用";
     const item = branches.get(send ? e.dst : e.src);
     if (!item || (send ? e.src : e.dst) !== item.parent) continue;
     const field = send ? "assign" : "reply";
@@ -90,6 +90,7 @@ function renderDelivery(container, task, controls) {
   };
   for (const item of items) {
     const { node, assign, reply, seen, label } = item;
+    const cli = cliRole(node.role);
     const who = node.nick || name(node.path);
     const state = node.status || node.state || "未知";
     const danger = state === "失败" || state === "中断";
@@ -106,8 +107,8 @@ function renderDelivery(container, task, controls) {
         </select>
       </div>
       <div class="deliverySteps">
-        ${stamp(assign, "最近派工", "deliveryAssign")}
-        ${stamp(reply, "最近回传", "deliveryReturn")}
+        ${stamp(assign, cli ? "发起调用" : "最近派工", "deliveryAssign")}
+        ${stamp(reply, cli ? ["调用失败","调用中断"].includes(reply?.kind) ? reply.kind : "工具返回" : "最近回传", "deliveryReturn")}
         <button type="button" class="deliverySeen" aria-pressed="${seen}" ${reply ? "" : "disabled"}>
           <span aria-hidden="true">${seen ? "✓" : ""}</span>我已查看
         </button>

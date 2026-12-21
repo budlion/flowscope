@@ -3,6 +3,8 @@
 ```mermaid
 flowchart LR
   A[Codex and Claude Code JSONL] --> B[Log per file]
+  X[DSH sessions and Antigravity streams] --> B
+  Y[Explicit CLI or SDK spans] --> C
   B --> C[Store by root thread and turn]
   C --> D[Loopback HTTP]
   C --> E[MCP tools]
@@ -18,6 +20,12 @@ The [optional sync path](Sync.md) adds a per-device reporter, a private SQLite r
 The Python collector indexes the session tree once and resumes from byte offsets. It waits for a newline before consuming a record. File replacement and truncation reset the reader. Web mode polls the tree about once per second and uses a revision number to avoid retransmitting unchanged snapshots. MCP tools refresh on request. Initial indexing and memory use scale with the log history. The serialized response cache holds at most 12 entries and 8 MiB in total, with the oldest entry evicted first. Larger responses bypass the cache without truncation. This budget excludes the in-memory event index and active responses.
 
 The Mac window owns the collector input pipe. Closing the window signals the collector to shut down. SwiftUI cancels the inspector polling task when its selection changes or the inspector disappears. Leaving the inspector releases its snapshot. Removing the WebKit view discards its document. Switching system appearance only changes the native background and the CSS header, keeping the canvas intact.
+
+## Cross-tool evidence
+
+See [harness inputs and limits](Harness.md). A tool call creates a child with a reserved role and a path scoped to its parent. The corresponding result creates the reverse edge. Only an explicit, unique, same-project session reference can expand the child in the caller’s graph. Expanded events retain their kinds and directions while the original task keeps its own text. Trace hooks carry parent spans directly. No viewer executes a command from an event.
+
+The local quota endpoint runs separately from initial indexing. With explicit sharing, a validated array of remaining amounts can travel with each device snapshot. Readers keep device labels separate and discard quota data on revocation. The relay stores the array in the existing snapshot packet without a database migration.
 
 ## Identity and inference
 

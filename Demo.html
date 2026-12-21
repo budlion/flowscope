@@ -971,6 +971,22 @@ header #swarm {
   #tipClose { width:40px }
 }
 
+#tipIcon { flex:none }
+.cliIcon {
+  display:inline-grid; place-items:center; width:23px; height:23px; border-radius:7px;
+  background:linear-gradient(var(--cli,#53617b),#243756); color:white;
+  font:700 11px/1 -apple-system,sans-serif; vertical-align:middle;
+}
+#tasks .cliIcon { width:21px; height:21px; margin-right:7px }
+#agentTip #tipCaller:not([hidden]) {
+  display:flex; align-items:center; gap:8px; max-width:100%;
+  background:none; border:0; box-shadow:none; padding:0; min-height:30px;
+  color:var(--mint); font:600 13px/1.4 -apple-system,sans-serif; text-align:left;
+}
+#tipCaller::after { content:"↖"; font-size:14px }
+#tipCaller:hover { text-decoration:underline }
+@media (pointer:coarse) { #agentTip #tipCaller:not([hidden]) { min-height:44px } }
+
 /* Review is a single sheet over the live canvas. */
 #recapOpen, #stationStart, #stationExit, #recapClose, #stationLock {
   display:inline-flex; align-items:center; justify-content:center;
@@ -1365,8 +1381,129 @@ body #clusterTabs button:not(.chosen) {
   }
 }
 
+/* A small account sheet that follows the existing glass finish. */
+#usagePanel, #usageNotice {
+  --quota-ink:#f1f5ff; --quota-dim:#b5c7de; --quota-ok:#82e2cb; --quota-low:#ffd599;
+  --quota-line:#b6d6f629; --quota-field:#badbff14;
+  color:var(--quota-ink);
+  background:var(--frost-glint),var(--frost-reading);
+  border:1px solid var(--frost-edge);
+  box-shadow:0 14px 38px var(--frost-shadow),0 2px 5px var(--frost-shadow),
+    inset 0 1px 1px var(--frost-shine),inset 0 -1px var(--frost-line);
+  -webkit-backdrop-filter:blur(25px) saturate(1.55);
+  backdrop-filter:blur(25px) saturate(1.55);
+  font:14px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.rack :is(#usagePanel,#usageNotice) {
+  --quota-ink:#143831; --quota-dim:#546963; --quota-ok:#0a715e; --quota-low:#974610;
+  --quota-line:#48685c26; --quota-field:#265e4910;
+}
+#usagePanel {
+  width:min(452px,calc(100vw - 24px)); max-width:none;
+  max-height:min(690px,85dvh); overflow:hidden; border-radius:28px; padding:14px 19px 10px;
+}
+#usagePanel[open] { display:flex; flex-direction:column }
+#usagePanel::backdrop { background:#0b243129 }
+#usagePanel .usageHead { display:flex; align-items:center; justify-content:space-between }
+#usageTitle { margin:0; font-size:21px; letter-spacing:-.03em; font-weight:660 }
+#usagePanel #usageClose {
+  border-radius:50%; width:36px; height:36px; display:grid; place-items:center;
+  background:var(--quota-field); color:var(--quota-dim); padding:0;
+}
+#usageCaption { color:var(--quota-dim); font-size:12px; margin:3px 0 12px }
+#usageList {
+  list-style:none; overflow:auto; overscroll-behavior:contain; padding:0; margin:0;
+  scrollbar-width:thin; border-top:1px solid var(--quota-line); min-height:55px;
+}
+#usageList li {
+  --track:var(--quota-ok); display:grid; gap:4px 8px; grid-template-columns:minmax(0,1fr) auto;
+  align-items:center; padding:15px 1px; overflow-wrap:anywhere;
+}
+#usageList li+li { border-top:1px solid var(--quota-line) }
+#usageList .usageLow { --track:var(--quota-low) }
+#usageList .usageMissing { --track:var(--quota-dim) }
+#usageList .usageEmpty { padding:32px 7px; display:block; text-align:center; color:var(--quota-dim) }
+#usagePanel .usageProvider { display:flex; align-items:center; gap:7px; flex-wrap:wrap }
+#usagePanel .usageMark, #usagePanel .usageMark img { display:block; width:23px; height:23px }
+#usagePanel .usageProvider b { font-size:15px; font-weight:630 }
+#usagePanel .usageValue {
+  color:var(--track); text-align:right; font-size:20px; font-weight:650;
+  line-height:1.2; letter-spacing:-.03em; max-width:min(50vw,190px);
+}
+#usagePanel :is(.usageTime,.usageLabel,.usageFrom) { color:var(--quota-dim); font-size:12px }
+#usagePanel .usageTime, #usagePanel .usageGauge { grid-column:1/-1 }
+#usagePanel .usageState { color:var(--track); font-size:12px; text-align:right; font-weight:600 }
+#usagePanel .usageGauge {
+  height:5px; margin:5px 0; border-radius:6px; background:var(--quota-line);
+  box-shadow:inset 0 1px 2px #17202814; overflow:hidden;
+}
+#usagePanel .usageGauge i { display:block; height:100%; border-radius:inherit; background:var(--track) }
+#usageSettings { padding:0; border:0; border-top:1px solid var(--quota-line) }
+#usageSettings summary::before { display:none }
+#usageSettings summary {
+  display:flex; align-items:center; gap:6px; min-height:44px; cursor:pointer; padding:0;
+  font-size:13px; font-weight:600; color:inherit;
+}
+#usageSettings summary::-webkit-details-marker { display:none }
+#usageSettings summary::after { content:""; width:6px; height:6px; border:solid var(--quota-dim); border-width:0 1.5px 1.5px 0; transform:rotate(45deg) }
+#usageSettings[open] summary::after { transform:rotate(225deg) }
+#usageHint { margin-left:auto; font-size:12px; color:var(--quota-dim); font-weight:450; text-align:right }
+#usageForm { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; align-items:center; padding-bottom:5px }
+#usageForm :is(label,#usageSaved) { color:var(--quota-dim); font-size:12px }
+#usageForm input { width:100%; min-height:38px; margin-top:5px; color:var(--quota-ink); background:var(--quota-field); padding:6px 9px; border-radius:10px; font-size:16px; border:1px solid var(--quota-line) }
+#usageSaved { grid-column:1/3 }
+#usageForm button { color:white; background:#147968; font-weight:600; border-radius:24px; min-height:38px; font-size:14px }
+#usagePanel :is(summary,input,button):focus-visible { outline:2px solid var(--quota-ok); outline-offset:-2px }
+#recap #usageRecap { min-height:36px; min-width:44px; padding:0 6px; font:550 13px -apple-system,sans-serif; color:var(--accent); white-space:nowrap; border-radius:20px }
+#usageRecap, #usageOpen, #barMore { position:relative }
+#usageRecap.usageAlert::after, #usageOpen.usageAlert::after, #barMore.usageAlert::after {
+  position:absolute; content:""; width:7px; height:7px; right:4px; top:5px; border-radius:50%;
+  background:#f49a34; box-shadow:0 0 0 1.5px #fffa;
+}
+#usageNotice {
+  position:absolute; z-index:5; top:76px; left:50%; transform:translateX(-50%);
+  width:max-content; max-width:calc(100% - 28px); min-height:44px; padding:0 16px;
+  border-radius:24px; white-space:nowrap; color:var(--quota-low); font-weight:600;
+  text-overflow:ellipsis; overflow:hidden;
+}
+#usageNotice:active { transform:translateX(-50%) translateY(1px) }
+.mac-host #usageNotice { top:12px }
+main.nativeToolbar #usageNotice { top:66px }
+main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),#chooser:not([hidden]),#agentTip:not([hidden]))) #usageNotice,
+:is(.tracing,.station) #usageNotice { visibility:hidden }
+@media(pointer:coarse) {
+  #usagePanel #usageClose { width:44px; height:44px }
+  #recap #usageRecap, #usageForm :is(button,input) { min-height:44px }
+}
+@media(min-width:841px) and (min-height:560px) {
+  main:not(.overview) #usageNotice { top:auto; bottom:94px }
+}
+@media(max-width:840px) {
+  main:not(.overview) #usageNotice { top:100px }
+}
+@media(max-width:540px) {
+  #usagePanel { width:100%; max-height:88dvh; margin:auto auto 0; border-radius:26px 26px 0 0; padding:12px 16px max(10px,env(safe-area-inset-bottom)) }
+  #usageTitle { font-size:19px }
+}
+@media(max-width:360px) {
+  #recap .recapTitleRow { gap:2px }
+  #recap #stationStart { padding-inline:4px }
+  #usagePanel .usageValue { font-size:18px }
+}
+@media(max-height:500px) {
+  #usagePanel { display:block; max-height:94dvh; overflow:auto }
+  #usagePanel:not([open]) { display:none }
+}
+@media(prefers-reduced-transparency:reduce), (forced-colors:active) {
+  #usagePanel, #usageNotice { background:var(--frost-solid); -webkit-backdrop-filter:none; backdrop-filter:none }
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  #usagePanel, #usageNotice { background:var(--frost-solid) }
+}
+
 </style>
-<main><canvas id="space" tabindex="0" aria-label="Agent 画布。拖动平移，按回车查看已定位的 Agent。" aria-haspopup="dialog" aria-controls="agentTip"></canvas>
+<main><canvas id="space" tabindex="0" aria-label="协作画布。拖动平移，按回车查看已定位的节点。" aria-haspopup="dialog" aria-controls="agentTip"></canvas>
 <section id="agentTip" role="dialog" aria-labelledby="tipName" hidden>
   <div class="tipHead"><span id="tipIcon"></span><b id="tipName"></b><span id="tipState"></span>
     <button type="button" id="tipClose" aria-label="关闭提示" data-icon="M5 5l10 10M15 5 5 15"></button>
@@ -1393,10 +1530,10 @@ body #clusterTabs button:not(.chosen) {
     <button id="serverSettings" hidden type="button" title="服务器连接" aria-label="服务器连接"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="6" rx="2"/><rect x="2" y="11" width="16" height="6" rx="2"/><path d="M5 6h2m-2 8h2"/></svg></button><button id="finish" aria-label="拟物主题">拟物</button><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button>
   </div>
 </header>
-<div id="title"><div class="taskTitle"><span id="sourceIcon" hidden></span><h1 class="cut" id="heading"></h1><button id="renameTask" class="pencil" hidden aria-label="修改任务名称" title="修改任务名称" data-icon="M12.5 4.5l3 3M3 17l3.5-.5L17 6q1-1 0-2l-1-1q-1-1-2 0L3.5 13.5Z"></button></div><div class="mono"><span id="start"></span><span id="source">本地只读</span></div><div id="signals" aria-label="按状态定位可见 Agent"></div></div>
-<div id="chooser" class="panel" hidden><select id="machine" aria-label="执行设备" style="width:100%;margin-bottom:10px" hidden></select><select aria-label="会话来源" id="runtime" style="width:100%;margin-bottom:10px"><option value="all">全部来源</option><option value="codex">Codex</option><option value="claude">Claude Code</option></select><div class="row"><select id="project" style="max-width:62%"><option value="all">全部项目</option></select><label class="sub"><input type="checkbox" id="multi"> 仅多 Agent</label></div><input type="search" id="search" placeholder="搜索任务、项目、目录"><div id="tasks"></div></div>
+<div id="title"><div class="taskTitle"><span id="sourceIcon" hidden></span><h1 class="cut" id="heading"></h1><button id="renameTask" class="pencil" hidden aria-label="修改任务名称" title="修改任务名称" data-icon="M12.5 4.5l3 3M3 17l3.5-.5L17 6q1-1 0-2l-1-1q-1-1-2 0L3.5 13.5Z"></button></div><div class="mono"><span id="start"></span><span id="source">本地只读</span></div><div id="signals" aria-label="按状态定位可见节点"></div></div>
+<div id="chooser" class="panel" hidden><select id="machine" aria-label="执行设备" style="width:100%;margin-bottom:10px" hidden></select><select aria-label="会话来源" id="runtime" style="width:100%;margin-bottom:10px"><option value="all">全部来源</option><option value="codex">Codex</option><option value="claude">Claude Code</option></select><div class="row"><select id="project" style="max-width:62%"><option value="all">全部项目</option></select><label class="sub"><input type="checkbox" id="multi"> 仅多节点</label></div><input type="search" id="search" placeholder="搜索任务、项目、目录"><div id="tasks"></div></div>
 <div id="empty">正在索引本地会话…</div>
-<div class="actions"><button id="center" aria-label="回到主 Agent" title="回到主 Agent · Home" data-icon="M10 2v4 M10 14v4 M2 10h4 M14 10h4 M16 10a6 6 0 1 1-12 0a6 6 0 1 1 12 0"></button><button id="tools" class="on" title="显示最近工具" data-icon="M3 4l6 6-6 6 M11 16h6"></button><select id="locate" aria-label="定位 Agent"><option>定位 Agent</option></select></div>
+<div class="actions"><button id="center" aria-label="回到主 Agent" title="回到主 Agent · Home" data-icon="M10 2v4 M10 14v4 M2 10h4 M14 10h4 M16 10a6 6 0 1 1-12 0a6 6 0 1 1 12 0"></button><button id="tools" class="on" title="显示最近工具" data-icon="M3 4l6 6-6 6 M11 16h6"></button><select id="locate" aria-label="定位节点"><option>定位节点</option></select></div>
 <div id="clusterTabs" role="group" aria-label="定位对话" hidden></div>
 <button id="now" type="button" title="定位最近事件" hidden><span class="air">正在发生</span><time></time><b></b><span class="cut"></span><svg viewBox="0 0 20 20"><path d="m7 5 5 5-5 5"/></svg></button>
 <div id="legend"><span style="--c:#3588b6">消息</span><span style="--c:#9269c3">派工</span><span style="--c:#15876f">回传</span><span style="--c:#c77b2d">工具</span></div>
@@ -1465,6 +1602,50 @@ body #clusterTabs button:not(.chosen) {
     <div class="serverButtons"><span class="space"></span><button id="serverCancel" type="button">取消</button><button id="serverSave" type="submit">连接此服务器</button></div>
   </form>
 </dialog><script>
+// Shared names, compact text marks and CLI accent colours. Only these
+// identifiers can claim a runtime; an unknown remote value gets no logo.
+const harnessCatalog = new Map([
+  ["codex", ["Codex", "", "#257f91"]],
+  ["claude", ["Claude Code", "", "#b85f3b"]],
+  ["dsh", ["DSH", "DS", "#2865c0"]],
+  ["antigravity", ["Antigravity", "AG", "#5361b0"]],
+  ["gemini", ["Gemini CLI", "G", "#8357b2"]],
+  ["opencode", ["OpenCode", "OC", "#4d647d"]],
+  ["cursor", ["Cursor", "CU", "#415469"]],
+  ["copilot", ["Copilot CLI", "CP", "#6455b5"]],
+  ["kimi", ["Kimi Code", "K", "#206997"]],
+  ["qwen", ["Qwen Code", "Q", "#7451c2"]],
+  ["pi", ["Pi", "Pi", "#8e513b"]],
+  ["aider", ["Aider", "Ai", "#24725b"]],
+  ["cline", ["Cline", "CL", "#38639d"]],
+  ["goose", ["Goose", "Go", "#645169"]],
+  ["amp", ["Amp", "A", "#b74e3b"]],
+  ["droid", ["Droid", "Dr", "#99501b"]],
+  ["hermes", ["Hermes", "H", "#8b5248"]],
+  ["openclaw", ["OpenClaw", "Cl", "#bb414c"]],
+  ["windsurf", ["Windsurf", "W", "#247271"]],
+  ["custom", ["Custom", "›_", "#53617b"]],
+]);
+function harnessName(key) {
+  return harnessCatalog.get(key)?.[0] || "Custom";
+}
+function runtimeMark(key) {
+  return harnessCatalog.get(key)?.[1] ?? "›_";
+}
+function harnessTint(key) {
+  return harnessCatalog.get(key)?.[2] || "#53617b";
+}
+// Tool invocations share the path hierarchy but are not additional agents.
+function cliRole(role) {
+  if (typeof role !== "string" || !role.startsWith("cli")) return "";
+  const key = /^cli(?:-linked)?:([a-z]+)$/.exec(role)?.[1];
+  return harnessCatalog.has(key) ? key : "";
+}
+function countNodes(nodes) {
+  let calls = 0;
+  for (const n of nodes) if (cliRole(n.role)) calls++;
+  return (nodes.length - calls) + " 个 Agent" + (calls ? " · " + calls + " 次 CLI 调用" : "");
+}
 // Sorted event offsets let replay read any prefix without scanning its history.
 function before(indices, end) {
   let lo = 0,
@@ -1494,12 +1675,17 @@ function indexEvents(events, previous) {
       if (e.dst) g.通信.push(i);
     }
     if (e.context != null) src.usage.push(i);
+    // Separate shell returns from work inside an explicitly linked session.
+    // A child's own completion does not establish that its caller got a result.
+    if (e.dst && (e.kind === "返回" || e.kind === "调用失败" || e.kind === "调用中断"))
+      (src.results ||= []).push(i);
     if (!e.dst) src.local.push(i);
     else {
       if (e.dst !== e.src) {
         const dst = group(e.dst);
         dst.全部.push(i);
         dst.通信.push(i);
+        if (e.kind === "调用") dst.request ??= i;
       }
       let targets = pairs.get(e.src);
       if (!targets) pairs.set(e.src, (targets = new Map()));
@@ -1523,6 +1709,13 @@ function projectGraph(
   const last = (indices) => active[indices[before(indices, end) - 1]];
   for (const a of all.values()) {
     const g = index.paths.get(a.path);
+    a.cli = cliRole(a.role);
+    if (a.cli) {
+      a.linked = a.role.startsWith("cli-linked:") && (live || g?.local[0] < end);
+      const result = g?.results && last(g.results);
+      a.status = result?.kind === "调用中断" ? "中断" : result?.kind === "调用失败" ? "失败" : result ? "已返回"
+        : live && ["已返回", "失败", "中断"].includes(a.state) ? a.state : "已请求";
+    }
     if (!g || g.全部[0] >= end) continue;
     a.usage = last(g.usage);
     a.lastKind = last(g.local)?.kind;
@@ -1535,6 +1728,14 @@ function projectGraph(
   for (const a of [...all.values()].sort(
     (a, b) => a.path.length - b.path.length,
   )) {
+    const p = a.path.slice(0, a.path.lastIndexOf("/"));
+    // Never surface a future call (or its descendants) while seeking, even
+    // if a linked session contains an earlier timestamp from a resumed task.
+    if (!live && ((a.cli && index.paths.get(a.path)?.request >= end) ||
+        all.get(p)?.deferred)) {
+      a.deferred = true;
+      continue;
+    }
     if (
       !live &&
       a.path !== "/root" &&
@@ -1542,7 +1743,6 @@ function projectGraph(
       !(a.start < active[end - 1]?.time)
     )
       continue;
-    const p = a.path.slice(0, a.path.lastIndexOf("/"));
     const owner = representative.get(p);
     if (owner && (owner.path !== p || folded.has(p))) {
       owner.hidden++;
@@ -1553,7 +1753,8 @@ function projectGraph(
     visible.set(a.path, a);
     a.hidden = 0;
     a.depth = owner ? owner.depth + 1 : 0;
-    a.status = live
+    a.runtime = a.cli || owner?.runtime;
+    if (!a.cli) a.status = live
       ? a.state
       : ["完成", "失败", "中断"].includes(a.lastKind)
         ? a.lastKind
@@ -1693,7 +1894,7 @@ function packHive(root) {
 // (since, until] is the viewing window, in milliseconds. Keep the original
 // events so the viewer can jump to an exact record even across timestamp ties.
 function recapChanges(tasks, since, until) {
-  const priority = ["失败", "中断", "已恢复", "回传", "完成", "运行中", "有变化"];
+  const priority = ["失败", "中断", "已恢复", "回传", "返回", "完成", "运行中", "有变化"];
   const rank = (item) => priority.indexOf(item.kind);
   const changes = [];
   for (const task of tasks) {
@@ -1728,6 +1929,9 @@ function recapChanges(tasks, since, until) {
         if (branch.state === "失败" && time === branch.last && !task.stale)
           remember("problem", "失败");
       }
+      if (e.kind === "调用中断" && e.dst) remember("problem", "中断");
+      if (e.kind === "调用失败" && e.dst) remember("problem", "失败");
+      if (e.kind === "返回" && e.dst) remember("reply", "返回");
       if (e.dst) continue;
       if (e.kind === "失败" || e.kind === "中断") remember("problem", e.kind);
       if (e.kind === "完成") remember("done", "完成");
@@ -1771,7 +1975,7 @@ function handoffTrail(events, target) {
       const e = events[i];
       if (e.cluster !== target.cluster || e.dst !== actor || !e.src ||
           e.src === actor || !(Date.parse(e.time) <= until)) continue;
-      if (e.kind === "派工") {
+      if (e.kind === "派工" || e.kind === "调用") {
         assignment = i;
         break;
       }
@@ -1781,7 +1985,7 @@ function handoffTrail(events, target) {
     // If the selected source has no recorded assignment, only look at
     // the last direct incoming handoff. Don't pull in siblings at an ancestor.
     if (assignment < 0) {
-      if (!incoming.size || end !== stop || target.kind === "派工") break;
+      if (!incoming.size || end !== stop || ["派工","调用"].includes(target.kind)) break;
       assignment = target.dst ? incoming.get(target.dst) : incoming.values().next().value;
       if (assignment === undefined) break;
     }
@@ -1878,7 +2082,7 @@ function layout() {
   invalidate();
   snapLayout = scrubbing;
   const previous = agents;
-  const offline = rows.find((row) => row.id === id)?.stale;
+  const current = rows.find((row) => row.id === id);
   graph = overview()
     ? swarmGraph()
     : projectGraph(
@@ -1935,7 +2139,9 @@ function layout() {
     }
     if (!snapLayout && (a.fromX !== a.x || a.fromY !== a.y))
       layoutUntil = Math.max(layoutUntil, a.since + 300);
-    const stale = a.cluster ? groups.get(a.cluster)?.row.stale : offline;
+    const row = a.cluster ? groups.get(a.cluster)?.row : current;
+    if (a.cli && a.parentPath) a.invoker = callerLabel(a.parentPath, row);
+    const stale = row?.stale;
     if (cursor === null && stale && a.status === "运行中") a.status = "待同步";
     if (
       !window.demo &&
@@ -1952,7 +2158,7 @@ function layout() {
     paths.some((p, i) => picker.options[i + 1]?.value !== p)
   )
     picker.replaceChildren(
-      new Option(width < 651 ? "定位" : "定位 Agent", ""),
+      new Option(width < 651 ? "定位" : "定位节点", ""),
       ...paths.map((p) => new Option(prettyPath(p), p)),
     );
   picker.value = "";
@@ -2171,6 +2377,7 @@ const roleNames = new Map([
   ["default", "通用"],
 ]);
 function roleOf(a) {
+  if (a?.cli) return a.linked ? "CLI · 子会话" : "CLI 调用";
   return (
     roleNames.get(a?.role) ||
     a?.role ||
@@ -2300,8 +2507,37 @@ function drawStatus(status, t, compact) {
 function hiddenTool(event) {
   return event?.kind === "工具" && event.text === "工具调用 · 已隐藏详情";
 }
+// A restrained terminal key for invoked tools. Unlike an agent status
+// glyph, it never pulses: a request does not prove a process is running.
+function drawTerminal(col, compact) {
+  const c = ctx;
+  c.save();
+  c.translate(0, compact ? -23 : -48);
+  const w = compact ? 11 : 16, h = compact ? 8 : 11;
+  const fill = c.createLinearGradient(0, -h, 0, h);
+  fill.addColorStop(0, col);
+  fill.addColorStop(1, rack ? "#243340" : "#182139");
+  c.beginPath();
+  c.roundRect(-w, -h, 2*w, 2*h, compact ? 4 : 6);
+  c.fillStyle = fill;
+  c.fill();
+  c.strokeStyle = "#ffffff96";
+  c.lineWidth = 1;
+  c.stroke();
+  c.lineCap = c.lineJoin = "round";
+  c.beginPath();
+  c.moveTo(-w * .48, -h * .39);
+  c.lineTo(-w * .18, 0);
+  c.lineTo(-w * .48, h * .39);
+  c.moveTo(w * .04, h * .39);
+  c.lineTo(w * .46, h * .39);
+  c.lineWidth = compact ? 1.6 : 2;
+  c.strokeStyle = "#fff";
+  c.stroke();
+  c.restore();
+}
 function drawCell(a, t, accent) {
-  const col = [mint, purple, cyan, gold][a.depth % 4];
+  const col = a.cli ? harnessTint(a.cli) : [mint, purple, cyan, gold][a.depth % 4];
   const c = ctx,
     x = a.px,
     y = a.py;
@@ -2347,11 +2583,14 @@ function drawCell(a, t, accent) {
       );
     } else c.fillText(text, 0, y);
   }
-  changingText(a.path + "|badge", a.status, status => drawStatus(status, t, compact));
+  if (a.cli) drawTerminal(col, compact);
+  else changingText(a.path + "|badge", a.status, status => drawStatus(status, t, compact));
+  const statusInk = a.status === "失败" ? (rack ? "#b33b54" : "#ff95ac")
+    : a.cli && a.status === "已返回" ? (rack ? "#146e5d" : "#89deca")
+    : a.cli && a.status === "已请求" ? (rack ? "#935b22" : "#ffcb83") : sub;
   if (compact) {
-    label(name(a.path), 2, 13, 650, main, 74);
-    label(a.status + (a.hidden ? " +" + a.hidden : ""), 19, 11, 550,
-      rack && a.status === "失败" ? "#b33b54" : sub, 69);
+    label(name(a.path), 2, a.cli ? 11 : 13, 650, main, 74);
+    label(a.status + (a.hidden ? " +" + a.hidden : ""), 19, 11, 550, statusInk, 69);
     c.restore();
     hits.push({ x, y, w: 86, h: radius * 2, path: a.path, hex: true });
     return;
@@ -2361,10 +2600,10 @@ function drawCell(a, t, accent) {
     -23,
     11,
     600,
-    rack ? ["#146e5d", "#765298", "#276f94", "#996124"][a.depth % 4] : sub,
+    rack ? a.cli ? col : ["#146e5d", "#765298", "#276f94", "#996124"][a.depth % 4] : sub,
     94,
   );
-  label(name(a.path), -3, 16, 700, main, 121);
+  label(name(a.path), -3, a.cli ? 14 : 16, 700, main, 121);
   const pct = a.usage?.limit
     ? " · 上下文 " +
       Math.min(100, Math.round((a.usage.context / a.usage.limit) * 100)) +
@@ -2375,13 +2614,14 @@ function drawCell(a, t, accent) {
     16,
     pct ? 12 : 13,
     600,
-    rack && a.status === "失败" ? "#b33b54" : sub,
+    statusInk,
     116,
   );
-  const tool = showTools && a.tool;
-  const info = tool
-    ? hiddenTool(tool) ? "工具调用 " + a.calls + " 次" : tool.text
-    : a.model || "";
+  const tool = showTools && !a.cli && a.tool;
+  const info = a.cli
+    ? a.invoker ? "来自 " + (a.invoker==="Claude Code"?"Claude":a.invoker) : "CLI 调用"
+    : tool ? hiddenTool(tool) ? "工具调用 " + a.calls + " 次" : tool.text
+    : a.model || (a.runtime ? source(a) : "");
   label(info, 36, 12, 500, sub, 99);
   if (a.children.length || a.hidden) {
     dot(0, 58, 11.5, rack ? "#fffefa" : "#101d31");
@@ -2642,7 +2882,7 @@ function swarmGraph() {
       g.y = y;
       g.head = y - h / 2 - 36;
       g.root = cells.find((n) => n.path === g.key + "/root") || cells[0];
-      g.count = cells.length;
+      g.countLabel = countNodes(cells);
       for (const a of cells) {
         a.x += g.x;
         a.y += g.y;
@@ -2680,7 +2920,26 @@ function selectGroup(key) {
   updateGroups();
   feed();
 }
+function invocationLabel(e) {
+  switch (e?.kind) {
+    case "调用": return "发起 CLI 调用";
+    case "返回": return "CLI 已返回";
+    case "调用中断": return "CLI 调用中断";
+    case "调用失败": return "CLI 调用失败";
+    default: return "";
+  }
+}
+function callerLabel(path, row) {
+  const caller = agents.get(path);
+  if (!caller || caller.cli) return name(path);
+  const tool = source(caller?.runtime ? caller : row);
+  return path.endsWith("/root") ? tool : tool + " · " + name(path);
+}
 function activity(e) {
+  if (e.dst && invocationLabel(e)) {
+    const row = groups.get(e.cluster)?.row || rows.find(r => r.id === id);
+    return callerLabel(e.src, row) + " → " + callerLabel(e.dst, row);
+  }
   if (hiddenTool(e)) return name(e.src) + " · 调用工具";
   return name(e.src) + (e.dst ? " → " + name(e.dst) : " · " + e.kind);
 }
@@ -2705,7 +2964,7 @@ function updateGroups(simulated) {
   line.style.setProperty("--accent", g.color);
   line.querySelector("time").textContent = clock(e.time);
   line.querySelector("b").textContent = g.letter + " · " + activity(e);
-  line.querySelector(".cut").textContent = hiddenTool(e) ? "已隐藏详情" : e.text || e.kind;
+  line.querySelector(".cut").textContent = invocationLabel(e) || (hiddenTool(e) ? "已隐藏详情" : e.text || e.kind);
   if (!scrubbing) {
     reveal(line.querySelector("b"), 4);
     reveal(line.querySelector(".cut"), 4);
@@ -2747,6 +3006,16 @@ function paintGroups() {
     c.fillText(text, 1, -4);
     const app = appImages[g.row.runtime];
     if (app?.naturalWidth) c.drawImage(app, half + 8, -19, 20, 20);
+    const mark = runtimeMark(g.row.runtime || "codex");
+    if (mark) {
+      c.beginPath();
+      c.roundRect(half + 8, -19, 20, 20, 6);
+      c.fillStyle = harnessTint(g.row.runtime);
+      c.fill();
+      c.fillStyle = "#fff";
+      c.font = "700 10px -apple-system, sans-serif";
+      c.fillText(mark, half + 18, -5.5);
+    }
     c.fillStyle = "#fff";
     c.font = "bold 12px Georgia";
     c.fillText(g.letter, cx, -5);
@@ -2759,7 +3028,8 @@ function paintGroups() {
         g.latest.kind !== g.latest.text
           ? " · " + g.latest.text
           : "";
-      const line = g.count + (g.partial ? " 个 Agent（节选） · " : " 个 Agent · ") + activity(g.latest) + msg;
+      const line = g.countLabel + (g.partial ? "（节选） · " : " · ") + activity(g.latest) +
+        (invocationLabel(g.latest) ? "" : msg);
       const label = shortLabel(c, line, 250);
       changingText("group:" + g.key, label, (s, off) =>
         c.fillText(s, 0, 15 + off),
@@ -2793,6 +3063,7 @@ function joinChanges(previous, snapshot, key) {
     const mayJoin = continuous && (old.complete || row.count > old.count);
     const paths = new Set();
     for (const node of members) {
+      if (cliRole(node.role)) continue;
       const path = node.path;
       if (!path.startsWith(root + "/") || paths.has(path)) continue;
       paths.add(path);
@@ -2930,6 +3201,11 @@ signal.addEventListener("abort", () => {
 // cannot leave an obsolete node or event bound to the buttons.
 function installTips(canvas) {
   const tip = $("agentTip");
+  const caller = scope.createElement("button");
+  caller.id = "tipCaller";
+  caller.hidden = true;
+  caller.title = "定位调用方";
+  $("tipMeta").before(caller);
   let path = "", pendingPath = "", timer, pinned = false;
   let metrics = null;
   function cancel() {
@@ -2980,15 +3256,22 @@ function installTips(canvas) {
     const e = events[indices[before(indices, endIndex) - 1]];
     const usage = a.usage?.limit
       ? "上下文\u00a0" + Math.min(100, Math.round(100 * a.usage.context / a.usage.limit)) + "%" : "";
+    const runtime = a.runtime || row.runtime;
+    const callerPath = a.cli && a.parentPath;
+    const relation = !a.cli ? "" : a.linked ? "已关联子会话"
+      : cursor === null ? "仅有调用记录" : "当前仅见调用记录";
     const values = {
       tipName: name(path),
       tipState: a.status,
       tipTask: (group ? group.letter + " · " : "") + row.title,
-      tipMeta: [roleOf(a), a.model || source(row), "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
-      tipEvent: e ? [clock(e.time), e.kind, hiddenTool(e) ? "已隐藏详情" : e.text !== e.kind ? e.text : ""].filter(Boolean).join(" · ") : "",
+      tipCaller: a.invoker ? "来自 " + a.invoker : "",
+      tipMeta: [relation || roleOf(a), a.cli ? "" : a.model || source({runtime}),
+        a.cli && !a.linked ? "" : "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
+      tipEvent: e ? [clock(e.time), invocationLabel(e) || e.kind,
+        invocationLabel(e) ? activity(e) : hiddenTool(e) ? "已隐藏详情" : e.text !== e.kind ? e.text : ""].filter(Boolean).join(" · ") : "",
       tipFold: a.hidden ? "展开" : "折叠",
     };
-    const key = JSON.stringify([values, row.runtime, !!a.children.length, !!a.hidden]);
+    const key = JSON.stringify([values, runtime, !!a.children.length, !!a.hidden]);
     if (metrics?.key === key) return;
     for (const [id, value] of Object.entries(values)) {
       const el = $(id);
@@ -2998,9 +3281,10 @@ function installTips(canvas) {
       }
     }
     $("tipState").style.setProperty("--state", stateColors[a.status] || "#889293");
-    if ($("tipIcon").dataset.runtime !== row.runtime) {
-      $("tipIcon").innerHTML = runtimeIcon(row);
-      $("tipIcon").dataset.runtime = row.runtime || "";
+    caller.hidden = !callerPath;
+    if ($("tipIcon").dataset.runtime !== runtime) {
+      $("tipIcon").innerHTML = runtimeIcon({runtime});
+      $("tipIcon").dataset.runtime = runtime || "";
     }
     $("tipFold").hidden = !a.children.length && !a.hidden;
     tip.hidden = false;
@@ -3051,6 +3335,11 @@ function installTips(canvas) {
   });
   on(window, "blur", close);
   signal.addEventListener("abort", cancel, { once:true });
+  caller.onclick = () => {
+    const target = agents.get(path)?.parentPath;
+    close();
+    if (target && agents.has(target)) locate(target);
+  };
   $("tipClose").onclick = close;
   $("tipLocate").onclick = () => {
     const target = path;
@@ -3105,8 +3394,8 @@ function deliveryRows(task, saved) {
   // Treat the two directions independently. A final message does not carry
   // a correlation ID that would pair it to one of several assignments.
   for (const e of task.events) {
-    if (e.kind !== "派工" && e.kind !== "回传") continue;
-    const send = e.kind === "派工";
+    if (!["派工","回传","调用","返回","调用失败","调用中断"].includes(e.kind)) continue;
+    const send = e.kind === "派工" || e.kind === "调用";
     const item = branches.get(send ? e.dst : e.src);
     if (!item || (send ? e.src : e.dst) !== item.parent) continue;
     const field = send ? "assign" : "reply";
@@ -3165,6 +3454,7 @@ function renderDelivery(container, task, controls) {
   };
   for (const item of items) {
     const { node, assign, reply, seen, label } = item;
+    const cli = cliRole(node.role);
     const who = node.nick || name(node.path);
     const state = node.status || node.state || "未知";
     const danger = state === "失败" || state === "中断";
@@ -3181,8 +3471,8 @@ function renderDelivery(container, task, controls) {
         </select>
       </div>
       <div class="deliverySteps">
-        ${stamp(assign, "最近派工", "deliveryAssign")}
-        ${stamp(reply, "最近回传", "deliveryReturn")}
+        ${stamp(assign, cli ? "发起调用" : "最近派工", "deliveryAssign")}
+        ${stamp(reply, cli ? ["调用失败","调用中断"].includes(reply?.kind) ? reply.kind : "工具返回" : "最近回传", "deliveryReturn")}
         <button type="button" class="deliverySeen" aria-pressed="${seen}" ${reply ? "" : "disabled"}>
           <span aria-hidden="true">${seen ? "✓" : ""}</span>我已查看
         </button>
@@ -3237,7 +3527,7 @@ function installReview() {
   }
   const taskKey = r => deliveryKey([r.origin, r.device, r.runtime, r.id, r.start]);
   const isWatched = key => load("watch")[key] === true;
-  const issue = kind => kind === "失败" || kind === "中断";
+  const issue = kind => kind === "调用中断" || kind === "调用失败" || kind === "失败" || kind === "中断";
   let tab = "changes", selection = "", disconnected = false, noticeTimer;
   let station = false, dockBefore = true, previousView = null;
   let trace = null, step = 0, cutoff = 0;
@@ -3262,7 +3552,8 @@ function installReview() {
       if (!task || !graph.representative.has(n.path)) continue;
       const shown = agents.get(n.path);
       let state = shown?.status ?? n.state;
-      if (cursor !== null) {
+      if (cursor !== null && cliRole(n.role)) state = shown?.status || "未知";
+      else if (cursor !== null) {
         const local = historyIndex.paths.get(n.path)?.local || [];
         const event = events[local[before(local, endIndex) - 1]];
         state = event && ["完成", "失败", "中断"].includes(event.kind) ? event.kind : "未知";
@@ -3293,7 +3584,7 @@ function installReview() {
     if (!$("dock").hidden) toggle(true);
     for (const p of folded)
       if ([event.src, event.dst].some(s => s?.startsWith(p + "/"))) folded.delete(p);
-    const target = event.kind === "派工" ? event.dst : event.src;
+    const target = ["派工","调用"].includes(event.kind) ? event.dst : event.src;
     currentGroup = event.cluster || currentGroup;
     focusId = target;
     panel = "全部";
@@ -3427,7 +3718,7 @@ function installReview() {
     const visible = new Set(tasks.map(t => t.key));
     const ordered = [...tasks].sort((a,b) => Number(isWatched(b.key)) - Number(isWatched(a.key)));
     for (const task of ordered) {
-      const text = task.stale ? "上次快照" : task.nodes.length + " 个 Agent";
+      const text = task.stale ? "上次快照" : countNodes(task.nodes);
       taskLine(task, source(task.row) + " · " + text + (isWatched(task.key) ? " · 已关注" : ""),
         () => controls.locate(task.prefix + "/root"));
     }
@@ -3552,7 +3843,7 @@ function installReview() {
       if (!previous || previous.stale || taskKey(previous) !== key) continue;
       if (key === noticeKey) stillHere = true;
       const relevant = e => (e.cluster || "") === ref.key &&
-        ["回传","失败","中断","完成"].includes(e.kind);
+        ["回传","失败","中断","完成","返回","调用失败","调用中断"].includes(e.kind);
       const prior = events.filter(relevant);
       const incomingEvents = d.events.filter(relevant);
       const added = arrivals(prior, incomingEvents);
@@ -3601,7 +3892,7 @@ function installReview() {
     $("stationTitle").textContent = overview() ? "任务总览" : current?.title || "正在读取任务";
     $("stationStatus").textContent = (window.demo ? "模拟 · " : "") +
       (stale ? "上次快照 · 待同步" : active + " 个运行中") +
-      " · " + nodes.length + " 个 Agent";
+      " · " + countNodes(nodes);
     $("stationLock").setAttribute("aria-pressed", String(!overview()));
     $("stationLock").title = overview() ? "锁定当前任务" : "返回总览";
     $("stationLock").setAttribute("aria-label", $("stationLock").title);
@@ -3785,6 +4076,252 @@ function installToolbar() {
   return {refresh};
 }
 
+  // Account balances are reported independently of transcript context usage.
+const usageDefaults = { "%":20, USD:5, CNY:30 };
+function usageLimits(values) {
+  const next = {...usageDefaults};
+  for (const unit of Object.keys(next)) {
+    const n = values?.[unit];
+    if (Number.isFinite(n) && n >= 0 && n <= (unit === "%" ? 100 : 1e9)) next[unit] = n;
+  }
+  return next;
+}
+function usageRows(items, limits, now) {
+  const text = value => typeof value === "string" ? value.trim().slice(0,100) : "";
+  const stamp = value => Number.isFinite(value) && value > 0 && value < 1e11 ? value : null;
+  if (!Array.isArray(items)) return [];
+  const rows = [];
+  for (const item of items.slice(0,128)) {
+    if (!item || !Object.keys(usageDefaults).includes(item.unit)) continue;
+    const {remaining,unit} = item;
+    const asOf = stamp(item.asOf), reset = stamp(item.resetAt);
+    const provider = text(item.provider), label = text(item.label), device = text(item.deviceLabel);
+    const source = text(item.source);
+    const valid = asOf && asOf <= now+300 && Number.isFinite(remaining) &&
+      remaining >= 0 && (unit !== "%" || remaining <= 100);
+    const stale = !!asOf && (now-asOf >= 900 || !!reset && reset <= now);
+    const value = valid && !stale ? remaining : null;
+    const low = value !== null && value <= limits[unit];
+    const key = JSON.stringify([device,provider,unit,label,source]);
+    rows.push({key,provider,unit,asOf,reset,label,device,source,value,stale,low});
+  }
+  return rows.sort((a,b) => Number(b.low)-Number(a.low));
+}
+function usageAmount({value,unit}) {
+  if (value === null) return "—";
+  const percent = unit === "%", tiny = value > 0 && value < (percent ? .1 : .01);
+  const n = tiny ? (percent ? .1 : .01) : value;
+  return (tiny ? "< " : "") + (percent ? "" : unit === "USD" ? "US$" : "¥") +
+    n.toLocaleString("zh-CN",{minimumFractionDigits:percent ? 0 : 2,maximumFractionDigits:percent ? 1 : 2}) +
+    (percent ? "%" : "");
+}
+
+function installUsage() {
+  const storage = "flowscope.usage.limits.v1";
+  let limits = usageLimits();
+  try { limits = usageLimits(JSON.parse(localStorage.getItem(storage))); } catch {}
+  const make = (tag, cls, text) => {
+    const el = scope.createElement(tag);
+    if (cls) el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  };
+  const button = (id, label) => {
+    const el = make("button", "", label);
+    el.id = id;
+    el.type = "button";
+    el.setAttribute("aria-haspopup","dialog");
+    el.setAttribute("aria-controls","usagePanel");
+    return el;
+  };
+  const entry = button("usageOpen","账户余额与额度");
+  entry.insertAdjacentHTML("afterbegin",'<svg viewBox="0 0 20 20"><rect x="2" y="4" width="16" height="12" rx="3"/><path d="M2 8h16M6 12h3"/></svg>');
+  $("serverSettings").before(entry);
+  const recap = button("usageRecap","额度");
+  recap.title = "账户余额与额度";
+  $("stationStart").before(recap);
+  const notice = button("usageNotice","");
+  notice.hidden = true;
+  notice.setAttribute("aria-live","polite");
+  const sheet = make("dialog");
+  sheet.id = "usagePanel";
+  sheet.setAttribute("aria-labelledby","usageTitle");
+  sheet.innerHTML = `
+    <div class="usageHead"><h2 id="usageTitle">账户余额与额度</h2>
+      <button id="usageClose" type="button" aria-label="关闭余额与额度"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"/></svg></button></div>
+    <div id="usageCaption"></div>
+    <ul id="usageList"></ul>
+    <details id="usageSettings">
+      <summary>提醒阈值 <span id="usageHint"></span></summary>
+      <form id="usageForm">
+        <label>剩余 %<input id="usagePercent" name="%" type="number" inputmode="decimal" min="0" max="100" step="any" required></label>
+        <label>美元 USD<input id="usageUSD" name="USD" type="number" inputmode="decimal" min="0" max="1000000000" step="any" required></label>
+        <label>人民币 CNY<input id="usageCNY" name="CNY" type="number" inputmode="decimal" min="0" max="1000000000" step="any" required></label>
+        <div id="usageSaved" role="status">余额或额度不高于阈值时，在此设备提醒。</div>
+        <button type="submit">保存</button>
+      </form>
+    </details>`;
+  board.append(notice,sheet);
+  const list = $("usageList"), form = $("usageForm");
+  for (const unit of Object.keys(limits)) form.elements.namedItem(unit).value = limits[unit];
+  let mode, items = [], message = "", lowKeys = new Set(), renderKey;
+  let lastPull = 0, pending = null, frame, dismissal, noticeKey = "";
+  function hideNotice() {
+    clearTimeout(dismissal);
+    notice.hidden = true;
+    noticeKey = "";
+    if (notice.textContent) notice.textContent = "";
+  }
+  const when = seconds => new Date(seconds*1000).toLocaleString("zh-CN",{
+    month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit", hour12:false
+  });
+  function itemView(item) {
+    const row = make("li",item.low ? "usageLow" : item.value === null ? "usageMissing" : "");
+    const logo = make("span","usageMark");
+    logo.innerHTML = runtimeIcon({runtime:item.provider || "custom"});
+    const title = make("div","usageProvider");
+    title.append(logo,make("b","",harnessName(item.provider)));
+    if (item.label) title.append(make("span","usageLabel",item.label));
+    const amount = make("span","usageValue",usageAmount(item));
+    row.append(title,amount);
+    if (item.value !== null && item.unit === "%") {
+      const track = make("div","usageGauge"), fill = make("i");
+      fill.style.width = item.value + "%";
+      track.append(fill);
+      row.append(track);
+    }
+    const state = item.stale ? "已过期" : item.value === null ? "未知" : item.low ? "偏低" : "剩余";
+    const from = [item.device,item.source || "来源未知"].filter(Boolean).join(" · ");
+    const time = [item.asOf ? "更新于 " + when(item.asOf) : "更新时间未知",
+      item.reset ? "重置于 " + when(item.reset) : ""].filter(Boolean).join(" · ");
+    row.append(make("span","usageFrom",from),make("span","usageState",state),make("span","usageTime",time));
+    return row;
+  }
+  function render() {
+    const rows = usageRows(items,limits,Date.now()/1000);
+    const low = rows.filter(r=>r.low);
+    const fresh = low.find(r=>!lowKeys.has(r.key));
+    lowKeys = new Set(low.map(r=>r.key));
+    for (const el of [entry,recap,$("barMore")]) el.classList.toggle("usageAlert",!!low.length);
+    if (!low.length || sheet.open) hideNotice();
+    else if (fresh || !notice.hidden) {
+      const first = fresh || low.find(r=>r.key===noticeKey) || low[0];
+      noticeKey = first.key;
+      const text = harnessName(first.provider) + " 剩余 " + usageAmount(first) +
+        (low.length > 1 ? " · 共 " + low.length + " 项偏低" : " · 查看额度");
+      if (notice.textContent !== text) notice.textContent = text;
+      if (fresh) {
+        notice.hidden = false;
+        reveal(notice);
+        clearTimeout(dismissal);
+        dismissal = setTimeout(hideNotice,7500);
+      }
+    }
+    if (!sheet.open) return;
+    const key = JSON.stringify([mode,rows,message,limits]);
+    if (key === renderKey) return;
+    renderKey = key;
+    const place = mode === "demo" ? "模拟数据" : mode === "local" ? "本机" : "服务器";
+    $("usageCaption").textContent = place + " · 账户剩余额度，与对话上下文分开统计";
+    $("usageHint").textContent = limits["%"] + "% · US$" + limits.USD + " · ¥" + limits.CNY;
+    list.replaceChildren(...(rows.length ? rows.map(itemView) :
+      [make("li","usageEmpty",message || "暂无可用的账户数据")]));
+  }
+  function open() {
+    if (sheet.open) return;
+    tips.close();
+    sheet.showModal();
+    render();
+    reveal(sheet);
+  }
+  for (const el of [entry,recap,notice]) on(el,"click",open);
+  on($("usageClose"),"click",()=>sheet.close());
+  on(sheet,"click",event=>{
+    if (event.target !== sheet) return;
+    const rect = sheet.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) sheet.close();
+  });
+  on(sheet,"close",()=>{
+    if (sheet.open) return;
+    list.replaceChildren();
+    renderKey = null;
+  });
+  on(form,"submit",e=>{
+    e.preventDefault();
+    limits = usageLimits(Object.fromEntries(Object.keys(limits).map(unit=>[unit,form.elements.namedItem(unit).valueAsNumber])));
+    try {
+      localStorage.setItem(storage,JSON.stringify(limits));
+      $("usageSaved").textContent = "提醒阈值已保存在此设备。";
+    } catch { $("usageSaved").textContent = "提醒阈值已生效，仅限当前页面。"; }
+    render();
+  });
+
+  async function pull() {
+    if (pending || mode !== "local" || signal.aborted || scope.hidden) return;
+    lastPull = Date.now();
+    const request = pending = new AbortController();
+    const timeout = setTimeout(()=>request.abort(),9000);
+    try {
+      const response = await fetch("usage",{headers:{"X-FlowScope":"usage"},
+        signal:request.signal,cache:"no-store",redirect:"error"});
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (request !== pending) return;
+      items = data.items;
+      message = "本机暂未提供账户余额或额度";
+    } catch {
+      if (request !== pending) return;
+      items = [];
+      message = "暂时无法读取账户额度，稍后自动重试";
+    } finally {
+      clearTimeout(timeout);
+      if (request === pending) {
+        pending = null;
+        render();
+      }
+    }
+  }
+  function cancel() {
+    cancelAnimationFrame(frame);
+    pending?.abort();
+    pending = null;
+    hideNotice();
+  }
+  function update(sync) {
+    const next = window.demo ? "demo" : sync ? "server"
+      : board.dataset.settings && !board.dataset.hosted ? "local" : "unavailable";
+    if (mode !== next) {
+      cancel();
+      mode = next;
+      lowKeys.clear();
+      items = [];
+      if (mode === "local") {
+        message = "正在读取本机额度…";
+        frame = requestAnimationFrame(()=>{frame=requestAnimationFrame(pull)});
+      }
+    }
+    if (next === "server") {
+      const invalid = sync.state === "查看权限失效";
+      items = invalid ? [] : sync.usage;
+      message = invalid ? "查看权限失效" : "服务器未共享账户余额或额度";
+    } else if (next === "demo") {
+      items = window.demoUsage;
+      message = "演示未提供额度样例";
+    } else if (next === "unavailable") message = "当前来源未提供账户余额或额度";
+    render();
+  }
+  function refresh() {
+    if (scope.hidden) return;
+    if (mode === "local" && Date.now()-lastPull >= 60000) pull();
+    render();
+  }
+  interval(refresh,30000);
+  on(scope,"visibilitychange",refresh);
+  signal.addEventListener("abort",cancel,{once:true});
+  return {update};
+}
+
 // Cubic interpolation adapted from ui/vendor/draw-edges.ts (Apache-2.0).
 // The canvas needs only this helper from the original drawing modules.
 function bezierPoint(t, p0, p1, p2, p3) {
@@ -3810,6 +4347,8 @@ const cyan = "#3588b6",
   gold = "#c77b2d",
   pink = "#dc5379";
 const stateColors = {
+  已请求: gold,
+  已返回: mint,
   运行中: mint,
   完成: cyan,
   失败: pink,
@@ -3817,18 +4356,13 @@ const stateColors = {
   静默: "#7d8497",
   待同步: "#ac8144",
 };
-const color = (e) =>
-  e.dst
-    ? e.kind === "回传"
-      ? mint
-      : e.kind === "派工"
-        ? purple
-        : cyan
-    : e.kind === "工具"
-      ? gold
-      : e.kind === "失败"
-        ? pink
-        : mint;
+function color(e) {
+  if (e.kind === "调用" || e.kind === "工具") return gold;
+  if (e.kind === "调用中断") return stateColors.中断;
+  if (e.kind === "调用失败" || e.kind === "失败") return pink;
+  if (e.kind === "派工") return purple;
+  return e.dst && e.kind !== "回传" && e.kind !== "返回" ? cyan : mint;
+}
 scope
   .querySelectorAll("[data-icon]")
   .forEach((b) => (b.innerHTML = icon(b.dataset.icon)));
@@ -3842,7 +4376,11 @@ for (const runtime of ["claude","codex"]) {
   appImages[runtime] = img;
 }
 function runtimeIcon(row) {
-  return row?.runtime === "claude" ? brands.claude : brands.codex;
+  const runtime = row?.runtime || "codex";
+  const mark = runtimeMark(runtime);
+  if (mark) return '<span class="cliIcon" style="--cli:' + harnessTint(runtime) +
+    '" aria-hidden="true">' + mark + '</span>';
+  return runtime === "claude" ? brands.claude : brands.codex;
 }
 let aliases = new Map();
 let syncInfo = null;
@@ -4018,7 +4556,7 @@ function resize() {
   height = board.clientHeight;
   dockWidth = scrubWidth = 0;
   if (!width || !height) return;
-  if ($("locate").length) $("locate").options[0].text = width < 651 ? "定位" : "定位 Agent";
+  if ($("locate").length) $("locate").options[0].text = width < 651 ? "定位" : "定位节点";
   const native = devicePixelRatio || 1;
   const d = Math.max(
     native,
@@ -4056,7 +4594,7 @@ $("task").onclick = () => {
   }
 };
 function source(r) {
-  return r?.runtime === "claude" ? "Claude Code" : "Codex";
+  return harnessName(r?.runtime || "codex");
 }
 const editable = (r) => r?.canRename === true && !!(board.dataset.hosted || board.dataset.view);
 const editor = $("rename"), titleField = $("newTitle"), renameResult = $("renameResult");
@@ -4189,7 +4727,7 @@ function moreTasks(count = 40) {
     date(r.start).slice(5, 16) +
     "　" +
     r.count +
-    " Agent　" +
+    " 节点　" +
     esc(r.project) +
     "</small></button>" +
     (editable(r) ? '<button class="pencil" title="修改任务名称" aria-label="修改任务名称 · ' +
@@ -4346,6 +4884,7 @@ async function poll() {
     const r = first ? await localRead("@first:") : await /*READ*/ localRead(key);
     if (activeRead?.signal.aborted || signal.aborted) return;
     if (board.dataset.hosted && [401, 403].includes(r.status)) {
+      budgets.update({state:"查看权限失效"});
       location.replace("/");
       return;
     }
@@ -4380,6 +4919,7 @@ async function poll() {
       syncInfo = d.sync;
       refreshStatus();
     }
+    budgets.update(d.sync);
     watchJoins(d, key);
     review.observe(d);
     const sourceRestricted = d.sync?.state === "查看权限失效" ||
@@ -4718,10 +5258,9 @@ function feed() {
         '<summary><div class="row"><b></b><span class="space"></span><time></time></div><p></p></summary><pre></pre><button>定位到此刻 ↗</button>';
       row.querySelector("b").textContent =
         (e.cluster ? groups.get(e.cluster)?.letter + " · " : "") +
-        name(e.src) +
-        (e.dst ? " → " + name(e.dst) : " · " + e.kind);
+        activity(e);
       row.querySelector("time").textContent = clock(e.time);
-      row.querySelector("p").textContent = String(e.text ?? "").slice(0, 240);
+      row.querySelector("p").textContent = invocationLabel(e) || String(e.text ?? "").slice(0, 240);
       row.querySelector("summary").onclick = () => {
         selected = row.open ? null : e;
         if (!row.open) row.querySelector("pre").textContent = e.text;
@@ -4767,7 +5306,7 @@ function stateSummary() {
   const key = JSON.stringify([...groups]);
   if (key === summaryKey) return;
   summaryKey = key;
-  const rank = ["失败", "中断", "待同步", "运行中", "静默", "完成"];
+  const rank = ["失败", "中断", "待同步", "运行中", "已请求", "静默", "已返回", "完成"];
   $("signals").replaceChildren(
     ...[...groups]
       .sort(([a], [b]) => rank.indexOf(a) - rank.indexOf(b))
@@ -4775,7 +5314,7 @@ function stateSummary() {
         const button = document.createElement("button");
         button.textContent = paths.length + " " + state;
         button.style.setProperty("--c", stateColors[state] || "#7d8497");
-        button.title = "定位下一位" + state + "的 Agent";
+        button.title = "定位下一个" + state + "的节点";
         button.onclick = () =>
           locate(paths[(paths.indexOf(focusId) + 1) % paths.length]);
         return button;
@@ -4828,8 +5367,11 @@ function update() {
   tips.refresh();
   stateSummary();
   if (overview()) updateGroups();
+  let cliCount = 0;
+  for (const node of agents.values()) if (node.cli) cliCount++;
   const stats = [
-    [agents.size, "Agent", cyan],
+    [agents.size - cliCount, "Agent", cyan],
+    ...(cliCount ? [[cliCount, "CLI", purple]] : []),
     [before(total.通信, endIndex), "通信", mint],
     [before(total.工具, endIndex), "工具", gold],
   ]
@@ -5111,6 +5653,10 @@ on(reduced, "change", () => {
   invalidate();
 });
 installConsole();
+for (const [key,[title]] of harnessCatalog) {
+  if (!$("runtime").querySelector('option[value="'+key+'"]')) $("runtime").add(new Option(title,key));
+}
+const budgets = installUsage();
 switchMode(false);
 window.flowShowMode = (mode) => {
   if (overview() !== (mode === "overview"))

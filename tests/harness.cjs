@@ -1,0 +1,59 @@
+// Isolated cross-runtime playback and budget UI using the generated harness demo.
+const { chromium }=require("playwright");
+const { readFileSync }=require("node:fs");
+const { resolve,join }=require("node:path");
+const assert=require("node:assert/strict");
+const fixture=readFileSync(resolve(process.argv[3]),"utf8");
+const probe=`
+  window.demoBoard={
+    get nodes(){return [...agents.values()].map(n=>[n.path,n.status,n.cli])},
+    get focus(){return focusId},
+    open(path){tips.show(path)},
+    step(n){seek(n)},
+  };
+`;
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.argv[2]});
+ try{
+  const errors=[];
+  for (const [width,height] of [[1280,820],[390,844]]) {
+    const p=await browser.newPage({viewport:{width,height},deviceScaleFactor:2,hasTouch:width<600});
+    p.setDefaultTimeout(5000);
+    p.on("pageerror",e=>errors.push(e.message));
+    await p.setContent(fixture.replace("/*CHECK*/",probe));
+    await p.waitForFunction(()=>window.demoBoard?.nodes.length===5);
+    assert.equal(await p.locator("#runtime option").count(),21);
+    await p.waitForTimeout(640);
+    const snap=async name=>{
+      if(process.env.FLOW_TEST_OUTPUT)await p.screenshot({path:join(process.env.FLOW_TEST_OUTPUT,name+width+".png"),scale:"css"});
+    };
+    assert.ok(await p.evaluate(()=>document.querySelector("#usageNotice").getBoundingClientRect().top>=document.querySelector("#signals").getBoundingClientRect().bottom));
+    await snap("graph");
+    await p.click("#usageNotice");
+    assert.match(await p.innerText("#usagePanel"),/18%/);
+    assert.match(await p.innerText("#usagePanel"),/DSH/);
+    await p.waitForTimeout(300);
+    await snap("usage");
+    await p.click("#usageClose");
+    await p.evaluate(()=>demoBoard.open("/root/claude"));
+    await p.waitForSelector("#tipCaller");
+    assert.match(await p.locator("#tipMeta").textContent(),/已关联/);
+    await p.waitForTimeout(270);
+    await snap("link");
+    await p.click("#tipCaller");
+    assert.equal(await p.evaluate(()=>demoBoard.focus),"/root");
+    const seek=n=>p.evaluate(i=>{demoBoard.step(i);return demoBoard.nodes},n);
+    assert.equal((await seek(0)).length,1);
+    assert.equal((await seek(2)).find(n=>n[2]==="claude")[1],"已请求");
+    assert.equal((await seek(6)).find(n=>n[2]==="antigravity")[1],"已请求");
+    assert.equal((await seek(8)).find(n=>n[2]==="antigravity")[1],"已返回");
+    assert.equal((await seek(12)).find(n=>n[2]==="claude")[1],"已返回");
+    await p.click("#live");
+    await p.click(await p.locator("#swarm").isVisible()?"#swarm":"#navBack");
+    await p.waitForFunction(()=>demoBoard.nodes.filter(n=>n[2]).length===4);
+    await p.close();
+  }
+  assert.deepEqual(errors,[]);
+  console.log("Cross-runtime graph, caller tooltip, replay, overview and budget alert passed on desktop and phone");
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

@@ -7,3 +7,6 @@
 !src/monitor.py
 !src/index.html
 !src/fs_pair.py
+!src/fs_harness.py
+!src/fs_usage.py
+!src/fs_extra.py

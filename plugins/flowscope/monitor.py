@@ -4,6 +4,11 @@ from datetime import datetime
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+if __name__=='__main__':
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    sys.modules.setdefault('monitor',sys.modules[__name__])
+import fs_harness
+
 HOME = Path(os.environ.get("CODEX_HOME") or Path.home()/".codex")
 def read(raw):
     try:
@@ -25,6 +30,212 @@ def clip(s):
     if s.isalnum():return s[:1600]
     return _CREDENTIAL.sub(r'\1••••',s)[:1600]
 
+
+# Record evidence of a CLI request separately from a tool response. These
+# allowlisted labels are the only parts of an invocation sent to the graph.
+CLI_NAMES = fs_harness.NAMES
+_CLI_BIN = {k:k for k in CLI_NAMES if k not in ('custom','cursor','windsurf')}
+_CLI_BIN.update({'claude-code':'claude','agy':'antigravity','antigravity-cli':'antigravity',
+    'cursor-agent':'cursor','cursor-cli':'cursor','windsurf-cli':'windsurf',
+    'github-copilot':'copilot','kimi-cli':'kimi','qwen-code':'qwen'})
+_CLI_PACKAGES = {'@anthropic-ai/claude-code':'claude', '@openai/codex':'codex',
+    '@google/gemini-cli':'gemini','@github/copilot':'copilot','opencode-ai':'opencode',
+    '@deepseek-ai/dsh':'dsh',
+    '@qwen-code/qwen-code':'qwen','@mariozechner/pi-coding-agent':'pi'}
+_SHELL_TOOLS = {'exec_command', 'shell', 'shell_command', 'exec', 'Bash', 'bash', 'run_command'}
+_SESSION = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}')
+
+
+def cli_path(parent, call, index):
+    return f"{parent}/@cli-{call['tool']}-{index}"
+
+
+def cli_invocation(command, depth=0):
+    """Read a simple command, never evaluate shell syntax or scan arbitrary prose."""
+    if depth > 2:
+        return None
+    if isinstance(command, str):
+        if (len(command) > 65536 or ('flowscope' not in command and not any(x in command for x in _CLI_BIN))
+                or '\n' in command.strip() or '\x00' in command):
+            return None
+        import shlex
+        try:
+            lexer = shlex.shlex(command, posix=True, punctuation_chars=';&|<>')
+            lexer.whitespace_split = True
+            argv = list(lexer)
+        except ValueError:
+            return None
+    elif isinstance(command, list) and len(command) <= 1024 and all(isinstance(x,str) for x in command):
+        argv = command
+    else:
+        return None
+    detached = False
+    i = 0
+    while i < len(argv):
+        token = argv[i]
+        exe = token.rsplit('/', 1)[-1].removesuffix('.exe')
+        i += 1
+        if exe in ('env', 'command', 'exec', 'time', 'nohup') or re.match(r'^[A-Za-z_]\w*=', token):
+            continue
+        if exe == 'cd' and argv[i+1:i+2] == ['&&']:
+            detached = True
+            i += 2
+            continue
+        if exe == 'timeout' and i < len(argv) and re.fullmatch(r'\d+[smhd]?', argv[i]):
+            i += 1
+            continue
+        if exe in ('bash','zsh','sh','dash','fish') and argv[i:i+1] in (['-c'],['-lc'],['-ic']):
+            inner = cli_invocation(argv[i+1], depth+1) if len(argv)==i+2 else None
+            if inner and detached:
+                inner.update(session='', mode='')
+            return inner
+        if exe=='flowscope' and argv[i:i+1]==['trace']:
+            wrapper=argv[i+1:i+3]
+            if len(wrapper)!=2 or wrapper[0] not in CLI_NAMES or wrapper[1]!='--' or len(argv)<=i+3:
+                return None
+            return dict(tool=wrapper[0],session='',mode='',state='已请求',end='')
+        if exe in ('npx','bunx'):
+            if argv[i:i+1] in (['-y'],['--yes']):
+                i += 1
+            if i >= len(argv):
+                return None
+            package = argv[i]
+            if '@' in package[1:]:
+                package = package.rsplit('@', 1)[0]
+            exe = _CLI_PACKAGES.get(package,package)
+            i += 1
+        tool = _CLI_BIN.get(exe)
+        break
+    else:
+        return None
+    args = argv[i:]
+    # A common Antigravity invocation writes its stream to a private file.
+    # Discard the redirect and destination before examining any flags.
+    if isinstance(command,str) and len(args)>=3 and args[-2] in ('>','>>') and not re.fullmatch(r'[;&|<>]+',args[-1]):
+        args=args[:-2]
+    if not tool or not args or any(x in ('--help','--version','-h','-v','-V') or re.fullmatch(r'[;&|<>]+',x) for x in args):
+        return None
+    # An explicit session argument is private evidence for child matching.
+    # Never search within prompts or use a working directory as an ID.
+    session = mode = ''
+    if tool in ('opencode','goose','droid','hermes','openclaw'):
+        if args[0] not in ('exec','run','chat','agent','-p','--prompt','--print'):return None
+    elif tool == 'dsh':
+        if args[0] not in ('run','-p','--prompt','--profile') and not args[0].startswith(('--prompt=','--profile=')):
+            return None
+    elif tool == 'codex':
+        if args[0] not in ('exec','e','review','resume'):
+            return None
+        if args[0] in ('exec','e'):
+            args = args[1:]
+        if args[:1] == ['resume'] and len(args)>1:
+            session, mode = args[1], 'resume'
+    else:
+        if args[0] in ('help','version','config','mcp','auth','login','doctor','update','plugin','plugins','install','status'):
+            return None
+        if tool == 'claude':
+            options = iter(args)
+            for token in options:
+                if token == '--' or not token.startswith('-'):
+                    break
+                flag, sep, value = token.partition('=')
+                if flag in ('--session-id','--resume','-r'):
+                    session = value if sep else next(options, '')
+                    mode = 'new' if flag=='--session-id' else 'resume'
+                    break
+                if flag in ('--system-prompt','--append-system-prompt','--model','--output-format',
+                            '--input-format','--permission-mode','--settings') and not sep:
+                    next(options, None)
+    if detached or not _SESSION.fullmatch(session) or any(x.partition('=')[0] in ('-C','--cd','--cwd','--worktree','-w') for x in args):
+        session = mode = ''
+    return dict(tool=tool, session=session, mode=mode, state='已请求', end='')
+
+
+def cli_request(log, turn, name, raw, call_id, stamp):
+    if name.startswith('functions.'):
+        name = name[10:]
+    if name == 'write_stdin':
+        if not log.cli_sessions:
+            return None
+    elif name not in _SHELL_TOOLS:
+        return None
+    elif isinstance(raw,str) and (len(raw)>262144 or ('flowscope' not in raw and not any(x in raw for x in _CLI_BIN))):
+        return None
+    args = raw
+    if isinstance(raw, str) and raw.lstrip().startswith(('{','[')):
+        args = read(raw)
+    if name == 'write_stdin':
+        if isinstance(args,dict) and call_id:
+            pending = log.cli_sessions.pop(str(args.get('session_id')),None)
+            if pending:
+                log.cli_pending[call_id] = pending
+        return None
+    command = (args.get('cmd') or args.get('command')) if isinstance(args,dict) else args
+    call = cli_invocation(command)
+    if call and stamp:
+        if call['session'] and isinstance(args,dict):
+            cwd = turn.get('cwd',getattr(log,'cwd',''))
+            for key in ('workdir','cwd','working_directory'):
+                folder = args.get(key)
+                if folder is not None and (not isinstance(folder,str) or not os.path.isabs(folder)
+                                           or not cwd or os.path.normpath(folder)!=os.path.normpath(cwd)):
+                    call.update(session='',mode='')
+        call['start'] = stamp
+        turn.setdefault('cli', []).append(call)
+        if isinstance(call_id,str) and call_id:
+            log.cli_pending[call_id] = (turn,call)
+        return CLI_NAMES[call['tool']]
+    return None
+
+
+def cli_result(log, call_id, stamp, result, failed=False):
+    pair = log.cli_pending.get(call_id)
+    if not pair or not stamp or stamp < pair[1]['start']:
+        return
+    cancelled=False
+    if isinstance(result, str):
+        header = result[:1024].partition('Output:')[0]
+        running = re.search(r'(?m)^Process running with session ID (\d+)',header)
+        exited = re.search(r'(?m)^Process exited with code (-?\d+)',header)
+        if running and not failed:
+            log.cli_sessions[running[1]] = log.cli_pending.pop(call_id)
+            return
+        if exited:
+            cancelled=exited[1] in ('130','-2')
+            failed |= int(exited[1]) != 0
+        elif result.startswith('{') and len(result) < 65536:
+            result = read(result)
+    if isinstance(result,dict):
+        meta = result.get('metadata')
+        if not isinstance(meta,dict):
+            meta = result
+        code = meta.get('exit_code')
+        cancelled=bool(result.get('interrupted')) or code in (130,-2,'130','-2') or result.get('status') in ('cancelled','canceled','interrupted')
+        failed |= cancelled or (code not in (None,0,'0') or bool(result.get('is_error') or result.get('interrupted'))
+                   or result.get('status') in ('failed','error','killed','stopped'))
+        if not failed and code is None:
+            if isinstance(result.get('session_id'),(int,str)) and str(result['session_id']).isdigit():
+                log.cli_sessions[str(result['session_id'])] = log.cli_pending.pop(call_id)
+                return
+            if result.get('isAsync') or result.get('backgroundTaskId') or result.get('status') in ('async_launched','running'):
+                return
+    turn,call = log.cli_pending.pop(call_id)
+    call.update(end=stamp,state='中断' if cancelled else '失败' if failed else '已返回')
+    turn['last'] = max(turn['last'],stamp)
+
+
+def cli_detail(parent, turn, nodes, events):
+    for i,call in enumerate(turn.get('cli',()), 1):
+        path = cli_path(parent,call,i)
+        label = CLI_NAMES[call['tool']]
+        nodes.append(dict(path=path,nick=label,role='cli:'+call['tool'],model='',tools=0,
+                          start=call['start'],last=call['end'] or call['start'],state=call['state']))
+        events.append(dict(src=parent,dst=path,time=call['start'],kind='调用',text=label))
+        if call['end']:
+            kind = {'失败':'调用失败','中断':'调用中断'}.get(call['state'],'返回')
+            events.append(dict(src=path,dst=parent,time=call['end'],kind=kind,text=label))
+
+
 class Log:
     def __init__(self,path):
         self.path=path
@@ -34,6 +245,9 @@ class Log:
         self.current=None
         self.id=''
         self.model=''
+        self.cli_pending = {}
+        self.cli_sessions = {}
+        self.usage = None
     def update(self):
         st=self.path.stat()
         reset=st.st_size<self.pos or getattr(self,'inode',st.st_ino)!=st.st_ino
@@ -54,9 +268,16 @@ class Log:
                     if not (b'"response_item"' in head or b'"event_msg"' in head or b'"turn_context"' in head):
                         continue
                     head=line[:185]
-                    if (b'"reasoning"' in head or b'"item_completed"' in head or
-                        b'"function_call_output"' in head or b'"custom_tool_call_output"' in head):
+                    if b'"reasoning"' in head or b'"item_completed"' in head:
                         continue
+                    if b'"function_call_output"' in head or b'"custom_tool_call_output"' in head:
+                        if not self.cli_pending:
+                            continue
+                        # Avoid parsing unrelated command output, including while
+                        # another tool has an outstanding CLI call.
+                        m = re.search(rb'"call_id"\s*:\s*"([a-zA-Z0-9_-]+)"', line[:512])
+                        if m and m[1].decode('ascii') not in self.cli_pending:
+                            continue
                 try: self.accept(read(line))
                 except (ValueError,AttributeError,TypeError,KeyError,IndexError): continue
                 if self.skip: break
@@ -80,10 +301,17 @@ class Log:
             self.id=p['id']
             return
         if not self.id:return
+        if t in ('function_call_output','custom_tool_call_output','exec_command_end'):
+            cli_result(self,p.get('call_id'),stamp,p.get('output') if t!='exec_command_end' else p,
+                       bool(p.get('is_error')))
+            return
         if t=='task_started':
             key=p.get('root_turn_id') or p.get('turn_id') or stamp
             self.current=self.turns.setdefault(key,dict(start=stamp,title='',events=[],key=key))
             self.current.update(state='运行中',last=stamp)
+        if t=='token_count' and p.get('rate_limits'):
+            import fs_usage
+            self.usage=fs_usage.codex_snapshot(p['rate_limits'],stamp) or self.usage
         a=self.current
         if not a:return
         kind=''; msg=''; dest=''; src=self.pathName
@@ -104,8 +332,11 @@ class Log:
             msg=s.split('Payload:',1)[-1].strip() or ('正文已加密 · 仅显示通信记录' if any(x.get('type')=='encrypted_content' for x in p.get('content',[])) else '日志无正文')
         elif t in ('custom_tool_call','function_call'):
             kind='工具';msg=p.get('name','')
-            if msg in ('exec','exec_command','apply_patch','js'):
-                raw=p.get('input') or p.get('arguments') or ''
+            raw=p.get('input') or p.get('arguments') or ''
+            target=cli_request(self,a,msg,raw,p.get('call_id'),stamp)
+            if target:
+                msg=target
+            elif msg in ('exec','exec_command','apply_patch','js') and isinstance(raw,str):
                 match=re.search(r'(?:^|[ /"\n])([A-Za-z0-9_.-]+[.](?:swift|ts|tsx|js|py|json|md|sh|html|css|cpp|rs|kt|m4a|wav))(?=\W|$)',raw)
                 if match:msg+='  '+match.group(1)
             if msg in ('spawn_agent','send_message','followup_task','wait_agent','interrupt_agent'):
@@ -139,6 +370,8 @@ class ClaudeLog:
         self.meta_version = None
         self.turns = []
         self.calls = {}
+        self.cli_pending = {}
+        self.cli_sessions = {}
         self.cwd = self.title = ''
 
     def update(self):
@@ -192,14 +425,17 @@ class ClaudeLog:
         if kind == 'user' and text.startswith('<task-notification>'):
             match = re.search(r'<tool-use-id>([^<]+)</tool-use-id>', text)
             call = self.calls.get(match[1]) if match else None
-            if call:
-                status = re.search(r'<status>([^<]+)</status>', text)
-                if status and status[1] in ('completed', 'failed', 'killed', 'stopped'):
+            status = re.search(r'<status>([^<]+)</status>', text)
+            if match and status and status[1] in ('completed', 'failed', 'killed', 'stopped'):
+                cli_result(self,match[1],stamp,None,status[1]!='completed')
+                if call:
                     call.update(end=stamp, status='完成' if status[1]=='completed' else '失败')
             return
         if results:
             info = d.get('toolUseResult')
             for b in results:
+                cli_result(self,b.get('tool_use_id'),stamp,info if isinstance(info,dict) else None,
+                           bool(b.get('is_error')))
                 call = self.calls.get(b.get('tool_use_id'))
                 if not call:
                     continue
@@ -216,7 +452,7 @@ class ClaudeLog:
                 return
             if self.turns and self.turns[-1]['state']=='运行中':
                 self.turns[-1]['state']='静默'
-            self.turns.append(dict(start=stamp,last=stamp,title=clip(' '.join(text.split()))[:130],
+            self.turns.append(dict(start=stamp,last=stamp,cwd=self.cwd,title=clip(' '.join(text.split()))[:130],
                                    key=str(d.get('uuid') or self.pos),events=[],state='运行中',calls=[]))
         if not self.turns and self.child:
             self.turns.append(dict(start=stamp,last=stamp,events=[],state='运行中',calls=[]))
@@ -239,7 +475,8 @@ class ClaudeLog:
                     continue
                 name = str(b.get('name') or 'tool')
                 args = b.get('input') or {}
-                emit('工具', name)
+                target = cli_request(self,turn,name,args,b.get('id'),stamp)
+                emit('工具', target or name)
                 if name in ('Task', 'Agent') and b.get('id'):
                     call = dict(id=b['id'],start=stamp,role=clip(str(args.get('name') or
                         args.get('subagent_type') or 'agent'))[:48],
@@ -277,7 +514,7 @@ def claude_groups(files):
 
             def visit(a, path, nick, depth, role=''):
                 events = [dict(e,src=path) for e in a['events']]
-                group.append((SimpleNamespace(pathName=path, nick=nick, role=role),dict(a,events=events)))
+                group.append((SimpleNamespace(pathName=path, nick=nick, role=role, session=root.session),dict(a,events=events)))
                 if depth >= 16:
                     return
                 for i, call in enumerate(a['calls'],1):
@@ -300,8 +537,8 @@ def claude_groups(files):
 
             visit(turn,'/root','Claude Code',0)
             uid = 'claude_'+root.session+'_'+turn['key']
-            row = dict(id=uid,runtime='claude',project=root.title or Path(root.cwd).name or 'Claude Code',
-                       cwd=root.cwd,title=turn['title'],start=turn['start'],count=len(group),
+            row = dict(id=uid,runtime='claude',project=root.title or Path(turn['cwd']).name or 'Claude Code',
+                       cwd=turn['cwd'],title=turn['title'],start=turn['start'],count=len(group)+sum(len(a.get('cli',())) for _,a in group),
                        last=max(a['last'] for _,a in group),active=any(a['state']=='运行中' for _,a in group))
             yield row,group
 
@@ -349,6 +586,10 @@ RULES = [(name, re.compile(r'(?<![a-z0-9])(?:'+pattern+r')(?![a-z])',re.I))
 
 
 def agent_function(node):
+    role=node.get('role')
+    if isinstance(role,str) and role.startswith(('cli:','cli-linked:')):
+        tool=role.partition(':')[2]
+        if tool in CLI_NAMES:return CLI_NAMES[tool]
     if node['path']=='/root':
         return '主控协调'
     for value in (node.get('role'),node['path'].rsplit('/',1)[-1],node.get('nick')):
@@ -368,11 +609,120 @@ def agent_names(nodes):
     return names
 
 
+def instant(value):
+    """Compare ISO timestamps from independent launchers, including offsets."""
+    try:
+        stamp=datetime.fromisoformat(value.replace('Z','+00:00'))
+        if stamp.tzinfo is not None:return stamp.timestamp()
+    except (AttributeError,ValueError,TypeError,OverflowError,OSError):
+        pass
+    return None
+
+
+def cli_sessions(rows, groups):
+    """Resolve only explicit, unambiguous references within the same project.
+    This index is local. Never put session IDs or matching keys in snapshots.
+    """
+    calls=[]
+    for uid,group in groups.items():
+        for source,turn in group:
+            for i,call in enumerate(turn.get('cli',()),1):
+                if call.get('session') and call['tool'] in ('codex','claude'):
+                    calls.append((uid,cli_path(source.pathName,call,i),call))
+    if not calls:return {}
+    by_id={r['id']:r for r in rows}
+    candidates={}
+    for row in rows:
+        root=next((f for f,_ in groups[row['id']] if f.pathName=='/root'),None)
+        session=getattr(root,'session' if row['runtime']=='claude' else 'id',None)
+        if session and row['cwd'] and os.path.isabs(row['cwd']):
+            key=(row['runtime'],os.path.normpath(row['cwd']),session)
+            candidates.setdefault(key,[]).append(row)
+    claims={}
+    for uid,path,call in calls:
+        cwd=by_id[uid]['cwd']
+        if not cwd or not os.path.isabs(cwd):continue
+        options=candidates.get((call['tool'],os.path.normpath(cwd),call['session']),())
+        start=instant(call['start'])
+        end=instant(call.get('end'))
+        if not options or start is None or (call.get('end') and end is None):continue
+        # A resume can refer to an arbitrary older turn. Require a closed
+        # interval, never selecting the closest timestamp or last session.
+        if call['mode']=='resume' and end is None:continue
+        found=[]
+        for row in options:
+            t=instant(row['start'])
+            last=instant(row['last'])
+            if (row['id']!=uid and t is not None and last is not None and
+                start<=t<=last and (end is None or last<=end)):
+                found.append(row['id'])
+        if len(found)==1:claims.setdefault(found[0],[]).append((uid,path))
+    links={}
+    for child,owners in claims.items():
+        if len(owners)!=1:continue
+        uid,path=owners[0]
+        links.setdefault(uid,[]).append((path,child))
+    return links
+
+
+def expand_cli(store,uid,result):
+    """Graft a linked session under its CLI invocation, retaining the
+    invocation's own lifecycle. Leave separate source tasks intact.
+    """
+    seen={uid}
+    nodes={n['path']:n for n in result['nodes']}
+    def visit(key,prefix,depth):
+        if depth>=6 or len(seen)>=64:return
+        for path,child in store.links.get(key,()):
+            if child in seen or len(seen)>=64:continue
+            base=prefix+path[5:]
+            if base not in nodes or not nodes[base].get('role','').startswith('cli:'):continue
+            part=store.direct_detail(child)
+            if (len(result['nodes'])+len(part['nodes'])-1>1024 or
+                    len(result['events'])+len(part['events'])>8192):continue
+            names={n['path']:base+n['path'][5:] for n in part['nodes']
+                   if n['path']=='/root' or n['path'].startswith('/root/')}
+            if '/root' not in names or len(names)!=len(part['nodes']):continue
+            if any(len(p)>2048 or p.count('/')>64 or (p!=base and p in nodes)
+                   for p in names.values()):continue
+            seen.add(child)
+            nodes[base]['role']=nodes[base]['role'].replace('cli:','cli-linked:',1)
+            for n in part['nodes']:
+                if n['path']=='/root':continue
+                item=dict(n,path=names[n['path']])
+                nodes[item['path']]=item
+                result['nodes'].append(item)
+            for event in part['events']:
+                if event['src'] not in names or (event['dst'] and event['dst'] not in names):continue
+                # Keep child text in its own task. The caller needs only
+                # event types, public tool identities and edge directions.
+                label=event['kind']
+                if label in ('调用','返回','调用失败','调用中断'):
+                    label=event['text']
+                result['events'].append(dict(event,src=names[event['src']],
+                    dst=names.get(event['dst'],''),text=label))
+            visit(child,base,depth+1)
+    visit(uid,'/root',0)
+    def when(event):
+        stamp=instant(event['time'])
+        priority={'调用':-1,'返回':1,'调用失败':1,'调用中断':1}.get(event['kind'],0)
+        return (stamp if stamp is not None else float('inf'),priority)
+    result['events'].sort(key=when)
+    labels=agent_names(result['nodes'])
+    for node in result['nodes']:node['nick']=labels[node['path']]
+    return result
+
+
 class Store:
     CACHE_BYTES=8*1024*1024
     CACHE_ENTRIES=12
-    def __init__(self, names=None):
+    def __init__(self, names=None, *, harnesses=True):
         self.names=names
+        self.links={}
+        self.adapters=[]
+        if harnesses:
+            import fs_extra
+            self.adapters=[fs_extra.Extra(),fs_harness.Harness()]
         self.claude={};self.files={};self.cache={};self.rev=0;self.index=TitleIndex(HOME/'session_index.jsonl')
     def scan(self):
         dirty=False
@@ -398,6 +748,8 @@ class Store:
         for path in paths:
             try:dirty=self.files.setdefault(path,Log(path)).update() or dirty
             except OSError:continue
+        for adapter in self.adapters:
+            dirty=adapter.scan(RUNTIME) or dirty
         if self.names and self.names.changed():dirty=True
         if dirty or not self.rev:
             self.rev+=1;self.cache={}
@@ -425,21 +777,37 @@ class Store:
                 root=logs[rid];title=self.index.names.get(rid) or Path(root.cwd).name or rid[:12]
                 group.sort(key=lambda x:(x[0]!=root,x[1]['start']))
                 first=group[0][1];uid=rid+'_'+key
-                row=dict(id=uid,runtime='codex',project=title,cwd=root.cwd,title=first['title'] or title,start=first['start'],last=max(a['last'] for f,a in group),count=len(group),
+                row=dict(id=uid,runtime='codex',project=title,cwd=root.cwd,title=first['title'] or title,start=first['start'],last=max(a['last'] for f,a in group),count=len(group)+sum(len(a.get('cli',())) for _,a in group),
                     active=any(a['state']=='运行中' for f,a in group))
                 self.groups[uid]=group
                 self.rows.append(row)
             for row,group in claude_groups(self.claude.values()):
                 self.groups[row['id']]=group
                 self.rows.append(row)
-            if self.names:
-                for row in self.rows:self.names.apply(row)
+            for adapter in self.adapters:
+                for row,group in adapter.groups():
+                    if row['id'] not in self.groups:
+                        self.groups[row['id']]=group
+                        self.rows.append(dict(row))
+            self.links=cli_sessions(self.rows,self.groups)
+            for row in self.rows:
+                if row['id'] in self.links:
+                    row['count']=len(self.detail(row['id'])['nodes'])
+                if self.names:self.names.apply(row)
             self.rows.sort(key=lambda r:r['last'],reverse=True)
     def detail(self,uid):
+        data=self.direct_detail(uid)
+        return expand_cli(self,uid,data) if uid in self.links else data
+    def direct_detail(self,uid):
         nodes=[];events=[]
         for f,a in self.groups.get(uid,[]):
-            nodes.append(dict(path=f.pathName,nick=f.nick,role=f.role,model=a.get('model') or '',state=a['state'],last=a['last'],start=a['start'],tools=sum(e['kind']=='工具' for e in a['events'])))
+            # Reserved CLI markers can only come from recorded shell calls.
+            role = '' if f.role.startswith(('cli:', 'cli-linked:')) else f.role
+            if getattr(f,'harness',None) in CLI_NAMES:role='cli:'+f.harness
+            nodes.append(dict(path=f.pathName,nick=f.nick,role=role,model=a.get('model') or '',state=a['state'],last=a['last'],start=a['start'],tools=sum(e['kind']=='工具' for e in a['events'])))
             events.extend(a['events'])
+            if a.get('cli'):
+                cli_detail(f.pathName,a,nodes,events)
         events.sort(key=lambda e:e['time'])
         names=agent_names(nodes)
         for node in nodes:node['nick']=names[node['path']]
@@ -496,8 +864,8 @@ def tool(name,description,props,ui=None):
     obj=dict(name=name,description=description,inputSchema=dict(type='object',properties=props,additionalProperties=False),annotations=dict(readOnlyHint=True,destructiveHint=False,openWorldHint=False))
     if ui:obj['_meta']=dict(ui=ui)
     return obj
-ARGS=dict(runtime=dict(type='string',enum=['all','codex','claude']),project=dict(type='string',description='Filter by project name or working directory. Omit for all projects.'),task_id=dict(type='string'))
-TOOLS=[tool('show_flow','Show the latest or a specified Codex or Claude Code task as a live agent graph.',ARGS,dict(resourceUri=URI)),tool('list_flows','List recent Codex or Claude Code task IDs and agent counts. No message contents.',dict(project=ARGS['project'],runtime=ARGS['runtime'])),tool('flow_data','Read dashboard data for the interactive view.',dict(task_id=dict(type='string'),revision=dict(type='integer')),dict(visibility=['app']))]
+ARGS=dict(runtime=dict(type='string',enum=['all',*CLI_NAMES]),project=dict(type='string',description='Filter by project name or working directory. Omit for all projects.'),task_id=dict(type='string'))
+TOOLS=[tool('show_flow','Show the latest or a specified harness task as a live agent graph.',ARGS,dict(resourceUri=URI)),tool('list_flows','List recent harness task IDs and node counts. No message contents.',dict(project=ARGS['project'],runtime=ARGS['runtime'])),tool('flow_data','Read dashboard data for the interactive view.',dict(task_id=dict(type='string'),revision=dict(type='integer')),dict(visibility=['app']))]
 
 def mcp(req,store):
     method=req.get('method');p=req.get('params') or {}
@@ -531,40 +899,78 @@ def mcp(req,store):
             data=store.detail(uid)
             meta['task_id']=uid
             row=next((r for r in rows if r['id']==uid),{})
-            source='Claude Code' if row.get('runtime')=='claude' else 'Codex'
+            source=CLI_NAMES.get(row.get('runtime'),'Custom')
             if row.get('deviceLabel'):source+=' · '+row['deviceLabel']
             if row.get('stale'):source+=' · 上次快照'
-            text='FlowScope · '+source+' · '+str(len(data['nodes']))+' Agent · '+str(sum(bool(e['dst']) for e in data['events']))+' 条通信\n'+'\n'.join(n['path']+' · '+n['state']+' · '+(n.get('role') or ('主控' if n['path']=='/root' else '子 Agent')) for n in data['nodes'])
+            def label(n):
+                role=n.get('role') or ''
+                if role.startswith(('cli:','cli-linked:')):
+                    return CLI_NAMES.get(role.partition(':')[2],'Custom')+' · CLI'
+                return role or ('主控' if n['path']=='/root' else '子 Agent')
+            calls=sum((n.get('role') or '').startswith(('cli:','cli-linked:')) for n in data['nodes'])
+            counts=str(len(data['nodes'])-calls)+' Agent'+(' · '+str(calls)+' CLI' if calls else '')
+            text='FlowScope · '+source+' · '+counts+' · '+str(sum(bool(e['dst']) for e in data['events']))+' 条通信\n'+'\n'.join(n['path']+' · '+n['state']+' · '+label(n) for n in data['nodes'])
             if not data['nodes']:text='没有匹配任务。可指定 project=all。'
         result=dict(content=[dict(type='text',text=text)],_meta=meta)
     else:return dict(out,error=dict(code=-32601,message='Unsupported method or resource'))
     return dict(out,result=result)
 
+class ProtocolReader:
+    # Shared by MCP over stdio/HTTP and the SSH dashboard pipe.
+    def __init__(self,store):
+        self.store=store
+        self.owned=None
+
+    def switch(self):
+        import fs_sync
+        if not fs_sync.reporter_here():return False
+        if isinstance(self.store,fs_sync.ClientStore):
+            if self.store.local:
+                self.store.scan()
+                return True
+            return False
+        previous=self.store.rev
+        self.owned=self.store=fs_sync.ClientStore(None,RUNTIME,{'mode':'server'}).start()
+        self.store.rev=previous
+        self.store._first.wait(2)
+        return True
+
+    def read(self,req,raw):
+        if not raw:return mcp(req,self.store)
+        self.store.scan()
+        uid=req.get('task','')
+        return dict(unchanged=True) if req.get('rev')==self.store.rev else json.loads(dashboard(self.store,uid))
+
+    def respond(self,req,raw=False):
+        self.switch()
+        result=self.read(req,raw)
+        # Discard a local reply if a writer appeared during indexing.
+        return self.read(req,raw) if self.switch() else result
+
+    def close(self):
+        if self.owned:self.owned.close()
+
+
 def lines(store,raw=False):
-    for line in sys.stdin.buffer:
-        try:
-            req=json.loads(line)
-            if raw:
-                store.scan()
-                uid=req.get('task','')
-                result=dict(unchanged=True) if req.get('rev')==store.rev else json.loads(dashboard(store,uid))
-            else:result=mcp(req,store)
-            if result is not None:print(json.dumps(result,ensure_ascii=False),flush=True)
-        except (TypeError,ValueError,AttributeError,KeyError):
-            print('{"jsonrpc":"2.0","id":null,"error":{"code":-32602,"message":"Invalid parameters"}}',flush=True)
+    reader=ProtocolReader(store)
+    try:
+        for line in sys.stdin.buffer:
+            try:
+                result=reader.respond(json.loads(line),raw)
+                if result is not None:print(json.dumps(result,ensure_ascii=False),flush=True)
+            except (TypeError,ValueError,AttributeError,KeyError):
+                print('{"jsonrpc":"2.0","id":null,"error":{"code":-32602,"message":"Invalid parameters"}}',flush=True)
+    finally:
+        reader.close()
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v3.0.0/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-harness-v1/src/monitor.py '+mode]
 
 def run():
     import subprocess
-    if '--pipe' in sys.argv:return lines(Store(),True)
-    if '--stdio-local' in sys.argv:
-        # Keep the standalone SSH helper independent of the sync package.
-        root=Path(os.environ.get('FLOWSCOPE_CONFIG_DIR') or Path.home()/'.config/flowscope')
-        if not (root/'reporter.json').exists():return lines(Store())
-        sys.argv.append('--stdio')
+    if '--pipe' in sys.argv or '--stdio-local' in sys.argv:
+        return lines(Store(), '--pipe' in sys.argv)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import fs_sync
     config=fs_sync.config_dir()/'ssh-host'
@@ -719,6 +1125,18 @@ def run():
                     return self.connection_reply(500,error='无法写入查看配置')
             self.connection_reply(200,devices=total)
         def do_GET(self):
+            if self.valid_connection_request('usage','usage'):
+                if not self.ready():return
+                with lock:
+                    select_source()
+                    if isinstance(store,fs_sync.ClientStore):return self.connection_reply(200,items=[])
+                    samples=[log.usage for log in store.files.values() if log.usage]
+                    source=store
+                import fs_usage
+                result=fs_usage.read(fs_sync.config_dir(),samples,runtime=RUNTIME)
+                with lock:
+                    if source is not store or fs_sync.reporter_here():result={'items':[]}
+                return self.connection_reply(200,**result)
             if self.valid_connection_request():
                 info = fs_sync.connection_info(native or None)
                 info["sync"] = store._incoming[0] if isinstance(store,fs_sync.ClientStore) else ""

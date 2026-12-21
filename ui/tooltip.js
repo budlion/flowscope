@@ -2,6 +2,11 @@
 // cannot leave an obsolete node or event bound to the buttons.
 function installTips(canvas) {
   const tip = $("agentTip");
+  const caller = scope.createElement("button");
+  caller.id = "tipCaller";
+  caller.hidden = true;
+  caller.title = "定位调用方";
+  $("tipMeta").before(caller);
   let path = "", pendingPath = "", timer, pinned = false;
   let metrics = null;
   function cancel() {
@@ -52,15 +57,22 @@ function installTips(canvas) {
     const e = events[indices[before(indices, endIndex) - 1]];
     const usage = a.usage?.limit
       ? "上下文\u00a0" + Math.min(100, Math.round(100 * a.usage.context / a.usage.limit)) + "%" : "";
+    const runtime = a.runtime || row.runtime;
+    const callerPath = a.cli && a.parentPath;
+    const relation = !a.cli ? "" : a.linked ? "已关联子会话"
+      : cursor === null ? "仅有调用记录" : "当前仅见调用记录";
     const values = {
       tipName: name(path),
       tipState: a.status,
       tipTask: (group ? group.letter + " · " : "") + row.title,
-      tipMeta: [roleOf(a), a.model || source(row), "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
-      tipEvent: e ? [clock(e.time), e.kind, hiddenTool(e) ? "已隐藏详情" : e.text !== e.kind ? e.text : ""].filter(Boolean).join(" · ") : "",
+      tipCaller: a.invoker ? "来自 " + a.invoker : "",
+      tipMeta: [relation || roleOf(a), a.cli ? "" : a.model || source({runtime}),
+        a.cli && !a.linked ? "" : "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
+      tipEvent: e ? [clock(e.time), invocationLabel(e) || e.kind,
+        invocationLabel(e) ? activity(e) : hiddenTool(e) ? "已隐藏详情" : e.text !== e.kind ? e.text : ""].filter(Boolean).join(" · ") : "",
       tipFold: a.hidden ? "展开" : "折叠",
     };
-    const key = JSON.stringify([values, row.runtime, !!a.children.length, !!a.hidden]);
+    const key = JSON.stringify([values, runtime, !!a.children.length, !!a.hidden]);
     if (metrics?.key === key) return;
     for (const [id, value] of Object.entries(values)) {
       const el = $(id);
@@ -70,9 +82,10 @@ function installTips(canvas) {
       }
     }
     $("tipState").style.setProperty("--state", stateColors[a.status] || "#889293");
-    if ($("tipIcon").dataset.runtime !== row.runtime) {
-      $("tipIcon").innerHTML = runtimeIcon(row);
-      $("tipIcon").dataset.runtime = row.runtime || "";
+    caller.hidden = !callerPath;
+    if ($("tipIcon").dataset.runtime !== runtime) {
+      $("tipIcon").innerHTML = runtimeIcon({runtime});
+      $("tipIcon").dataset.runtime = runtime || "";
     }
     $("tipFold").hidden = !a.children.length && !a.hidden;
     tip.hidden = false;
@@ -123,6 +136,11 @@ function installTips(canvas) {
   });
   on(window, "blur", close);
   signal.addEventListener("abort", cancel, { once:true });
+  caller.onclick = () => {
+    const target = agents.get(path)?.parentPath;
+    close();
+    if (target && agents.has(target)) locate(target);
+  };
   $("tipClose").onclick = close;
   $("tipLocate").onclick = () => {
     const target = path;

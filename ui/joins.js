@@ -21,6 +21,7 @@ function joinChanges(previous, snapshot, key) {
     const mayJoin = continuous && (old.complete || row.count > old.count);
     const paths = new Set();
     for (const node of members) {
+      if (cliRole(node.role)) continue;
       const path = node.path;
       if (!path.startsWith(root + "/") || paths.has(path)) continue;
       paths.add(path);

@@ -20,6 +20,9 @@ MAX_BYTES = 2 * 1024 * 1024
 MAX_SEQ = (1 << 63) - 1
 HEARTBEAT = 15
 STATES = {'运行中', '完成', '静默', '失败', '中断', '未知'}
+CLI_ROLES = {prefix + key for key in monitor.CLI_NAMES for prefix in ('cli:', 'cli-linked:')}
+CLI_STATES = {'已请求', '已返回', '失败', '中断'}
+CLI_EVENTS = {'调用', '返回', '调用失败', '调用中断'}
 KINDS = {'启动', '任务', '派工', '消息', '回传', '工具', '进展', '发送请求', '完成', '失败', '中断'}
 TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
                        r"(?:[.][0-9]{1,12})?(?:[Zz]|[+-][0-9]{2}:?[0-9]{2})?")
@@ -109,7 +112,7 @@ def event_summary(kind, text):
 
 def default_title(row, uid):
     # Reproducible across retries, even when agents join the task later.
-    runtime = 'Claude' if row['runtime'] == 'claude' else 'Codex'
+    runtime = 'Claude' if row['runtime'] == 'claude' else monitor.CLI_NAMES.get(row['runtime'],'Custom')
     start = stamp(row['start'])
     when = start[5:10] + ' ' + start[11:16] if start else '任务'
     return f'{runtime} · {when} · {uid[:6]}'
@@ -135,15 +138,17 @@ def task_snapshot(row, detail, include_content, budget, summaries=False):
             aliases[path] = ('/root/' if root else '') + '/'.join(names)
         return aliases[path]
 
+    # v3 counts every node in the graph, including invocations.
     out = dict(id=uid, runtime=row['runtime'], project=project, cwd=project,
                title=(content(row['title']).strip() if include_content else '') or default_title(row, uid),
                start=stamp(row['start']), last=stamp(row['last']),
-               count=row['count'], active=row['active'], truncated=False)
+               count=max(row['count'], len(detail['nodes'])), active=row['active'], truncated=False)
     if summaries:
         topic = summary(row['title'])
         if topic:
             out['title'] = '摘要 · ' + topic + ' · ' + uid[:6]
     nodes, events = [], []
+    retained = {}
     data = dict(nodes=nodes, events=events)
     # Leave room for array separators, the detail key and the truncation label.
     left = budget - len(encoded(out)) - len(encoded(data)) - 128
@@ -151,26 +156,42 @@ def task_snapshot(row, detail, include_content, budget, summaries=False):
     for node in detail['nodes'][:MAX_NODES]:
         if node['path'] != '/root' and not node['path'].startswith('/root/'):
             continue
-        state = node['state'] if node['state'] in STATES else '未知'
+        role = node.get('role')
+        cli = isinstance(role, str) and role in CLI_ROLES and node['path'] != '/root'
+        states = CLI_STATES if cli else STATES
+        state = node['state'] if node['state'] in states else '未知'
         item = dict(path=alias(node['path']), nick=names[node['path']],
                     model='', state=state,
                     last=stamp(node['last']), start=stamp(node['start']), tools=node['tools'])
         # Only public, generic role names may cross the metadata-only boundary.
-        if node.get("role") in ("worker", "explorer", "reviewer", "general-purpose", "default"):
-            item["role"] = node["role"]
+        if cli or role in ("worker", "explorer", "reviewer", "general-purpose", "default"):
+            item["role"] = role
         left -= len(encoded(item)) + 1
         if left < 0:
             break
         nodes.append(item)
+        retained[node['path']] = item
     if not nodes:
         return None
 
     for event in reversed(detail['events'][-MAX_EVENTS:]):
-        kind = event['kind'] if event['kind'] in KINDS else '未知'
-        item = dict(time=stamp(event['time']), kind=kind,
-                    src=alias(event['src']), dst=alias(event['dst']),
-                    text=(event_summary(kind,event['text']) if summaries else
-                          content(event['text']) if include_content else '正文未同步'))
+        kind = event['kind']
+        src, dst = event['src'], event['dst']
+        if kind in CLI_EVENTS:
+            # Both directions must refer to the same retained parent and
+            # invocation. Never relay free text from an invocation or result,
+            # even when full transcript content is explicitly enabled.
+            caller, tool = (src, dst) if kind == '调用' else (dst, src)
+            target = retained.get(tool)
+            if (caller not in retained or not target or target.get('role') not in CLI_ROLES
+                    or tool.rpartition('/')[0] != caller):
+                continue
+            text = target['nick']
+        else:
+            kind = kind if kind in KINDS else '未知'
+            text = (event_summary(kind, event['text']) if summaries else
+                    content(event['text']) if include_content else '正文未同步')
+        item = dict(time=stamp(event['time']), kind=kind, src=alias(src), dst=alias(dst), text=text)
         for key in ('context', 'limit'):
             if type(event.get(key)) is int and 0 <= event[key] <= MAX_SEQ:
                 item[key] = event[key]
@@ -179,7 +200,7 @@ def task_snapshot(row, detail, include_content, budget, summaries=False):
             break
         events.append(item)
     events.reverse()
-    if len(nodes) < len(detail['nodes']) or len(events) < len(detail['events']):
+    if len(nodes) < out['count'] or len(events) < len(detail['events']):
         out['truncated'] = True
         out['title'] += ' · 节选'
     return out, data
@@ -256,9 +277,12 @@ class Reporter:
                 if type(old['seq']) is not int or not 1 <= old['seq'] <= MAX_SEQ:
                     raise ValueError("Invalid sequence")
                 self.state = old
-        self.store = monitor.Store()
+        self.store = monitor.Store(harnesses=config.get("harnesses") is True)
         self.current = None
         self.revision = None
+        self.share_usage = config.get("share_usage") is True
+        self.usage = []
+        self.next_usage = 0
         self.retry_at = self.heartbeat_at = 0
         self.backoff = 1
 
@@ -296,9 +320,21 @@ class Reporter:
 
     def tick(self, now):
         self.store.scan()
-        if self.store.rev != self.revision:
+        refresh = self.share_usage and now>=self.next_usage
+        if refresh:
+            import fs_usage
+            # Imported balances have no project attribution. Suppress them
+            # altogether for a scoped reporter, including live API lookups.
+            samples=(log.usage for log in self.store.files.values() if log.usage and
+                     (self.projects is None or os.path.normpath(log.cwd) in self.projects))
+            self.usage=fs_usage.read(config_dir(),samples,runtime=monitor.RUNTIME,
+                                     accounts=self.projects is None)['items'][:64]
+            self.next_usage=now+60
+        if refresh or self.store.rev != self.revision:
             latest, omitted = snapshot(self.store, self.config['device'],
                                        self.projects, self.include_content, self.summaries)
+            if self.usage and len(encoded(latest))+len(encoded(self.usage))+64<MAX_BYTES:
+                latest['usage']=self.usage
             self.state['omitted'] = omitted
             if latest != self.current:
                 self.current = latest

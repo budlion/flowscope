@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const joinChanges = new Function(
-  "on", "scope", "signal", fs.readFileSync("ui/joins.js", "utf8") + "\nreturn joinChanges;",
+  "on", "scope", "signal", fs.readFileSync("ui/graph.js","utf8") + "\n" + fs.readFileSync("ui/joins.js", "utf8") + "\nreturn joinChanges;",
 )(() => {}, {}, new AbortController().signal);
 
 const at = (s) => new Date(1700000000000 + s * 1000).toISOString();
@@ -22,6 +22,7 @@ function task(nodes, props = {}) {
 }
 check(task([root, first])); // Existing agents are the baseline.
 check(task([root, first], { title: "重新命名" }));
+check(task([root, first, {path:"/root/cli",role:"cli:claude",start:at(3)}]));
 check(task([root, first, second, third]), [second.path, third.path]);
 check(task([root, first, second, third])); // Identical polling response.
 check(task([root]));

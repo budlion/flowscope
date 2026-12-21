@@ -46,3 +46,19 @@
   #agentTip .tipActions button, #tipClose { min-height:44px }
   #tipClose { width:40px }
 }
+
+#tipIcon { flex:none }
+.cliIcon {
+  display:inline-grid; place-items:center; width:23px; height:23px; border-radius:7px;
+  background:linear-gradient(var(--cli,#53617b),#243756); color:white;
+  font:700 11px/1 -apple-system,sans-serif; vertical-align:middle;
+}
+#tasks .cliIcon { width:21px; height:21px; margin-right:7px }
+#agentTip #tipCaller:not([hidden]) {
+  display:flex; align-items:center; gap:8px; max-width:100%;
+  background:none; border:0; box-shadow:none; padding:0; min-height:30px;
+  color:var(--mint); font:600 13px/1.4 -apple-system,sans-serif; text-align:left;
+}
+#tipCaller::after { content:"↖"; font-size:14px }
+#tipCaller:hover { text-decoration:underline }
+@media (pointer:coarse) { #agentTip #tipCaller:not([hidden]) { min-height:44px } }

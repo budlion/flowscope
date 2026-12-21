@@ -201,15 +201,39 @@ def exchange(config, payload=None, etag='', *, rename=None):
         conn.close()
 
 
+class Devices(dict):
+    """Keep the existing five-part device tuple for snapshot consumers."""
+    def __init__(self):
+        super().__init__()
+        self.usage=[]
+
+
+def valid_usage(items):
+    if not isinstance(items,list) or len(items)>64:return False
+    if not items:return True
+    import fs_usage
+    for item in items:
+        if not isinstance(item,dict) or item.get('source') not in ('Codex 日志','CodexBar','手动','DeepSeek API'):
+            return False
+        expected=fs_usage._item(item.get('provider'),item.get('unit'),item.get('remaining'),
+            item.get('asOf'),item.get('resetAt'),item.get('label'),item['source'])
+        if expected!=item:return False
+    return True
+
+
 def decode(body, runtime):
     devices = body['devices']
     if not isinstance(devices, list) or len(devices) > 8:
         raise ValueError('Unexpected devices')
-    result = {}
+    result = Devices()
     for dev in devices:
         key = dev['device']
         if not DEVICE.fullmatch(key) or key in result or not isinstance(dev['label'], str):
             raise ValueError('Invalid device')
+        items=dev.get('usage',[])
+        if not valid_usage(items):raise ValueError('Invalid shared usage')
+        result.usage.extend(dict(item,deviceLabel=dev['label']) for item in items
+                            if runtime in ('all',item['provider']))
         rows = []
         details = {}
         for r in dev['rows']:
@@ -427,6 +451,8 @@ class ClientStore:
                                  seen=seen))
                 remote[uid] = details[raw]
         self.sync = dict(mode=self.mode, state=state, devices=len(devices))
+        if state=='已同步' and getattr(devices,'usage',None):
+            self.sync['usage']=devices.usage
         self.rows = sorted(rows, key=lambda r:r['last'], reverse=True)
         self.remote = remote
         self._signature = signature

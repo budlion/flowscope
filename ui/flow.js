@@ -23,6 +23,8 @@ const cyan = "#3588b6",
   gold = "#c77b2d",
   pink = "#dc5379";
 const stateColors = {
+  已请求: gold,
+  已返回: mint,
   运行中: mint,
   完成: cyan,
   失败: pink,
@@ -30,18 +32,13 @@ const stateColors = {
   静默: "#7d8497",
   待同步: "#ac8144",
 };
-const color = (e) =>
-  e.dst
-    ? e.kind === "回传"
-      ? mint
-      : e.kind === "派工"
-        ? purple
-        : cyan
-    : e.kind === "工具"
-      ? gold
-      : e.kind === "失败"
-        ? pink
-        : mint;
+function color(e) {
+  if (e.kind === "调用" || e.kind === "工具") return gold;
+  if (e.kind === "调用中断") return stateColors.中断;
+  if (e.kind === "调用失败" || e.kind === "失败") return pink;
+  if (e.kind === "派工") return purple;
+  return e.dst && e.kind !== "回传" && e.kind !== "返回" ? cyan : mint;
+}
 scope
   .querySelectorAll("[data-icon]")
   .forEach((b) => (b.innerHTML = icon(b.dataset.icon)));
@@ -55,7 +52,11 @@ for (const runtime of ["claude","codex"]) {
   appImages[runtime] = img;
 }
 function runtimeIcon(row) {
-  return row?.runtime === "claude" ? brands.claude : brands.codex;
+  const runtime = row?.runtime || "codex";
+  const mark = runtimeMark(runtime);
+  if (mark) return '<span class="cliIcon" style="--cli:' + harnessTint(runtime) +
+    '" aria-hidden="true">' + mark + '</span>';
+  return runtime === "claude" ? brands.claude : brands.codex;
 }
 let aliases = new Map();
 let syncInfo = null;
@@ -231,7 +232,7 @@ function resize() {
   height = board.clientHeight;
   dockWidth = scrubWidth = 0;
   if (!width || !height) return;
-  if ($("locate").length) $("locate").options[0].text = width < 651 ? "定位" : "定位 Agent";
+  if ($("locate").length) $("locate").options[0].text = width < 651 ? "定位" : "定位节点";
   const native = devicePixelRatio || 1;
   const d = Math.max(
     native,
@@ -269,7 +270,7 @@ $("task").onclick = () => {
   }
 };
 function source(r) {
-  return r?.runtime === "claude" ? "Claude Code" : "Codex";
+  return harnessName(r?.runtime || "codex");
 }
 const editable = (r) => r?.canRename === true && !!(board.dataset.hosted || board.dataset.view);
 const editor = $("rename"), titleField = $("newTitle"), renameResult = $("renameResult");
@@ -402,7 +403,7 @@ function moreTasks(count = 40) {
     date(r.start).slice(5, 16) +
     "　" +
     r.count +
-    " Agent　" +
+    " 节点　" +
     esc(r.project) +
     "</small></button>" +
     (editable(r) ? '<button class="pencil" title="修改任务名称" aria-label="修改任务名称 · ' +
@@ -559,6 +560,7 @@ async function poll() {
     const r = first ? await localRead("@first:") : await /*READ*/ localRead(key);
     if (activeRead?.signal.aborted || signal.aborted) return;
     if (board.dataset.hosted && [401, 403].includes(r.status)) {
+      budgets.update({state:"查看权限失效"});
       location.replace("/");
       return;
     }
@@ -593,6 +595,7 @@ async function poll() {
       syncInfo = d.sync;
       refreshStatus();
     }
+    budgets.update(d.sync);
     watchJoins(d, key);
     review.observe(d);
     const sourceRestricted = d.sync?.state === "查看权限失效" ||
@@ -931,10 +934,9 @@ function feed() {
         '<summary><div class="row"><b></b><span class="space"></span><time></time></div><p></p></summary><pre></pre><button>定位到此刻 ↗</button>';
       row.querySelector("b").textContent =
         (e.cluster ? groups.get(e.cluster)?.letter + " · " : "") +
-        name(e.src) +
-        (e.dst ? " → " + name(e.dst) : " · " + e.kind);
+        activity(e);
       row.querySelector("time").textContent = clock(e.time);
-      row.querySelector("p").textContent = String(e.text ?? "").slice(0, 240);
+      row.querySelector("p").textContent = invocationLabel(e) || String(e.text ?? "").slice(0, 240);
       row.querySelector("summary").onclick = () => {
         selected = row.open ? null : e;
         if (!row.open) row.querySelector("pre").textContent = e.text;
@@ -980,7 +982,7 @@ function stateSummary() {
   const key = JSON.stringify([...groups]);
   if (key === summaryKey) return;
   summaryKey = key;
-  const rank = ["失败", "中断", "待同步", "运行中", "静默", "完成"];
+  const rank = ["失败", "中断", "待同步", "运行中", "已请求", "静默", "已返回", "完成"];
   $("signals").replaceChildren(
     ...[...groups]
       .sort(([a], [b]) => rank.indexOf(a) - rank.indexOf(b))
@@ -988,7 +990,7 @@ function stateSummary() {
         const button = document.createElement("button");
         button.textContent = paths.length + " " + state;
         button.style.setProperty("--c", stateColors[state] || "#7d8497");
-        button.title = "定位下一位" + state + "的 Agent";
+        button.title = "定位下一个" + state + "的节点";
         button.onclick = () =>
           locate(paths[(paths.indexOf(focusId) + 1) % paths.length]);
         return button;
@@ -1041,8 +1043,11 @@ function update() {
   tips.refresh();
   stateSummary();
   if (overview()) updateGroups();
+  let cliCount = 0;
+  for (const node of agents.values()) if (node.cli) cliCount++;
   const stats = [
-    [agents.size, "Agent", cyan],
+    [agents.size - cliCount, "Agent", cyan],
+    ...(cliCount ? [[cliCount, "CLI", purple]] : []),
     [before(total.通信, endIndex), "通信", mint],
     [before(total.工具, endIndex), "工具", gold],
   ]
@@ -1324,6 +1329,10 @@ on(reduced, "change", () => {
   invalidate();
 });
 installConsole();
+for (const [key,[title]] of harnessCatalog) {
+  if (!$("runtime").querySelector('option[value="'+key+'"]')) $("runtime").add(new Option(title,key));
+}
+const budgets = installUsage();
 switchMode(false);
 window.flowShowMode = (mode) => {
   if (overview() !== (mode === "overview"))

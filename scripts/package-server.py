@@ -6,10 +6,12 @@ import tarfile
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     "LICENSE", "NOTICE", "SECURITY.md", "docs/Pairing.md", "docs/Pairing.zh-CN.md",
+    "docs/Harness.md", "docs/Harness.zh-CN.md", "docs/Sync.md", "docs/Sync.zh-CN.md",
+    "docs/Service.md", "docs/REMOTE.md",
     "deploy/.dockerignore", "deploy/Caddyfile", "deploy/Dockerfile", "deploy/UPGRADE.md",
     "deploy/compose.yaml", "deploy/compose.https.yaml", "deploy/hub",
     "src/fs_pair.py", "src/fs_server.py", "src/fs_sync.py", "src/fs_hosted.py",
-    "src/monitor.py", "src/index.html",
+    "src/monitor.py", "src/fs_harness.py", "src/fs_usage.py", "src/fs_extra.py", "src/index.html",
 )
 
 
