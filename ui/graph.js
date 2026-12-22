@@ -133,6 +133,16 @@ function indexEvents(events, previous) {
   return { events, paths, pairs };
 }
 
+// A handoff is a directed event, not a synonym for a finished node. Only
+// the latest outcome after the last assignment in this replay prefix counts.
+function returnIndex(lane, events, end) {
+  if (!lane?.replies) return -1;
+  const reply = lane.replies[before(lane.replies, end) - 1];
+  if (reply == null || !["回传", "返回"].includes(events[reply].kind)) return -1;
+  const sent = lane.assignments;
+  return sent && sent[before(sent, end) - 1] > reply ? -1 : reply;
+}
+
 // The dialog and canvas read the same prefix, including folded calls. Only
 // live snapshots have collector diagnostics. Replay never borrows a later result.
 function callObservation(node, index, end, live) {
@@ -184,6 +194,7 @@ function projectGraph(
   const last = (indices) => active[indices[before(indices, end) - 1]];
   for (const a of all.values()) {
     const g = index.paths.get(a.path);
+    a.replyIndex = returnIndex(g, active, end);
     a.cli = cliRole(a.role);
     if (a.cli) {
       const obs = callObservation(a,index,end,live);
@@ -232,9 +243,16 @@ function projectGraph(
       !(a.start < active[end - 1]?.time)
     )
       continue;
+    if (!a.cli) a.status = live
+      ? a.state
+      : ["完成", "失败", "中断"].includes(a.lastKind)
+        ? a.lastKind
+        : "运行中";
+    if (a.status === "运行中" && a.awaitsConfirmation) a.status = "等待确认";
     const owner = representative.get(p);
     if (owner && (owner.path !== p || folded.has(p))) {
       owner.hidden++;
+      (owner.concealed ||= []).push(a);
       representative.set(a.path, owner);
       continue;
     }
@@ -242,13 +260,7 @@ function projectGraph(
     visible.set(a.path, a);
     a.hidden = 0;
     a.depth = owner ? owner.depth + 1 : 0;
-    a.runtime = a.cli || owner?.runtime;
-    if (!a.cli) a.status = live
-      ? a.state
-      : ["完成", "失败", "中断"].includes(a.lastKind)
-        ? a.lastKind
-        : "运行中";
-    if (a.status === "运行中" && a.awaitsConfirmation) a.status = "等待确认";
+    a.runtime = a.cli || a.runtime || owner?.runtime;
     if (owner) {
       owner.children.push(a);
       a.parentPath = p;

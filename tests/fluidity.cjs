@@ -1,0 +1,154 @@
+// CHROME=/path/to/chrome node tests/fluidity.cjs [Demo.html] [19|7|100]
+// Compare like-for-like runs. Timing is diagnostic, not a fixed refresh-rate gate.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { chromium } = require("playwright");
+const count = Number(process.argv[3] || 19);
+assert.ok([7, 19, 100].includes(count));
+const demo = fs.readFileSync(process.argv[2] || "Demo.html", "utf8");
+assert.ok(demo.includes("window.demo=true") && demo.includes("/*CHECK*/"));
+
+// Inserted into the offline board's test hook, without changing the bundle on disk.
+function install(size) {
+  const wasOverview = overview();
+  id = fixture.rows[0].id;
+  switchMode(wasOverview);
+  lastDemo = Infinity; // Drive deterministic synthetic arrivals instead of the demo carousel.
+  const at = i => new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString();
+  const workers = Array.from({length:size}, (_, i) => ({
+    path:i ? "/root/worker" + i : "/root", nick:i ? "开发 " + i : "主控",
+    role:i ? "子 Agent" : "主控", state:"运行中", model:"Codex", start:at(i), tools:0,
+  }));
+  const log = workers.map(({path}, i) => ({
+    src:"/root", dst:i ? path : "", time:at(i), kind:i ? "派工" : "启动", text:"验证布局",
+  }));
+  // One worker waits while the others alternate messages and directed returns.
+  log.push({src:workers.at(-1).path, dst:"", time:at(size), kind:"等待确认", text:"确认键盘方案"});
+  const firstExchange = log.length;
+  function append(n) {
+    for (let i=0; i<n; i++) {
+      const j = log.length - firstExchange, peer = workers[1 + Math.floor(j/2) % (size-2)].path;
+      log.push({src:j%2 ? peer : "/root", dst:j%2 ? "/root" : peer,
+        time:at(log.length), kind:j%4 === 1 ? "回传" : "消息", text:"检查键盘操作 " + j});
+    }
+  }
+  append(64);
+  window.demoRead = async () => ({ok:true, json:async () => {
+    const last = log.at(-1).time;
+    return {rows:[{...fixture.rows[0], count:size, last}], rev:rev+1,
+      nodes:workers.map(n => ({...n,last})), events:log.slice()};
+  }});
+
+  const draw = paint, stroke = flowStroke;
+  let paints = [], signals = 0;
+  flowStroke = (...args) => { signals++; return stroke(...args); };
+  paint = t => {
+    const start = performance.now(), before = signals;
+    draw(t);
+    paints.push({ms:performance.now()-start, time:document.timeline.currentTime,
+      signal:signals>before, motion:t, cursor, dx});
+  };
+
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const frameTime = () => new Promise(requestAnimationFrame);
+  function percentile(values, p) {
+    values.sort((a,b) => a-b);
+    return +values[Math.ceil(values.length*p)-1].toFixed(2);
+  }
+  // Timestamps are browser animation ticks. drawGap measures real paint calls.
+  // paintMs excludes deferred rasterization and physical display presentation.
+  async function sample(ms, step) {
+    const start = await frameTime(), intervals = [];
+    paints = [];
+    let prev = start;
+    do {
+      await step(prev-start);
+      const now = await frameTime();
+      intervals.push(now-prev);
+      prev = now;
+    } while (prev-start < ms);
+    if (paints.length < 2) throw Error("No sustained drawing");
+    const gaps = paints.slice(1).map((p,i) => p.time-paints[i].time);
+    return {frames:intervals.length, rafMedian:percentile(intervals,.5), rafP95:percentile(intervals,.95),
+      over33:intervals.filter(v => v>33).length, over50:intervals.filter(v => v>50).length,
+      draws:paints.length, drawGapP95:percentile(gaps,.95), drawOver33:gaps.filter(v=>v>33).length,
+      paintMsP95:percentile(paints.map(p=>p.ms),.95),
+      signalTicks:new Set(paints.filter(p=>p.signal).map(p=>p.motion)).size};
+  }
+  window.ready = () => rev && !busy && graph?.hive && agents.size === size && rack;
+  window.measure = async () => {
+    await document.fonts.ready;
+    await sleep(500);
+    if (document.querySelectorAll("canvas").length !== 1) throw Error("Expected a single canvas");
+    let bursts = 0;
+    const live = await sample(2000, async elapsed => {
+      if (bursts<3 && elapsed >= bursts*650) {
+        append(24);
+        bursts++;
+        await poll();
+      }
+    });
+    if (events.length !== firstExchange+64+72) throw Error("Missing live batch");
+    seek(firstExchange-1);
+    for (let i=0; i<3; i++) $("speed").click();
+    $("play").click();
+    await sleep(280); // The player waits 900/speed ms before the first event.
+    const first = cursor;
+    const replay = await sample(2000, () => {});
+    replay.steps = cursor - first;
+    $("play").click();
+    const pan = await sample(1200, elapsed => {
+      const x = 145*Math.sin(elapsed/180);
+      cv.dispatchEvent(new WheelEvent("wheel", {deltaX:dx-x, cancelable:true}));
+    });
+    pan.span = Math.round(Math.max(...paints.map(p=>p.dx)) - Math.min(...paints.map(p=>p.dx)));
+    const tick = $("tick");
+    const scrub = await sample(1200, elapsed => {
+      tick.value = firstExchange + Math.round(60*(1-Math.cos(elapsed/180)));
+      tick.dispatchEvent(new Event("input"));
+    });
+    scrub.positions = new Set(paints.map(p=>p.cursor)).size;
+    tick.dispatchEvent(new Event("change"));
+    if (cursor !== +tick.value) throw Error("Final seek lost");
+    await sleep(500);
+    paints = [];
+    await sleep(1000);
+    return {live, replay, pan, scrub, idleDraws:paints.length};
+  };
+  window.checkReduced = async () => {
+    if (!reduced.matches) throw Error("Reduced motion inactive");
+    const previous = events.length;
+    paints = [];
+    seek(null);
+    append(24);
+    await poll();
+    await sleep(400);
+    if (events.length !== previous+24 || !paints.length) throw Error("Reduced-motion update lost");
+    const updates = paints.length;
+    await sleep(600);
+    return {signalDraws:paints.filter(p=>p.signal).length, idleDraws:paints.length-updates};
+  };
+}
+
+(async () => {
+  const browser = await chromium.launch({executablePath:process.env.CHROME});
+  try {
+    const page = await browser.newPage({viewport:{width:1280,height:820},deviceScaleFactor:2,
+      reducedMotion:"no-preference", offline:true});
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.setDefaultTimeout(6000);
+    console.log("Chromium", browser.version(), "1280x820 DPR 2", count, "agents, timings in ms");
+    await page.setContent(demo.replace("/*CHECK*/", () => `(${install})(${count});`));
+    await page.waitForFunction(() => window.ready?.());
+    const result = await page.evaluate(() => measure());
+    await page.emulateMedia({reducedMotion:"reduce"});
+    result.reduced = await page.evaluate(() => checkReduced());
+    console.log(JSON.stringify(result));
+    assert.deepEqual(errors, []);
+    assert.ok(result.live.signalTicks > 1 && result.replay.signalTicks > 1);
+    assert.ok(result.replay.steps > 1 && result.pan.span > 200 && result.scrub.positions > 2);
+    assert.equal(result.idleDraws, 0);
+    assert.deepEqual(result.reduced, {signalDraws:0, idleDraws:0});
+  } finally { await browser.close(); }
+})().catch(err => { console.error(err); process.exitCode = 1; });

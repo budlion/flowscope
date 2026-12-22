@@ -44,21 +44,23 @@ function color(e) {
 scope
   .querySelectorAll("[data-icon]")
   .forEach((b) => (b.innerHTML = icon(b.dataset.icon)));
-const appImages = {};
-for (const runtime of ["claude","codex"]) {
+const appImages = Object.create(null);
+function appImage(runtime) {
+  if (!Object.hasOwn(brands, runtime)) return null;
+  if (appImages[runtime]) return appImages[runtime];
   const t = scope.createElement("template");
   t.innerHTML = brands[runtime];
   const img = new Image();
-  img.onload = () => invalidate();
+  img.onload = img.onerror = () => { if (!signal.aborted) invalidate(); };
   img.src = t.content.firstElementChild.src;
   appImages[runtime] = img;
+  return img;
 }
 function runtimeIcon(row) {
   const runtime = row?.runtime || "codex";
-  const mark = runtimeMark(runtime);
-  if (mark) return '<span class="cliIcon" style="--cli:' + harnessTint(runtime) +
-    '" aria-hidden="true">' + mark + '</span>';
-  return runtime === "claude" ? brands.claude : brands.codex;
+  if (Object.hasOwn(brands, runtime)) return brands[runtime];
+  return '<span class="cliIcon" style="--cli:' + harnessTint(runtime) +
+    '" aria-hidden="true">' + runtimeMark(runtime) + '</span>';
 }
 let aliases = new Map();
 let syncInfo = null;
@@ -78,7 +80,7 @@ let pending = null,
   limit = 24,
   selected = null,
   hover = "",
-  showTools = true;
+  showTools = false;
 let width = board.clientWidth,
   height = 0,
   ox = 0,
@@ -104,7 +106,7 @@ function reveal(element, offset = 7) {
       { opacity: 0.28, translate: "0 " + offset + "px" },
       { opacity: 1, translate: "0 0" },
     ],
-    { duration: 215, easing: "cubic-bezier(.2,.7,.25,1)" },
+    { duration: 180, easing: "cubic-bezier(.2,.7,.25,1)" },
   );
   reveals.set(element, transition);
 }
@@ -188,7 +190,6 @@ function camera() {
     glideState.ty = oy;
     stepGlide(performance.now());
   }
-  $("legend").style.right = side + 22 + "px";
   $("toggle").classList.toggle("on", !$("dock").hidden);
   $("toggle").setAttribute("aria-pressed", String(!$("dock").hidden));
 }
@@ -225,6 +226,7 @@ function stepGlide(ts) {
   if (f === 1) {
     glideState = null;
     invalidate();
+    if (g.tip && focusId === g.tip) tips.show(g.tip);
   }
 }
 let pixelRatio = 1, canvasTop = 0;
@@ -715,7 +717,7 @@ function start() {
 }
 // One outstanding callback per canvas. Sleep until a real visual change
 // when paused, offscreen, or showing only settled nodes.
-let frameHandle = null, lastFrame = 0, lastPaint = 0, dirty = false;
+let frameHandle = null, lastFrame = 0, dirty = false;
 function requestFrame() {
   if (frameHandle === null && !document.hidden && !signal.aborted)
     frameHandle = requestAnimationFrame(frame);
@@ -776,14 +778,13 @@ function frame(ts) {
     lastDemo = motion;
   }
   if (dirty || glideState || (!reduced.matches &&
-      (moving || (running && (packets.length || (visibleRunning && ts - lastPaint >= 32)))))) {
-    lastPaint = ts;
+      (moving || (running && packets.length)))) {
     dirty = false;
     paint(motion);
   }
   frameHandle = null;
   if (dirty || playing || glideState || (!reduced.matches &&
-      (layoutTime < layoutUntil || (running && (visibleRunning || packets.length ||
+      (layoutTime < layoutUntil || (running && (packets.length ||
         motion < textUntil || (window.demo && endIndex)))))) {
     requestFrame();
   } else lastFrame = 0;
@@ -816,14 +817,16 @@ function timeline() {
   if (barData !== events || barBins !== bins) {
     barData = events;
     barBins = bins;
-    let groups = Array.from({ length: bins }, () => []);
+    const groups = Array.from({ length: bins }, () => []);
     events.forEach((e, k) =>
       groups[Math.min(lastBin, Math.floor((k * bins) / n))].push(e),
     );
     $("bars").innerHTML = groups
       .map((g, j) => {
-        let e =
-            g.find((x) => x.dst) || g.find((x) => x.kind !== "工具") || g[0],
+        const pending = g.find(x => x.kind === "等待确认"),
+          reply = g.find(x => (x.kind === "回传" || x.kind === "返回") &&
+            x.dst && x.dst === x.src.slice(0,x.src.lastIndexOf("/"))),
+          e = pending || reply || g.find(x => x.dst) || g.find(x => x.kind !== "工具") || g[0],
           ts = g.length ? Date.parse(g.at(-1).time) - Date.parse(g[0].time) : 0;
         const dt =
           g.length && j
@@ -841,9 +844,9 @@ function timeline() {
             )
           : 2;
         return (
-          '<i style="height:' +
+          '<i class="' + (pending ? 'pending' : reply ? 'return' : '') + '" style="height:' +
           h +
-          "px;background:" +
+          "px;--c:" +
           (e ? color(e) : "#41516b") +
           '"></i>'
         );
@@ -995,19 +998,54 @@ function feed() {
   }
 }
 let summaryKey = "", displayedStats = "";
+function cellState(a) {
+  return !a.cli && a.depth && a.status === "完成" && a.replyIndex >= 0 ? "已回传" : a.status;
+}
+const attention = { awaiting: [], returned: [] };
+for (const key of Object.keys(attention)) {
+  $(key).onclick = () => {
+    const paths = attention[key];
+    if (!paths.length) return;
+    const path = paths[(paths.indexOf(focusId) + 1) % paths.length];
+    $("chooser").hidden = true;
+    if (small()) toggle(true);
+    locate(path, true);
+    // A remote branch may still be outside the viewport until panning ends.
+    if (glideState) glideState.tip = path;
+    else if (agents.has(path)) tips.show(path);
+  };
+}
 function stateSummary() {
-  const groups = new Map();
+  const byState = new Map(), waiting = [], returned = [];
+  const current = !overview() && rows.find(row => row.id === id);
+  function count(node, stale) {
+    if (!stale && node.status === "等待确认") waiting.push(node.path);
+    if (node.replyIndex >= 0) returned.push(node);
+  }
   for (const agent of agents.values()) {
     const state = agent.status || "未知";
-    if (!groups.has(state)) groups.set(state, []);
-    groups.get(state).push(agent.path);
+    if (!byState.has(state)) byState.set(state, []);
+    byState.get(state).push(agent.path);
+    const stale = cursor === null && (current || groups.get(agent.cluster)?.row)?.stale;
+    count(agent, stale);
+    if (agent.concealed) for (const hidden of agent.concealed) count(hidden, stale);
   }
-  const key = JSON.stringify([...groups]);
+  attention.awaiting = waiting;
+  attention.returned = returned.sort((a,b) => b.replyIndex - a.replyIndex).map(a => a.path);
+  $("dispatch").hidden = !agents.size;
+  for (const [key, paths] of Object.entries(attention)) {
+    const button = $(key), count = button.querySelector("b");
+    if (count.textContent === String(paths.length)) continue;
+    count.textContent = paths.length;
+    button.disabled = !paths.length;
+    if (!scrubbing && paths.length) reveal(count, 3);
+  }
+  const key = JSON.stringify([...byState]);
   if (key === summaryKey) return;
   summaryKey = key;
   const rank = ["等待确认", "失败", "中断", "待同步", "运行中", "已请求", "静默", "已返回", "完成"];
   $("signals").replaceChildren(
-    ...[...groups]
+    ...[...byState]
       .sort(([a], [b]) => rank.indexOf(a) - rank.indexOf(b))
       .map(([state, paths]) => {
         const button = document.createElement("button");
@@ -1182,6 +1220,7 @@ scope.querySelectorAll("nav button").forEach(
 $("tools").onclick = () => {
   showTools = !showTools;
   $("tools").classList.toggle("on", showTools);
+  $("tools").setAttribute("aria-pressed", String(showTools));
   layout();
 };
 $("pop").onclick = () =>
@@ -1197,6 +1236,7 @@ if (window.demo) {
 const macHost = /RelayCombMac/.test(navigator.userAgent);
 if (macHost) {
   document.documentElement.classList.add("mac-host");
+  board.classList.add("mac-host");
   board.querySelector(".actions").prepend($("status"));
 }
 if (window !== parent || macHost || /RelayComb(Pad|Phone)/.test(navigator.userAgent)) $("pop").hidden = true;
@@ -1241,7 +1281,8 @@ cv.onpointerdown = (e) => {
   stopGlide();
   scope.activeElement?.blur();
   cv.setPointerCapture(e.pointerId);
-  drag = [e.clientX, e.clientY, dx, dy, e.pointerId];
+  drag = [e.clientX, e.clientY, dx, dy, e.pointerId, hit(e)?.path];
+  invalidate();
   dragged = false;
   $("chooser").hidden = true;
   cv.style.cursor = "grabbing";
@@ -1263,6 +1304,7 @@ cv.onpointercancel = cv.onlostpointercapture = (e) => {
   if (e.pointerId === drag?.[4]) {
     drag = null;
     dragged = false;
+    invalidate();
     cv.style.cursor = "grab";
   }
 };
@@ -1273,8 +1315,9 @@ function foldBranch(path) {
   else folded.add(path);
   focusId = "";
   selected = null;
-  // Keep the branch under the pointer while its children relayout.
-  const x = ox + branch.px, y = oy + branch.py;
+  // A seek or poll can rebuild the branch before its first paint.
+  // Anchor to the pending frame in that case, never pan to NaN.
+  const x = ox + (branch.px ?? branch.fromX), y = oy + (branch.py ?? branch.fromY);
   centerOn(path);
   panTo(x - ox - branch.x, y - oy - branch.y);
   update();
@@ -1284,6 +1327,7 @@ cv.onpointerup = (e) => {
   // A fast swipe can end between the last dispatched move and the next frame.
   dragTo(e);
   drag = null;
+  invalidate();
   cv.style.cursor = "grab";
   if (dragged) {
     dragged = false;

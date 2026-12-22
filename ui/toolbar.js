@@ -4,6 +4,21 @@ function installToolbar() {
   const menu = $("barMenu"), more = $("barMore"), back = $("navBack");
   const title = $("projectName"), subtitle = $("barSource");
   const mobile = window.webkit?.messageHandlers?.flowTitle;
+  const state = $("statePanel"), trigger = $("stateToggle");
+  function showState(open) {
+    state.hidden = !open;
+    trigger.setAttribute("aria-expanded", String(open));
+    if (open) {
+      tips.close();
+      activityTip.clear();
+      reveal(state, -4);
+    }
+  }
+  trigger.onclick = () => showState(state.hidden);
+  on(state, "click", e => { if (e.target.closest("button")) showState(false); });
+  for (const type of ["pointerdown", "focusin"]) on(scope, type, e => {
+    if (!state.hidden && !state.contains(e.target) && !trigger.contains(e.target)) showState(false);
+  });
   let lastTitle = "", native = macHost, lastMode;
   const caption = (button, value) => {
     if (!button) return;
@@ -41,6 +56,13 @@ function installToolbar() {
   on(scope,"pointerdown",e=>{ if (!menu.contains(e.target) && !more.contains(e.target)) close(); });
   on(scope,"focusin",e=>{ if (e.target !== more && !menu.contains(e.target)) close(); });
   on(window,"keydown",e=>{
+    if (!state.hidden && e.key === "Escape") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      showState(false);
+      trigger.focus({preventScroll:true});
+      return;
+    }
     if (!menu.hidden && e.key === "Escape") {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -54,6 +76,7 @@ function installToolbar() {
     const all = overview();
     if (all !== lastMode) {
       lastMode = all;
+      showState(false);
       back.setAttribute("aria-label",all ? "选择任务" : "返回总览");
       back.title = back.getAttribute("aria-label");
       back.innerHTML = icon(all

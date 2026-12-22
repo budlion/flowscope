@@ -1,42 +1,37 @@
+/* Environment: a near-neutral base, a muted mint light from the lower left
+   and a soft lavender one from the upper right. The dot grid sits under a
+   veil of the base colour, so it fades out towards the edges. */
+body {
+  --base: #101720;
+  --dot: #cfe0f01a;
+  --glow-mint: #2e7a6a33;
+  --glow-lavender: #7d74c22b;
+  --tick: #c5d4e080;
+  --tick-return: #4fc3aa;
+  color: #edf7fc;
+  background: var(--base);
+}
 .rack {
   color-scheme: light;
   --fade: #63746f;
-  --line: #dadcd2;
+  --line: #dcdfda;
   --mint: #167b68;
   --cyan: #196d65;
-  color: #223e37;
-  background: #f4f1e8;
+  --base: #f7f8f6;
+  --dot: #5c6f6a26;
+  --glow-mint: #d6ebe3;
+  --glow-lavender: #eae6f5;
+  --tick: #4f62608c;
+  --tick-return: #12806c;
+  color: #192d31;
 }
-.rack main {
+main {
   background:
-    radial-gradient(ellipse at 38% 42%, #fffcf6, transparent 66%),
-    radial-gradient(ellipse at 2% 100%, #d4e6db, transparent 51%),
-    linear-gradient(125deg, #f5efe6, #ebe8dc);
-}
-.rack canvas {
-  background-image: radial-gradient(#84785621 0.84px, transparent 1px);
-  background-size: 18px 18px;
-}
-.rack header {
-  background: linear-gradient(#fffefa, #f8f7f1df);
-  border-bottom: 1px solid #d5d6cc;
-  box-shadow: 0 2px 12px #463c2610;
-}
-.rack strong {
-  font: bold 23px Georgia;
-  letter-spacing: -1px;
-}
-.rack .panel,
-.rack footer,
-.rack .actions {
-  border: 1px solid #ffffffed;
-  border-radius: 20px;
-  background: linear-gradient(145deg, #fffefbea, #f9f7f0e6);
-  backdrop-filter: blur(18px);
-  box-shadow:
-    0 1px 2px #87785c42,
-    0 10px 28px #625c471a,
-    inset 0 -2px 2px #e3ded3;
+    radial-gradient(ellipse at 3% 98%, var(--glow-mint), transparent 52%),
+    radial-gradient(ellipse at 97% 2%, var(--glow-lavender), transparent 50%),
+    radial-gradient(ellipse 80% 76% at 50% 46%, transparent 32%, var(--base)),
+    radial-gradient(var(--dot) 0.8px, transparent 1px) 0 0 / 20px 20px,
+    var(--base);
 }
 .rack .stats b,
 .rack pre,
@@ -80,12 +75,6 @@
 .rack #play {
   height: 40px;
   width: 40px;
-  background: linear-gradient(145deg, #45ac95, #106553);
-  box-shadow:
-    inset 0 2px 2px #a3e2c1,
-    0 2px 0 #115045,
-    0 5px 9px #25645340;
-  color: white;
 }
 .rack #head {
   background: #206d5c;
@@ -148,12 +137,28 @@
     transform: scale(0.95);
   }
 }
+/* Event ticks: a narrow neutral mark centred in each existing flex cell, so
+   the bins, the played mask and the cursor keep their positions. The script
+   marks returns and pending requests and sets --c. */
 #bars {
-  mask-image: linear-gradient(
-    to right,
-    #000e var(--played),
-    #0003 var(--played)
-  );
+  contain: layout paint;
+  -webkit-mask-image: linear-gradient(to right, #000 var(--played), #0006 var(--played));
+  mask-image: linear-gradient(to right, #000 var(--played), #0006 var(--played));
+}
+#bars i {
+  border-radius: 0;
+  background: linear-gradient(var(--tick), var(--tick)) 50% / 2px 100% no-repeat;
+}
+#bars :is(.return, .pending) {
+  --tick: var(--tick-return);
+  min-height: 14px;
+  background-size: 3px 100%;
+}
+#bars .pending {
+  --tick: var(--c, #c9821f);
+}
+#head {
+  box-shadow: none;
 }
 #feed details {
   contain: layout style;
@@ -279,14 +284,6 @@ main {
   max-width: 45%;
   font-weight: 600;
 }
-.rack #now {
-  background: linear-gradient(#ffffffe6, #fffdf6ec);
-  border: 1px solid #efefe8;
-  box-shadow:
-    inset 0 -2px 3px #d3cbb651,
-    0 1px 3px #463b2530,
-    0 5px 15px #31250909;
-}
 #now .air {
   display: flex;
   align-items: center;
@@ -301,12 +298,6 @@ main {
   border-radius: 50%;
   background: var(--mint);
   box-shadow: 0 0 0 3px #3f9e7418;
-}
-.rack .overview {
-  background:
-    radial-gradient(ellipse at 23% 60%, #dfede4, transparent 50%),
-    radial-gradient(ellipse at 86% 40%, #ece6f2, transparent 50%),
-    linear-gradient(120deg, #fbf9f2, #f4f1e7);
 }
 .overview #dock {
   bottom: 165px;
@@ -348,39 +339,10 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-.rack main {
-  background:
-    radial-gradient(ellipse at 12% 72%, #dfefeb, transparent 56%),
-    radial-gradient(ellipse at 94% 28%, #eeeaf7, transparent 62%), #faf9f5;
-}
-.rack .overview {
-  background:
-    radial-gradient(ellipse at 20% 65%, #dcefe8, transparent 54%),
-    radial-gradient(ellipse at 87% 45%, #ece7f6, transparent 50%), #fcfaf6;
-}
-.rack canvas {
-  background-image: radial-gradient(#6575701f 0.78px, transparent 1px);
-  background-size: 20px 20px;
-}
-.rack header,
-.rack .panel,
-.rack footer,
-.rack .actions,
-.rack #now {
-  background: linear-gradient(140deg, #fffffff0, #ffffffa6);
-  backdrop-filter: saturate(160%) blur(24px);
-  -webkit-backdrop-filter: saturate(160%) blur(24px);
-  border: 1px solid #ffffffdb;
-  box-shadow:
-    inset 0 1px 1px #ffffffbf,
-    0 0 0 0.5px #26373318,
-    0 6px 20px #253b3610,
-    0 1px 3px #2a303218;
-}
-.rack header {
-  border: 0;
-  border-bottom: 1px solid #2d49380e;
-  box-shadow: 0 1px 12px #18251806;
+/* glass.css paints the listed surfaces. Any other panel stays opaque. */
+.panel {
+  border-color: var(--frost-edge);
+  background: var(--frost-solid);
 }
 .rack strong,
 strong {
@@ -429,14 +391,17 @@ footer {
 .panel {
   border-radius: 24px;
 }
-.rack #play {
-  background: linear-gradient(140deg, #38b69a, #047962);
+/* Play is the one saturated control: a small teal jewel on the footer glass. */
+#play {
+  color: #fff;
+  background:
+    radial-gradient(circle at 34% 22%, #ffffff80, transparent 46%),
+    linear-gradient(150deg, #2f9d88, #075f50);
   box-shadow:
-    inset 0 1px 2px #ffffff72,
-    0 2px 5px #007b6440;
-}
-#bars i {
-  border-radius: 3px;
+    inset 0 1px 1px #ffffff73,
+    inset 0 -2px 3px #033c3266,
+    0 0 0 0.5px #06443a66,
+    0 3px 8px var(--frost-shadow);
 }
 #legend span:before {
   border-radius: 50%;
@@ -580,17 +545,6 @@ header #swarm {
   .overview #clusterTabs button {
     width: 29px;
     height: 29px;
-  }
-}
-@media (prefers-reduced-transparency: reduce) {
-  .rack header,
-  .rack .panel,
-  .rack footer,
-  .rack .actions,
-  .rack #now {
-    background: #fcfcfa;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 }
 #modes {
@@ -747,11 +701,6 @@ header #swarm {
   input, select, dialog.settings input { font-size:16px }
   header #pop { display:none }
   header .badge { white-space:nowrap; max-width:none }
-  .rack header, .rack footer {
-    background:#fafcfbf5;
-    -webkit-backdrop-filter:none;
-    backdrop-filter:none;
-  }
   #task, header #toggle, #finish, #serverSettings, #modes button,
   #dock nav button, .settings button, .settings input, #chooser select, #search,
   footer button, .actions button, .actions select, #tasks .pencil, #renameTask {

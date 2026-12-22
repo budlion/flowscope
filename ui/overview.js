@@ -267,18 +267,7 @@ function paintGroups() {
     c.fill();
     c.fillStyle = rack ? "#213f39" : "#e4f3ff";
     c.fillText(text, 1, -4);
-    const app = appImages[g.row.runtime];
-    if (app?.naturalWidth) c.drawImage(app, half + 8, -19, 20, 20);
-    const mark = runtimeMark(g.row.runtime || "codex");
-    if (mark) {
-      c.beginPath();
-      c.roundRect(half + 8, -19, 20, 20, 6);
-      c.fillStyle = harnessTint(g.row.runtime);
-      c.fill();
-      c.fillStyle = "#fff";
-      c.font = "700 10px -apple-system, sans-serif";
-      c.fillText(mark, half + 18, -5.5);
-    }
+    drawRuntime(g.row.runtime || "codex", half + 18, -9, 20);
     c.fillStyle = "#fff";
     c.font = "bold 12px Georgia";
     c.fillText(g.letter, cx, -5);

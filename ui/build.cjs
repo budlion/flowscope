@@ -1,10 +1,10 @@
 const fs = require("fs");
 process.chdir(__dirname);
-const {codex, claude, relaycomb} = require("./brands/build.cjs");
+const {brands, relaycomb} = require("./brands/build.cjs");
 const page = fs
   .readFileSync("page.html", "utf8")
   .replace("<!--BRAND_LICENSE-->", () => "<!-- Lobe Icons\n" + fs.readFileSync("brands/LICENSE", "utf8") + "\n-->")
-  .replace("/*BRANDS*/", () => "const brands = " + JSON.stringify({codex,claude}) + ";")
+  .replace("/*BRANDS*/", () => "const brands = " + JSON.stringify(brands) + ";")
   .replace("APPICON", () => relaycomb)
   .replace("<!--REVIEW-->", () => fs.readFileSync("review.html", "utf8"))
   .replace("/*REVIEW*/", () => ["delivery.js", "review.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))

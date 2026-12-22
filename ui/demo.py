@@ -65,7 +65,8 @@ from types import SimpleNamespace
 sys.path.insert(0,str(base/'src'))
 from monitor import dashboard,index_issues
 tools = len(sys.argv)==3 and sys.argv[1]=='--tools'
-hive = len(sys.argv)==3 and sys.argv[1]=='--hive'
+porcelain = len(sys.argv)==3 and sys.argv[1]=='--porcelain'
+hive = porcelain or (len(sys.argv)==3 and sys.argv[1]=='--hive')
 if hive:
     # A wide, entirely synthetic exchange for checking the fixed-size canvas.
     names = ['主控协调','产品设计','前端开发','交互设计','接口开发','测试验证','文档整理',
@@ -92,6 +93,36 @@ if hive:
                   start=at(i),last=at(53),model='Codex',tools=0) for i,p in enumerate(paths)]
     rows = [dict(rows[0], title='全局搜索 · 多 Agent 联调', last=at(53), count=len(nodes))]
     data = {'demo':dict(nodes=nodes,events=events)}
+if porcelain:
+    # The same two pending requests must remain discoverable while the
+    # other branches return. These are synthetic events, never live data.
+    for i in (3,17):
+        add(54,i,'等待确认','等待确认')
+    for i in (7,12,14):
+        add(55,i,'回传',names[i]+'检查通过。',0)
+        add(55,i,'完成','已完成')
+        nodes[i]['state']='完成'
+    for i,n in enumerate(nodes):
+        n['last']=at(55)
+        n['runtime'] = ('codex','claude','antigravity','antigravity','claude','codex','codex')[i%7]
+        n['model'] = ''
+    rows[0].update(last=at(55))
+    names=['主控协调','索引构建','需求分析','交互设计','前端开发','文档整理','测试验证']
+    paths=paths[:7]
+    events=[]
+    add(0,0,'启动','准备全局搜索。')
+    for i in range(1,len(names)):
+        add(i,0,'派工','请完成'+names[i]+'。',i)
+        add(i,i,'启动','开始执行')
+    add(7,3,'消息','首次打开搜索时，要显示最近访问吗？',0)
+    add(7,3,'等待确认','等待确认')
+    for i,text in [(2,'项目、任务和消息均已纳入搜索。'),(6,'空状态和焦点切换通过验证。'),
+                   (4,'已接入全局搜索，支持用方向键选择结果。')]:
+        add(len(events),i,'回传',text,0)
+        add(len(events),i,'完成','已完成')
+    data['search']=dict(nodes=[dict(nodes[i],nick=name,state='完成' if i in (2,4,6) else '运行中',
+                                    last=events[-1]['time']) for i,name in enumerate(names)],events=events)
+    rows.insert(0,dict(rows[0],id='search',title='全局搜索',count=7,last=events[-1]['time']))
 if tools:
     # A separate reproducible scenario for cross-runtime delegation.
     rows=[dict(project='Example / Search',id='demo',cwd='demo',title='全局搜索 · 跨工具协作',
@@ -139,7 +170,9 @@ mock=SimpleNamespace(rev=1,rows=rows,detail=lambda uid:data[uid])
 data["@all:"]=json.loads(dashboard(mock,"@all:"))
 payload=json.dumps(dict(rows=rows,data=data),ensure_ascii=False)
 boot="""window.demo=true;const fixture="""+payload+""";window.demoRead=async key=>({ok:true,json:async()=>({rows:fixture.rows,rev:1,...fixture.data[key.startsWith('@all:')?'@all:':key||'demo']})});startLocal()"""
-if hive:
+if porcelain:
+    boot=boot.replace('startLocal()', 'primary=mountBoard("search");document.getElementById("dock").hidden=true;primary.start()')
+elif hive:
     boot=boot.replace('startLocal()', 'primary=mountBoard("demo");primary.start()')
 if tools:
     sample=[dict(provider=p,unit=u,remaining=n,label=l,source='模拟')

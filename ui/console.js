@@ -54,14 +54,21 @@ let motion = 0,
   folded = new Set(),
   lastDemo = -2000,
   demoIndex = 0;
+const sweepMs = 560;
 function animateEvents(batch, since) {
   const burst = batch.slice(-48);
   activityTip.offer(burst, since);
-  if (reduced.matches) return;
-  burst.forEach((e, i) =>
-    packets.push({ e, start: motion + i * Math.min(75, 450 / burst.length) }),
-  );
-  packets = packets.slice(-96);
+  if (reduced.matches || !burst.length) return;
+  // Keep every event in history. In a rapid burst only the newest route
+  // gets a moving highlight, even when a batch straddles two polls.
+  const recent = packets.filter(p => motion - p.start <= 180);
+  const weight = recent.reduce((n,p) => n + (p.weight || 1), burst.length);
+  if (weight > 4) {
+    const e = burst.findLast(e => e.dst && e.src !== e.dst) || burst.at(-1);
+    packets = [{e, start:motion, weight}];
+  } else {
+    for (const e of burst) packets.push({e, start:motion});
+  }
 }
 let layoutTime = 0,
   scrubbing = false,
@@ -141,6 +148,7 @@ function layout() {
     if (!snapLayout && (a.fromX !== a.x || a.fromY !== a.y))
       layoutUntil = Math.max(layoutUntil, a.since + 300);
     const row = a.cluster ? groups.get(a.cluster)?.row : current;
+    a.runtime ||= row?.runtime || "codex";
     if (a.cli && a.parentPath) a.invoker = callerLabel(a.parentPath, row);
     const stale = row?.stale;
     if (cursor === null && stale && (a.status === "运行中" || a.status === "等待确认")) a.status = "待同步";
@@ -165,7 +173,7 @@ function layout() {
   picker.value = "";
   camera();
 }
-function locate(path) {
+function locate(path, withTip = false) {
   spotlight.follow(false);
   review.endTrace();
   if (!path) return;
@@ -175,7 +183,14 @@ function locate(path) {
   selected = null;
   panel = "全部";
   update();
-  if (agents.has(path)) glide(() => centerOn(path));
+  if (agents.has(path)) glide(() => {
+    centerOn(path);
+    // Leave room below the selected cell for the pinned reading surface.
+    if (withTip && width < 800 && height >= 500) {
+      dy = Math.min(0, Math.max(200 - height/2, -height * .21));
+      camera();
+    }
+  });
 }
 // Coordinates on the corners of a point-up hexagonal grid, in half pitches
 // horizontally and half pitches / sqrt(3) vertically. Every corner meets
@@ -198,12 +213,17 @@ function hiveSeam(q, r) {
   }
   return path;
 }
+// A cell never resizes as its state, siblings or selection change. Keep the
+// same pitch for both tiers, including a worker that has children of its own.
+function cellRadius(a, compact) {
+  return a.depth || a.cli ? (compact ? 38 : 60) : (compact ? overviewRadius : 82);
+}
 function gutterRoute(a, b, compact) {
   const q = b.hiveQ - a.hiveQ, r = b.hiveR - a.hiveR;
   if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) < 2) return null;
   const seam = hiveSeam(q, r);
   if (!seam) return null;
-  const unit = 94 * (compact ? 0.6 : 1), inset = compact ? 42 : 70;
+  const unit = 94 * (compact ? 0.6 : 1);
   // The first and last segments end under the rim. Interpolate the layout
   // displacement while a new agent settles, without changing the grid.
   const dx = b.px - a.px - (2 * q + r) * unit;
@@ -213,6 +233,7 @@ function gutterRoute(a, b, compact) {
     return [a.px + x * unit + f * dx, a.py + y * unit / Math.sqrt(3) + f * dy];
   });
   function rim(n, [x, y]) {
+    const inset = cellRadius(n, compact) * 0.84;
     const scale = inset / (Math.hypot(x - n.px, y - n.py) || 1);
     return [n.px + (x - n.px) * scale, n.py + (y - n.py) * scale];
   }
@@ -228,7 +249,8 @@ function gutterRoute(a, b, compact) {
   return path;
 }
 function route(a, b) {
-  const inset = overview() ? 43 : 71, far = overview() ? 135 : 224;
+  const inset = cellRadius(a, overview()) * .85, end = cellRadius(b, overview()) * .85;
+  const far = overview() ? 135 : 224;
   if (a.dense && a.cluster === b.cluster) {
     const path = gutterRoute(a, b, overview());
     if (path) return path;
@@ -242,8 +264,8 @@ function route(a, b) {
       offset = len > far ? 15 : overview() ? 6 : 10;
     const x = a.px + nx * inset - ny * offset,
       y = a.py + ny * inset + nx * offset;
-    const u = b.px - nx * inset - ny * offset,
-      v = b.py - ny * inset + nx * offset;
+    const u = b.px - nx * end - ny * offset,
+      v = b.py - ny * end + nx * offset;
     const bend = len > far ? Math.min(185, len * 0.36) : 0;
     return [
       x,
@@ -259,11 +281,11 @@ function route(a, b) {
   const sign = Math.sign(b.px - a.px);
   if (!sign) {
     const side = a.py < b.py ? 1 : -1,
-      x = a.px + side * inset;
-    return [x, a.py, x + side * 64, a.py, x + side * 64, b.py, x, b.py];
+      x = a.px + side * inset, u = b.px + side * end;
+    return [x, a.py, x + side * 64, a.py, u + side * 64, b.py, u, b.py];
   }
   const x = a.px + sign * inset,
-    u = b.px - sign * inset,
+    u = b.px - sign * end,
     y = a.py + sign * 10,
     v = b.py + sign * 10;
   if (Math.abs(a.depth - b.depth) > 1) {
@@ -356,7 +378,7 @@ function flowStroke(path, {phase: progress, ink, strength}, muted) {
 // instead of stacking translucent strokes into an opaque line.
 function activityAt(t) {
   const accents = new Map(), links = new Map();
-  packets = packets.filter(p => t - p.start < 1300);
+  packets = packets.filter(p => t - p.start < sweepMs);
   if (reduced.matches) return {accents, links};
   function accent(node, amount, ink, phase) {
     if (amount > (accents.get(node)?.amount || 0)) accents.set(node, { amount, ink, phase });
@@ -365,7 +387,7 @@ function activityAt(t) {
     const a = graph.representative.get(e.src);
     if (!a || t <= start) continue;
     const b = graph.representative.get(e.dst) || a;
-    const f = (t - start) / 1300, ink = color(e);
+    const f = (t - start) / sweepMs, ink = color(e);
     // A local action only tints the existing inner bevel, at a fixed radius.
     if (a === b) {
       accent(a, 0.58 * Math.sin(Math.PI * f) ** 2, ink, f);
@@ -384,44 +406,100 @@ function activityAt(t) {
   return {accents, links};
 }
 // Geometry stays fixed in CSS pixels at all viewport sizes and screen densities.
+// Three glazes, each as [light, night]: pearl for members, teal for the
+// coordinator and amber cream for a cell that waits on the user. Columns are
+// face top, face bottom, foot, shadow, hairline, lit rim, shaded rim, sheen.
+const glazes = {
+  plain: [
+    ["#fcfcf9", "#eeefe9", "#d3d6ce", "#27383a3d", "#1c2f3326", "#ffffffff", "#1c2f3324", "#ffffffa6"],
+    ["#2d3c4e", "#1a2531", "#0b1118", "#00000099", "#00000073", "#ffffff33", "#00000057", "#ffffff12"],
+  ],
+  root: [
+    ["#1b9a87", "#06665a", "#04453d", "#06403a61", "#04453d80", "#ffffff85", "#0000003d", "#ffffff26"],
+    ["#1b9a87", "#06665a", "#032e29", "#000000a6", "#00000073", "#ffffff57", "#00000047", "#ffffff14"],
+  ],
+  wait: [
+    ["#fff6dc", "#f8dfa6", "#d6b36c", "#6b4a0f4d", "#9a6a1440", "#ffffffff", "#9a5f0a38", "#ffffff99"],
+    ["#f6e2b4", "#e0bb6e", "#8a6a2c", "#000000a6", "#00000073", "#ffffff8c", "#6b42054d", "#ffffff33"],
+  ],
+};
+// Name and secondary text on each glaze, as [light, night].
+const cellInks = {
+  plain: [["#192d31", "#4a5f5e"], ["#edf7fc", "#b7cbdb"]],
+  root: [["#ffffff", "#e6f8f4"], ["#ffffff", "#e6f8f4"]],
+  wait: [["#3f2a06", "#75480a"], ["#3a2605", "#6b4208"]],
+};
+// The shell is painted once per glaze, theme and size. Light falls from the
+// top: a 2px lit rim, an etched inner ring and a short shadow under the foot.
 const shellCache = new Map();
-let lastDensity = 0;
-function porcelain(col, root, density) {
+const iconCache = new Map();
+function densityBucket(density) {
   const d = Math.ceil(density * 2) / 2;
   if (lastDensity !== d) {
     shellCache.clear();
+    iconCache.clear();
     lastDensity = d;
   }
-  const radius = overview() ? overviewRadius : 82;
-  const key = col + root + rack + radius;
+  return d;
+}
+let lastDensity = 0;
+function porcelain(kind, density, radius, pressed) {
+  const d = densityBucket(density);
+  const compact = overview();
+  const key = kind + rack + radius + pressed;
   let pic = shellCache.get(key);
   if (pic) return pic;
+  const [top, bottom, foot, shadow, hairline, lit, shade, sheen] =
+    (glazes[kind] || glazes.plain)[rack ? 0 : 1];
+  const fade = (ink) => ink.slice(0, 7) + "00";
   pic = document.createElement("canvas");
   pic.width = (radius + 10) * 2 * d;
   pic.height = (radius + 24) * 2 * d;
   const c = pic.getContext("2d");
   c.setTransform(d, 0, 0, d, pic.width / 2, pic.height / 2);
-  c.shadowColor = rack ? "#44371c42" : "#0009";
-  c.shadowBlur = 8 * d;
-  c.shadowOffsetY = 5 * d;
-  hex(0, overview() ? 2 : 3, radius, c);
-  c.fillStyle = rack ? "#ccc6b6" : "#081021";
+  c.shadowColor = shadow;
+  c.shadowBlur = (pressed ? 1 : compact ? 5 : 7) * d;
+  c.shadowOffsetY = (pressed ? 0 : compact ? 2 : 3) * d;
+  hex(0, compact ? 1.5 : 2, radius, c);
+  c.fillStyle = foot;
   c.fill();
   c.shadowColor = "transparent";
-  const g = c.createLinearGradient(-32, -68, 32, 80);
-  g.addColorStop(0, rack ? "#fffefa" : "#2b405d");
-  g.addColorStop(1, rack ? "#eeeade" : "#142239");
+  const face = c.createLinearGradient(0, -radius, 0, radius);
+  face.addColorStop(0, top);
+  face.addColorStop(1, bottom);
   hex(0, 0, radius, c);
-  c.fillStyle = g;
+  c.fillStyle = face;
   c.fill();
-  c.lineWidth = 1.6;
-  c.strokeStyle = rack ? "white" : "#627697";
+  c.lineWidth = 1;
+  c.strokeStyle = hairline;
   c.stroke();
-  hex(0, 0, radius - (overview() ? 4 : 6), c);
-  c.fillStyle = col + (root ? "1f" : "09");
-  c.fill();
-  c.strokeStyle = col + (root ? "b8" : "70");
-  c.lineWidth = 1.25;
+  c.save();
+  c.clip();
+  const glow = c.createRadialGradient(
+    -radius * 0.25, -radius * 0.7, 0, -radius * 0.25, -radius * 0.7, radius * 1.1);
+  glow.addColorStop(0, sheen);
+  glow.addColorStop(1, fade(sheen));
+  c.fillStyle = glow;
+  c.fillRect(-radius, -radius, radius * 2, radius * 2);
+  // The clip keeps the inner half of a 4px stroke, leaving a 2px rim.
+  const rim = c.createLinearGradient(0, -radius, 0, radius);
+  rim.addColorStop(0, lit);
+  rim.addColorStop(0.5, fade(lit));
+  rim.addColorStop(0.5, fade(shade));
+  rim.addColorStop(1, shade);
+  c.strokeStyle = rim;
+  c.lineWidth = 4;
+  c.stroke();
+  c.restore();
+  const inner = radius - (compact ? 4 : 6);
+  c.lineWidth = 1;
+  c.globalAlpha = 0.7;
+  hex(0, 1, inner, c);
+  c.strokeStyle = lit;
+  c.stroke();
+  c.globalAlpha = 1;
+  hex(0, 0, inner, c);
+  c.strokeStyle = shade;
   c.stroke();
   shellCache.set(key, pic);
   return pic;
@@ -473,7 +551,7 @@ function changingText(key, value, draw) {
     !reduced.matches && !snapLayout && (cursor === null || playing);
   let line = textFrames.get(key);
   if (!line || line.value !== value || snapLayout || reduced.matches) {
-    const duration = cursor === null ? 240 : Math.min(240, 760 / speed);
+    const duration = cursor === null ? 170 : Math.min(170, 760 / speed);
     const previous = canMove && line ? line.value : null;
     if (textFrames.size >= 768) textFrames.clear();
     line = { value, previous, since: motion, duration };
@@ -502,116 +580,160 @@ function changingText(key, value, draw) {
   }
   ctx.globalAlpha = alpha;
 }
-// Inset status icons stay legible without colour. Only the running glyph
-// moves, driven by the same clock as the replay (no per-agent timers).
-const badgeColors = new Map([
-  ["运行中", ["#239279", "#0c745f"]], ["完成", ["#3d8fbe", "#246c9d"]],
-  ["失败", ["#dd5475", "#bd3353"]], ["中断", ["#b67735", "#9c4d25"]],
-  ["等待确认", ["#d78722", "#aa5d0b"]],
-  ["静默", ["#778194", "#5b687d"]], ["待同步", ["#aa7843", "#875525"]],
-]);
-function drawStatus(status, t, compact) {
-  const r = compact ? 8.5 : 12, c = ctx;
-  const colors = badgeColors.get(status) || badgeColors.get("静默");
-  c.save();
-  c.translate(0, compact ? -25 : -50);
-  const rim = c.createLinearGradient(0, -r, 0, r);
-  rim.addColorStop(0, rack ? "#233c3828" : "#060e2180");
-  rim.addColorStop(1, rack ? "#ffffffbb" : "#ffffff38");
-  dot(0, 0, r + 1.25, rim);
-  const fill = c.createLinearGradient(0, -r, 0, r);
-  fill.addColorStop(0, colors[0]);
-  fill.addColorStop(1, colors[1]);
-  dot(0, 0, r, fill);
-  c.lineCap = c.lineJoin = "round";
-  c.lineWidth = compact ? 1.8 : 2.4;
-  c.strokeStyle = "#fff";
-  c.beginPath();
-  const move = (x, y) => c.moveTo(x * r, y * r);
-  const line = (x, y) => c.lineTo(x * r, y * r);
+const widthCache = new Map();
+function labelWidth(c, text) {
+  const key = c.font + "|" + text;
+  let w = widthCache.get(key);
+  if (w === undefined) {
+    if (widthCache.size >= 512) widthCache.clear();
+    widthCache.set(key, (w = c.measureText(text).width));
+  }
+  return w;
+}
+// Status ink on a pearl or slate cell. Teal is reserved for an observed
+// return, amber for a request to the user and brick red for a failure.
+function statusTone(status) {
   switch (status) {
-    case "运行中":
-      for (let i = 0; i < 3; i++) {
-        const x = (i - 1) * 0.39;
-        const wave = reduced.matches ? 0 : 0.09 * Math.sin(t * Math.PI / 1050 + i * 2.1);
-        const h = [0.24, 0.45, 0.30][i] + wave;
-        move(x, -h);
-        line(x, h);
-      }
+    case "失败": return rack ? "#a83f2b" : "#ff9f8a";
+    case "等待确认": return rack ? "#8a4c06" : "#ffd68e";
+    case "已回传":
+    case "已返回": return rack ? "#0f6b5c" : "#86dccb";
+    case "已请求": return rack ? "#8a5620" : "#ffcb83";
+    default: return rack ? "#4a5f5e" : "#b7cbdb";
+  }
+}
+// A small mark resting on the text baseline at the caller's origin. Every
+// shape stays legible without colour. Only the running wave moves, on the
+// replay clock and scaled by `energy`. drawCell passes the strength of a
+// passing event, so an idle running cell stays still.
+function drawStatus(status, t, compact, energy = 1, ink = statusTone(status)) {
+  const c = ctx, wait = status === "等待确认";
+  const s = (compact ? 3.6 : 4.6) * (wait ? 1.12 : 1);
+  c.save();
+  c.translate(0, compact ? -3.8 : -4.7);
+  c.lineCap = c.lineJoin = "round";
+  c.lineWidth = wait ? s * 0.3 : compact ? 1.35 : 1.6;
+  c.strokeStyle = c.fillStyle = ink;
+  c.beginPath();
+  const move = (x, y) => c.moveTo(x * s, y * s);
+  const line = (x, y) => c.lineTo(x * s, y * s);
+  switch (status) {
+    case "运行中": {
+      const swell = reduced.matches ? 0 : energy * Math.sin(t * Math.PI / 700);
+      const k = (0.68 + 0.36 * swell) * s;
+      move(-1, 0);
+      c.bezierCurveTo(-0.62 * s, -k, -0.38 * s, -k, 0, 0);
+      c.bezierCurveTo(0.38 * s, k, 0.62 * s, k, s, 0);
       break;
+    }
     case "等待确认":
-      move(0, -0.48); line(0, 0.04);
-      move(0, 0.46); line(0, 0.48);
+      // A raised palm: four fingers, a thumb and a filled heel.
+      for (const [x, tip] of [[-0.6, -0.62], [-0.2, -0.95], [0.2, -0.88], [0.6, -0.55]]) {
+        move(x, tip);
+        line(x, 0.25);
+      }
+      move(-0.62, 0.62); line(-1.02, 0.12);
+      c.stroke();
+      c.beginPath();
+      move(-0.76, 0.1); line(0.76, 0.1); line(0.76, 0.4);
+      c.quadraticCurveTo(0.76 * s, s, 0, s);
+      c.quadraticCurveTo(-0.76 * s, s, -0.76 * s, 0.4 * s);
+      c.closePath();
+      c.fill();
+      c.beginPath();
       break;
     case "完成":
-      move(-0.46, 0); line(-0.11, 0.33); line(0.49, -0.32);
+    case "已回传":
+    case "已返回":
+      move(-0.95, 0.05); line(-0.3, 0.7); line(0.95, -0.7);
+      break;
+    case "已请求":
+      move(-0.95, 0); line(0.95, 0);
+      move(0.3, -0.62); line(0.95, 0); line(0.3, 0.62);
       break;
     case "失败":
-      move(-0.34, -0.34); line(0.34, 0.34);
-      move(-0.34, 0.34); line(0.34, -0.34);
+      move(0, -0.95); line(0, 0.15);
+      c.stroke();
+      dot(0, 0.82 * s, c.lineWidth * 0.62, ink);
+      c.beginPath();
       break;
     case "中断":
-      move(-0.21, -0.32); line(-0.21, 0.32);
-      move(0.21, -0.32); line(0.21, 0.32);
+      move(-0.42, -0.75); line(-0.42, 0.75);
+      move(0.42, -0.75); line(0.42, 0.75);
       break;
     case "待同步":
-      c.lineWidth = compact ? 1.35 : 1.8;
-      c.arc(0, 0, r * 0.58, 0, Math.PI * 2);
-      move(0, -0.32); line(0, 0); line(0.22, 0.13);
+      c.lineWidth = compact ? 1.1 : 1.3;
+      c.arc(0, 0, s * 0.92, 0, Math.PI * 2);
+      move(0, -0.5); line(0, 0); line(0.38, 0.24);
       break;
     default:
-      for (const x of [-0.42, 0, 0.42]) dot(x * r, 0, r * 0.115, "#fff");
+      for (const x of [-0.7, 0, 0.7]) dot(x * s, 0, s * 0.17, ink);
       c.beginPath();
   }
   c.stroke();
   c.restore();
 }
+// Draw the same embedded mark as the inspector. The neutral backing keeps
+// dark monochrome art legible on all three glazes, including night mode.
+function drawRuntime(runtime, x, y, size) {
+  // Rasterize SVG masks, gradients and the white backing once per tool
+  // and pixel size. A missing or unknown tool must never grow the cache.
+  const key = harnessCatalog.has(runtime) ? runtime : "custom";
+  const pixels = Math.ceil(size * densityBucket(cv.width / width));
+  let sizes = iconCache.get(key);
+  if (!sizes) iconCache.set(key, sizes = new Map());
+  let tile = sizes.get(pixels);
+  if (!tile) {
+    const img = appImage(key);
+    if (img && !img.complete) return;
+    tile = document.createElement("canvas");
+    tile.width = tile.height = pixels;
+    const c = tile.getContext("2d");
+    c.setTransform(pixels/size, 0, 0, pixels/size, pixels/2, pixels/2);
+    paintMark(c, img?.naturalWidth ? img : null, key, size);
+    sizes.set(pixels, tile);
+  }
+  ctx.drawImage(tile, x - size/2, y - size/2, size, size);
+}
+function paintMark(c, img, runtime, size) {
+  c.beginPath();
+  c.roundRect(-size/2, -size/2, size, size, size*.29);
+  c.fillStyle = img ? "#fff" : harnessTint(runtime);
+  c.fill();
+  c.strokeStyle = "#11272717";
+  c.lineWidth = 0.7;
+  c.stroke();
+  if (img) {
+    const w = Math.round(size * .77);
+    c.drawImage(img, -w/2, -w/2, w, w);
+  } else {
+    c.fillStyle = "#fff";
+    c.textAlign = "center";
+    c.font = "650 " + size*.46 + "px -apple-system,sans-serif";
+    c.fillText(runtimeMark(runtime) || runtime[0].toUpperCase(), 0, size*.16);
+  }
+}
 function hiddenTool(event) {
   return event?.kind === "工具" && event.text === "工具调用 · 已隐藏详情";
 }
-// A restrained terminal key for invoked tools. Unlike an agent status
-// glyph, it never pulses: a request does not prove a process is running.
-function drawTerminal(col, compact) {
-  const c = ctx;
-  c.save();
-  c.translate(0, compact ? -23 : -48);
-  const w = compact ? 11 : 16, h = compact ? 8 : 11;
-  const fill = c.createLinearGradient(0, -h, 0, h);
-  fill.addColorStop(0, col);
-  fill.addColorStop(1, rack ? "#243340" : "#182139");
-  c.beginPath();
-  c.roundRect(-w, -h, 2*w, 2*h, compact ? 4 : 6);
-  c.fillStyle = fill;
-  c.fill();
-  c.strokeStyle = "#ffffff96";
-  c.lineWidth = 1;
-  c.stroke();
-  c.lineCap = c.lineJoin = "round";
-  c.beginPath();
-  c.moveTo(-w * .48, -h * .39);
-  c.lineTo(-w * .18, 0);
-  c.lineTo(-w * .48, h * .39);
-  c.moveTo(w * .04, h * .39);
-  c.lineTo(w * .46, h * .39);
-  c.lineWidth = compact ? 1.6 : 2;
-  c.strokeStyle = "#fff";
-  c.stroke();
-  c.restore();
-}
 function drawCell(a, t, accent) {
-  const col = a.cli ? harnessTint(a.cli) : [mint, purple, cyan, gold][a.depth % 4];
   const c = ctx,
     x = a.px,
     y = a.py;
-  const main = rack ? "#1e3831" : "#eef6ff",
-    sub = rack ? "#486158" : "#bad0e7";
+  const root = !a.depth && !a.cli;
+  // A request to the user takes the amber glaze on any cell, the root included.
+  const kind = a.status === "等待确认" ? "wait" : root ? "root" : "plain";
+  const [main, sub] = cellInks[kind][rack ? 0 : 1];
+  // A single contrasting outline marks selection across runtimes.
+  const col = rack ? "#147f6f" : "#8fe0d0";
   c.save();
-  const compact = overview(), radius = compact ? overviewRadius : 82;
+  const compact = overview(), radius = cellRadius(a, compact);
+  const pressed = !dragged && drag?.[5] === a.path;
   const density = cv.width / width;
   const align = (v, o) => Math.round((o + v) * density) / density - o;
   c.translate(align(x, ox), align(y, oy));
   if (
-    spotlight.target === a.path ||
+    pressed || spotlight.target === a.path ||
     hover === a.path ||
     focusId === a.path ||
     (selected && [selected.src, selected.dst].includes(a.path))
@@ -624,7 +746,7 @@ function drawCell(a, t, accent) {
     c.stroke();
   }
   const w = radius + 10, h = radius + 24;
-  c.drawImage(porcelain(col, !a.depth, density), -w, -h, w * 2, h * 2);
+  c.drawImage(porcelain(kind, density, radius, pressed), -w, -h, w * 2, h * 2);
   if (accent) {
     c.save();
     c.globalAlpha *= accent.amount;
@@ -648,91 +770,77 @@ function drawCell(a, t, accent) {
     c.restore();
   }
   c.textAlign = "center";
-  function label(str, y, size, weight, ink, max) {
+  function label(str, y, size, weight, ink, max, dx = 0) {
     c.font =
       weight + " " + size + "px -apple-system,BlinkMacSystemFont,sans-serif";
     c.fillStyle = ink;
     const text = shortLabel(c, str, max);
-    if (compact || y === 16 || y === 36 || y === -23) {
+    if (compact || y < 40) {
       changingText(a.path + "|" + y, text, (line, off) =>
-        c.fillText(line, 0, y + off),
+        c.fillText(line, dx, y + off),
       );
-    } else c.fillText(text, 0, y);
+    } else c.fillText(text, dx, y);
   }
-  const work = !a.cli && (a.work || (a.metadataOnly || a.omitted) &&
-    (showTools && a.calls ? "工具 " + a.calls + " 次" : a.metadataOnly ? "仅元数据" : "暂无摘要"));
-  if (a.cli) drawTerminal(col, compact);
-  else changingText(a.path + "|badge", a.status, status => drawStatus(status, t, compact));
-  const statusInk = a.status === "失败" ? (rack ? "#b33b54" : "#ff95ac")
-    : a.status === "等待确认" ? (rack ? "#98540b" : "#ffd68e")
-    : a.cli && a.status === "已返回" ? (rack ? "#146e5d" : "#89deca")
-    : a.cli && a.status === "已请求" ? (rack ? "#935b22" : "#ffcb83") : sub;
+  const branch = !!(a.children.length || a.hidden);
+  const tool = !compact && showTools && !a.cli && a.tool;
+  const extra = branch || tool;
+  const symbol = compact ? (root ? 22 : 17) : root ? 36 : 26;
+  drawRuntime(a.runtime, 0, compact ? (root ? -21 : -16) : root ? -37 : extra ? -29 : -24, symbol);
+  // A finished agent reads as returned only when the hand-back was observed.
+  const shown = cellState(a);
+  const tone = (status) =>
+    kind === "plain" ? statusTone(status)
+      : kind === "root" && status === "失败" ? "#ffe1d8" : sub;
+  // The running wave swells with an event passing through this cell.
+  const energy = accent && a.status === "运行中" ? Math.min(1, accent.amount * 2) : 0;
+  // The mark and its text are centred as one group and fade separately.
+  function stateLine(str, y, size, weight, max) {
+    const mark = compact ? 11 : 14, gap = compact ? 3 : 4;
+    c.font =
+      weight + " " + size + "px -apple-system,BlinkMacSystemFont,sans-serif";
+    const half = labelWidth(c, shortLabel(c, str, max)) / 2;
+    changingText(a.path + "|badge", shown, (status, off) => {
+      c.save();
+      c.translate(-half - gap / 2, y + off);
+      drawStatus(status, t, compact, energy, tone(status));
+      c.restore();
+    });
+    label(str, y, size, weight, tone(shown), max, mark / 2);
+  }
   if (compact) {
-    const state = a.status + (a.hidden ? " +" + a.hidden : "");
-    if (work) {
-      label(name(a.path), -2, 12.5, 650, main, 73);
-      label(work, 12, 10.5, 500, sub, 72);
-      label(state, 26, 10, 600, statusInk, 54);
-    } else {
-      label(name(a.path), 2, a.cli ? 11 : 13, 650, main, 74);
-      label(state, 19, 11, 550, statusInk, 69);
-    }
+    const more = a.hidden ? " +" + a.hidden : "";
+    label(name(a.path), 6, root ? 13 : 11.5, 650, main, root ? 76 : 56);
+    stateLine(shown + more, 20, root ? 11 : 10, 550, root ? 62 : 42);
     c.restore();
-    hits.push({ x, y, w: 86, h: radius * 2, path: a.path, hex: true });
+    hits.push({ x, y, w: Math.round(Math.sqrt(3)*radius), h: radius * 2, path: a.path, hex: true });
     return;
   }
-  label(
-    roleOf(a),
-    -23,
-    11,
-    600,
-    rack ? a.cli ? col : ["#146e5d", "#765298", "#276f94", "#996124"][a.depth % 4] : sub,
-    94,
-  );
-  label(name(a.path), -3, a.cli ? 14 : 16, 700, main, 121);
-  const pct = a.usage?.limit
-    ? " · 上下文 " +
-      Math.min(100, Math.round((a.usage.context / a.usage.limit) * 100)) +
-      "%"
-    : "";
-  label(
-    a.status + pct,
-    16,
-    pct ? 12 : 13,
-    600,
-    statusInk,
-    116,
-  );
-  const tool = showTools && !a.cli && a.tool;
-  const info = a.cli
-    ? a.invoker ? "来自 " + (a.invoker==="Claude Code"?"Claude":a.invoker) : "CLI 调用"
-    : work ? work
-    : tool ? hiddenTool(tool) ? "工具调用 " + a.calls + " 次" : tool.text
-    : a.model || (a.runtime ? source(a) : "");
-  label(info, 36, 12, 500, sub, 99);
-  if (a.children.length || a.hidden) {
-    dot(0, 58, 11.5, rack ? "#fffefa" : "#101d31");
-    c.strokeStyle = col + "80";
+  const lineY = root ? 20 : extra ? 16 : 26;
+  label(name(a.path), lineY - 20, root ? 17 : 14, 670, main, root ? 121 : 90);
+  stateLine(shown, lineY, root ? 13 : 12, 600, root ? 112 : 78);
+  if (tool) label(hiddenTool(tool) ? "工具调用 " + a.calls + " 次" : tool.text, 36, 11, 500, sub, root ? 99 : 68);
+  const foldY = root ? 59 : tool ? 55 : 39;
+  if (branch) {
+    dot(0, foldY, 11.5, rack ? "#ffffff" : "#101d31");
+    c.strokeStyle = rack ? "#1c2f3340" : "#ffffff47";
     c.lineWidth = 1;
     c.stroke();
     label(
       a.hidden ? "+" + a.hidden : "−",
-      a.hidden ? 61 : 63,
+      foldY + (a.hidden ? 3 : 5),
       a.hidden ? 10 : 17,
       600,
-      rack ? col : "#fff",
+      rack ? "#1f4a45" : "#fff",
       22,
     );
   }
   c.restore();
-  hits.push({ x, y, w: 142, h: 164, path: a.path, hex: true });
-  if (tool) hits.push({ x, y: y + 32, w: 102, h: 18, e: tool });
-  if (a.children.length || a.hidden)
-    hits.push({ x, y: y + 58, w: 27, h: 27, path: a.path, fold: true });
+  hits.push({ x, y, w: Math.round(Math.sqrt(3)*radius), h: radius * 2, path: a.path, hex: true });
+  if (tool) hits.push({ x, y: y + 32, w: root ? 102 : 82, h: 18, e: tool });
+  if (branch)
+    hits.push({ x, y: y + foldY, w: 42, h: 32, path: a.path, fold: true });
 }
-let visibleRunning = false;
 function paint(t) {
-  visibleRunning = false;
   const c = ctx,
     d = cv.width / width;
   const sy = cv.height / (height + canvasTop);
@@ -832,7 +940,6 @@ function paint(t) {
       oy + a.py < -125 - canvasTop || oy + a.py > height + 125
     )
       continue;
-    if (a.status === "运行中") visibleRunning = true;
     c.globalAlpha = spotlight.opacity(a.path) * (review.dim(a) ? 0.42 : 1);
     drawCell(a, t, accents.get(a));
     c.globalAlpha = 1;

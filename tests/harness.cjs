@@ -10,6 +10,32 @@ const probe=`
     get focus(){return focusId},
     open(path){tips.show(path)},
     step(n){seek(n)},
+    mark(k){return appImages[k]},
+    get marksReady(){return ["codex","claude","antigravity"].every(k=>{const i=this.mark(k);return i instanceof HTMLImageElement&&i.complete&&i.naturalWidth>0})},
+    get tipMark(){
+      const i=document.querySelector("#tipIcon img");
+      return i&&i.complete&&i.naturalWidth>0&&["codex","claude","antigravity"].find(k=>this.mark(k).src===i.src)||null;
+    },
+    // Resolve each cached bitmap back to the SVG painted on it, then check
+    // the bitmap's actual position on the visible canvas in CSS pixels.
+    drawn(){
+      const icons=new Map(), proto=CanvasRenderingContext2D.prototype;
+      const marks=[],real=proto.drawImage,k=cv.width/width;
+      iconCache.clear();
+      proto.drawImage=function(img,...a){
+        const brand=["codex","claude","antigravity"].find(n=>demoBoard.mark(n)===img);
+        if(brand) icons.set(this.canvas,brand);
+        const key=icons.get(img);
+        if(this===ctx&&key){
+          const [x,y,w,h]=a.length>=8?a.slice(4):a.length>=4?a:[a[0],a[1],img.width,img.height];
+          const t=ctx.getTransform(),cx=x+w/2,cy=y+h/2;
+          marks.push([key,(t.a*cx+t.c*cy+t.e)/k,(t.b*cx+t.d*cy+t.f)/k]);
+        }
+        return real.apply(this,arguments);
+      };
+      try{paint(motion)}finally{proto.drawImage=real}
+      return {marks,cells:[...agents.values()].map(n=>[n.path,n.px+ox,n.py+oy,cellRadius(n,false)])};
+    },
   };
 `;
 (async()=>{
@@ -24,6 +50,18 @@ const probe=`
     await p.waitForFunction(()=>window.demoBoard?.nodes.length===5);
     assert.equal(await p.locator("#runtime option").count(),21);
     await p.waitForTimeout(640);
+    if(width===1280){
+      // The canvas itself draws each runtime's mark inside that node's cell once the images are loaded.
+      await p.waitForFunction(()=>demoBoard.marksReady);
+      const {marks,cells}=await p.evaluate(()=>demoBoard.drawn());
+      // Half the closest centre-to-centre distance: a mark inside it belongs to exactly one cell.
+      for(const [path,mark] of [["/root","codex"],["/root/claude","claude"],["/root/claude/antigravity","antigravity"],["/root/claude/codex","codex"]]){
+        const cell=cells.find(c=>c[0]===path);
+        assert.ok(cell,path+" 不在画布节点中");
+        const hits=marks.filter(m=>Math.hypot(m[1]-cell[1],m[2]-cell[2])<cell[3]*.85).map(m=>m[0]);
+        assert.deepEqual([...new Set(hits)],[mark],path+" 画布图标应为 "+mark);
+      }
+    }
     const snap=async name=>{
       if(process.env.RELAYCOMB_TEST_OUTPUT)await p.screenshot({path:join(process.env.RELAYCOMB_TEST_OUTPUT,name+width+".png"),scale:"css"});
     };
@@ -43,6 +81,8 @@ const probe=`
     await p.click("#usageClose");
     await p.evaluate(()=>demoBoard.open("/root/claude"));
     await p.waitForSelector("#tipCaller");
+    await p.waitForSelector("#tipIcon img");
+    await p.waitForFunction(()=>demoBoard.tipMark==="claude");
     assert.match(await p.locator("#tipMeta").textContent(),/已关联/);
     await p.waitForTimeout(270);
     await snap("link");

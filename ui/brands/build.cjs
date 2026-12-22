@@ -9,12 +9,16 @@ function uri(file, format) {
 // Each <img> gives the SVG a separate document, so repeated gradient IDs
 // are scoped to one icon. The visible runtime name supplies the label.
 function icon(name) {
-  const src = uri(name + "-color.svg", "svg+xml");
+  const src = uri(name + ".svg", "svg+xml");
   return '<img src="' + src + '" alt="" aria-hidden="true">';
 }
 
-module.exports = {
-  codex: icon("codex"),
-  claude: icon("claude"),
-  relaycomb: uri("relaycomb.png", "png"),
-};
+// Vendored Lobe Icons. This list is deliberately independent of remote input.
+const brands = {};
+for (const key of ["codex", "claude", "antigravity", "gemini", "kimi", "qwen", "amp", "openclaw"])
+  brands[key] = icon(key + "-color");
+for (const key of ["cursor", "opencode", "pi", "cline", "goose", "windsurf"])
+  brands[key] = icon(key);
+brands.copilot = icon("githubcopilot");
+brands.hermes = icon("hermesagent");
+module.exports = { brands, relaycomb: uri("relaycomb.png", "png") };

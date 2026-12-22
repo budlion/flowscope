@@ -5,11 +5,11 @@ const flow = fs.readFileSync('ui/flow.js','utf8');
 const {gutterRoute, point} = new Function(
   flow.slice(flow.indexOf('function bezierPoint('), flow.indexOf('\n}',flow.indexOf('function bezierPoint(')) + 2)
   + canvas.slice(canvas.indexOf('function hiveSeam('),canvas.indexOf('function dot('))
-  + ';return {gutterRoute, point}'
+  + ';const overviewRadius = 50; return {gutterRoute, point}'
 )();
 for (const compact of [false,true]) {
   const pitch = 188 * (compact ? .6 : 1);
-  const node = (q,r) => ({hiveQ:q,hiveR:r,px:pitch*(q+r/2),py:pitch*Math.sqrt(3)*r/2});
+  const node = (q,r) => ({hiveQ:q,hiveR:r,depth:q||r?1:0,px:pitch*(q+r/2),py:pitch*Math.sqrt(3)*r/2});
   const start = node(0,0);
   const cells=[];
   for(let q=-7;q<=7;q++) for(let r=-7;r<=7;r++) {

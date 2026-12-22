@@ -11,5 +11,9 @@ RelayComb adapts their colours, labels, tool cards and edge geometry and adds
 a local Codex collector, a new layout, timeline, project filters, a native Mac
 inspector and an MCP bridge. See the project repository for full provenance.
 
+Execution tool logos are from Lobe Icons (https://github.com/lobehub/lobe-icons).
+Additional SVGs use @lobehub/icons-static-svg 1.107.0. The LobeHub MIT notice
+is included in ui/brands/LICENSE and in the generated HTML.
+
 Third-party names and logos belong to their respective owners. No affiliation
 with or endorsement by the upstream authors or OpenAI is implied.

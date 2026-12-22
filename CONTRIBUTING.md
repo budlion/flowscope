@@ -74,6 +74,16 @@ For role assignments, acceptance checks and handoffs, see the [agent workflow](d
 
 Run `node tests/graph.cjs` for the 101-node graph. With a Chromium browser and motion enabled, run `python3 tests/motion.py /path/to/chrome` to compare rendered pixels in simulated live, paused and replay states.
 
+For fixed-size cells, return navigation, caption placement and real draw timings, run the following with Playwright installed and `CHROME` set to a Chromium executable. Both demos use synthetic events. Compare timing samples on the same device, viewport and pixel density. Frame callbacks and paint timings do not measure the physical display.
+
+```sh
+python3 -B ui/demo.py --porcelain /tmp/RelayComb-Porcelain.html
+node tests/porcelain.cjs "$CHROME" /tmp/RelayComb-Porcelain.html
+python3 -B ui/demo.py --tools /tmp/RelayComb-Tools.html
+node tests/harness.cjs "$CHROME" /tmp/RelayComb-Tools.html
+CHROME="$CHROME" node tests/fluidity.cjs Demo.html 19
+```
+
 ### Verify the Mac distribution
 
 Publish one notarized Mac DMG and a signed Sparkle feed per stable release. Use a clean checkout. Local builds stay offline by default. To compile the update menu in a development build, run the first three commands without setting a signing identity.

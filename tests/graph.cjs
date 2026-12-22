@@ -5,6 +5,37 @@ const { projectGraph, arrivals, indexEvents, cliRole, countNodes, harnessName, r
     ";return {projectGraph,arrivals,indexEvents,cliRole,countNodes,harnessName,runtimeMark,conversationText}",
 )();
 const nodes = [{ path: "/root" }];
+{
+  const parent = "/root", child = "/root/worker", peer = "/root/peer";
+  const event = (src, dst, kind) => ({src, dst, kind});
+  const steps = [
+    event(parent,child,"派工"), event(child,"","完成"), event(child,peer,"回传"),
+    event(child,parent,"回传"), event(child,parent,"消息"), event(parent,child,"派工"),
+    event(child,"","等待确认"), event(child,parent,"调用失败"), event(child,parent,"调用中断"),
+    event(child,"","已确认"), event(child,parent,"返回"),
+  ];
+  const index = indexEvents(steps);
+  const paths = [parent,child,peer].map(path=>({path}));
+  const snap = (end, fold=false) => projectGraph(paths, steps, false,
+    fold ? new Set([parent]) : new Set(), index, end).visible;
+  const actual = steps.map((_,i)=>snap(i+1).get(child).replyIndex);
+  assert.deepEqual(actual,[-1,-1,-1,3,3,-1,-1,-1,-1,-1,10],
+    "only upward replies in the current assignment and replay prefix");
+  const hidden = end => snap(end,true).get(parent).concealed.find(a=>a.path===child);
+  assert.equal(hidden(7).status,"等待确认");
+  assert.equal(hidden(10).status,"运行中");
+  assert.equal(hidden(11).replyIndex,10);
+  const tools = projectGraph([
+    {path:parent,runtime:"codex"},
+    {path:child,role:"cli-linked:claude"},
+    {path:child+"/review"},
+    {path:child+"/image",role:"cli:antigravity"},
+    {path:child+"/opaque",runtime:"unknown"},
+  ], [], true, new Set()).visible;
+  assert.equal(tools.get(child+"/review").runtime,"claude");
+  assert.equal(tools.get(child+"/image").runtime,"antigravity");
+  assert.equal(tools.get(child+"/opaque").runtime,"unknown");
+}
 for (let i = 0; i < 10; i++) {
   const path = "/root/branch" + i;
   nodes.push({ path });

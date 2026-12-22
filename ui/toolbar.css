@@ -4,7 +4,7 @@
   --gleam:#ffffff36; --shade:#02071045;
   --edge: #ffffff28;
   --ink: #edf6fc;
-  --wash: #132036f2;
+  --wash: #101720ef;
   --hover: #accee026;
   z-index:6; gap:12px; height:64px; padding:8px 16px;
   color:var(--ink); border:0; box-shadow:none;
@@ -35,7 +35,7 @@
 .rack #toolbar {
   --glass:linear-gradient(158deg,#ffffff9e,#f1faf52b 56%,#ffffff70);
   --gleam:#ffffffed; --shade:#294b461a;
-  --edge:#fffffffa; --ink:#1b2929; --wash:#fbfaf7f5; --hover:#46665c14;
+  --edge:#fffffffa; --ink:#192d31; --wash:#f7f8f6f5; --hover:#46665c14;
 }
 #toolbar #task {
   display:flex; flex:1 1 250px; min-width:0; max-width:430px;
@@ -45,7 +45,7 @@
 }
 #toolbar #task > * { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:none }
 #toolbar #projectName { font-size:16px; line-height:21px; font-weight:650; letter-spacing:-.2px }
-#barSource { font-size:12px; line-height:16px; font-weight:450; opacity:.62; letter-spacing:.08px }
+#barSource { font-size:12px; line-height:16px; font-weight:450; opacity:.76; letter-spacing:.08px }
 #toolbar #navBack, #barActions, #barMenu {
   background:var(--glass); border:1px solid var(--edge);
   box-shadow:0 0 0 .5px var(--shade),0 3px 14px var(--shade),
@@ -104,7 +104,7 @@ main:not(.overview) #title :is(.taskTitle,.mono,#signals) { margin:0; min-width:
 main:not(.overview) #title .taskTitle { flex:none; gap:0 }
 main:not(.overview) #title #sourceIcon img { margin:0; width:23px; height:23px }
 @media (max-width:700px) {
-  main:not(.overview) #title .mono { display:none }
+
   main:not(.overview) #title { top:64px; gap:6px }
   main.nativeToolbar:not(.overview) #title { top:62px }
 }
@@ -114,7 +114,96 @@ main:not(.overview) #title #sourceIcon img { margin:0; width:23px; height:23px }
   box-shadow:inset 0 1px 1px var(--gleam),0 2px 8px var(--shade)
 }
 #barMenu { background:color-mix(in srgb,var(--wash) 82%,transparent) }
+/* Keep one stable target for each queue, even as batches arrive. The web
+   toolbar shares its row with them. Native hosts own the row above the board. */
+#dispatch {
+  position:absolute; top:12px; left:50%; transform:translateX(-50%);
+  z-index:6; display:flex; align-items:center; padding:4px; border-radius:28px;
+  width:max-content; max-width:100%; background:var(--frost-glint),var(--frost-reading);
+  box-shadow:0 0 0 .6px var(--frost-line),0 4px 14px var(--frost-shadow),inset 0 1px var(--frost-shine);
+  -webkit-backdrop-filter:blur(18px) saturate(145%); backdrop-filter:blur(18px) saturate(145%);
+}
+#dispatch::before { content:""; order:1; height:16px; width:1px; background:var(--line) }
+#dispatch button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap;
+  min-height:32px; padding:0 12px; font-size:13px; font-weight:550; border:0;
+  border-radius:22px; color:#ffd18a; background:none;
+}
+#dispatch #returned { order:2; color:#74e4cd }
+.rack #dispatch #awaiting { color:#904900 }
+.rack #dispatch #returned { color:#006d60 }
+#dispatch button b { font-weight:660; font-size:15px; font-variant-numeric:tabular-nums }
+#dispatch button:disabled, .rack #dispatch button:disabled { color:var(--fade); cursor:default }
+#dispatch button:not(:disabled):is(:active,:hover,:focus-visible) { background:#819ca326 }
+#dispatch button:active { transform:none }
+main:is(.station,.tracing) #dispatch {display:none}
+main:is(.nativeToolbar,.mac-host) #dispatch { z-index:2 }
+main.nativeToolbar #dispatch {top:66px}
+main.mac-host #dispatch {top:12px}
+main:is(.nativeToolbar,.mac-host):not(.overview) #title {max-width:calc(50% - 156px)}
+main.mac-host:not(.overview) #title {top:12px}
+main.nativeToolbar:not(.overview) #title {top:66px}
+
+#toolbar #modes { position:static; transform:none; flex:none }
+#toolbar #status { white-space:nowrap }
+@media (min-width:961px) {
+  #toolbar #task { max-width:calc(50% - 206px) }
+}
+
+@media (max-width:960px) {
+  main:not(.mac-host) #dispatch { top:66px;z-index:2 }
+  main:not(.mac-host):not(.overview) #title { top:66px; max-width:calc(50% - 128px); padding:0 }
+}
+@media (pointer:coarse) {
+  #dispatch {padding:1px}
+  #dispatch button {min-height:44px}
+  main:not(.mac-host,.nativeToolbar) #dispatch { top:9px }
+  main:not(.overview):not(.mac-host) #usageNotice {top:118px}
+}
+@media (pointer:coarse) and (max-width:960px) {
+  main:not(.mac-host,.nativeToolbar) #dispatch {top:63px}
+}
+@media (max-width:460px) {
+  main #dispatch {left:auto;right:14px;transform:none}
+  main.overview #dispatch {left:50%;right:auto;transform:translateX(-50%)}
+  #dispatch button {padding:0 8px;font-size:12px;gap:4px}
+  main.nativeToolbar:not(.overview) #title {max-width:64px}
+}
+@media (max-height:530px) {
+  main:not(.mac-host,.nativeToolbar) #dispatch {top:54px}
+  main:not(.mac-host) #dispatch button {min-height:30px}
+}
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more), (forced-colors:active) {
+  #dispatch { background:var(--frost-solid); -webkit-backdrop-filter:none; backdrop-filter:none }
+}
 @media (prefers-reduced-transparency:reduce) {
   #toolbar #navBack, #barActions, #barMenu, #toolbar #modes { background:#182839; -webkit-backdrop-filter:none; backdrop-filter:none }
   .rack #toolbar #navBack, .rack #barActions, .rack #barMenu, .rack #toolbar #modes { background:#fff }
+}
+
+/* Keep the full status breakdown available without a second row of counters. */
+#title { z-index:3 }
+#title #stateToggle {
+  display:inline-flex; align-items:center; gap:5px; min-height:36px; padding:5px 8px;
+  pointer-events:auto; border:1px solid var(--frost-edge); border-radius:18px;
+  background:var(--frost-reading); box-shadow:0 2px 8px var(--frost-line);
+}
+#stateToggle svg { width:14px; height:14px; color:var(--fade) }
+#stateToggle[aria-expanded=true] svg { transform:rotate(180deg) }
+#statePanel {
+  pointer-events:auto; position:absolute; top:calc(100% + 6px); left:0;
+  width:min(350px,calc(100vw - 52px)); border-radius:18px; padding:16px;
+  max-height:calc(100vh - 160px); overflow:auto;
+}
+#title #statePanel :is(.mono,#signals,#stats,#legend) {
+  display:flex; position:static; margin:10px 0 0; flex-wrap:wrap; gap:10px;
+  color:var(--fade); font-size:12px
+}
+#title #statePanel .mono {margin:0}
+#statePanel #stats b {color:inherit}
+#statePanel #signals {gap:4px}
+#statePanel #signals button {padding:6px 8px; background:var(--frost-line)}
+#statePanel #signals button::before {background:var(--c); box-shadow:none}
+@media (pointer:coarse) {
+  #title #stateToggle, #statePanel #signals button {min-height:44px}
 }

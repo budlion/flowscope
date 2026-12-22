@@ -35,21 +35,21 @@ const traceSample = (ms, count, event = sample) => {
   check(!disks && strokes.every(([,w]) => w<=3), "line-only transmission")
   return {strokes, accents}
 }
-const middle = traceSample(610,1).strokes
+const middle = traceSample(265,1).strokes
 check(middle.length===1 && middle[0][0]<1,"one soft link")
-check(traceSample(610,96).strokes.length===1,"burst coalesced")
-check(traceSample(145,1).strokes[0][0]<middle[0][0],"fade in")
-check(traceSample(1090,1).strokes[0][0]<middle[0][0],"fade out")
-check(traceSample(1090,1).accents.has(graph.representative.get(sample.dst)),"recipient tint")
-const localSignal=traceSample(640,1,{src:sample.src,kind:"工具"})
+check(traceSample(265,96).strokes.length===1,"burst coalesced")
+check(traceSample(70,1).strokes[0][0]<middle[0][0],"fade in")
+check(traceSample(466,1).strokes[0][0]<middle[0][0],"fade out")
+check(traceSample(466,1).accents.has(graph.representative.get(sample.dst)),"recipient tint")
+const localSignal=traceSample(270,1,{src:sample.src,kind:"工具"})
 check(!localSignal.strokes.length && localSignal.accents.size===1,"stationary local activity")
-check(traceSample(1301,1).accents.size===0 && packets.length===0,"retired activity")
+check(traceSample(561,1).accents.size===0 && packets.length===0,"retired activity")
 const old=events
 localRead=async()=>({ok:true,json:async()=>({rows,nodes,events:[...old,sample],rev:2})})
 await poll()
 check(packets.length===1,"arrival")
 check(preserved.isConnected&&preserved.open,"preserve expanded content")
-let frame1=pixels();motion+=520
+let frame1=pixels();motion+=260
 check(pixels()!==frame1,"live movement")
 $('live').click()
 let frozen=pixels()
@@ -115,7 +115,8 @@ const fixedScale=()=>{
 }
 const fixed=()=>{
  fixedScale()
- check(hits.some(h=>h.hex&&h.w===142&&h.h===164),"default cell size")
+ const cells=hits.filter(h=>h.hex)
+ check(cells.length && cells.every(h=>h.path==="/root" ? h.w===142&&h.h===164 : h.w===104&&h.h===120),"fixed size by role")
 }
 fixed()
 check(!$("zoom")&&!$("plus")&&!$("minus"),"no zoom controls")
@@ -143,7 +144,7 @@ seek(null);fixed()
 // Detailed status labels crossfade on the single-task canvas.
 const changing=agents.get("/root");
 const saved=changing.status;
-const labelKey=changing.path+"|16"
+const labelKey=changing.path+"|20"
 check(textFrames.get(labelKey)?.value.startsWith(saved),"state text")
 changing.status="失败"
 paint(motion)
@@ -153,7 +154,7 @@ let draws=[]
 const fill=ctx.fillText.bind(ctx)
 ctx.fillText=(s,x,y)=>{if(String(s).startsWith("失败"))draws.push([ctx.globalAlpha,y]);fill(s,x,y)}
 motion+=135;paint(motion)
-check(draws.some(([alpha,y])=>alpha>0&&alpha<1&&y>16),"incoming text fade")
+check(draws.some(([alpha,y])=>alpha>0&&alpha<1&&y>20),"incoming text fade")
 motion+=150;paint(motion);ctx.fillText=fill
 check(textFrames.get(labelKey)?.previous===null,"text settled")
 changing.status=saved
@@ -207,7 +208,8 @@ fixedScale()
 const compact=hits.filter(h=>h.hex)
 check(compact.length>0&&compact.every(h=>h.w>0&&h.h>0&&h.w<taskCell.w&&h.h<taskCell.h),"compact overview cells")
 const assigned=compact.map(h=>agents.get(h.path)).find(a=>a.assignment)
-check(assigned && textFrames.get(assigned.path+"|12")?.value,"compact work line")
+check(compact.some(h=>h.h===100)&&compact.some(h=>h.h===76)&&compact.every(h=>h.h===(agents.get(h.path).depth?76:100)),"fixed overview hierarchy")
+check(assigned && textFrames.get(assigned.path+"|20")?.value,"compact state line")
 tips.show(assigned.path)
 check($("tipAssignment").textContent.includes(assigned.assignment),"node assignment in popover")
 tips.close()

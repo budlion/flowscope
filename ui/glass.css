@@ -1,59 +1,58 @@
-/* The canvas supplies the tint. Reading surfaces get a denser backing. */
+/* The canvas supplies the tint. Reading surfaces get a denser backing.
+   One light from the upper left: a bright top edge and a short shadow below.
+   The dark set keeps its edges low so surfaces do not glow. */
 body {
-  --frost-reading:#132238bd;
-  --frost-control:#18294294;
-  --frost-solid:#162639;
-  --frost-glint:linear-gradient(148deg,#cae3ff24,transparent 45%,#abcfff0a 78%,#dce9ff15);
-  --frost-edge:#d8edff36;
-  --frost-shine:#eef8ff33;
-  --frost-shadow:#01081745;
-  --frost-line:#02091338;
+  --frost-reading:#18222edb;
+  --frost-control:#1b2633b3;
+  --frost-solid:#18222e;
+  --frost-glint:linear-gradient(148deg,#dcebff1c,transparent 44%,transparent 78%,#cfe0ff0d);
+  --frost-edge:#e2efff21;
+  --frost-shine:#f0f7ff24;
+  --frost-shadow:#02070d57;
+  --frost-line:#01060c38;
 }
 body.rack {
-  --frost-reading:#fbfefbad;
-  --frost-control:#faffff63;
-  --frost-solid:#fafbf9;
-  --frost-glint:linear-gradient(148deg,#ffffff88,transparent 45%,#ffffff08 78%,#ffffff40);
-  --frost-edge:#ffffffcc;
-  --frost-shine:#ffffffef;
-  --frost-shadow:#183a3817;
-  --frost-line:#1e403919;
+  --frost-reading:#fcfdfbd4;
+  --frost-control:#fcfdfb99;
+  --frost-solid:#fbfcfa;
+  --frost-glint:linear-gradient(148deg,#ffffff99,transparent 44%,#ffffff0a 78%,#ffffff47);
+  --frost-edge:#ffffffd9;
+  --frost-shine:#fffffff0;
+  --frost-shadow:#1a333017;
+  --frost-line:#1c383317;
 }
-:root body :is(#recap,#chooser,#dock,#agentTip,#activityTip,#barMenu,dialog.settings) {
+/* The footer reads as a panel: denser backing and the longer, softer lift. */
+:root body :is(#recap,#chooser,#dock,#agentTip,#activityTip,#statePanel,#barMenu,dialog.settings,footer) {
   --pane:var(--frost-reading);
   --depth:0 14px 34px var(--frost-shadow),0 3px 8px var(--frost-shadow);
 }
-:root body :is(#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
+:root body :is(#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,.actions),
 body #clusterTabs button:not(.chosen) {
   --pane:var(--frost-control);
   --depth:0 4px 15px var(--frost-shadow);
 }
-:root body :is(#recap,#chooser,#dock,#agentTip,#activityTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
+/* Toolbar controls take the same frost. toolbar.css keeps their geometry. */
+:root body #toolbar {
+  --glass:var(--frost-glint),var(--frost-control);
+  --edge:var(--frost-edge); --gleam:var(--frost-shine); --shade:var(--frost-line);
+  --wash:var(--frost-solid);
+}
+:root body :is(#recap,#chooser,#dock,#agentTip,#activityTip,#statePanel,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
 body #clusterTabs button:not(.chosen) {
   border-color:var(--frost-edge);
   background:var(--frost-glint),var(--pane);
-  -webkit-backdrop-filter:blur(22px) saturate(165%);
-  backdrop-filter:blur(22px) saturate(165%);
+  -webkit-backdrop-filter:blur(20px) saturate(150%);
+  backdrop-filter:blur(20px) saturate(150%);
   box-shadow:inset 0 1px 1px var(--frost-shine),inset 0 -1px 2px var(--frost-line),
     0 0 0 .5px var(--frost-line),var(--depth);
-}
-main.largeHive :is(#title,#legend) {
-  width:fit-content; padding:5px 10px; border-radius:18px;
-  background:var(--frost-glint),var(--frost-reading);
-  -webkit-backdrop-filter:blur(16px) saturate(145%);
-  backdrop-filter:blur(16px) saturate(145%);
-  box-shadow:inset 0 0 0 1px var(--frost-edge),0 1px 5px var(--frost-line);
-}
-@media (max-width:1360px) {
-  main.largeHive #title .mono { display:none }
 }
 :root body :is(#recap,dialog.settings)::backdrop { background:#071d281a; -webkit-backdrop-filter:none; backdrop-filter:none }
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
   body, body.rack { --frost-control:var(--frost-solid); --frost-reading:var(--frost-solid) }
   body #toolbar :is(#navBack,#barActions,#modes) { background:var(--frost-solid) }
 }
-@media (prefers-reduced-transparency:reduce), (forced-colors:active) {
-  :root body :is(#recap,#chooser,#dock,#agentTip,#activityTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more), (forced-colors:active) {
+  :root body :is(#recap,#chooser,#dock,#agentTip,#activityTip,#statePanel,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
   body #clusterTabs button:not(.chosen), body #toolbar :is(#navBack,#barActions,#modes) {
     background:var(--frost-solid);
     -webkit-backdrop-filter:none;

@@ -18,19 +18,31 @@ function tipSummary(e) {
 function installActivityTip() {
   const el = $("activityTip"), bodyText = $("activityText");
   let current, pending, idleTimer, wakeTimer, transition, blurred = false;
+  // Mirror of the last styles written, so a steady frame writes nothing.
+  let drawn = {}, stale = false;
+  // Geometry is measured once per caption. A size change of the workspace,
+  // footer or current-time chip marks it stale for a single re-measure.
+  const watcher = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+    if (!current) return;
+    stale = true;
+    invalidate();
+  }) : null;
+  if (watcher) for (const node of [board, ...board.querySelectorAll("footer,#now,#dispatch,#dock,#spotTray")]) watcher.observe(node);
   function clear() {
     if (!current && !pending) return;
     clearTimeout(idleTimer);
     clearTimeout(wakeTimer);
     current = pending = wakeTimer = null;
+    stale = false;
+    drawn = {};
     transition?.cancel();
     transition = null;
     el.hidden = true;
-    for (const id of ["activityName","activityKind","activityTime","activityPeer","activityText"]) $(id).textContent = "";
+    for (const id of ["activityIcon","activityName","activityKind","activityTime","activityPeer","activityText"]) $(id).textContent = "";
   }
   function blocked() {
     return blurred || document.hidden || drag || scrubbing || pendingSeek !== null ||
-      review.station || !$("agentTip").hidden || !$("chooser").hidden || !$("barMenu").hidden ||
+      review.station || !$("agentTip").hidden || !$("chooser").hidden || !$("barMenu").hidden || !$("statePanel").hidden ||
       (!$("dock").hidden && small()) || scope.querySelector("dialog[open]");
   }
   function offer(batch, since) {
@@ -50,7 +62,7 @@ function installActivityTip() {
     clearTimeout(idleTimer);
     current.leaving = true;
     transition = el.animate([{opacity:1,translate:"0 0"}, {opacity:0,translate:current.offset}],
-      {duration:145, easing:"ease-in"});
+      {duration:150, easing:"ease-in"});
     const exit = transition;
     exit.onfinish = exit.oncancel = () => {
       if (transition !== exit) return;
@@ -63,15 +75,28 @@ function installActivityTip() {
   function measure() {
     const rect = board.getBoundingClientRect();
     const obstacles = board.querySelectorAll(
-      "#toolbar,#title,#dock,footer,.actions,#now,#clusterTabs,#spotTray,#watchNotice,.joinBanner.show");
+      "#toolbar,#dispatch,#title,#dock,footer,.actions,#now,#clusterTabs,#spotTray,#watchNotice,#usageNotice,.joinBanner.show");
     const avoid = [];
+    // lo..hi is the free workspace width, foot the line the docked slot sits on.
+    let lo = 12, hi = width - 12, foot = height;
     for (const node of obstacles) {
       const box = node.getBoundingClientRect();
-      if (box.width && box.height && getComputedStyle(node).visibility !== "hidden")
-        avoid.push({left:box.left-rect.left, top:box.top-rect.top,
-          right:box.right-rect.left, bottom:box.bottom-rect.top});
+      if (!box.width || !box.height || getComputedStyle(node).visibility === "hidden") continue;
+      const r = {left:box.left-rect.left, top:box.top-rect.top,
+        right:box.right-rect.left, bottom:box.bottom-rect.top};
+      avoid.push(r);
+      if (node.localName === "footer") {
+        if (r.top > height/2) foot = Math.min(foot, r.top);
+      } else if (box.height > rect.height*.6 && box.width < rect.width*.6) {
+        // A side panel narrows the workspace instead of being stepped over.
+        if (r.left + r.right > width) hi = Math.min(hi, r.left - 12);
+        else lo = Math.max(lo, r.right + 12);
+      }
     }
-    return {w:el.offsetWidth, h:el.offsetHeight, avoid};
+    const room = Math.max(0, Math.floor(hi - lo));
+    const cap = room + "px";
+    if (drawn.cap !== cap) el.style.maxWidth = drawn.cap = cap;
+    return {w:el.offsetWidth, h:el.offsetHeight, avoid, lo, hi, foot, room, narrow:!!small()};
   }
   const speaker = e => e.kind === "派工" || e.kind === "调用" ? e.dst : e.src;
   function accompanyingMessage(e) {
@@ -98,6 +123,7 @@ function installActivityTip() {
     clearTimeout(idleTimer);
     transition?.cancel();
     transition = null;
+    $("activityIcon").innerHTML = runtimeIcon(a);
     $("activityName").textContent = cli ? group?.letter || "" :
       (group ? group.letter + " · " : "") + name(path);
     $("activityKind").textContent = cli ||
@@ -112,49 +138,94 @@ function installActivityTip() {
     if (same) reveal(bodyText.textContent ? bodyText : $("activityKind"), 3);
     else if (!reduced.matches && el.animate)
       transition = el.animate([{opacity:0,translate:current.offset}, {opacity:1,translate:"0 0"}],
-        {duration:205, easing:"cubic-bezier(.2,.7,.25,1)"});
+        {duration:190, easing:"cubic-bezier(.2,.7,.25,1)"});
     idleTimer = setTimeout(hide, 3400);
   }
   function position(a) {
-    const {w,h,avoid} = current, x = ox + a.px, y = oy + a.py;
-    if (x === current.x && y === current.y) return true;
-    if (x < 0 || x > width || y < 0 || y > height ||
-        avoid.some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) return false;
-    const midX = Math.max(12,Math.min(x - w/2, width - w - 12));
-    const midY = Math.max(12,Math.min(y - h/2, height - h - 12));
-    const dx = overview() ? 55 : 83, dy = overview() ? 62 : 94;
-    const slots = [
-      [midX, y-dy-h, "above", "0 5px"], [midX, y+dy, "below", "0 -5px"],
-      [x+dx, midY, "right", "-5px 0"], [x-dx-w, midY, "left", "5px 0"],
-    ];
-    // Keep the chosen edge through motion. Only score neighbours when picking
-    // a new edge; use the existing hit boxes, never measure DOM in the loop.
-    let best, score = Infinity;
-    if (current.edge) slots.sort((a,b) => (b[2] === current.edge) - (a[2] === current.edge));
-    for (const slot of slots) {
-      const [l,t,edge] = slot;
-      if (l < 10 || t < (board.classList.contains("nativeToolbar") ? 62 : 10) ||
-          l+w > width-10 || t+h > height-10 ||
-          avoid.some(r => l < r.right+6 && l+w > r.left-6 && t < r.bottom+6 && t+h > r.top-6)) continue;
-      if (edge === current.edge) { best = slot; break; }
-      let area = 0;
-      for (const cell of hits) {
-        if (!cell.hex || cell.path === a.path) continue;
-        const cx = ox+cell.x, cy = oy+cell.y, rx = cell.w*.42, ry = cell.h*.3;
-        area += Math.max(0,Math.min(cx+rx,l+w)-Math.max(cx-rx,l)) *
-                Math.max(0,Math.min(cy+ry,t+h)-Math.max(cy-ry,t));
-      }
-      if (area < score) { best = slot; score = area; }
-      if (!score) break;
+    const {w,h,avoid,lo,hi,foot} = current, x = ox + a.px, y = oy + a.py;
+    // Dense hives and narrow screens read from one steady slot above the
+    // footer. A class lookup is not a layout read, so it may run per frame.
+    const dock = current.narrow || !!el.closest(".largeHive");
+    if (current.placed && dock === current.dock && x === current.x && y === current.y) return true;
+    const detached = x < 0 || x > width || y < 0 || y > height ||
+      avoid.some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+    if (current.room < 150 || (detached && !dock)) return false;
+    const floor = board.classList.contains("nativeToolbar") ? 62 : 10;
+    const hit = (l,t) => avoid.find(r => l < r.right+6 && l+w > r.left-6 && t < r.bottom+6 && t+h > r.top-6);
+    const padX = overview() ? 34 : 50, padY = overview() ? 30 : 44;
+    const covers = (l,t) => x > l-padX && x < l+w+padX && y > t-padY && y < t+h+padY;
+    // The docked slot stays put while its speaker moves, unless it would hide it.
+    if (dock && current.placed && current.dock && current.edge === "dock" &&
+        !covers(current.l,current.t)) {
+      current.x = x;
+      current.y = y;
+      return true;
     }
+    // Rest on the footer, then step over any control or chip in the way.
+    const settle = l => {
+      let t = foot - 10 - h;
+      for (let i = 0; i <= avoid.length; i++) {
+        const r = hit(l,t);
+        if (!r) return t >= floor ? t : null;
+        t = r.top - 8 - h;
+      }
+      return null;
+    };
+    const mid = Math.max(lo,Math.min((lo+hi-w)/2, hi-w));
+    const far = Math.max(lo,hi-w);
+    const lefts = x > (lo+hi)/2 ? [mid,lo,far] : [mid,far,lo];
+    const docked = cover => {
+      for (const l of lefts) {
+        const t = settle(l);
+        if (t !== null && (cover || !covers(l,t))) return [l,t,"dock","0 4px"];
+      }
+      return null;
+    };
+    const sticky = current.placed && current.edge && current.edge !== "dock";
+    let best = dock && !sticky ? docked(false) : null, score = Infinity;
+    if (!best && !detached) {
+      const midX = Math.max(lo,Math.min(x - w/2, hi - w));
+      const midY = Math.max(12,Math.min(y - h/2, height - h - 12));
+      const radius = cellRadius(a, overview());
+      const dx = Math.round(radius * Math.sqrt(3)/2) + 12, dy = radius + 12;
+      const slots = [
+        [midX, y-dy-h, "above", "0 4px"], [midX, y+dy, "below", "0 -4px"],
+        [x+dx, midY, "right", "-4px 0"], [x-dx-w, midY, "left", "4px 0"],
+      ];
+      // Keep the chosen edge through motion. Only score neighbours when picking
+      // a new edge; use the existing hit boxes, never measure DOM in the loop.
+      if (current.edge) slots.sort((a,b) => (b[2] === current.edge) - (a[2] === current.edge));
+      for (const slot of slots) {
+        const [l,t,edge] = slot;
+        if (l < lo-2 || t < floor || l+w > hi+2 || t+h > height-10 || hit(l,t)) continue;
+        let area = 0;
+        for (const cell of hits) {
+          if (!cell.hex || cell.path === a.path) continue;
+          const cx = ox+cell.x, cy = oy+cell.y, rx = cell.w*.42, ry = cell.h*.3;
+          area += Math.max(0,Math.min(cx+rx,l+w)-Math.max(cx-rx,l)) *
+                  Math.max(0,Math.min(cy+ry,t+h)-Math.max(cy-ry,t));
+        }
+        if (area < score) { best = slot; score = area; }
+        if (!score) break;
+      }
+    }
+    // No room beside the speaker: use the footer slot, covering it only when
+    // the dense or narrow view leaves nowhere else.
+    if (!best || (best[2] !== "dock" && score > 0))
+      best = docked(false) || best || (dock ? docked(true) : null);
     if (!best) return false;
     const [l,t,edge,offset] = best;
     const vertical = edge === "above" || edge === "below";
-    const tail = Math.max(20,Math.min(vertical ? x-l : y-t,(vertical ? w : h)-20));
-    el.style.transform = "translate3d(" + Math.round(l) + "px," + Math.round(t) + "px,0)";
-    el.style.setProperty("--tail", Math.round(tail)+"px");
-    el.dataset.edge = edge;
-    Object.assign(current,{x,y,edge,offset});
+    const reach = vertical ? x-l : y-t;
+    const tail = Math.round(Math.max(20,Math.min(reach,(vertical ? w : h)-20)));
+    // A tail that cannot reach its speaker is dropped, never left pointing elsewhere.
+    const plain = edge === "dock" || Math.abs(reach - tail) > 8;
+    const spot = "translate3d(" + Math.round(l) + "px," + Math.round(t) + "px,0)";
+    if (drawn.spot !== spot) el.style.transform = drawn.spot = spot;
+    if (!plain && drawn.tail !== tail) el.style.setProperty("--tail", (drawn.tail = tail)+"px");
+    if (drawn.edge !== edge) el.dataset.edge = drawn.edge = edge;
+    if (drawn.plain !== plain) el.toggleAttribute("data-plain", drawn.plain = plain);
+    Object.assign(current,{x,y,l,t,edge,offset,dock,placed:true});
     return true;
   }
   function place() {
@@ -170,6 +241,9 @@ function installActivityTip() {
     }
     if (current) {
       const a = agents.get(current.path);
+      // Reflow once after a resize; the chosen edge is kept when it still fits.
+      if (a && stale && !review.station) Object.assign(current, measure(), {placed:false});
+      stale = false;
       if (!a || review.station || !position(a)) clear();
     }
   }
@@ -182,7 +256,7 @@ function installActivityTip() {
   on(scope, "visibilitychange", clear);
   on(window, "blur", () => { blurred = true; clear(); });
   on(window, "focus", () => { blurred = false; });
-  signal.addEventListener("abort", clear, {once:true});
+  signal.addEventListener("abort", () => { clear(); watcher?.disconnect(); }, {once:true});
   return {offer, place, clear, refresh};
 }
 
@@ -231,7 +305,7 @@ function installTips(canvas) {
     if (!path || reduced.matches || !tip.animate) return close();
     if (exit) return;
     exit = tip.animate([{opacity:1,translate:"0 0"}, {opacity:0,translate:"0 4px"}],
-      {duration:145,easing:"ease-in"});
+      {duration:150,easing:"ease-in"});
     const animation = exit;
     animation.onfinish = animation.oncancel = () => { if (exit === animation) close(); };
   }
@@ -241,8 +315,9 @@ function installTips(canvas) {
     if (!a) return close();
     const x = ox + (a.px ?? a.x), y = oy + (a.py ?? a.y);
     if (x < 0 || x > width || y < 0 || y > height) return close();
-    const { w, h } = metrics;
-    const side = overview() ? 50 : 79, vertical = overview() ? 58 : 90;
+    const { w, h, floor, ceiling } = metrics;
+    const radius = cellRadius(a, overview());
+    const side = Math.round(radius * Math.sqrt(3)/2) + 8, vertical = radius + 8;
     let left = x + side, top = y - h / 2;
     if (left + w > width - 10) {
       if (x - side - w >= 10) left = x - side - w;
@@ -253,7 +328,7 @@ function installTips(canvas) {
       }
     }
     left = Math.round(Math.max(10, Math.min(left, width - w - 10)));
-    top = Math.round(Math.max(10, Math.min(top, height - h - 10)));
+    top = Math.round(Math.max(floor, Math.min(top, ceiling - h)));
     if (left !== metrics.left) tip.style.left = (metrics.left = left) + "px";
     if (top !== metrics.top) tip.style.top = (metrics.top = top) + "px";
   }
@@ -336,10 +411,11 @@ function installTips(canvas) {
       callObservation(a, historyIndex, endIndex, cursor === null), cursor === null);
     const values = {
       tipName: name(path),
-      tipState: a.status,
+      tipState: cellState(a),
       tipTask: (group ? group.letter + " · " : "") + row.title,
       tipCaller: a.invoker ? "来自 " + a.invoker : "",
-      tipMeta: [relation?.label || roleOf(a), a.cli ? "" : a.model || source({runtime}),
+      tipMeta: [relation?.label || roleOf(a), source({runtime}),
+        !a.cli && a.model !== source({runtime}) ? a.model : "",
         a.cli && !a.linked ? "" : "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
       tipEvidence: relation ? relation.detail + " 追踪 ›" : "",
       tipAssignment: dispatch ? [clock(dispatch.time), "派工", tipPeer(dispatch,path),
@@ -364,7 +440,7 @@ function installTips(canvas) {
         if (metrics && ["tipEvent","tipState","tipAssignment","tipProgress"].includes(id)) reveal(el, 3);
       }
     }
-    $("tipState").style.setProperty("--state", stateColors[a.status] || "#889293");
+    $("tipState").style.setProperty("--state", values.tipState === "已回传" ? mint : stateColors[a.status] || "#889293");
     caller.hidden = !callerPath;
     evidence.hidden = !a.cli;
     if ($("tipIcon").dataset.runtime !== runtime) {
@@ -373,8 +449,20 @@ function installTips(canvas) {
     }
     $("tipFold").hidden = !a.children.length && !a.hidden;
     tip.hidden = false;
-    if (!metrics) tip.scrollTop = 0;
-    metrics = { key, exchangeKey, w: tip.offsetWidth, h: tip.offsetHeight };
+    if (!metrics) $("tipContent").scrollTop = 0;
+    const origin = board.getBoundingClientRect().top;
+    const floor = Math.max(10, $("dispatch").getBoundingClientRect().bottom - origin + 8);
+    const foot = board.querySelector("footer").getBoundingClientRect();
+    const ceiling = foot.height ? Math.min(height - 10, foot.top - origin - 8) : height - 10;
+    const gap = cellRadius(a, overview()) + 8;
+    const below = ceiling - (oy + (a.py ?? a.y) + gap);
+    const above = oy + (a.py ?? a.y) - gap - floor;
+    const room = Math.max(below, above);
+    const x = ox + (a.px ?? a.x);
+    const roomForSide = Math.max(x, width - x) >= tip.offsetWidth + gap + 10;
+    const cap = !roomForSide && room >= 186 ? room : ceiling - floor;
+    tip.style.maxHeight = Math.max(88, cap) + "px";
+    metrics = { key, exchangeKey, floor, ceiling, w: tip.offsetWidth, h: tip.offsetHeight };
     place();
   }
   function show(next, pin = true) {
