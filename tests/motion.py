@@ -167,9 +167,18 @@ folded.clear()
 nodes=[nodes[0],...Array.from({length:100},(_,i)=>({...nodes[0],path:"/root/worker"+i}))]
 update();locate("/root/worker99");motion+=500;layoutTime+=500;stepGlide(performance.now()+500);fixed()
 check(hit({clientX:width/2,clientY:height/2}).path==="/root/worker99","locate at 100%")
-check(hits.filter(h=>h.hex).length<10,"offscreen cells culled")
+const drawn = hits.filter(h=>h.hex)
+const inView = [...agents.values()].filter(a=>Math.abs(ox+a.px-width/2)<=width/2+125 &&
+  oy+a.py>=-125-canvasTop && oy+a.py<=height+125)
+check(drawn.length===inView.length && drawn.length<agents.size &&
+  inView.every(a=>drawn.some(h=>h.path===a.path)),"only nearby cells painted")
 $("center").click();stepGlide(performance.now()+500);fixed()
 check(hit({clientX:width/2,clientY:height/2}).path==="/root","return to root")
+const lastFrame = new Map([...agents].map(([path,a])=>[path,[ox+a.px,oy+a.py]]))
+nodes.push({...nodes[0],path:"/root/new"})
+update();layoutTime+=500;fixed()
+check([...lastFrame].every(([p,[x,y]])=>Math.hypot(agents.get(p).px+ox-x,agents.get(p).py+oy-y)<0.01),
+  "a new outer cell does not move existing siblings")
 // The running glyph uses replay time. Other shapes must remain static.
 const glyph=(status,time,compact)=>{
  ctx.save();ctx.setTransform(1,0,0,1,50,80);ctx.clearRect(-40,-80,80,80);

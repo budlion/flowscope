@@ -254,23 +254,7 @@ function projectGraph(
       a.parentPath = p;
     } else roots.push(a);
   }
-  let row = 0,
-    depth = 0;
-  function visit(a) {
-    depth = Math.max(depth, a.depth);
-    if (!a.children.length) a.y = row++ * 192;
-    else {
-      a.children.forEach(visit);
-      a.y = (a.children[0].y + a.children.at(-1).y) / 2;
-    }
-  }
-  roots.forEach(visit);
-  for (const a of visible.values()) {
-    a.x = (a.depth - depth / 2) * 266;
-    a.y -= (row - 1) * 96;
-  }
-  const hive =
-    roots.length === 1 && visible.size <= 19 ? packHive(roots[0]) : null;
+  const hive = roots.length ? packHive(roots, nodes) : null;
   const pairs = new Map();
   function pair(a, b) {
     const key = JSON.stringify([a.path, b.path]);
@@ -305,8 +289,8 @@ function projectGraph(
     representative,
     edges: [...pairs.values()],
     hive: !!hive,
-    w: hive?.w ?? depth * 266 + 270,
-    h: hive?.h ?? row * 192 + (bypass ? 170 : 34),
+    w: hive?.w ?? 270,
+    h: hive?.h ?? 34,
   };
 }
 // Diff as a multiset so late arrivals and repeated identical records work.
@@ -326,8 +310,21 @@ function arrivals(old, next) {
   });
 }
 
-// Axial hex coordinates. Keep ownership neighbours adjacent whenever possible.
-function packHive(root) {
+// Visit opposite sides in pairs, starting at each side's midpoint. A prefix
+// of a ring stays balanced, and later siblings never rotate earlier ones.
+function hiveRing(radius, dirs) {
+  const ring = [];
+  for (let step = 0; step < radius; step++) {
+    for (const side of [3, 0, 4, 1, 5, 2]) {
+      const [q, r] = dirs[side], [dq, dr] = dirs[(side + 1) % 6];
+      ring.push([q * (radius - step) + dq * step, r * (radius - step) + dr * step]);
+    }
+  }
+  const radius2 = ([q, r]) => q * q + q * r + r * r;
+  return ring.sort((a, b) => radius2(a) - radius2(b));
+}
+
+function packHive(roots, nodes) {
   const dirs = [
     [1, 0],
     [0, 1],
@@ -345,38 +342,82 @@ function packHive(root) {
     [3, 4, 5, 1, 2],
     [3, 4, 5, 0, 1, 2],
   ];
-  const radius2 = ({ q, r }) => q * q + q * r + r * r;
-  const queue = [{ node: root, q: 0, r: 0 }],
-    used = new Set(["0,0"]);
-  for (const { node, q, r } of queue) {
-    if (node.children.length > 6) return null;
-    const choices = dirs
-      .map(([dq, dr], i) => ({ i, q: q + dq, r: r + dr }))
-      .filter((k) => !used.has([k.q, k.r].join()))
-      .sort((a, b) =>
-        node === root
-          ? 0
-          : radius2(a) - radius2(b) ||
-            Math.abs(a.r) - Math.abs(b.r) ||
-            Math.abs(a.q + a.r / 2) - Math.abs(b.q + b.r / 2),
-      );
-    if (node.children.length > choices.length) return null;
-    node.children.forEach((child, i) => {
-      const pos = choices[node === root ? order[node.children.length][i] : i];
-      used.add([pos.q, pos.r].join());
-      queue.push({ ...pos, node: child });
-    });
+  // Path length orders parents before children in projectGraph. Use input
+  // order for seating siblings so a newly appended short name cannot jump ahead.
+  const rank = new Map(nodes.map((n, i) => [n.path, i]));
+  const root = roots.find((n) =>
+    n.path === "/root" || (n.cluster && n.path === n.cluster + "/root")
+  ) || roots[0];
+  const rings = [[], dirs], used = new Map(), queue = [];
+  let extent = 0, capacity = 1, dense = roots.length > 1;
+  function seat(node, q, r) {
+    node.hiveQ = q;
+    node.hiveR = r;
+    if (!used.has(q)) used.set(q, new Set());
+    used.get(q).add(r);
+    queue.push(node);
   }
+  function place(parent, list) {
+    if (!list.length) return;
+    const children = list.slice().sort((a, b) => rank.get(a.path) - rank.get(b.path));
+    let next = 0, sumQ = parent.hiveQ, sumR = parent.hiveR;
+    for (let radius = 1; next < children.length; radius++) {
+      // Grow by 6k seats as each ring fills, independent of future siblings.
+      // One extra ring of slack keeps neighbors close on skewed branches.
+      if (queue.length === capacity) {
+        extent++;
+        capacity += 6 * extent;
+        // Expanding the disk may open nearer seats for off-center parents.
+        if (parent !== root || roots.length > 1) radius = 1;
+      }
+      if (radius > 1) dense = true;
+      rings[radius] ||= hiveRing(radius, dirs);
+      let offsets = rings[radius];
+      if (parent === root && radius === 1 && queue.length === 1)
+        offsets = order[Math.min(6, children.length)].map((i) => dirs[i]);
+      const choices = [];
+      for (const [dq, dr] of offsets) {
+        const q = parent.hiveQ + dq, r = parent.hiveR + dr;
+        if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) > extent + 1 ||
+            used.get(q)?.has(r)) continue;
+        choices.push({q, r});
+      }
+      if (parent !== root && choices.length > 1) {
+        // Nearest ring first. Within it favor the center for the first
+        // neighbors, then the cluster formed by siblings already seated.
+        const weight = next ? 0.8 / (next + 1) : 0;
+        const score = (p) => {
+          const q = p.q - weight * sumQ, r = p.r - weight * sumR;
+          return q * q + q * r + r * r;
+        };
+        choices.sort((a, b) => score(a) - score(b) || Math.abs(a.r) - Math.abs(b.r));
+      }
+      for (const {q, r} of choices) {
+        seat(children[next++], q, r);
+        sumQ += q;
+        sumR += r;
+        if (next === children.length || queue.length === capacity) break;
+      }
+    }
+  }
+  seat(root, 0, 0);
+  // Share space with detached roots without inventing ownership links.
+  place(root, roots.filter((n) => n !== root));
+  for (const node of queue) place(node, node.children);
   const pitch = 188;
-  const xs = queue.map(({ q, r }) => (q + r / 2) * pitch),
-    ys = queue.map(({ r }) => r * (pitch / 2) * Math.sqrt(3));
-  const l = Math.min(...xs),
-    r = Math.max(...xs),
-    t = Math.min(...ys),
-    b = Math.max(...ys);
-  queue.forEach(({ node }, i) => {
-    node.x = xs[i] - (l + r) / 2;
-    node.y = ys[i] - (t + b) / 2;
-  });
-  return { w: r - l + 262, h: b - t + 254 };
+  let left = 0, right = 0, top = 0, bottom = 0;
+  for (const node of queue) {
+    node.dense = dense || extent > 2;
+    node.x = (node.hiveQ + node.hiveR / 2) * pitch;
+    node.y = node.hiveR * (pitch / 2) * Math.sqrt(3);
+    left = Math.min(left, node.x);
+    right = Math.max(right, node.x);
+    top = Math.min(top, node.y);
+    bottom = Math.max(bottom, node.y);
+  }
+  for (const node of queue) {
+    node.x -= (left + right) / 2;
+    node.y -= (top + bottom) / 2;
+  }
+  return { w: right - left + 262, h: bottom - top + 254 };
 }

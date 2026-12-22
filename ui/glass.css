@@ -37,6 +37,16 @@ body #clusterTabs button:not(.chosen) {
   box-shadow:inset 0 1px 1px var(--frost-shine),inset 0 -1px 2px var(--frost-line),
     0 0 0 .5px var(--frost-line),var(--depth);
 }
+main.largeHive :is(#title,#legend) {
+  width:fit-content; padding:5px 10px; border-radius:18px;
+  background:var(--frost-glint),var(--frost-reading);
+  -webkit-backdrop-filter:blur(16px) saturate(145%);
+  backdrop-filter:blur(16px) saturate(145%);
+  box-shadow:inset 0 0 0 1px var(--frost-edge),0 1px 5px var(--frost-line);
+}
+@media (max-width:1360px) {
+  main.largeHive #title .mono { display:none }
+}
 :root body :is(#recap,dialog.settings)::backdrop { background:#071d281a; -webkit-backdrop-filter:none; backdrop-filter:none }
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
   body, body.rack { --frost-control:var(--frost-solid); --frost-reading:var(--frost-solid) }

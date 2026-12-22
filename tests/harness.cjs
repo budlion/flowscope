@@ -49,7 +49,7 @@ const probe=`
     // Redacted summaries: the assignment, the latest progress and where the reply went.
     assert.equal(await seen("#tipAssignment"),"分工 · 修复 · 界面、交互");
     assert.equal(await seen("#tipProgress"),"进展 · 核验 · 交互");
-    assert.match(await seen("#tipMessage"),/消息 · 发给 主控协调 · 摘要 · 更新 · 界面$/);
+    assert.match(await seen("#tipMessage"),/消息 · 发给 主控协调\s+摘要 · 更新 · 界面$/);
     await p.click("#tipCaller");
     assert.equal(await p.evaluate(()=>demoBoard.focus),"/root");
     await p.click("#barMore");

@@ -1,3 +1,18 @@
+// Resolve a transfer relative to the inspected node. CLI lifecycle records
+// carry status only. A separate message can carry an approved summary.
+function tipPeer(e, path) {
+  if (!e.dst || e.dst === e.src) return "";
+  if (invocationLabel(e)) return activity(e);
+  return e.src === path ? "发给 " + name(e.dst) : "来自 " + name(e.src);
+}
+function tipBody(e) {
+  if (!e || invocationLabel(e) || agents.get(e.src)?.metadataOnly || agents.get(e.dst)?.metadataOnly) return "";
+  return conversationText(e).slice(0, 240);
+}
+function tipSummary(e) {
+  return e.text?.trim().startsWith("摘要 · ");
+}
+
 // A passive caption for the current speaker. Use the same event burst as the
 // canvas, but wait for paint so newly created cells have real coordinates.
 function installActivityTip() {
@@ -11,7 +26,7 @@ function installActivityTip() {
     transition?.cancel();
     transition = null;
     el.hidden = true;
-    for (const id of ["activityName","activityKind","activityTime","activityText"]) $(id).textContent = "";
+    for (const id of ["activityName","activityKind","activityTime","activityPeer","activityText"]) $(id).textContent = "";
   }
   function blocked() {
     return blurred || document.hidden || drag || scrubbing || pendingSeek !== null ||
@@ -22,7 +37,8 @@ function installActivityTip() {
     if (blocked()) return clear();
     // Coalesce fast replay into one replaceable slot, never a display queue.
     const floor = since ? Date.parse(since) : null;
-    const lines = batch.filter(e => (floor === null || Date.parse(e.time) >= floor) && conversationText(e));
+    const lines = batch.filter(e => (floor === null || Date.parse(e.time) >= floor) &&
+      (conversationText(e) || (invocationLabel(e) && e.dst && e.dst !== e.src)));
     if (!lines.length) return;
     pending = lines;
     const delay = current ? current.shown + 560 - performance.now() : 0;
@@ -57,7 +73,17 @@ function installActivityTip() {
     }
     return {w:el.offsetWidth, h:el.offsetHeight, avoid};
   }
-  const speaker = e => e.kind === "派工" ? e.dst : e.src;
+  const speaker = e => e.kind === "派工" || e.kind === "调用" ? e.dst : e.src;
+  function accompanyingMessage(e) {
+    // A return is a status, never a source of text. Only show a separate,
+    // already visible summary sent in the same direction at the same time.
+    if (e.kind !== "返回") return;
+    const indices = historyIndex.paths.get(e.src)?.messages;
+    if (!indices) return;
+    const m = events[indices[before(indices, endIndex) - 1]];
+    if (m?.kind === "消息" && m.time === e.time && m.src === e.src && m.dst === e.dst &&
+        tipSummary(m) && tipBody(m)) return m;
+  }
   function available(a) {
     if (!a) return false;
     const row = overview() ? groups.get(a.cluster)?.row : rows.find(r => r.id === id);
@@ -67,19 +93,23 @@ function installActivityTip() {
   function present(e) {
     const path = speaker(e);
     const a = agents.get(path), group = groups.get(a.cluster);
+    const cli = invocationLabel(e);
     const same = current?.path === path;
     clearTimeout(idleTimer);
     transition?.cancel();
     transition = null;
-    $("activityName").textContent = (group ? group.letter + " · " : "") + name(path);
-    $("activityKind").textContent = (e.kind === "派工" ? "收到派工" : e.kind) +
-      (e.text.trim().startsWith("摘要 · ") ? "摘要" : "");
+    $("activityName").textContent = cli ? group?.letter || "" :
+      (group ? group.letter + " · " : "") + name(path);
+    $("activityKind").textContent = cli ||
+      (e.kind === "派工" ? "收到派工" : e.kind) + (tipSummary(e) ? "摘要" : "");
     $("activityTime").textContent = clock(e.time);
-    bodyText.textContent = conversationText(e).slice(0, 240);
+    $("activityPeer").textContent = tipPeer(e, path);
+    const companion = accompanyingMessage(e);
+    bodyText.textContent = companion ? "摘要 · " + tipBody(companion) : tipBody(e);
     el.hidden = false;
-    current = {path, edge:same ? current.edge : null, shown:performance.now(), ...measure()};
+    current = {path, event:e, companion, edge:same ? current.edge : null, shown:performance.now(), ...measure()};
     if (!position(a)) return clear();
-    if (same) reveal(bodyText, 3);
+    if (same) reveal(bodyText.textContent ? bodyText : $("activityKind"), 3);
     else if (!reduced.matches && el.animate)
       transition = el.animate([{opacity:0,translate:current.offset}, {opacity:1,translate:"0 0"}],
         {duration:205, easing:"cubic-bezier(.2,.7,.25,1)"});
@@ -131,7 +161,8 @@ function installActivityTip() {
     if (!current && !pending) return;
     if (pending && !wakeTimer && !current?.leaving) {
       if (blocked()) return clear();
-      const next = pending.findLast(e => available(agents.get(speaker(e))));
+      const next = pending.findLast(e => available(agents.get(speaker(e))) &&
+        (invocationLabel(e) || tipBody(e)));
       if (next && current && current.path !== speaker(next) && !reduced.matches && el.animate)
         return hide();
       if (next) present(next);
@@ -143,7 +174,9 @@ function installActivityTip() {
     }
   }
   function refresh() {
-    if (current && (!available(agents.get(current.path)) || blocked())) clear();
+    if (current && (!available(agents.get(current.path)) || blocked() ||
+        (current.companion && current.companion.text !== accompanyingMessage(current.event)?.text) ||
+        (!invocationLabel(current.event) && !tipBody(current.event)))) clear();
   }
   on(scope, "pointerdown", clear, {capture:true});
   on(scope, "visibilitychange", clear);
@@ -189,7 +222,8 @@ function installTips(canvas) {
     path = hover = "";
     pinned = false;
     tip.hidden = true;
-    $("tipMessage").textContent = "";
+    $("tipExchanges").replaceChildren();
+    for (const id of ["tipAssignment","tipProgress","tipEvent"]) $(id).textContent = "";
     metrics = null;
     invalidate();
   }
@@ -223,6 +257,61 @@ function installTips(canvas) {
     if (left !== metrics.left) tip.style.left = (metrics.left = left) + "px";
     if (top !== metrics.top) tip.style.top = (metrics.top = top) + "px";
   }
+  function recent(lane, assignment) {
+    // Both endpoints already index the same event. Read just the visible
+    // tail, including a standalone message when no recipient was recorded.
+    const offsets = lane?.通信 || [], end = before(offsets, endIndex);
+    const latest = offsets.slice(Math.max(0, end - 12), end).reverse();
+    const messages = lane?.messages || [];
+    const message = messages[before(messages, endIndex) - 1];
+    if (message != null && !latest.includes(message)) {
+      latest.push(message);
+      latest.sort((a,b) => b-a);
+    }
+    const result = [];
+    for (const i of latest) {
+      const e = events[i], cli = invocationLabel(e);
+      if (e === assignment || (e.dst && e.src === e.dst)) continue;
+      const line = tipBody(e);
+      if (!cli && (!line || !["派工","消息","回传"].includes(e.kind))) continue;
+      const body = line && (tipSummary(e) ? "摘要 · " : "") + line;
+      result.push({time:clock(e.time), kind:cli || e.kind, peer:tipPeer(e,path), body,
+        error:e.kind === "调用失败" || e.kind === "调用中断",
+        message:i === message});
+      if (result.length === 3) break;
+    }
+    return result;
+  }
+  function renderExchanges(items) {
+    const list = $("tipExchanges");
+    list.replaceChildren(...items.map(item => {
+      const li = scope.createElement("li"), time = scope.createElement("time");
+      const kind = scope.createElement("b");
+      if (item.message) li.id = "tipMessage";
+      li.dataset.kind = item.kind;
+      time.textContent = item.time;
+      kind.textContent = item.kind;
+      if (item.error) kind.className = "tipError";
+      li.append(time, kind);
+      if (item.peer) {
+        const peer = scope.createElement("span");
+        peer.textContent = item.peer;
+        if (item.body) li.append(" · ", peer);
+        else {
+          peer.className = "tipRoute";
+          li.append(peer);
+        }
+      }
+      if (item.body) {
+        const body = scope.createElement("div");
+        body.className = "exchangeBody";
+        body.textContent = item.body;
+        li.append(body);
+      }
+      return li;
+    }));
+    if (metrics && items.length) reveal(list.firstElementChild, 3);
+  }
   function refresh() {
     inspector.refresh();
     activityTip.refresh();
@@ -233,12 +322,12 @@ function installTips(canvas) {
     const row = group?.row || rows.find((r) => r.id === id);
     if (!row) return close();
     const lane = historyIndex.paths.get(path);
-    const indices = lane?.全部 || [];
-    const e = events[indices[before(indices, endIndex) - 1]];
-    const messages = lane?.messages || [];
-    const message = events[messages[before(messages, endIndex) - 1]];
-    const direction = item => !item.dst || item.src === item.dst ? "" :
-      item.src === path ? "发给 " + name(item.dst) : "来自 " + name(item.src);
+    const last = (indices = []) => events[indices[before(indices, endIndex) - 1]];
+    const e = last(lane?.全部);
+    const request = (a.cli && last(lane?.tasks)) || last(lane?.assignments);
+    const assignment = tipBody(request), progress = tipBody(last(lane?.progress));
+    const dispatch = request?.kind === "派工" && assignment ? request : null;
+    const exchanges = recent(lane, dispatch);
     const usage = a.usage?.limit
       ? "上下文\u00a0" + Math.min(100, Math.round(100 * a.usage.context / a.usage.limit)) + "%" : "";
     const runtime = a.runtime || row.runtime;
@@ -253,26 +342,26 @@ function installTips(canvas) {
       tipMeta: [relation?.label || roleOf(a), a.cli ? "" : a.model || source({runtime}),
         a.cli && !a.linked ? "" : "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
       tipEvidence: relation ? relation.detail + " 追踪 ›" : "",
-      tipAssignment: a.assignment ? "分工 · " + a.assignment :
+      tipAssignment: dispatch ? [clock(dispatch.time), "派工", tipPeer(dispatch,path),
+        tipSummary(dispatch) ? "摘要" : "", assignment].filter(Boolean).join(" · ") :
+        assignment ? "分工 · " + assignment :
         a.omitted ? "未提取到可共享的摘要" :
         a.metadataOnly && !a.cli ? "仅同步元数据，未共享正文" : "",
-      tipProgress: a.progress && a.progress !== a.assignment ? "进展 · " + a.progress : "",
-      tipMessage: message && message !== e && !a.metadataOnly
-        ? [clock(message.time), message.kind, direction(message), message.text].filter(Boolean).join(" · ") : "",
-      tipEvent: e && e.text !== "正文未同步" &&
-        !(a.progress && (e.kind === "进展" || e.kind === "任务")) &&
-        !(a.assignment && e.kind === "派工" && e.dst === path)
-        ? [clock(e.time), invocationLabel(e) || e.kind, invocationLabel(e) ? "" : direction(e),
-        invocationLabel(e) ? activity(e) : hiddenTool(e) ? "已隐藏详情" : e.text !== e.kind ? e.text : ""].filter(Boolean).join(" · ") : "",
+      tipProgress: progress && progress !== assignment ? "进展 · " + progress : "",
+      tipEvent: e && !e.dst && !invocationLabel(e) && e.text !== "正文未同步" &&
+        !["进展","任务","派工","消息","回传"].includes(e.kind)
+        ? [clock(e.time), e.kind, hiddenTool(e) ? "已隐藏详情" : ""].filter(Boolean).join(" · ") : "",
       tipFold: a.hidden ? "展开" : "折叠",
     };
+    const exchangeKey = JSON.stringify(exchanges);
     const key = JSON.stringify([values, runtime, !!a.children.length, !!a.hidden]);
-    if (metrics?.key === key) return;
+    if (metrics?.key === key && metrics.exchangeKey === exchangeKey) return;
+    if (metrics?.exchangeKey !== exchangeKey) renderExchanges(exchanges);
     for (const [id, value] of Object.entries(values)) {
       const el = $(id);
       if (el.textContent !== value) {
         el.textContent = value;
-        if (metrics && ["tipEvent","tipMessage","tipState","tipAssignment","tipProgress"].includes(id)) reveal(el, 3);
+        if (metrics && ["tipEvent","tipState","tipAssignment","tipProgress"].includes(id)) reveal(el, 3);
       }
     }
     $("tipState").style.setProperty("--state", stateColors[a.status] || "#889293");
@@ -284,7 +373,8 @@ function installTips(canvas) {
     }
     $("tipFold").hidden = !a.children.length && !a.hidden;
     tip.hidden = false;
-    metrics = { key, w: tip.offsetWidth, h: tip.offsetHeight };
+    if (!metrics) tip.scrollTop = 0;
+    metrics = { key, exchangeKey, w: tip.offsetWidth, h: tip.offsetHeight };
     place();
   }
   function show(next, pin = true) {
@@ -331,6 +421,7 @@ function installTips(canvas) {
     if (path) $("tipInspect").focus({ preventScroll:true });
   });
   on(window, "blur", close);
+  on(scope, "visibilitychange", () => { if (document.hidden) close(); });
   signal.addEventListener("abort", cancel, { once:true });
   caller.onclick = () => {
     const target = agents.get(path)?.parentPath;

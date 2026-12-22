@@ -84,6 +84,18 @@ function layout() {
       );
   agents = graph.visible;
   edges = graph.edges;
+  const root = agents.get("/root");
+  const large = !overview() && !!(root || agents.values().next().value)?.dense;
+  board.classList.toggle("largeHive", large);
+  // A partial outer ring changes its bounding box after every addition.
+  // Anchor the detailed canvas to the root and keep overview boxes centered.
+  if (large && root) {
+    const {x, y} = root;
+    for (const a of agents.values()) {
+      a.x -= x;
+      a.y -= y;
+    }
+  }
   // Keep an explicitly located or folded node stationary during a relayout.
   const anchor = agents.get(anchorPath),
     prior = previous.get(anchorPath);
@@ -165,8 +177,62 @@ function locate(path) {
   update();
   if (agents.has(path)) glide(() => centerOn(path));
 }
+// Coordinates on the corners of a point-up hexagonal grid, in half pitches
+// horizontally and half pitches / sqrt(3) vertically. Every corner meets
+// three gutters. Prefer the right side on ties so opposite paths can diverge.
+function hiveSeam(q, r) {
+  const tx = 2 * q + r, ty = 3 * r;
+  const d = ([x, y]) => 3 * (x - tx) ** 2 + (y - ty) ** 2;
+  const side = ([x, y]) => tx * y - ty * x;
+  const best = (list) => list.reduce((a, b) =>
+    d(b) < d(a) || (d(b) === d(a) && side(b) > side(a)) ? b : a);
+  let v = best([[0, -2], [1, -1], [1, 1], [0, 2], [-1, 1], [-1, -1]]);
+  const path = [v];
+  while (d(v) > 4) {
+    const [x, y] = v;
+    const s = ((y % 3) + 3) % 3 === 1 ? 1 : -1;
+    const next = best([[x + 1, y + s], [x - 1, y + s], [x, y - 2 * s]]);
+    if (d(next) >= d(v)) return null;
+    path.push(next);
+    v = next;
+  }
+  return path;
+}
+function gutterRoute(a, b, compact) {
+  const q = b.hiveQ - a.hiveQ, r = b.hiveR - a.hiveR;
+  if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) < 2) return null;
+  const seam = hiveSeam(q, r);
+  if (!seam) return null;
+  const unit = 94 * (compact ? 0.6 : 1), inset = compact ? 42 : 70;
+  // The first and last segments end under the rim. Interpolate the layout
+  // displacement while a new agent settles, without changing the grid.
+  const dx = b.px - a.px - (2 * q + r) * unit;
+  const dy = b.py - a.py - r * Math.sqrt(3) * unit;
+  const corners = seam.map(([x, y], i) => {
+    const f = (i + 1) / (seam.length + 1);
+    return [a.px + x * unit + f * dx, a.py + y * unit / Math.sqrt(3) + f * dy];
+  });
+  function rim(n, [x, y]) {
+    const scale = inset / (Math.hypot(x - n.px, y - n.py) || 1);
+    return [n.px + (x - n.px) * scale, n.py + (y - n.py) * scale];
+  }
+  const start = rim(a, corners[0]), end = rim(b, corners.at(-1));
+  // Round turns inside the gutters, leaving the cell faces unobstructed.
+  const path = [...start];
+  for (let i = 0; i < corners.length; i++) {
+    const [x, y] = corners[i], next = corners[i + 1];
+    const [u, v] = next ? [(x + next[0]) / 2, (y + next[1]) / 2] : end;
+    path.push(x + (path.at(-2) - x) * 0.24, y + (path.at(-1) - y) * 0.24,
+              x + (u - x) * 0.24, y + (v - y) * 0.24, u, v);
+  }
+  return path;
+}
 function route(a, b) {
   const inset = overview() ? 43 : 71, far = overview() ? 135 : 224;
+  if (a.dense && a.cluster === b.cluster) {
+    const path = gutterRoute(a, b, overview());
+    if (path) return path;
+  }
   if (a.packed || graph.hive) {
     const dx = b.px - a.px,
       dy = b.py - a.py,
@@ -230,13 +296,12 @@ function route(a, b) {
   return [x, y, (x + u) / 2, y, (x + u) / 2, v, u, v];
 }
 function point(p, t) {
-  if (p.length > 8) {
-    const section = Math.min(2, Math.floor(t * 3));
-    return point(p.slice(section * 6, section * 6 + 8), t * 3 - section);
-  }
+  const segments = (p.length - 2) / 6;
+  const section = Math.min(segments - 1, Math.floor(t * segments)), i = section * 6;
+  t = t * segments - section;
   return [
-    bezierPoint(t, p[0], p[2], p[4], p[6]),
-    bezierPoint(t, p[1], p[3], p[5], p[7]),
+    bezierPoint(t, p[i], p[i + 2], p[i + 4], p[i + 6]),
+    bezierPoint(t, p[i + 1], p[i + 3], p[i + 5], p[i + 7]),
   ];
 }
 function dot(x, y, r, fill) {
@@ -687,7 +752,13 @@ function paint(t) {
   }
   if (overview()) paintGroups();
   const {accents, links} = activityAt(t);
-  for (const { a, b, e, tree, count } of edges) {
+  const hot = hover || focusId;
+  // Focus on a busy coordinator should highlight the exchanges in its
+  // tooltip, not every historical link that shares the same few corridors.
+  const lane = agents.get(hot)?.children.length > 6 ? historyIndex.paths.get(hot)?.通信 : null;
+  const cutoff = lane ? lane[before(lane, endIndex) - 3] : undefined;
+  for (const edge of edges) {
+    const { a, b, e, tree, count } = edge;
     const distance = Math.hypot(b.px - a.px, b.py - a.py);
     if (distance < (overview() ? 86 : 142)) continue;
     if (a.packed || graph.hive || Math.abs(a.depth - b.depth) <= 1) {
@@ -700,24 +771,30 @@ function paint(t) {
       )
         continue;
     }
-    const p = route(a, b),
-      col = e ? color(e) : rack ? "#93a29c" : "#74869d";
+    const signal = links.get(a)?.get(b);
+    const distant = a.dense && distance > (overview() ? 135 : 224);
+    const relevant = !distant || cutoff === undefined || edge.latest >= cutoff;
     const lit = spotlight.active
       ? spotlight.includes(a.path) && spotlight.includes(b.path)
-      : (e && selected === e) || (focusId && [a.path, b.path].includes(focusId));
-    const faint = (spotlight.active || focusId) && !lit;
-    c.globalAlpha = lit ? 1 : faint ? 0.18 : tree ? 0.74 : 0.58;
+      : (e && selected === e) || (relevant && hot && (a.path === hot || b.path === hot));
+    // In a large fan the remote spokes share gutters. Reveal the route on
+    // demand, keeping idle ownership visible at the immediate neighbours.
+    if (distant && !lit && !signal && (!e || hot || spotlight.active)) continue;
+    const settled = a.x === a.px && a.y === a.py && b.x === b.px && b.y === b.py;
+    const p = distant && settled ? (edge.track ??= route(a, b)) : route(a, b);
+    const col = e ? color(e) : rack ? "#93a29c" : "#74869d";
+    const faint = (spotlight.active || hot) && !lit;
+    c.globalAlpha = lit ? 1 : faint ? 0.18 : distant ? (signal ? 0.64 : 0.12) : tree ? 0.74 : 0.58;
     c.beginPath();
     c.moveTo(...p.slice(0, 2));
     for (let j = 2; j < p.length; j += 6) c.bezierCurveTo(...p.slice(j, j + 6));
     c.strokeStyle = col;
-    c.lineWidth = lit ? 3 : 2;
+    c.lineWidth = lit ? 3 : distant ? 1.3 : 2;
     if (!tree) c.setLineDash([4, 5]);
     c.stroke();
     c.setLineDash([]);
-    const signal = links.get(a)?.get(b);
     if (signal) flowStroke(p, signal, faint);
-    if (e) {
+    if (e && (!distant || lit || signal)) {
       const tight = overview() && distance < 150;
       const arrow = tight ? 0.56 : 0.76;
       const [x, y] = point(p, arrow),

@@ -4,6 +4,14 @@ For a Codex to Claude Code handoff, launch `claude --session-id <fresh-UUID> --m
 
 [中文](Harness.zh-CN.md) · [Reporter and server](Sync.md) · [Direct SSH](REMOTE.md)
 
+## Inspect agent exchanges
+
+Open a task. Large groups expand into rings of fixed-size hexagons. Pan or use the node locator to reach an outer cell. Long links follow the gaps between cells. Focus a node or select a message to highlight the route.
+
+In live view and replay, assignments appear beside the recipient. Messages and replies appear beside the sender. Hover or tap either endpoint to see up to three recent exchanges with timestamps and direction. A current assignment has its own line. Replay stops at the cursor. CLI events show status and direction. A separately shared reply summary can accompany a return. Captions exclude withheld bodies, commands and tool output.
+
+Run `python3 -B ui/demo.py --hive /tmp/Hive.html` in the source tree to create a standalone example with one coordinator and 18 simulated agents. Select 前端开发 to inspect a handoff, two-way messages and a reply.
+
 ## See Claude Code activity in the calling task
 
 Update the reporter on the machine running Codex and enable `--summaries`. In the standalone Mac app, choose Claude Code under **总览 → 定位节点**, then click the hexagon to see details and **追踪 ›**. Open the individual conversation for older events outside the overview window.

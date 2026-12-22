@@ -90,7 +90,113 @@ assert.equal(cells.visible.size, 7);
 for (const n of cells.visible.values()) {
   if (n.depth) assert.ok(Math.abs(Math.hypot(n.x, n.y) - 188) < 0.01);
 }
-assert.equal(graph.hive, false);
+assert.equal(graph.hive, true);
+
+function checkHive(view, size, dense = true) {
+  assert.equal(view.hive, true);
+  assert.equal(view.visible.size, size);
+  const agents = [...view.visible.values()];
+  const used = new Set();
+  for (const n of agents) {
+    assert.equal(n.dense, dense);
+    assert.ok(Number.isInteger(n.hiveQ) && Number.isInteger(n.hiveR));
+    const key = [n.hiveQ, n.hiveR].join();
+    assert.ok(!used.has(key), "occupied cell " + key);
+    used.add(key);
+    const first = agents[0], dq = n.hiveQ - first.hiveQ, dr = n.hiveR - first.hiveR;
+    assert.equal(n.x - first.x, 188 * (dq + dr / 2));
+    assert.ok(Math.abs(n.y - first.y - 94 * Math.sqrt(3) * dr) < 1e-8);
+  }
+  for (const axis of ["x", "y"]) {
+    const values = agents.map((n) => n[axis]);
+    const min = Math.min(...values), max = Math.max(...values);
+    assert.ok(Math.abs(min + max) < 1e-8, "overview needs centered bounds");
+    const span = axis === "x" ? view.w - 262 : view.h - 254;
+    assert.ok(Math.abs(max - min - span) < 1e-8);
+  }
+  assert.ok(Math.max(view.w / view.h, view.h / view.w) < 1.7);
+  assert.ok(view.w * view.h < 3 * size * 188 ** 2, "avoid sparse grids");
+}
+const positions = (view) => new Map([...view.visible].map(
+  ([path, n]) => [path, [n.hiveQ, n.hiveR]],
+));
+const ring = (q, r) => Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
+{
+  // A late child with a short name must not rearrange earlier siblings.
+  const fan = [nodes[0], ...Array.from({length: 100}, (_, i) => ({
+    path: "/root/" + (i === 6 ? "x" : "worker" + i),
+  }))];
+  const events = fan.slice(1).map(({path}, i) => ({
+    src: "/root", dst: path, kind: "派工", time: String(i),
+  }));
+  const timeline = indexEvents(events);
+  const replay = (end, folded = new Set()) => projectGraph(fan, events, false, folded, timeline, end);
+  let earlier = new Map();
+  for (const width of [4, 6, 7, 12, 18, 19, 30, 100]) {
+    const view = projectGraph(fan.slice(0, width + 1), [], true, new Set());
+    checkHive(view, width + 1, width > 6);
+    const here = positions(view);
+    assert.deepEqual(positions(replay(width)), here);
+    if (width > 6) for (const [path, pos] of earlier) assert.deepEqual(here.get(path), pos);
+    earlier = here;
+    let radius = 0;
+    for (let i = 0; i <= width; i++) {
+      if (i > 3 * radius * (radius + 1)) radius++;
+      assert.equal(ring(...here.get(fan[i].path)), radius);
+    }
+    const root = view.visible.get("/root");
+    assert.ok(Math.hypot(root.x, root.y) <= 94);
+  }
+  const collapsed = replay(100, new Set(["/root"]));
+  assert.equal(collapsed.visible.size, 1);
+  assert.equal(collapsed.visible.get("/root").hidden, 100);
+  assert.deepEqual(positions(replay(100)), earlier);
+  assert.deepEqual(positions(replay(7)), positions(projectGraph(fan.slice(0, 8), [], true, new Set())));
+
+  // A wide nested branch can outgrow the original disk. Preserve occupied
+  // cells while expanding, even when new slots closer to this parent open.
+  const mixed = fan.slice(0, 13);
+  const parent = mixed.at(-1).path;
+  earlier = new Map();
+  for (const width of [4, 7, 12, 30, 100]) {
+    const batch = mixed.concat(Array.from({length: width}, (_, i) => ({path: parent + "/n" + i})));
+    const view = projectGraph(batch, [], true, new Set());
+    checkHive(view, batch.length);
+    const here = positions(view);
+    for (const [path, pos] of earlier) assert.deepEqual(here.get(path), pos);
+    earlier = here;
+  }
+}
+{
+  checkHive(graph, 101);
+  checkHive(folded, 92);
+  const distances = graph.edges.filter((e) => e.tree)
+    .map(({a, b}) => Math.hypot(b.x - a.x, b.y - a.y));
+  assert.ok(distances.reduce((a, b) => a + b, 0) / distances.length < 3 * 188);
+  const chain = Array.from({length: 100}, (_, i) => ({path: "/root" + "/n".repeat(i)}));
+  const deep = projectGraph(chain, [], true, new Set());
+  checkHive(deep, chain.length);
+  for (const {a, b} of deep.edges) assert.equal(ring(b.hiveQ - a.hiveQ, b.hiveR - a.hiveR), 1);
+  const disjoint = [...nodes, {path: "/other"}, {path: "/other/child"}];
+  const forest = projectGraph(disjoint, [], true, new Set());
+  checkHive(forest, disjoint.length);
+  assert.equal(forest.edges.length, disjoint.length - 2);
+  assert.equal(forest.visible.get("/other").parentPath, undefined);
+}
+{
+  // Exercise the collector's full linked-session limit. Report timing without
+  // requiring a particular machine speed in CI.
+  const large = Array.from({length: 1024}, (_, i) => ({
+    path: i ? "/root/b" + ((i - 1) % 33) + (i > 33 ? "/n" + i : "") : "/root",
+  }));
+  const start = performance.now();
+  const view = projectGraph(large, [], true, new Set());
+  const elapsed = performance.now() - start;
+  checkHive(view, large.length);
+  assert.equal(view.edges.length, large.length - 1);
+  console.log("1,024-node mixed hive projected in " + elapsed.toFixed(1) + " ms");
+}
+console.log("Fixed-pitch concentric hives, append stability, replay, folds, deep and disjoint trees OK");
 
 const log = [
   ...feed,

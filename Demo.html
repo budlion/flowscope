@@ -960,8 +960,14 @@ header #swarm {
 .activityHead b { color:var(--ink); font-weight:650; font-size:13px; overflow:hidden; text-overflow:ellipsis }
 .activityHead span, .activityHead time { opacity:.74 }
 .activityHead time { margin-left:auto; color:inherit; opacity:.85; font-variant-numeric:tabular-nums; font-size:12px }
+#activityName:empty, #activityPeer:empty, #activityText:empty { display:none }
+#activityPeer {
+  margin-top:3px; font-size:13px; font-weight:550; color:var(--ink);
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+  overflow:hidden; overflow-wrap:anywhere; text-wrap:balance;
+}
 #activityText {
-  margin-top:5px; overflow-wrap:anywhere; text-wrap:balance;
+  margin-top:5px; overflow-wrap:anywhere; text-wrap:pretty;
   display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden;
 }
 @media (max-width:540px), (max-height:520px) {
@@ -982,7 +988,7 @@ header #swarm {
 #agentTip {
   position:absolute;
   z-index:6;
-  width:min(286px, calc(100% - 20px));
+  width:min(304px, calc(100% - 20px));
   max-height:calc(100% - 24px);
   overflow:auto;
   overscroll-behavior:contain;
@@ -1016,10 +1022,35 @@ header #swarm {
 #tipClose svg { width:16px; height:16px }
 #tipMeta { font-size:12px; color:var(--fade); margin-top:3px }
 #tipTask { font-weight:550; margin-top:5px }
-#tipAssignment, #tipProgress { margin-top:7px; text-wrap:pretty; user-select:text }
+#tipAssignment, #tipProgress {
+  margin-top:7px; text-wrap:pretty; user-select:text;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden;
+}
 #tipAssignment:empty, #tipProgress:empty { display:none }
-#tipEvent, #tipMessage { text-wrap:pretty; margin-top:7px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
-#tipEvent:empty, #tipMessage:empty { display:none }
+#tipExchanges { padding:0; margin:8px 0 0; list-style:none }
+#tipExchanges li {
+  border-top:1px solid var(--frost-line); padding-top:7px; margin-top:7px;
+  font-size:12px; overflow:hidden; user-select:text; text-wrap:pretty;
+}
+#tipExchanges time {
+  float:right; color:var(--fade); font:11px/18px -apple-system,sans-serif;
+  font-variant-numeric:tabular-nums; margin-left:5px;
+}
+#tipExchanges .exchangeBody {
+  margin-top:2px; font-size:13px; line-height:1.45;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
+}
+#tipExchanges b { font-weight:650; color:var(--mint) }
+#tipExchanges [data-kind="消息"] b { color:#8acfff }
+#tipExchanges [data-kind="派工"] b { color:#cdb8fd }
+.rack #tipExchanges [data-kind="消息"] b { color:#166399 }
+.rack #tipExchanges [data-kind="派工"] b { color:#7653a5 }
+#tipExchanges .tipError { color:#ffad8b }
+.rack #tipExchanges .tipError { color:#aa4624 }
+#tipExchanges span { display:inline-block; max-width:100%; vertical-align:top }
+#tipExchanges .tipRoute { display:block }
+#tipEvent { margin-top:7px; font-size:12px; color:var(--fade) }
+#tipEvent:empty, #tipExchanges:empty { display:none }
 .tipActions { margin-top:12px }
 #agentTip .tipActions button { min-height:34px; padding:0 9px; flex:1; background:#8e9fba26; color:inherit; border-radius:12px; font-weight:550; white-space:nowrap }
 #agentTip .tipActions #tipInspect { background:linear-gradient(#187c6b,#117361); color:white; flex:1.55 }
@@ -1482,6 +1513,16 @@ body #clusterTabs button:not(.chosen) {
   box-shadow:inset 0 1px 1px var(--frost-shine),inset 0 -1px 2px var(--frost-line),
     0 0 0 .5px var(--frost-line),var(--depth);
 }
+main.largeHive :is(#title,#legend) {
+  width:fit-content; padding:5px 10px; border-radius:18px;
+  background:var(--frost-glint),var(--frost-reading);
+  -webkit-backdrop-filter:blur(16px) saturate(145%);
+  backdrop-filter:blur(16px) saturate(145%);
+  box-shadow:inset 0 0 0 1px var(--frost-edge),0 1px 5px var(--frost-line);
+}
+@media (max-width:1360px) {
+  main.largeHive #title .mono { display:none }
+}
 :root body :is(#recap,dialog.settings)::backdrop { background:#071d281a; -webkit-backdrop-filter:none; backdrop-filter:none }
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
   body, body.rack { --frost-control:var(--frost-solid); --frost-reading:var(--frost-solid) }
@@ -1850,6 +1891,7 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3h8a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4h-4l-4.5 3v-3A4 4 0 0 1 2 11V7a4 4 0 0 1 4-4Z"/><path d="M6.6 9h.1m3.2 0h.1m3.2 0h.1" stroke-width="2.2"/></svg>
     <b id="activityName"></b><span id="activityKind"></span><time id="activityTime"></time>
   </div>
+  <div id="activityPeer"></div>
   <div id="activityText" dir="auto"></div>
 </div>
 <section id="agentTip" role="dialog" aria-labelledby="tipName" hidden>
@@ -1857,7 +1899,9 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
     <button type="button" id="tipClose" aria-label="关闭提示" data-icon="M5 5l10 10M15 5 5 15"></button>
   </div>
   <div id="tipTask"></div><div id="tipMeta"></div>
-  <div id="tipAssignment"></div><div id="tipProgress"></div><div id="tipMessage"></div><div id="tipEvent"></div>
+  <div id="tipAssignment"></div><div id="tipProgress"></div>
+  <ol id="tipExchanges" aria-label="最近往来"></ol>
+  <div id="tipEvent"></div>
   <div class="tipActions">
     <button type="button" id="tipLocate">定位</button>
     <button type="button" id="tipFold">折叠</button>
@@ -2213,23 +2257,7 @@ function projectGraph(
       a.parentPath = p;
     } else roots.push(a);
   }
-  let row = 0,
-    depth = 0;
-  function visit(a) {
-    depth = Math.max(depth, a.depth);
-    if (!a.children.length) a.y = row++ * 192;
-    else {
-      a.children.forEach(visit);
-      a.y = (a.children[0].y + a.children.at(-1).y) / 2;
-    }
-  }
-  roots.forEach(visit);
-  for (const a of visible.values()) {
-    a.x = (a.depth - depth / 2) * 266;
-    a.y -= (row - 1) * 96;
-  }
-  const hive =
-    roots.length === 1 && visible.size <= 19 ? packHive(roots[0]) : null;
+  const hive = roots.length ? packHive(roots, nodes) : null;
   const pairs = new Map();
   function pair(a, b) {
     const key = JSON.stringify([a.path, b.path]);
@@ -2264,8 +2292,8 @@ function projectGraph(
     representative,
     edges: [...pairs.values()],
     hive: !!hive,
-    w: hive?.w ?? depth * 266 + 270,
-    h: hive?.h ?? row * 192 + (bypass ? 170 : 34),
+    w: hive?.w ?? 270,
+    h: hive?.h ?? 34,
   };
 }
 // Diff as a multiset so late arrivals and repeated identical records work.
@@ -2285,8 +2313,21 @@ function arrivals(old, next) {
   });
 }
 
-// Axial hex coordinates. Keep ownership neighbours adjacent whenever possible.
-function packHive(root) {
+// Visit opposite sides in pairs, starting at each side's midpoint. A prefix
+// of a ring stays balanced, and later siblings never rotate earlier ones.
+function hiveRing(radius, dirs) {
+  const ring = [];
+  for (let step = 0; step < radius; step++) {
+    for (const side of [3, 0, 4, 1, 5, 2]) {
+      const [q, r] = dirs[side], [dq, dr] = dirs[(side + 1) % 6];
+      ring.push([q * (radius - step) + dq * step, r * (radius - step) + dr * step]);
+    }
+  }
+  const radius2 = ([q, r]) => q * q + q * r + r * r;
+  return ring.sort((a, b) => radius2(a) - radius2(b));
+}
+
+function packHive(roots, nodes) {
   const dirs = [
     [1, 0],
     [0, 1],
@@ -2304,40 +2345,84 @@ function packHive(root) {
     [3, 4, 5, 1, 2],
     [3, 4, 5, 0, 1, 2],
   ];
-  const radius2 = ({ q, r }) => q * q + q * r + r * r;
-  const queue = [{ node: root, q: 0, r: 0 }],
-    used = new Set(["0,0"]);
-  for (const { node, q, r } of queue) {
-    if (node.children.length > 6) return null;
-    const choices = dirs
-      .map(([dq, dr], i) => ({ i, q: q + dq, r: r + dr }))
-      .filter((k) => !used.has([k.q, k.r].join()))
-      .sort((a, b) =>
-        node === root
-          ? 0
-          : radius2(a) - radius2(b) ||
-            Math.abs(a.r) - Math.abs(b.r) ||
-            Math.abs(a.q + a.r / 2) - Math.abs(b.q + b.r / 2),
-      );
-    if (node.children.length > choices.length) return null;
-    node.children.forEach((child, i) => {
-      const pos = choices[node === root ? order[node.children.length][i] : i];
-      used.add([pos.q, pos.r].join());
-      queue.push({ ...pos, node: child });
-    });
+  // Path length orders parents before children in projectGraph. Use input
+  // order for seating siblings so a newly appended short name cannot jump ahead.
+  const rank = new Map(nodes.map((n, i) => [n.path, i]));
+  const root = roots.find((n) =>
+    n.path === "/root" || (n.cluster && n.path === n.cluster + "/root")
+  ) || roots[0];
+  const rings = [[], dirs], used = new Map(), queue = [];
+  let extent = 0, capacity = 1, dense = roots.length > 1;
+  function seat(node, q, r) {
+    node.hiveQ = q;
+    node.hiveR = r;
+    if (!used.has(q)) used.set(q, new Set());
+    used.get(q).add(r);
+    queue.push(node);
   }
+  function place(parent, list) {
+    if (!list.length) return;
+    const children = list.slice().sort((a, b) => rank.get(a.path) - rank.get(b.path));
+    let next = 0, sumQ = parent.hiveQ, sumR = parent.hiveR;
+    for (let radius = 1; next < children.length; radius++) {
+      // Grow by 6k seats as each ring fills, independent of future siblings.
+      // One extra ring of slack keeps neighbors close on skewed branches.
+      if (queue.length === capacity) {
+        extent++;
+        capacity += 6 * extent;
+        // Expanding the disk may open nearer seats for off-center parents.
+        if (parent !== root || roots.length > 1) radius = 1;
+      }
+      if (radius > 1) dense = true;
+      rings[radius] ||= hiveRing(radius, dirs);
+      let offsets = rings[radius];
+      if (parent === root && radius === 1 && queue.length === 1)
+        offsets = order[Math.min(6, children.length)].map((i) => dirs[i]);
+      const choices = [];
+      for (const [dq, dr] of offsets) {
+        const q = parent.hiveQ + dq, r = parent.hiveR + dr;
+        if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) > extent + 1 ||
+            used.get(q)?.has(r)) continue;
+        choices.push({q, r});
+      }
+      if (parent !== root && choices.length > 1) {
+        // Nearest ring first. Within it favor the center for the first
+        // neighbors, then the cluster formed by siblings already seated.
+        const weight = next ? 0.8 / (next + 1) : 0;
+        const score = (p) => {
+          const q = p.q - weight * sumQ, r = p.r - weight * sumR;
+          return q * q + q * r + r * r;
+        };
+        choices.sort((a, b) => score(a) - score(b) || Math.abs(a.r) - Math.abs(b.r));
+      }
+      for (const {q, r} of choices) {
+        seat(children[next++], q, r);
+        sumQ += q;
+        sumR += r;
+        if (next === children.length || queue.length === capacity) break;
+      }
+    }
+  }
+  seat(root, 0, 0);
+  // Share space with detached roots without inventing ownership links.
+  place(root, roots.filter((n) => n !== root));
+  for (const node of queue) place(node, node.children);
   const pitch = 188;
-  const xs = queue.map(({ q, r }) => (q + r / 2) * pitch),
-    ys = queue.map(({ r }) => r * (pitch / 2) * Math.sqrt(3));
-  const l = Math.min(...xs),
-    r = Math.max(...xs),
-    t = Math.min(...ys),
-    b = Math.max(...ys);
-  queue.forEach(({ node }, i) => {
-    node.x = xs[i] - (l + r) / 2;
-    node.y = ys[i] - (t + b) / 2;
-  });
-  return { w: r - l + 262, h: b - t + 254 };
+  let left = 0, right = 0, top = 0, bottom = 0;
+  for (const node of queue) {
+    node.dense = dense || extent > 2;
+    node.x = (node.hiveQ + node.hiveR / 2) * pitch;
+    node.y = node.hiveR * (pitch / 2) * Math.sqrt(3);
+    left = Math.min(left, node.x);
+    right = Math.max(right, node.x);
+    top = Math.min(top, node.y);
+    bottom = Math.max(bottom, node.y);
+  }
+  for (const node of queue) {
+    node.x -= (left + right) / 2;
+    node.y -= (top + bottom) / 2;
+  }
+  return { w: right - left + 262, h: bottom - top + 254 };
 }
 
 // (since, until] is the viewing window, in milliseconds. Keep the original
@@ -2835,6 +2920,18 @@ function layout() {
       );
   agents = graph.visible;
   edges = graph.edges;
+  const root = agents.get("/root");
+  const large = !overview() && !!(root || agents.values().next().value)?.dense;
+  board.classList.toggle("largeHive", large);
+  // A partial outer ring changes its bounding box after every addition.
+  // Anchor the detailed canvas to the root and keep overview boxes centered.
+  if (large && root) {
+    const {x, y} = root;
+    for (const a of agents.values()) {
+      a.x -= x;
+      a.y -= y;
+    }
+  }
   // Keep an explicitly located or folded node stationary during a relayout.
   const anchor = agents.get(anchorPath),
     prior = previous.get(anchorPath);
@@ -2916,8 +3013,62 @@ function locate(path) {
   update();
   if (agents.has(path)) glide(() => centerOn(path));
 }
+// Coordinates on the corners of a point-up hexagonal grid, in half pitches
+// horizontally and half pitches / sqrt(3) vertically. Every corner meets
+// three gutters. Prefer the right side on ties so opposite paths can diverge.
+function hiveSeam(q, r) {
+  const tx = 2 * q + r, ty = 3 * r;
+  const d = ([x, y]) => 3 * (x - tx) ** 2 + (y - ty) ** 2;
+  const side = ([x, y]) => tx * y - ty * x;
+  const best = (list) => list.reduce((a, b) =>
+    d(b) < d(a) || (d(b) === d(a) && side(b) > side(a)) ? b : a);
+  let v = best([[0, -2], [1, -1], [1, 1], [0, 2], [-1, 1], [-1, -1]]);
+  const path = [v];
+  while (d(v) > 4) {
+    const [x, y] = v;
+    const s = ((y % 3) + 3) % 3 === 1 ? 1 : -1;
+    const next = best([[x + 1, y + s], [x - 1, y + s], [x, y - 2 * s]]);
+    if (d(next) >= d(v)) return null;
+    path.push(next);
+    v = next;
+  }
+  return path;
+}
+function gutterRoute(a, b, compact) {
+  const q = b.hiveQ - a.hiveQ, r = b.hiveR - a.hiveR;
+  if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) < 2) return null;
+  const seam = hiveSeam(q, r);
+  if (!seam) return null;
+  const unit = 94 * (compact ? 0.6 : 1), inset = compact ? 42 : 70;
+  // The first and last segments end under the rim. Interpolate the layout
+  // displacement while a new agent settles, without changing the grid.
+  const dx = b.px - a.px - (2 * q + r) * unit;
+  const dy = b.py - a.py - r * Math.sqrt(3) * unit;
+  const corners = seam.map(([x, y], i) => {
+    const f = (i + 1) / (seam.length + 1);
+    return [a.px + x * unit + f * dx, a.py + y * unit / Math.sqrt(3) + f * dy];
+  });
+  function rim(n, [x, y]) {
+    const scale = inset / (Math.hypot(x - n.px, y - n.py) || 1);
+    return [n.px + (x - n.px) * scale, n.py + (y - n.py) * scale];
+  }
+  const start = rim(a, corners[0]), end = rim(b, corners.at(-1));
+  // Round turns inside the gutters, leaving the cell faces unobstructed.
+  const path = [...start];
+  for (let i = 0; i < corners.length; i++) {
+    const [x, y] = corners[i], next = corners[i + 1];
+    const [u, v] = next ? [(x + next[0]) / 2, (y + next[1]) / 2] : end;
+    path.push(x + (path.at(-2) - x) * 0.24, y + (path.at(-1) - y) * 0.24,
+              x + (u - x) * 0.24, y + (v - y) * 0.24, u, v);
+  }
+  return path;
+}
 function route(a, b) {
   const inset = overview() ? 43 : 71, far = overview() ? 135 : 224;
+  if (a.dense && a.cluster === b.cluster) {
+    const path = gutterRoute(a, b, overview());
+    if (path) return path;
+  }
   if (a.packed || graph.hive) {
     const dx = b.px - a.px,
       dy = b.py - a.py,
@@ -2981,13 +3132,12 @@ function route(a, b) {
   return [x, y, (x + u) / 2, y, (x + u) / 2, v, u, v];
 }
 function point(p, t) {
-  if (p.length > 8) {
-    const section = Math.min(2, Math.floor(t * 3));
-    return point(p.slice(section * 6, section * 6 + 8), t * 3 - section);
-  }
+  const segments = (p.length - 2) / 6;
+  const section = Math.min(segments - 1, Math.floor(t * segments)), i = section * 6;
+  t = t * segments - section;
   return [
-    bezierPoint(t, p[0], p[2], p[4], p[6]),
-    bezierPoint(t, p[1], p[3], p[5], p[7]),
+    bezierPoint(t, p[i], p[i + 2], p[i + 4], p[i + 6]),
+    bezierPoint(t, p[i + 1], p[i + 3], p[i + 5], p[i + 7]),
   ];
 }
 function dot(x, y, r, fill) {
@@ -3438,7 +3588,13 @@ function paint(t) {
   }
   if (overview()) paintGroups();
   const {accents, links} = activityAt(t);
-  for (const { a, b, e, tree, count } of edges) {
+  const hot = hover || focusId;
+  // Focus on a busy coordinator should highlight the exchanges in its
+  // tooltip, not every historical link that shares the same few corridors.
+  const lane = agents.get(hot)?.children.length > 6 ? historyIndex.paths.get(hot)?.通信 : null;
+  const cutoff = lane ? lane[before(lane, endIndex) - 3] : undefined;
+  for (const edge of edges) {
+    const { a, b, e, tree, count } = edge;
     const distance = Math.hypot(b.px - a.px, b.py - a.py);
     if (distance < (overview() ? 86 : 142)) continue;
     if (a.packed || graph.hive || Math.abs(a.depth - b.depth) <= 1) {
@@ -3451,24 +3607,30 @@ function paint(t) {
       )
         continue;
     }
-    const p = route(a, b),
-      col = e ? color(e) : rack ? "#93a29c" : "#74869d";
+    const signal = links.get(a)?.get(b);
+    const distant = a.dense && distance > (overview() ? 135 : 224);
+    const relevant = !distant || cutoff === undefined || edge.latest >= cutoff;
     const lit = spotlight.active
       ? spotlight.includes(a.path) && spotlight.includes(b.path)
-      : (e && selected === e) || (focusId && [a.path, b.path].includes(focusId));
-    const faint = (spotlight.active || focusId) && !lit;
-    c.globalAlpha = lit ? 1 : faint ? 0.18 : tree ? 0.74 : 0.58;
+      : (e && selected === e) || (relevant && hot && (a.path === hot || b.path === hot));
+    // In a large fan the remote spokes share gutters. Reveal the route on
+    // demand, keeping idle ownership visible at the immediate neighbours.
+    if (distant && !lit && !signal && (!e || hot || spotlight.active)) continue;
+    const settled = a.x === a.px && a.y === a.py && b.x === b.px && b.y === b.py;
+    const p = distant && settled ? (edge.track ??= route(a, b)) : route(a, b);
+    const col = e ? color(e) : rack ? "#93a29c" : "#74869d";
+    const faint = (spotlight.active || hot) && !lit;
+    c.globalAlpha = lit ? 1 : faint ? 0.18 : distant ? (signal ? 0.64 : 0.12) : tree ? 0.74 : 0.58;
     c.beginPath();
     c.moveTo(...p.slice(0, 2));
     for (let j = 2; j < p.length; j += 6) c.bezierCurveTo(...p.slice(j, j + 6));
     c.strokeStyle = col;
-    c.lineWidth = lit ? 3 : 2;
+    c.lineWidth = lit ? 3 : distant ? 1.3 : 2;
     if (!tree) c.setLineDash([4, 5]);
     c.stroke();
     c.setLineDash([]);
-    const signal = links.get(a)?.get(b);
     if (signal) flowStroke(p, signal, faint);
-    if (e) {
+    if (e && (!distant || lit || signal)) {
       const tight = overview() && distance < 150;
       const arrow = tight ? 0.56 : 0.76;
       const [x, y] = point(p, arrow),
@@ -3977,7 +4139,22 @@ signal.addEventListener("abort", () => {
   joinLive?.remove();
 }, { once: true });
 
-  // A passive caption for the current speaker. Use the same event burst as the
+  // Resolve a transfer relative to the inspected node. CLI lifecycle records
+// carry status only. A separate message can carry an approved summary.
+function tipPeer(e, path) {
+  if (!e.dst || e.dst === e.src) return "";
+  if (invocationLabel(e)) return activity(e);
+  return e.src === path ? "发给 " + name(e.dst) : "来自 " + name(e.src);
+}
+function tipBody(e) {
+  if (!e || invocationLabel(e) || agents.get(e.src)?.metadataOnly || agents.get(e.dst)?.metadataOnly) return "";
+  return conversationText(e).slice(0, 240);
+}
+function tipSummary(e) {
+  return e.text?.trim().startsWith("摘要 · ");
+}
+
+// A passive caption for the current speaker. Use the same event burst as the
 // canvas, but wait for paint so newly created cells have real coordinates.
 function installActivityTip() {
   const el = $("activityTip"), bodyText = $("activityText");
@@ -3990,7 +4167,7 @@ function installActivityTip() {
     transition?.cancel();
     transition = null;
     el.hidden = true;
-    for (const id of ["activityName","activityKind","activityTime","activityText"]) $(id).textContent = "";
+    for (const id of ["activityName","activityKind","activityTime","activityPeer","activityText"]) $(id).textContent = "";
   }
   function blocked() {
     return blurred || document.hidden || drag || scrubbing || pendingSeek !== null ||
@@ -4001,7 +4178,8 @@ function installActivityTip() {
     if (blocked()) return clear();
     // Coalesce fast replay into one replaceable slot, never a display queue.
     const floor = since ? Date.parse(since) : null;
-    const lines = batch.filter(e => (floor === null || Date.parse(e.time) >= floor) && conversationText(e));
+    const lines = batch.filter(e => (floor === null || Date.parse(e.time) >= floor) &&
+      (conversationText(e) || (invocationLabel(e) && e.dst && e.dst !== e.src)));
     if (!lines.length) return;
     pending = lines;
     const delay = current ? current.shown + 560 - performance.now() : 0;
@@ -4036,7 +4214,17 @@ function installActivityTip() {
     }
     return {w:el.offsetWidth, h:el.offsetHeight, avoid};
   }
-  const speaker = e => e.kind === "派工" ? e.dst : e.src;
+  const speaker = e => e.kind === "派工" || e.kind === "调用" ? e.dst : e.src;
+  function accompanyingMessage(e) {
+    // A return is a status, never a source of text. Only show a separate,
+    // already visible summary sent in the same direction at the same time.
+    if (e.kind !== "返回") return;
+    const indices = historyIndex.paths.get(e.src)?.messages;
+    if (!indices) return;
+    const m = events[indices[before(indices, endIndex) - 1]];
+    if (m?.kind === "消息" && m.time === e.time && m.src === e.src && m.dst === e.dst &&
+        tipSummary(m) && tipBody(m)) return m;
+  }
   function available(a) {
     if (!a) return false;
     const row = overview() ? groups.get(a.cluster)?.row : rows.find(r => r.id === id);
@@ -4046,19 +4234,23 @@ function installActivityTip() {
   function present(e) {
     const path = speaker(e);
     const a = agents.get(path), group = groups.get(a.cluster);
+    const cli = invocationLabel(e);
     const same = current?.path === path;
     clearTimeout(idleTimer);
     transition?.cancel();
     transition = null;
-    $("activityName").textContent = (group ? group.letter + " · " : "") + name(path);
-    $("activityKind").textContent = (e.kind === "派工" ? "收到派工" : e.kind) +
-      (e.text.trim().startsWith("摘要 · ") ? "摘要" : "");
+    $("activityName").textContent = cli ? group?.letter || "" :
+      (group ? group.letter + " · " : "") + name(path);
+    $("activityKind").textContent = cli ||
+      (e.kind === "派工" ? "收到派工" : e.kind) + (tipSummary(e) ? "摘要" : "");
     $("activityTime").textContent = clock(e.time);
-    bodyText.textContent = conversationText(e).slice(0, 240);
+    $("activityPeer").textContent = tipPeer(e, path);
+    const companion = accompanyingMessage(e);
+    bodyText.textContent = companion ? "摘要 · " + tipBody(companion) : tipBody(e);
     el.hidden = false;
-    current = {path, edge:same ? current.edge : null, shown:performance.now(), ...measure()};
+    current = {path, event:e, companion, edge:same ? current.edge : null, shown:performance.now(), ...measure()};
     if (!position(a)) return clear();
-    if (same) reveal(bodyText, 3);
+    if (same) reveal(bodyText.textContent ? bodyText : $("activityKind"), 3);
     else if (!reduced.matches && el.animate)
       transition = el.animate([{opacity:0,translate:current.offset}, {opacity:1,translate:"0 0"}],
         {duration:205, easing:"cubic-bezier(.2,.7,.25,1)"});
@@ -4110,7 +4302,8 @@ function installActivityTip() {
     if (!current && !pending) return;
     if (pending && !wakeTimer && !current?.leaving) {
       if (blocked()) return clear();
-      const next = pending.findLast(e => available(agents.get(speaker(e))));
+      const next = pending.findLast(e => available(agents.get(speaker(e))) &&
+        (invocationLabel(e) || tipBody(e)));
       if (next && current && current.path !== speaker(next) && !reduced.matches && el.animate)
         return hide();
       if (next) present(next);
@@ -4122,7 +4315,9 @@ function installActivityTip() {
     }
   }
   function refresh() {
-    if (current && (!available(agents.get(current.path)) || blocked())) clear();
+    if (current && (!available(agents.get(current.path)) || blocked() ||
+        (current.companion && current.companion.text !== accompanyingMessage(current.event)?.text) ||
+        (!invocationLabel(current.event) && !tipBody(current.event)))) clear();
   }
   on(scope, "pointerdown", clear, {capture:true});
   on(scope, "visibilitychange", clear);
@@ -4168,7 +4363,8 @@ function installTips(canvas) {
     path = hover = "";
     pinned = false;
     tip.hidden = true;
-    $("tipMessage").textContent = "";
+    $("tipExchanges").replaceChildren();
+    for (const id of ["tipAssignment","tipProgress","tipEvent"]) $(id).textContent = "";
     metrics = null;
     invalidate();
   }
@@ -4202,6 +4398,61 @@ function installTips(canvas) {
     if (left !== metrics.left) tip.style.left = (metrics.left = left) + "px";
     if (top !== metrics.top) tip.style.top = (metrics.top = top) + "px";
   }
+  function recent(lane, assignment) {
+    // Both endpoints already index the same event. Read just the visible
+    // tail, including a standalone message when no recipient was recorded.
+    const offsets = lane?.通信 || [], end = before(offsets, endIndex);
+    const latest = offsets.slice(Math.max(0, end - 12), end).reverse();
+    const messages = lane?.messages || [];
+    const message = messages[before(messages, endIndex) - 1];
+    if (message != null && !latest.includes(message)) {
+      latest.push(message);
+      latest.sort((a,b) => b-a);
+    }
+    const result = [];
+    for (const i of latest) {
+      const e = events[i], cli = invocationLabel(e);
+      if (e === assignment || (e.dst && e.src === e.dst)) continue;
+      const line = tipBody(e);
+      if (!cli && (!line || !["派工","消息","回传"].includes(e.kind))) continue;
+      const body = line && (tipSummary(e) ? "摘要 · " : "") + line;
+      result.push({time:clock(e.time), kind:cli || e.kind, peer:tipPeer(e,path), body,
+        error:e.kind === "调用失败" || e.kind === "调用中断",
+        message:i === message});
+      if (result.length === 3) break;
+    }
+    return result;
+  }
+  function renderExchanges(items) {
+    const list = $("tipExchanges");
+    list.replaceChildren(...items.map(item => {
+      const li = scope.createElement("li"), time = scope.createElement("time");
+      const kind = scope.createElement("b");
+      if (item.message) li.id = "tipMessage";
+      li.dataset.kind = item.kind;
+      time.textContent = item.time;
+      kind.textContent = item.kind;
+      if (item.error) kind.className = "tipError";
+      li.append(time, kind);
+      if (item.peer) {
+        const peer = scope.createElement("span");
+        peer.textContent = item.peer;
+        if (item.body) li.append(" · ", peer);
+        else {
+          peer.className = "tipRoute";
+          li.append(peer);
+        }
+      }
+      if (item.body) {
+        const body = scope.createElement("div");
+        body.className = "exchangeBody";
+        body.textContent = item.body;
+        li.append(body);
+      }
+      return li;
+    }));
+    if (metrics && items.length) reveal(list.firstElementChild, 3);
+  }
   function refresh() {
     inspector.refresh();
     activityTip.refresh();
@@ -4212,12 +4463,12 @@ function installTips(canvas) {
     const row = group?.row || rows.find((r) => r.id === id);
     if (!row) return close();
     const lane = historyIndex.paths.get(path);
-    const indices = lane?.全部 || [];
-    const e = events[indices[before(indices, endIndex) - 1]];
-    const messages = lane?.messages || [];
-    const message = events[messages[before(messages, endIndex) - 1]];
-    const direction = item => !item.dst || item.src === item.dst ? "" :
-      item.src === path ? "发给 " + name(item.dst) : "来自 " + name(item.src);
+    const last = (indices = []) => events[indices[before(indices, endIndex) - 1]];
+    const e = last(lane?.全部);
+    const request = (a.cli && last(lane?.tasks)) || last(lane?.assignments);
+    const assignment = tipBody(request), progress = tipBody(last(lane?.progress));
+    const dispatch = request?.kind === "派工" && assignment ? request : null;
+    const exchanges = recent(lane, dispatch);
     const usage = a.usage?.limit
       ? "上下文\u00a0" + Math.min(100, Math.round(100 * a.usage.context / a.usage.limit)) + "%" : "";
     const runtime = a.runtime || row.runtime;
@@ -4232,26 +4483,26 @@ function installTips(canvas) {
       tipMeta: [relation?.label || roleOf(a), a.cli ? "" : a.model || source({runtime}),
         a.cli && !a.linked ? "" : "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
       tipEvidence: relation ? relation.detail + " 追踪 ›" : "",
-      tipAssignment: a.assignment ? "分工 · " + a.assignment :
+      tipAssignment: dispatch ? [clock(dispatch.time), "派工", tipPeer(dispatch,path),
+        tipSummary(dispatch) ? "摘要" : "", assignment].filter(Boolean).join(" · ") :
+        assignment ? "分工 · " + assignment :
         a.omitted ? "未提取到可共享的摘要" :
         a.metadataOnly && !a.cli ? "仅同步元数据，未共享正文" : "",
-      tipProgress: a.progress && a.progress !== a.assignment ? "进展 · " + a.progress : "",
-      tipMessage: message && message !== e && !a.metadataOnly
-        ? [clock(message.time), message.kind, direction(message), message.text].filter(Boolean).join(" · ") : "",
-      tipEvent: e && e.text !== "正文未同步" &&
-        !(a.progress && (e.kind === "进展" || e.kind === "任务")) &&
-        !(a.assignment && e.kind === "派工" && e.dst === path)
-        ? [clock(e.time), invocationLabel(e) || e.kind, invocationLabel(e) ? "" : direction(e),
-        invocationLabel(e) ? activity(e) : hiddenTool(e) ? "已隐藏详情" : e.text !== e.kind ? e.text : ""].filter(Boolean).join(" · ") : "",
+      tipProgress: progress && progress !== assignment ? "进展 · " + progress : "",
+      tipEvent: e && !e.dst && !invocationLabel(e) && e.text !== "正文未同步" &&
+        !["进展","任务","派工","消息","回传"].includes(e.kind)
+        ? [clock(e.time), e.kind, hiddenTool(e) ? "已隐藏详情" : ""].filter(Boolean).join(" · ") : "",
       tipFold: a.hidden ? "展开" : "折叠",
     };
+    const exchangeKey = JSON.stringify(exchanges);
     const key = JSON.stringify([values, runtime, !!a.children.length, !!a.hidden]);
-    if (metrics?.key === key) return;
+    if (metrics?.key === key && metrics.exchangeKey === exchangeKey) return;
+    if (metrics?.exchangeKey !== exchangeKey) renderExchanges(exchanges);
     for (const [id, value] of Object.entries(values)) {
       const el = $(id);
       if (el.textContent !== value) {
         el.textContent = value;
-        if (metrics && ["tipEvent","tipMessage","tipState","tipAssignment","tipProgress"].includes(id)) reveal(el, 3);
+        if (metrics && ["tipEvent","tipState","tipAssignment","tipProgress"].includes(id)) reveal(el, 3);
       }
     }
     $("tipState").style.setProperty("--state", stateColors[a.status] || "#889293");
@@ -4263,7 +4514,8 @@ function installTips(canvas) {
     }
     $("tipFold").hidden = !a.children.length && !a.hidden;
     tip.hidden = false;
-    metrics = { key, w: tip.offsetWidth, h: tip.offsetHeight };
+    if (!metrics) tip.scrollTop = 0;
+    metrics = { key, exchangeKey, w: tip.offsetWidth, h: tip.offsetHeight };
     place();
   }
   function show(next, pin = true) {
@@ -4310,6 +4562,7 @@ function installTips(canvas) {
     if (path) $("tipInspect").focus({ preventScroll:true });
   });
   on(window, "blur", close);
+  on(scope, "visibilitychange", () => { if (document.hidden) close(); });
   signal.addEventListener("abort", cancel, { once:true });
   caller.onclick = () => {
     const target = agents.get(path)?.parentPath;

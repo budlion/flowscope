@@ -32,8 +32,10 @@ jobs:
       - run: node --check ui/console.js && node --check ui/flow.js && node --check src/bridge.js
       - run: node tests/ledger.cjs && node tests/mobile-alerts.cjs && node tests/history.cjs
       - run: node tests/graph.cjs && node tests/joins.cjs && node tests/recap.cjs && node tests/delivery.cjs && node tests/usage.cjs && node tests/spotlight.cjs && node tests/insights.cjs
+      - run: node tests/hive-routes.cjs
       - run: node ui/build.cjs && python3 -B ui/demo.py
       - run: python3 -B ui/demo.py --tools "$RUNNER_TEMP/Harness.html" && test -s "$RUNNER_TEMP/Harness.html"
+      - run: python3 -B ui/demo.py --hive "$RUNNER_TEMP/Hive.html" && test -s "$RUNNER_TEMP/Hive.html"
       - run: git diff --exit-code -- src/index.html plugins/relaycomb Demo.html
       - name: Check the packaged Linux server
         run: |

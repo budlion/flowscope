@@ -65,6 +65,33 @@ from types import SimpleNamespace
 sys.path.insert(0,str(base/'src'))
 from monitor import dashboard,index_issues
 tools = len(sys.argv)==3 and sys.argv[1]=='--tools'
+hive = len(sys.argv)==3 and sys.argv[1]=='--hive'
+if hive:
+    # A wide, entirely synthetic exchange for checking the fixed-size canvas.
+    names = ['主控协调','产品设计','前端开发','交互设计','接口开发','测试验证','文档整理',
+             '搜索排序','索引构建','数据同步','无障碍','键盘导航','布局检查',
+             '兼容验证','内容校对','性能分析','异常处理','样式设计','缓存优化']
+    paths = ['/root'] + [f'/root/worker{i}' for i in range(1, len(names))]
+    events = []
+    add(0,0,'启动','核对搜索页面的交互与数据。')
+    for i in range(1,len(names)):
+        add(i,0,'派工','负责'+names[i]+'，请回传验证结果。',i)
+        add(i,i,'启动','开始执行')
+    add(20,1,'消息','搜索栏保留清空按钮，键盘焦点要可见。',2)
+    add(22,2,'消息','已收到，空结果页面同步调整。',1)
+    add(26,3,'消息','检查键盘操作和列表焦点顺序。',11)
+    add(29,11,'回传','按下 Esc 后，焦点回到搜索栏。',3)
+    add(32,17,'消息','深色模式的选中态已提高对比度。',1)
+    add(38,8,'回传','索引构建完成，可开始核对搜索排序。',0)
+    add(43,4,'消息','分页接口已就绪，空结果也包含总数。',2)
+    add(47,2,'回传','已接入分页，键盘与空结果检查通过。',0)
+    add(50,5,'回传','回归通过，已覆盖桌面和触屏。',0)
+    add(53,0,'消息','请汇总本轮结果和使用说明。',6)
+    nodes = [dict(path=p,nick=names[i],role='子 Agent' if i else '主控',
+                  state='完成' if i in (2,5,8,11) else '运行中',
+                  start=at(i),last=at(53),model='Codex',tools=0) for i,p in enumerate(paths)]
+    rows = [dict(rows[0], title='全局搜索 · 多 Agent 联调', last=at(53), count=len(nodes))]
+    data = {'demo':dict(nodes=nodes,events=events)}
 if tools:
     # A separate reproducible scenario for cross-runtime delegation.
     rows=[dict(project='Example / Search',id='demo',cwd='demo',title='全局搜索 · 跨工具协作',
@@ -112,6 +139,8 @@ mock=SimpleNamespace(rev=1,rows=rows,detail=lambda uid:data[uid])
 data["@all:"]=json.loads(dashboard(mock,"@all:"))
 payload=json.dumps(dict(rows=rows,data=data),ensure_ascii=False)
 boot="""window.demo=true;const fixture="""+payload+""";window.demoRead=async key=>({ok:true,json:async()=>({rows:fixture.rows,rev:1,...fixture.data[key.startsWith('@all:')?'@all:':key||'demo']})});startLocal()"""
+if hive:
+    boot=boot.replace('startLocal()', 'primary=mountBoard("demo");primary.start()')
 if tools:
     sample=[dict(provider=p,unit=u,remaining=n,label=l,source='模拟')
             for p,u,n,l in [('codex','%',67,'5 小时'),('claude','%',18,'7 天'),
@@ -126,4 +155,4 @@ boot=boot.replace('window.demo=true;', 'window.demo=true;window.demoHistory={day
     json.dumps(examples)+'.map(x=>({...x,last:Date.parse("'+at(0)+'")-x.age*86400000,'+
     'start:Date.parse("'+at(0)+'")-x.age*86400000-x.seconds*1000}))};')
 s=(base/'src/index.html').read_text().replace('/*BOOT*/ startLocal()',boot)
-(Path(sys.argv[2]) if tools else base/'Demo.html').write_text(s)
+(Path(sys.argv[2]) if tools or hive else base/'Demo.html').write_text(s)

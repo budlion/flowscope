@@ -25,6 +25,7 @@ footer{position:absolute;bottom:20px;left:22px;right:22px;height:69px;padding:0 
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3h8a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4h-4l-4.5 3v-3A4 4 0 0 1 2 11V7a4 4 0 0 1 4-4Z"/><path d="M6.6 9h.1m3.2 0h.1m3.2 0h.1" stroke-width="2.2"/></svg>
     <b id="activityName"></b><span id="activityKind"></span><time id="activityTime"></time>
   </div>
+  <div id="activityPeer"></div>
   <div id="activityText" dir="auto"></div>
 </div>
 <section id="agentTip" role="dialog" aria-labelledby="tipName" hidden>
@@ -32,7 +33,9 @@ footer{position:absolute;bottom:20px;left:22px;right:22px;height:69px;padding:0 
     <button type="button" id="tipClose" aria-label="关闭提示" data-icon="M5 5l10 10M15 5 5 15"></button>
   </div>
   <div id="tipTask"></div><div id="tipMeta"></div>
-  <div id="tipAssignment"></div><div id="tipProgress"></div><div id="tipMessage"></div><div id="tipEvent"></div>
+  <div id="tipAssignment"></div><div id="tipProgress"></div>
+  <ol id="tipExchanges" aria-label="最近往来"></ol>
+  <div id="tipEvent"></div>
   <div class="tipActions">
     <button type="button" id="tipLocate">定位</button>
     <button type="button" id="tipFold">折叠</button>
