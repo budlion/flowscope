@@ -53,6 +53,15 @@ function before(indices, end) {
   }
   return lo;
 }
+// A tool result or a redaction marker must never replace the last readable
+// progress update. Only index content owned by the individual node.
+function workText(event) {
+  if (!event || typeof event.text !== "string") return "";
+  const text = event.text.trim();
+  if (text === event.kind || text === "委派子任务" || text === "正文未同步" ||
+      text === "日志无正文" || text.startsWith("正文已加密") || text.endsWith(" · 已省略原文")) return "";
+  return text.replace(/^摘要 · /, "").replace(/\s+/g," ");
+}
 function indexEvents(events, previous) {
   const paths = previous?.paths ?? new Map(),
     pairs = previous?.pairs ?? new Map();
@@ -82,7 +91,11 @@ function indexEvents(events, previous) {
     if (e.dst && e.dst === e.src.slice(0,e.src.lastIndexOf("/")) &&
         (e.kind === "返回" || e.kind === "调用失败" || e.kind === "调用中断"))
       (src.results ||= []).push(i);
-    if (!e.dst) src.local.push(i);
+    if (!e.dst) {
+      src.local.push(i);
+      if ((e.kind === "进展" || e.kind === "任务") && workText(e))
+        (src.progress ||= []).push(i);
+    }
     else {
       if (e.dst !== e.src) {
         const dst = group(e.dst);
@@ -152,7 +165,8 @@ function projectGraph(
   end = active.length,
 ) {
   const all = new Map(
-    nodes.map((n) => [n.path, { ...n, children: [], calls: 0 }]),
+    nodes.map((n) => [n.path, { ...n, children: [],
+      calls: live && Number.isSafeInteger(n.tools) ? n.tools : 0 }]),
   );
   const last = (indices) => active[indices[before(indices, end) - 1]];
   for (const a of all.values()) {
@@ -167,8 +181,20 @@ function projectGraph(
     a.usage = last(g.usage);
     a.lastKind = last(g.local)?.kind;
     a.awaitsConfirmation = !!g.confirmations && g.pendingCounts[before(g.confirmations,end)-1]>0;
-    a.calls = before(g.工具, end);
-    a.tool = active[g.工具[a.calls - 1]];
+    const visibleCalls = before(g.工具, end);
+    // The live total may include tools outside the bounded event window.
+    // Replay can only count events observed up to its own cursor.
+    a.calls = Math.max(a.calls, visibleCalls);
+    a.tool = active[g.工具[visibleCalls - 1]];
+    const request = g.assignments && last(g.assignments);
+    const progress = g.progress && last(g.progress);
+    a.assignment = request?.kind === "派工" ? workText(request) : "";
+    a.progress = workText(progress);
+    // A summary consisting of a verb alone is less useful than the assignment.
+    const actionOnly = progress?.text?.startsWith("摘要 · ") && /^(修复|排查|优化|开发|更新|核验|构建|部署)$/.test(a.progress);
+    a.work = (actionOnly && a.assignment) || a.progress || a.assignment;
+    a.metadataOnly = request?.text === "正文未同步" || last(g.local)?.text === "正文未同步";
+    a.omitted = !a.work && request?.text === "派工 · 已省略原文";
   }
   const roots = [],
     visible = new Map(),

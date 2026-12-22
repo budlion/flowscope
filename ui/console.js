@@ -381,9 +381,9 @@ function roleOf(a) {
 }
 const labelCache = new Map();
 function shortLabel(c, str, max) {
-  const key = c.font + "|" + max + "|" + str;
-  if (labelCache.has(key)) return labelCache.get(key);
   let s = String(str).slice(0, 96);
+  const key = c.font + "|" + max + "|" + s;
+  if (labelCache.has(key)) return labelCache.get(key);
   if (c.measureText(s).width > max) {
     let lo = 0,
       hi = s.length;
@@ -593,6 +593,8 @@ function drawCell(a, t, accent) {
       );
     } else c.fillText(text, 0, y);
   }
+  const work = !a.cli && (a.work || (a.metadataOnly || a.omitted) &&
+    (showTools && a.calls ? "工具 " + a.calls + " 次" : a.metadataOnly ? "仅元数据" : "暂无摘要"));
   if (a.cli) drawTerminal(col, compact);
   else changingText(a.path + "|badge", a.status, status => drawStatus(status, t, compact));
   const statusInk = a.status === "失败" ? (rack ? "#b33b54" : "#ff95ac")
@@ -600,8 +602,15 @@ function drawCell(a, t, accent) {
     : a.cli && a.status === "已返回" ? (rack ? "#146e5d" : "#89deca")
     : a.cli && a.status === "已请求" ? (rack ? "#935b22" : "#ffcb83") : sub;
   if (compact) {
-    label(name(a.path), 2, a.cli ? 11 : 13, 650, main, 74);
-    label(a.status + (a.hidden ? " +" + a.hidden : ""), 19, 11, 550, statusInk, 69);
+    const state = a.status + (a.hidden ? " +" + a.hidden : "");
+    if (work) {
+      label(name(a.path), -2, 12.5, 650, main, 73);
+      label(work, 12, 10.5, 500, sub, 72);
+      label(state, 26, 10, 600, statusInk, 54);
+    } else {
+      label(name(a.path), 2, a.cli ? 11 : 13, 650, main, 74);
+      label(state, 19, 11, 550, statusInk, 69);
+    }
     c.restore();
     hits.push({ x, y, w: 86, h: radius * 2, path: a.path, hex: true });
     return;
@@ -631,6 +640,7 @@ function drawCell(a, t, accent) {
   const tool = showTools && !a.cli && a.tool;
   const info = a.cli
     ? a.invoker ? "来自 " + (a.invoker==="Claude Code"?"Claude":a.invoker) : "CLI 调用"
+    : work ? work
     : tool ? hiddenTool(tool) ? "工具调用 " + a.calls + " 次" : tool.text
     : a.model || (a.runtime ? source(a) : "");
   label(info, 36, 12, 500, sub, 99);

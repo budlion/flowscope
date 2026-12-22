@@ -52,9 +52,9 @@ For a quieter display, use **常驻**. On [iPad](iPad/README.md), **常驻亮屏
 
 ## One canvas, multiple tasks
 
-The Mac app, hosted viewer and offline demo open in **总览**. The task view is **对话**. Select a letter to pan to a cluster. Its heading shows the execution source, agent count and latest event. The activity strip jumps to the latest sender. Each cluster has isolated node identities. The overview keeps the selected turn and prioritizes recent active turns, up to four tasks with 128 nodes and 120 recent events each. Timelines use device timestamps. Check clock differences before comparing hosts.
+The Mac app, hosted viewer and offline demo open in **总览**. The task view is **对话**. Select a letter to pan to a cluster. Its heading shows the execution source, agent count and latest event. The activity strip jumps to the latest sender. Each cluster has isolated node identities. The overview keeps the selected turn and prioritizes recent active turns, up to four tasks with 128 nodes and 120 events each. Longer tasks reserve part of that window for calls, assignments and the latest progress per agent. Timelines use device timestamps. Check clock differences before comparing hosts.
 
-The overview uses compact cells (86 × 100 CSS pixels). Task view keeps the larger 142 × 164 cells. Hover or tap a cell to see the full name, role, state and latest activity. Use the popover to locate the agent, collapse or expand its branch, or open **查看详情**. Press Escape or tap the background to dismiss it. With the canvas focused, Enter opens the selected agent or group root.
+The overview uses compact cells (86 × 100 CSS pixels). Task view keeps the larger 142 × 164 cells. Cells show the latest readable progress or assignment when available. Hover or tap a cell to see the full name, role, state, assignment and progress as of the playback position. Use the popover to locate the agent, collapse or expand its branch, or open **查看详情**. Press Escape or tap the background to dismiss it. With the canvas focused, Enter opens the selected agent or group root.
 
 Each state has a distinct symbol. Only the three bars inside a running agent’s badge move. Changing lines fade in place. Scrubbing and Reduce Motion use immediate updates. The Mac app has a native toolbar, a SwiftUI inspector, ⌘K for task selection and ⌥⌘I for activity.
 
@@ -70,7 +70,7 @@ Each state has a distinct symbol. Only the three bars inside a running agent’s
 
 **Share a connection.** In server settings on Mac, iPhone or iPad, save `RelayComb.json` to iCloud Drive and link the same file from each device. It carries the HTTPS host and port only. Import the reader credential separately. Confirm updates to the linked file when the address changes.
 
-**Follow new agents.** Runtime icons distinguish Codex and Claude. The reporter assigns each agent a function-based name, such as code review or mobile development. Tap a join notification to locate that agent in the live graph. Historical replay never triggers a join.
+**Follow new agents.** Runtime icons distinguish Codex and Claude. A local reader keeps explicit Claude subagent names. Reporters share only function labels such as code review or mobile development, inferred from the role, name and Claude assignment. Metadata-only viewers see tool counts when available. Tap a join notification to locate that agent in the live graph. Historical replay never triggers a join.
 
 **Optional summaries.** Configure the reporter with `--summaries` to share short action and topic labels inferred locally. Unrecognized content is omitted. No prose excerpts, commands or tool output enter summaries. See [reporting modes](docs/Sync.md).
 

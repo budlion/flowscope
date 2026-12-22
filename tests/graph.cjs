@@ -27,6 +27,36 @@ assert.equal(
 );
 assert.ok(graph.bypass);
 const branch = nodes[1].path;
+{
+  const stream = [
+    {time:"1",kind:"派工",src:"/root",dst:branch,text:"摘要 · 核验 · 访问控制"},
+    {time:"2",kind:"进展",src:"/root",text:"主控的说明"},
+    {time:"3",kind:"进展",src:branch,text:"新增登录测试"},
+    {time:"4",kind:"进展",src:branch,text:"进展 · 已省略原文"},
+    {time:"5",kind:"工具",src:branch,text:"Bash"},
+    {time:"6",kind:"回传",src:branch,dst:"/root",text:"子任务完成"},
+  ];
+  const index = indexEvents(stream,indexEvents(stream.slice(0,2)));
+  const at = end => projectGraph(nodes.slice(0,2),stream,false,new Set(),index,end).visible.get(branch);
+  assert.equal(at(2).assignment, "核验 · 访问控制");
+  assert.equal(at(2).progress, "");
+  assert.equal(at(3).progress, "新增登录测试");
+  assert.equal(at(6).progress, "新增登录测试");
+  const hidden = stream.map(e=>({...e,text:"正文未同步"}));
+  const agent = projectGraph(nodes.slice(0,2),hidden,true,new Set()).visible.get(branch);
+  assert.equal(agent.assignment, "");
+  assert.equal(agent.progress, "");
+  assert.equal(agent.calls, 1);
+  const bounded = [nodes[0],{...nodes[1],tools:42}];
+  const trimmed = [stream[0], {...stream[2],text:"摘要 · 更新"},stream[4]];
+  const live = projectGraph(bounded,trimmed,true,new Set()).visible.get(branch);
+  assert.equal(live.calls,42);
+  assert.equal(live.tool.text,"Bash");
+  assert.equal(live.work,"核验 · 访问控制");
+  assert.equal(projectGraph(bounded,trimmed,false,new Set()).visible.get(branch).calls,1);
+  const omitted = [{...stream[0],text:"派工 · 已省略原文"}];
+  assert.equal(projectGraph(bounded,omitted,true,new Set()).visible.get(branch).omitted,true);
+}
 const folded = projectGraph(nodes, feed, true, new Set([branch]));
 assert.equal(folded.visible.size, 92);
 assert.equal(folded.visible.get(branch).hidden, 9);

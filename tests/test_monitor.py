@@ -255,6 +255,87 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(len(self.store.detail("claude_example_turn2")["nodes"]), 1)
         self.assertNotIn(b"HIDDEN", self.store.data(uid))
 
+    def test_claude_assignments_survive_long_local_and_shared_overviews(self):
+        import fs_reporter, fs_server
+        from fs_hosted import Snapshot
+        jobs = [
+            dict(name="PRIVATE-鸢尾", description="检查登录接口 PRIVATE"),
+            dict(description="编写回归测试"),
+            dict(description="优化页面动效"),
+            dict(), dict(), dict(), dict(),
+        ]
+        self.claude("example.jsonl",
+                    dict(type="user", uuid="q", message=dict(content="PRIVATE 文档")),
+                    dict(type="assistant", message=dict(content=[
+                        dict(type="tool_use", name="Agent", id=str(i),
+                             input=dict(subagent_type="general-purpose", prompt="PRIVATE", **job))
+                        for i,job in enumerate(jobs)])))
+        uid = "claude_example_q"
+        initial = self.store.detail(uid)["nodes"]
+        self.assertEqual(initial[1]["nick"], "PRIVATE-鸢尾")
+        self.assertEqual([n["nick"] for n in initial[2:4]], ["测试验证","交互设计"])
+        for i,meta in enumerate([
+            dict(description="整理上架文档"), dict(agentType="security-reviewer"),
+            dict(agentName="PRIVATE-Oak", description="优化数据库"),
+        ],3):
+            child = self.claude(f"example/subagents/agent-{i}.jsonl",
+                dict(type="assistant",message=dict(content=[
+                    dict(type="text",text="更新配置 PRIVATE"),
+                    dict(type="tool_use", id="shell",name="Bash",input=dict(command="PRIVATE"))])))
+            child.with_suffix(".meta.json").write_text(json.dumps(dict(toolUseId=str(i), **meta)))
+        self.claude("example.jsonl",dict(type="assistant",message=dict(content=[
+            dict(type="tool_use", name="Read", input={}) for _ in range(410)])))
+        nodes = self.store.detail(uid)["nodes"]
+        self.assertEqual([n["path"] for n in initial], [n["path"] for n in nodes])
+        self.assertEqual([n["nick"] for n in nodes[4:7]], ["文档编写","安全审查","PRIVATE-Oak"])
+        self.assertEqual(nodes[7]["nick"],"通用执行")
+        local = json.loads(monitor.dashboard(self.store,"@all:"+uid))
+        self.assertIn("整理上架文档", [e["text"] for e in local["events"] if e["kind"]=="派工"])
+        for summaries in (False, True):
+            report,_ = fs_reporter.snapshot(self.store,"test",None,False,summaries)
+            fs_server.validate(dict(report, seq=1))
+            self.assertNotIn("PRIVATE", json.dumps(report))
+            detail = report["details"][fs_reporter.task_id(uid)]
+            self.assertEqual([n["nick"] for n in detail["nodes"]], [
+                "主控协调","服务端开发","测试验证","交互设计","文档编写","安全审查","数据存储","通用执行"])
+            remote = Snapshot({"test":("Device",1,1,report["rows"],report["details"])},set(),1)
+            board = json.loads(monitor.dashboard(remote,"@all:"))
+            cluster = next(n["cluster"] for n in board["nodes"] if n["nick"]=="数据存储")
+            events = [e for e in board["events"] if e["cluster"]==cluster]
+            self.assertEqual(len(events),120)
+            self.assertEqual(events[-1]["kind"],"工具")
+            self.assertEqual(len({e["dst"] for e in events if e["kind"]=="派工"}),7)
+            if summaries:
+                self.assertIn("摘要 · 文档", [e["text"] for e in events])
+                self.assertIn("摘要 · 更新 · 配置", [e["text"] for e in events])
+            else:
+                self.assertEqual({e["text"] for e in events},{"正文未同步"})
+
+    def test_claude_async_names_and_private_fallbacks(self):
+        import fs_reporter
+        self.claude("example.jsonl",
+                    dict(type="user",uuid="q",message=dict(content="Hello")),
+                    dict(type="assistant",message=dict(content=[
+                        dict(type="tool_use",name="Task",id=str(i),input=args)
+                        for i,args in enumerate([{},dict(subagent_type="PRIVATE-Quartz"),{}])])),
+                    dict(type="user",message=dict(content=[dict(type="tool_result",tool_use_id="0")]),
+                         toolUseResult=dict(status="async_launched",agentId="abc",
+                                            agentName="PRIVATE-Sky",agentType="explorer")))
+        child = self.claude("example/subagents/agent-xyz.jsonl",
+                            dict(type="agent-name",agentName="PRIVATE-Sea"),
+                            dict(type="assistant",message=dict(content="正在检查页面")))
+        child.with_suffix(".meta.json").write_text(json.dumps(dict(toolUseId="2",agentType="reviewer")))
+        self.store.scan()
+        uid = "claude_example_q"
+        data = self.store.detail(uid)
+        self.assertEqual([n["nick"] for n in data["nodes"][1:]],
+                         ["PRIVATE-Sky","PRIVATE-Quartz","PRIVATE-Sea"])
+        self.assertEqual(data["nodes"][1]["state"],"运行中")
+        report,_ = fs_reporter.snapshot(self.store,"test",None,False,True)
+        shared = report["details"][fs_reporter.task_id(uid)]
+        self.assertNotIn("PRIVATE", json.dumps(report))
+        self.assertEqual([n["nick"] for n in shared["nodes"][1:]],["代码探索","通用执行","代码审查"])
+
     def test_sync_task_and_runtime_filter(self):
         self.claude("example.jsonl", dict(type="user", uuid="q", message=dict(content="hello")),
                     dict(type="assistant", message=dict(content=[

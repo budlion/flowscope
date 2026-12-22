@@ -36,6 +36,8 @@
 #tipClose svg { width:16px; height:16px }
 #tipMeta { font-size:12px; color:var(--fade); margin-top:3px }
 #tipTask { font-weight:550; margin-top:5px }
+#tipAssignment, #tipProgress { margin-top:7px; text-wrap:pretty; user-select:text }
+#tipAssignment:empty, #tipProgress:empty { display:none }
 #tipEvent { text-wrap:pretty; margin-top:7px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
 #tipEvent:empty { display:none }
 .tipActions { margin-top:12px }

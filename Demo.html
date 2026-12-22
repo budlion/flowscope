@@ -980,6 +980,8 @@ header #swarm {
 #tipClose svg { width:16px; height:16px }
 #tipMeta { font-size:12px; color:var(--fade); margin-top:3px }
 #tipTask { font-weight:550; margin-top:5px }
+#tipAssignment, #tipProgress { margin-top:7px; text-wrap:pretty; user-select:text }
+#tipAssignment:empty, #tipProgress:empty { display:none }
 #tipEvent { text-wrap:pretty; margin-top:7px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
 #tipEvent:empty { display:none }
 .tipActions { margin-top:12px }
@@ -1811,7 +1813,8 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
   <div class="tipHead"><span id="tipIcon"></span><b id="tipName"></b><span id="tipState"></span>
     <button type="button" id="tipClose" aria-label="关闭提示" data-icon="M5 5l10 10M15 5 5 15"></button>
   </div>
-  <div id="tipTask"></div><div id="tipMeta"></div><div id="tipEvent"></div>
+  <div id="tipTask"></div><div id="tipMeta"></div>
+  <div id="tipAssignment"></div><div id="tipProgress"></div><div id="tipEvent"></div>
   <div class="tipActions">
     <button type="button" id="tipLocate">定位</button>
     <button type="button" id="tipFold">折叠</button>
@@ -1966,6 +1969,15 @@ function before(indices, end) {
   }
   return lo;
 }
+// A tool result or a redaction marker must never replace the last readable
+// progress update. Only index content owned by the individual node.
+function workText(event) {
+  if (!event || typeof event.text !== "string") return "";
+  const text = event.text.trim();
+  if (text === event.kind || text === "委派子任务" || text === "正文未同步" ||
+      text === "日志无正文" || text.startsWith("正文已加密") || text.endsWith(" · 已省略原文")) return "";
+  return text.replace(/^摘要 · /, "").replace(/\s+/g," ");
+}
 function indexEvents(events, previous) {
   const paths = previous?.paths ?? new Map(),
     pairs = previous?.pairs ?? new Map();
@@ -1995,7 +2007,11 @@ function indexEvents(events, previous) {
     if (e.dst && e.dst === e.src.slice(0,e.src.lastIndexOf("/")) &&
         (e.kind === "返回" || e.kind === "调用失败" || e.kind === "调用中断"))
       (src.results ||= []).push(i);
-    if (!e.dst) src.local.push(i);
+    if (!e.dst) {
+      src.local.push(i);
+      if ((e.kind === "进展" || e.kind === "任务") && workText(e))
+        (src.progress ||= []).push(i);
+    }
     else {
       if (e.dst !== e.src) {
         const dst = group(e.dst);
@@ -2065,7 +2081,8 @@ function projectGraph(
   end = active.length,
 ) {
   const all = new Map(
-    nodes.map((n) => [n.path, { ...n, children: [], calls: 0 }]),
+    nodes.map((n) => [n.path, { ...n, children: [],
+      calls: live && Number.isSafeInteger(n.tools) ? n.tools : 0 }]),
   );
   const last = (indices) => active[indices[before(indices, end) - 1]];
   for (const a of all.values()) {
@@ -2080,8 +2097,20 @@ function projectGraph(
     a.usage = last(g.usage);
     a.lastKind = last(g.local)?.kind;
     a.awaitsConfirmation = !!g.confirmations && g.pendingCounts[before(g.confirmations,end)-1]>0;
-    a.calls = before(g.工具, end);
-    a.tool = active[g.工具[a.calls - 1]];
+    const visibleCalls = before(g.工具, end);
+    // The live total may include tools outside the bounded event window.
+    // Replay can only count events observed up to its own cursor.
+    a.calls = Math.max(a.calls, visibleCalls);
+    a.tool = active[g.工具[visibleCalls - 1]];
+    const request = g.assignments && last(g.assignments);
+    const progress = g.progress && last(g.progress);
+    a.assignment = request?.kind === "派工" ? workText(request) : "";
+    a.progress = workText(progress);
+    // A summary consisting of a verb alone is less useful than the assignment.
+    const actionOnly = progress?.text?.startsWith("摘要 · ") && /^(修复|排查|优化|开发|更新|核验|构建|部署)$/.test(a.progress);
+    a.work = (actionOnly && a.assignment) || a.progress || a.assignment;
+    a.metadataOnly = request?.text === "正文未同步" || last(g.local)?.text === "正文未同步";
+    a.omitted = !a.work && request?.text === "派工 · 已省略原文";
   }
   const roots = [],
     visible = new Map(),
@@ -3046,9 +3075,9 @@ function roleOf(a) {
 }
 const labelCache = new Map();
 function shortLabel(c, str, max) {
-  const key = c.font + "|" + max + "|" + str;
-  if (labelCache.has(key)) return labelCache.get(key);
   let s = String(str).slice(0, 96);
+  const key = c.font + "|" + max + "|" + s;
+  if (labelCache.has(key)) return labelCache.get(key);
   if (c.measureText(s).width > max) {
     let lo = 0,
       hi = s.length;
@@ -3258,6 +3287,8 @@ function drawCell(a, t, accent) {
       );
     } else c.fillText(text, 0, y);
   }
+  const work = !a.cli && (a.work || (a.metadataOnly || a.omitted) &&
+    (showTools && a.calls ? "工具 " + a.calls + " 次" : a.metadataOnly ? "仅元数据" : "暂无摘要"));
   if (a.cli) drawTerminal(col, compact);
   else changingText(a.path + "|badge", a.status, status => drawStatus(status, t, compact));
   const statusInk = a.status === "失败" ? (rack ? "#b33b54" : "#ff95ac")
@@ -3265,8 +3296,15 @@ function drawCell(a, t, accent) {
     : a.cli && a.status === "已返回" ? (rack ? "#146e5d" : "#89deca")
     : a.cli && a.status === "已请求" ? (rack ? "#935b22" : "#ffcb83") : sub;
   if (compact) {
-    label(name(a.path), 2, a.cli ? 11 : 13, 650, main, 74);
-    label(a.status + (a.hidden ? " +" + a.hidden : ""), 19, 11, 550, statusInk, 69);
+    const state = a.status + (a.hidden ? " +" + a.hidden : "");
+    if (work) {
+      label(name(a.path), -2, 12.5, 650, main, 73);
+      label(work, 12, 10.5, 500, sub, 72);
+      label(state, 26, 10, 600, statusInk, 54);
+    } else {
+      label(name(a.path), 2, a.cli ? 11 : 13, 650, main, 74);
+      label(state, 19, 11, 550, statusInk, 69);
+    }
     c.restore();
     hits.push({ x, y, w: 86, h: radius * 2, path: a.path, hex: true });
     return;
@@ -3296,6 +3334,7 @@ function drawCell(a, t, accent) {
   const tool = showTools && !a.cli && a.tool;
   const info = a.cli
     ? a.invoker ? "来自 " + (a.invoker==="Claude Code"?"Claude":a.invoker) : "CLI 调用"
+    : work ? work
     : tool ? hiddenTool(tool) ? "工具调用 " + a.calls + " 次" : tool.text
     : a.model || (a.runtime ? source(a) : "");
   label(info, 36, 12, 500, sub, 99);
@@ -3962,7 +4001,14 @@ function installTips(canvas) {
       tipMeta: [relation?.label || roleOf(a), a.cli ? "" : a.model || source({runtime}),
         a.cli && !a.linked ? "" : "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
       tipEvidence: relation ? relation.detail + " 追踪 ›" : "",
-      tipEvent: e ? [clock(e.time), invocationLabel(e) || e.kind,
+      tipAssignment: a.assignment ? "分工 · " + a.assignment :
+        a.omitted ? "未提取到可共享的摘要" :
+        a.metadataOnly && !a.cli ? "仅同步元数据，未共享正文" : "",
+      tipProgress: a.progress && a.progress !== a.assignment ? "进展 · " + a.progress : "",
+      tipEvent: e && e.text !== "正文未同步" &&
+        !(a.progress && (e.kind === "进展" || e.kind === "任务")) &&
+        !(a.assignment && e.kind === "派工" && e.dst === path)
+        ? [clock(e.time), invocationLabel(e) || e.kind,
         invocationLabel(e) ? activity(e) : hiddenTool(e) ? "已隐藏详情" : e.text !== e.kind ? e.text : ""].filter(Boolean).join(" · ") : "",
       tipFold: a.hidden ? "展开" : "折叠",
     };
@@ -3972,7 +4018,7 @@ function installTips(canvas) {
       const el = $(id);
       if (el.textContent !== value) {
         el.textContent = value;
-        if (metrics && (id === "tipEvent" || id === "tipState")) reveal(el, 3);
+        if (metrics && ["tipEvent","tipState","tipAssignment","tipProgress"].includes(id)) reveal(el, 3);
       }
     }
     $("tipState").style.setProperty("--state", stateColors[a.status] || "#889293");

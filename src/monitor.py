@@ -623,6 +623,18 @@ CLAUDE_HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home()/".claude")
 RUNTIME = os.environ.get("RELAYCOMB_RUNTIME", "all").lower()
 
 
+def claude_field(value):
+    return ' '.join(clip(value).split()) if isinstance(value,str) else ''
+
+
+def claude_label(*values):
+    for value in values:
+        label = ''.join(c for c in claude_field(value) if c.isprintable())[:48]
+        if label and label.lower() not in ('agent','general-purpose','default','worker','subagent'):
+            return label
+    return ''
+
+
 class ClaudeLog:
     """Incremental Claude Code transcript. Keep only data used by the graph."""
 
@@ -632,6 +644,7 @@ class ClaudeLog:
         self.session = path.parent.parent.name if self.child else path.stem
         self.session_conflict = False
         self.agent = path.stem.removeprefix('agent-') if self.child else ''
+        self.agent_name = ''
         self.pos = 0
         self.inode = None
         self.meta = {}
@@ -676,6 +689,9 @@ class ClaudeLog:
 
     def accept(self, d):
         kind = d.get('type')
+        if kind == 'agent-name' and self.child and d.get('agentId',self.agent) == self.agent:
+            self.agent_name = claude_label(d.get('agentName'))
+            return
         if kind in ('custom-title', 'ai-title'):
             self.title = clip(d.get('customTitle') or d.get('aiTitle') or '')
             return
@@ -710,7 +726,11 @@ class ClaudeLog:
                 if not call:
                     continue
                 if isinstance(info, dict):
-                    call['agent'] = info.get('agentId') or ''
+                    if len(results)==1:
+                        call['agent'] = claude_field(info.get('agentId'))
+                        call['name'] = call['name'] or claude_label(info.get('agentName'))
+                        call['result_type'] = claude_label(info.get('agentType'))
+                        call['desc'] = call['desc'] or claude_field(info.get('description'))
                     if info.get('isAsync') or info.get('status') == 'async_launched':
                         continue
                 call.update(end=stamp, status='失败' if b.get('is_error') else '完成')
@@ -751,7 +771,8 @@ class ClaudeLog:
                     call = dict(id=b['id'],start=stamp,role=clip(str(args.get('name') or
                         args.get('subagent_type') or 'agent'))[:48],
                         agent_type=clip(str(args.get('subagent_type') or ''))[:60],
-                        desc=clip(str(args.get('description') or '委派子任务')))
+                        name=claude_label(args.get('name')),
+                        desc=claude_field(args.get('description')))
                     self.calls[call['id']] = call
                     turn['calls'].append(call)
                 elif name == 'SendMessage' and (args.get('to') or args.get('recipient')):
@@ -773,7 +794,7 @@ def claude_groups(files):
     for f in files:
         if f.child:
             by_agent[(f.session,f.agent)] = f
-            if f.meta.get('toolUseId'):
+            if isinstance(f.meta.get('toolUseId'),str) and f.meta['toolUseId']:
                 by_call[(f.session,f.meta['toolUseId'])] = f
 
     for root in files:
@@ -782,9 +803,9 @@ def claude_groups(files):
         for turn in root.turns:
             group, seen = [], set()
 
-            def visit(a, path, nick, depth, role=''):
+            def visit(a, path, nick, depth, role='', function=''):
                 events = [dict(e,src=path) for e in a['events']]
-                group.append((SimpleNamespace(pathName=path, nick=nick, role=role, session=root.session,
+                group.append((SimpleNamespace(pathName=path, nick=nick, role=role, function=function, session=root.session,
                                               session_conflict=root.session_conflict),dict(a,events=events)))
                 if depth >= 16:
                     return
@@ -797,14 +818,22 @@ def claude_groups(files):
                     sub = child.turns[0].copy() if child and child.turns else dict(
                         start=call['start'],last=call['start'],events=[],state='运行中',calls=[])
                     sub["start"]=min(sub["start"],call["start"])
-                    role = re.sub(r'[^\w.-]+','_',call['role']) or 'agent'
-                    dest = f'{path}/{role}-{i}'
-                    events.append(dict(time=call['start'],kind='派工',src=path,dst=dest,text=call['desc']))
+                    # The edge ID comes from the original request. A later sidecar
+                    # can refine the label without making a second agent appear.
+                    leaf = re.sub(r'[^\w.-]+','_',call['role']) or 'agent'
+                    dest = f'{path}/{leaf}-{i}'
+                    meta = child.meta if child else {}
+                    name = claude_label(call['name'],child and child.agent_name,meta.get('agentName'),meta.get('name'))
+                    kind = claude_label(call['agent_type'],meta.get('agentType'),call.get('result_type'))
+                    desc = call['desc'] or claude_field(meta.get('description'))
+                    label = function_label(kind,name,desc)
+                    display = name or (kind if kind and label=='通用执行' else label)
+                    events.append(dict(time=call['start'],kind='派工',src=path,dst=dest,text=desc or '委派子任务'))
                     if call.get('end'):
                         sub.update(state=call['status'],last=max(sub['last'],call['end']))
                         events.append(dict(time=call['end'],kind='回传',src=dest,dst=path,
                                            text='子任务'+call['status']))
-                    visit(sub,dest,call['role'],depth+1,call['agent_type'])
+                    visit(sub,dest,display,depth+1,kind or call['agent_type'],label)
 
             visit(turn,'/root','Claude Code',0)
             uid = 'claude_'+root.session+'_'+turn['key']
@@ -831,10 +860,10 @@ FUNCTIONS = (
     ("代码探索", "explore|explorer|scout|探索|查阅"),
     ("架构设计", "architect|architecture|架构"),
     ("产品规划", "product|planner|plan|产品|规划"),
-    ("交互设计", "ux|design|designer|体验设计|交互设计"),
+    ("交互设计", "ux|design|designer|animation|motion|体验设计|交互设计|动效|动画|布局"),
     ("性能优化", "performance|perf|benchmark|性能"),
-    ("测试验证", "quality|qa|test|tests|testing|verify|verification|validator|测试|验证"),
-    ("文档编写", "doc|docs|documentation|writer|guides|文档|指南"),
+    ("测试验证", "quality|qa|test|tests|testing|verify|verification|validator|regression|测试|验证|回归|用例"),
+    ("文档编写", "doc|docs|documentation|writer|guides|readme|文档|指南"),
     ("版本发布", "release|packaging|publish|发布|打包"),
     ("部署运维", "devops|ops|deploy|infra|deployment|部署|运维"),
     ("数据采集", "collector|reporter|telemetry|采集|上报"),
@@ -847,13 +876,23 @@ FUNCTIONS = (
     ("桌面端开发", "desktop|macos|mac|native|桌面"),
     ("前端开发", "frontend|ui|web|client|前端|界面开发"),
     ("数据存储", "data|db|database|storage|数据库|存储"),
-    ("问题排查", "debug|diagnostics|排查"),
-    ("信息调研", "research|researcher|调研"),
+    ("问题排查", "debug|diagnostics|investigate|排查|定位问题"),
+    ("信息调研", "research|researcher|调研|调查"),
     ("任务协调", "lead|coordinator|orchestrator|协调"),
-    ("代码实现", "coder|developer|implementation|engineer|实现|开发"),
+    ("代码实现", "coder|developer|implement|implementation|engineer|refactor|实现|开发|重构"),
 )
 RULES = [(name, re.compile(r'(?<![a-z0-9])(?:'+pattern+r')(?![a-z])',re.I))
          for name,pattern in FUNCTIONS]
+PUBLIC_FUNCTIONS = frozenset(name for name,_ in FUNCTIONS) | {'通用执行'}
+
+
+def function_label(*values):
+    for value in values:
+        if not isinstance(value,str) or not value:continue
+        text=re.sub(r'([a-z])([A-Z])',r'\1 \2',value[:128])
+        for label,pattern in RULES:
+            if pattern.search(text):return label
+    return '通用执行'
 
 
 def agent_function(node):
@@ -863,18 +902,17 @@ def agent_function(node):
         if tool in CLI_NAMES:return CLI_NAMES[tool]
     if node['path']=='/root':
         return '主控协调'
-    for value in (node.get('role'),node['path'].rsplit('/',1)[-1],node.get('nick')):
-        if not isinstance(value,str) or not value:continue
-        text=re.sub(r'([a-z])([A-Z])',r'\1 \2',value[:128])
-        for label,pattern in RULES:
-            if pattern.search(text):return label
-    return '通用执行'
+    if node.get('function') in PUBLIC_FUNCTIONS:
+        return node['function']
+    return function_label(role,node['path'].rsplit('/',1)[-1],node.get('nick'))
 
 
-def agent_names(nodes):
+def agent_names(nodes, *, local=False):
     counts, names = {}, {}
     for node in sorted(nodes,key=lambda n:(n['start'],n['path'])):
-        label=agent_function(node)
+        # A Claude display name belongs only to the direct reader. Reporters
+        # always recompute public names, even when summaries are enabled.
+        label=node['nick'] if local and node.get('function') else agent_function(node)
         rank=counts[label]=counts.get(label,0)+1
         names[node['path']]=label if rank==1 else f'{label} {rank}'
     return names
@@ -1008,7 +1046,7 @@ def expand_cli(store,uid,result):
         priority={'调用':-1,'返回':1,'调用失败':1,'调用中断':1}.get(event['kind'],0)
         return (stamp if stamp is not None else float('inf'),priority)
     result['events'].sort(key=when)
-    labels=agent_names(result['nodes'])
+    labels=agent_names(result['nodes'],local=True)
     for node in result['nodes']:node['nick']=labels[node['path']]
     return result
 
@@ -1121,12 +1159,13 @@ class Store:
             role = '' if f.role.startswith(('cli:', 'cli-linked:')) else f.role
             if getattr(f,'harness',None) in CLI_NAMES:role='cli:'+f.harness
             nodes.append(dict(path=f.pathName,nick=f.nick,role=role,model=a.get('model') or '',state=turn_state(a),last=a['last'],start=a['start'],tools=sum(e['kind']=='工具' for e in a['events'])))
+            if getattr(f,'function',''):nodes[-1]['function']=f.function
             if role.startswith('cli:'):nodes[-1]['trace']='span'
             events.extend(a['events'])
             if a.get('cli'):
                 cli_detail(f.pathName,a,nodes,events)
         events.sort(key=lambda e:e['time'])
-        names=agent_names(nodes)
+        names=agent_names(nodes,local=True)
         for node in nodes:node['nick']=names[node['path']]
         return dict(nodes=nodes,events=events)
     def data(self,uid):
@@ -1145,19 +1184,30 @@ CLI_EVENTS = frozenset(('调用', '返回', '调用失败', '调用中断'))
 
 
 def event_window(history, limit, link_limit):
-    """Reserve some slots for recent CLI edges and fill the rest with the latest activity."""
+    """Keep call edges and per-agent work visible alongside the recent tail."""
     if len(history) <= limit:
         return history
-    links = []
+    links, assignments, progress = [], {}, {}
+    # Both the reporter and the overview apply a window. Cap the additional
+    # reservations so that a wide task cannot displace all recent activity.
+    slots = limit // 3
     for i in range(len(history)-1, -1, -1):
-        if history[i]['kind'] in CLI_EVENTS:
+        e = history[i]
+        if e['kind'] in CLI_EVENTS and len(links)<link_limit:
             links.append(i)
-            if len(links) >= link_limit:
-                break
+        elif e['kind']=='派工' and e.get('dst') and len(assignments)<slots:
+            assignments.setdefault(e['dst'],i)
+        elif (e['kind'] in ('进展','任务') and e.get('src') and not e.get('dst')
+              and len(progress)<slots and e.get('text') not in
+              ('',None,e['kind'],'正文未同步',e['kind']+' · 已省略原文')):
+            progress.setdefault(e['src'],i)
+        if len(links)>=link_limit and len(assignments)>=slots and len(progress)>=slots:
+            break
+    work = [*assignments.values(), *progress.values()]
     # Edges already in the tail use no extra slots. Preserve original event order.
     start = len(history) - limit
     earlier = []
-    for i in reversed(links):
+    for i in sorted(links + work[:slots]):
         if i < start:
             earlier.append(history[i])
             start += 1

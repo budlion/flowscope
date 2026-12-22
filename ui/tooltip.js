@@ -81,7 +81,14 @@ function installTips(canvas) {
       tipMeta: [relation?.label || roleOf(a), a.cli ? "" : a.model || source({runtime}),
         a.cli && !a.linked ? "" : "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
       tipEvidence: relation ? relation.detail + " 追踪 ›" : "",
-      tipEvent: e ? [clock(e.time), invocationLabel(e) || e.kind,
+      tipAssignment: a.assignment ? "分工 · " + a.assignment :
+        a.omitted ? "未提取到可共享的摘要" :
+        a.metadataOnly && !a.cli ? "仅同步元数据，未共享正文" : "",
+      tipProgress: a.progress && a.progress !== a.assignment ? "进展 · " + a.progress : "",
+      tipEvent: e && e.text !== "正文未同步" &&
+        !(a.progress && (e.kind === "进展" || e.kind === "任务")) &&
+        !(a.assignment && e.kind === "派工" && e.dst === path)
+        ? [clock(e.time), invocationLabel(e) || e.kind,
         invocationLabel(e) ? activity(e) : hiddenTool(e) ? "已隐藏详情" : e.text !== e.kind ? e.text : ""].filter(Boolean).join(" · ") : "",
       tipFold: a.hidden ? "展开" : "折叠",
     };
@@ -91,7 +98,7 @@ function installTips(canvas) {
       const el = $(id);
       if (el.textContent !== value) {
         el.textContent = value;
-        if (metrics && (id === "tipEvent" || id === "tipState")) reveal(el, 3);
+        if (metrics && ["tipEvent","tipState","tipAssignment","tipProgress"].includes(id)) reveal(el, 3);
       }
     }
     $("tipState").style.setProperty("--state", stateColors[a.status] || "#889293");
