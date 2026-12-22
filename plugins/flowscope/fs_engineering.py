@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-__all__ = ["inspect_workspace", "local_resources"]
+__all__ = ["inspect_workspace", "local_resources", "confirm_revision"]
 
 GIT_TIMEOUT, GH_TIMEOUT, TOOL_TIMEOUT = 15, 20, 5  # seconds per subprocess
 MAX_OUT = 8 * 1024 * 1024        # bytes of subprocess output kept
@@ -21,13 +21,13 @@ MAX_FILES = 20000                # changed paths considered per worktree
 MAX_WORKTREES = 16               # other worktrees inspected
 CACHE_MAX_ENTRIES = 200_000      # directory entries visited in the cache scan
 TAG_RE = re.compile(r"[\w.+/@-]{1,200}")
-SHA_RE = re.compile(r"[0-9a-f]{40,64}")
+SHA_RE = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 
 # Hardened environment: no prompts, no optional index locks, no update checks,
 # and no inherited GIT_DIR-style overrides that could redirect git elsewhere.
 _ENV = {k: v for k, v in os.environ.items()
-        if k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}}
-_ENV.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", LC_ALL="C",
+        if not k.startswith("GIT_") and k != "GH_REPO"}
+_ENV.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", GIT_TERMINAL_PROMPT="0", LC_ALL="C",
             GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1",
             GH_NO_EXTENSION_UPDATE_NOTIFIER="1", GH_SPINNER_DISABLED="1",
             NO_COLOR="1")
@@ -55,7 +55,7 @@ def _gh_json(cwd, *args: str):
         return None
     try:
         return json.loads(out)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
 
 
@@ -114,7 +114,8 @@ def _roll(states: list[str]) -> str:
 
 def _run_state(r: dict) -> str:
     if r.get("status") != "completed":
-        return "pending"
+        return ("pending" if r.get("status") in ("queued", "in_progress", "waiting", "pending", "requested")
+                else "unknown")
     c = r.get("conclusion")
     if c == "success":
         return "success"
@@ -125,7 +126,30 @@ _DEPLOY = {"success": "success", "failure": "failure", "error": "failure",
            "pending": "pending", "queued": "pending", "in_progress": "pending"}
 
 
-def _github(cwd: Path, sha: str | None) -> dict:
+def _artifacts(cwd, repo, sha):
+    """Only count non-expired artifacts explicitly linked to this commit."""
+    page = _gh_json(cwd, "api", f"{repo}/actions/artifacts?per_page=100")
+    if not isinstance(page, dict) or not isinstance(page.get("artifacts"), list):
+        return None, False
+    items, total = page["artifacts"], page.get("total_count")
+    if type(total) is not int or total < len(items) or len(items) > 100:
+        return None, False
+    ids, partial = set(), total > len(items)
+    for item in items:
+        run = item.get("workflow_run") if isinstance(item, dict) else None
+        if not isinstance(run, dict) or not isinstance(run.get("head_sha"), str) or not SHA_RE.fullmatch(run["head_sha"]):
+            partial = True
+            continue
+        if run["head_sha"] != sha or item.get("expired") is True:
+            continue
+        if item.get("expired") is not False or type(item.get("id")) is not int or item["id"] < 1:
+            partial = True
+            continue
+        ids.add(item["id"])
+    return (len(ids), partial) if ids or not partial else (None, False)
+
+
+def _github(cwd: Path, sha: str | None, actions=None, workflows=None) -> dict:
     """Query gh for the exact HEAD sha; anything unavailable stays None/unknown."""
     info = {"pr": None, "ci": "unknown", "release": None, "deployment": "unknown"}
     if not sha:
@@ -135,17 +159,29 @@ def _github(cwd: Path, sha: str | None) -> dict:
     prs = _gh_json(cwd, "api", f"{repo}/commits/{sha}/pulls")
     if isinstance(prs, list):
         hits = [p for p in prs if isinstance(p, dict)
-                and isinstance(p.get("number"), int) and p["number"] > 0
-                and ((p.get("head") or {}).get("sha") == sha
+                and type(p.get("number")) is int and 0 < p["number"] < 10**10
+                and ((isinstance(p.get("head"), dict) and p["head"].get("sha") == sha)
                      or p.get("merge_commit_sha") == sha)]
         hits.sort(key=lambda p: (p.get("state") != "open", -p["number"]))
         info["pr"] = hits[0]["number"] if hits else None
 
-    runs = _gh_json(cwd, "run", "list", "--commit", sha, "--limit", "100",
-                    "--json", "status,conclusion,headSha")
+    fields = "status,conclusion,headSha"
+    if workflows:
+        fields += ",workflowDatabaseId"
+    runs = _gh_json(cwd, "run", "list", "--commit", sha, "--limit", "100", "--json", fields)
     if isinstance(runs, list):
-        info["ci"] = _roll([_run_state(r) for r in runs
-                            if isinstance(r, dict) and r.get("headSha") == sha])
+        matching = [r for r in runs if isinstance(r, dict) and r.get("headSha") == sha]
+        # A truncated page cannot prove that all checks passed.
+        extra = ["unknown"] if len(runs) >= 100 or any(
+            not isinstance(r, dict) or not isinstance(r.get("headSha"), str) for r in runs
+        ) else []
+        info["ci"] = _roll([_run_state(r) for r in matching] + extra)
+        for key, workflow in (workflows or {}).items():
+            actions[key] = _roll([_run_state(r) for r in matching
+                                  if type(r.get("workflowDatabaseId")) is int
+                                  and r["workflowDatabaseId"] == workflow] + extra)
+    if actions is not None:
+        actions["artifacts"], actions["partial"] = _artifacts(cwd, repo, sha)
 
     # Release: a local tag pointing at HEAD that has a published GitHub release.
     rc, out = _git(cwd, "tag", "--points-at", sha)
@@ -153,27 +189,54 @@ def _github(cwd: Path, sha: str | None) -> dict:
     if tags:
         rels = _gh_json(cwd, "api", f"{repo}/releases?per_page=100")
         if isinstance(rels, list):
-            found = any(isinstance(r, dict) and not r.get("draft")
-                        and r.get("tag_name") in tags for r in rels)
+            found = any(isinstance(r, dict) and r.get("draft") is False
+                        and isinstance(r.get("tag_name"), str) and r["tag_name"] in tags for r in rels)
             # A full page without a match may hide older releases: stay None.
             info["release"] = True if found else (False if len(rels) < 100 else None)
 
     deps = _gh_json(cwd, "api", f"{repo}/deployments?sha={sha}&per_page=20")
     if isinstance(deps, list):
         newest: dict[str, int] = {}  # deployments are newest first per environment
+        incomplete = False
         for d in deps:
-            if isinstance(d, dict) and d.get("sha") == sha and isinstance(d.get("id"), int):
-                newest.setdefault(str(d.get("environment")), d["id"])
-        states = []
+            if not isinstance(d, dict) or d.get("sha") != sha:
+                continue
+            if type(d.get("id")) is int and d["id"] > 0 and isinstance(d.get("environment"), str):
+                newest.setdefault(d["environment"], d["id"])
+            else:
+                incomplete = True
+        states = ["unknown"] if len(newest) > 10 or len(deps) >= 20 or incomplete else []
         for dep_id in list(newest.values())[:10]:
             st = _gh_json(cwd, "api", f"{repo}/deployments/{dep_id}/statuses?per_page=1")
             first = st[0] if isinstance(st, list) and st and isinstance(st[0], dict) else {}
-            states.append(_DEPLOY.get(first.get("state"), "unknown"))
+            states.append(_DEPLOY.get(str(first.get("state")), "unknown"))
         info["deployment"] = _roll(states)
     return info
 
 
-def inspect_workspace(root: Path, *, github: bool = False) -> dict:
+def _head(cwd):
+    rc, out = _git(cwd, "rev-parse", "--verify", "HEAD^{commit}")
+    head = _text(out).strip()
+    return head if rc == 0 and SHA_RE.fullmatch(head) else None
+
+
+def confirm_revision(cwd, revision):
+    """Fail closed if a moving HEAD or ambiguous stored prefix could mix revisions."""
+    if not SHA_RE.fullmatch(revision) or _head(cwd) != revision:
+        raise ValueError("HEAD changed during inspection. Retry on a stable revision.")
+    rc, out = _git(cwd, "rev-parse", "--verify", revision[:12] + "^{commit}")
+    if rc != 0 or _text(out).strip() != revision:
+        raise ValueError("Cannot identify the sampled revision by its short commit ID.")
+
+
+def _unmerged(cwd):
+    rc, out = _git(cwd, "ls-files", "--unmerged", "-z")
+    if rc != 0:
+        return None
+    return len({entry.partition(b"\t")[2] for entry in out.split(b"\0") if entry})
+
+
+def inspect_workspace(root: Path, *, github: bool = False, automatic=False, workflows=None) -> dict:
     """Summarise the git state of `root` without printing paths or names."""
     result: dict = {"commit": None, "pushed": None, "dirty": None, "conflicts": 0}
     sha = None
@@ -181,11 +244,9 @@ def inspect_workspace(root: Path, *, github: bool = False) -> dict:
     rc, out = _git(cwd, "rev-parse", "--show-toplevel") if cwd.is_dir() else (None, b"")
     if rc == 0 and out.strip():
         top = Path(_text(out).strip()).resolve()
-        rc, out = _git(top, "rev-parse", "HEAD")
-        head = _text(out).strip()
-        if rc == 0 and SHA_RE.fullmatch(head):
-            sha = head
-            result["commit"] = head[:12]
+        sha = _head(top)
+        if sha:
+            result["commit"] = sha[:12]
             # Local tracking ref only; exit 1 means "not an ancestor", else unknown.
             rc, _ = _git(top, "merge-base", "--is-ancestor", "HEAD", "@{upstream}")
             result["pushed"] = True if rc == 0 else (False if rc == 1 else None)
@@ -197,8 +258,19 @@ def inspect_workspace(root: Path, *, github: bool = False) -> dict:
                 for other in _other_worktrees(top):
                     theirs |= _changed(other) or set()
                 result["conflicts"] = len(mine & theirs)
+    actions = None
+    if automatic and sha:
+        # Private handoff. fs_ops verifies this after rechecking the task and
+        # reading the report. Only the 12-digit prefix is persisted.
+        result["_head"] = sha
+        result["automation"] = {"unmerged": _unmerged(top)}
+        if github:
+            actions = {key: "unknown" for key in workflows or {}}
+            result["automation"]["actions"] = actions
     if github:
-        result["github"] = _github(cwd, sha)
+        result["github"] = _github(cwd, sha, actions, workflows if automatic else None)
+    if sha and not automatic:
+        confirm_revision(top, sha)
     return result
 
 

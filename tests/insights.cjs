@@ -42,3 +42,29 @@ assert.equal(workInsights(records,"build",86400000,now,"CNY").cost,2);
 assert.equal(workInsights(records,"test",86400000,now,"CNY").costs,0);
 assert.equal(workInsights(records,"",86400000,now,"USD","elsewhere").entries.length,0);
 console.log("Attention, offline state, explicit acceptance, sample size, overlapping intervals and currency isolation OK");
+
+const {deliveryChecks}=require("../ui/insights.js");
+const automatic={dirty:false,commit:"abc123abc123",github:{ci:"success",deployment:"success"},
+  automation:{at:1,binding:"active",unmerged:0,report:"matched",checks:{passed:5,total:5,artifacts:1,build:"success"},
+    actions:{tests:"success",build:"success",partial:false,artifacts:1}}};
+const deliveryAlerts=ops=>workSummary([{row:{...row,ops,active:false},events:[],nodes:[]}],now).alerts;
+const titles=ops=>deliveryAlerts(ops).map(a=>a.title);
+assert.deepEqual(titles(automatic),["等待验收"]);
+assert.equal(workInsights([{...row,ops:automatic}],"",86400000,now,"USD").entries[0].decided,0);
+for(const ops of [
+  {...automatic,dirty:null}, {...automatic,dirty:true}, {...automatic,conflicts:1},
+  {...automatic,automation:{...automatic.automation,unmerged:null}},
+  {...automatic,automation:{...automatic.automation,report:"missing",checks:{}}},
+  {...automatic,github:{ci:"unknown",deployment:"pending"}},
+  {...automatic,automation:{...automatic.automation,actions:{...automatic.automation.actions,tests:"unknown"}}},
+  {...automatic,outcome:"accepted"}
+])assert(!titles(ops).includes("等待验收"));
+const mismatch={...automatic,passed:4,total:5,automation:{...automatic.automation,unmerged:1,
+  checks:{ci:"failure",build:"failure",passed:5,total:5,artifacts:0}}};
+assert.deepEqual(deliveryChecks(mismatch).conflicts,["CI","测试","构建","测试数"]);
+assert.deepEqual(titles(mismatch),["合并冲突未解决","交付记录不一致","交付检查失败"]);
+const missing={automation:{report:"revision",checks:{},unmerged:0},dirty:false};
+assert.deepEqual(deliveryChecks(missing).missing,["CI","测试","构建","部署","产物"]);
+assert.deepEqual(titles(missing),["报告提交不匹配"]);
+assert.deepEqual(deliveryChecks({...missing,passed:0,total:0}).missing,["CI","测试","构建","部署","产物"]);
+console.log("Automatic delivery status, missing evidence and disagreement are separate from human acceptance");

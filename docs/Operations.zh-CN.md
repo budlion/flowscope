@@ -37,6 +37,37 @@
 - `--category` 可选 build、design、research、review、test、release 或 other。`--outcome` 支持 accepted、rejected、unknown。`--waiting` 与 `--no-waiting` 显式设置待确认。`--cleaned` 记录清理完成，不会删除文件。缓存估算范围为 ~/.cache/flowscope/build。Agent 编号由记录者指定，分摊总额不得超过任务消费。任务金额按美元或人民币记录。
 - 本机配置目录中的 evidence.json 最多保留 512 个任务。只有显式配置 `./flowscope configure reporter-DEVICE.json --share-operations` 并重启上报服务，关联任务的证据才跟随快照发送给全部授权查看者。重新配置时保留此前选择的项目、摘要等选项。限定项目时不上传设备资源。不要使用真实项目测试共享范围。
 
+## 自动关联交付证据
+
+自动采集默认关闭。只在可信工作目录运行。打开「协作中心 → 交付」，可查看采样时的 HEAD、时间、任务匹配方式、各项结果的来源和证据缺口。
+
+```sh
+./flowscope evidence --auto --repo .
+./flowscope evidence --auto --repo . --report ../checks.json --watch 120
+./flowscope evidence --auto --repo . --task "$TASK" --github --test-workflow 123 --build-workflow 456
+```
+
+- 不指定任务键时，只有工作目录与指定目录完全一致、且只有一个活跃本机任务才会采集。目录匹配只能说明采样时的 HEAD，不能证明提交由该任务产生。任务结束、切换或出现歧义时停止监听。可通过 `--list` 和 `--task` 明确选择同一目录的任务，包括已结束的任务。监听指定任务时，HEAD 变更会停止采集，复核新提交后再启动。
+- 只有 `--github` 会查询远端。用实际的 GitHub Actions 工作流编号替换示例数字，可分别跟踪测试和构建。工作流状态无法推算测试数量。跳过或取消保持未知。只统计运行记录与本次 HEAD 匹配且未过期的产物。列表不完整时以「≥」标出数量下限，不下载文件。
+- `--report` 在每次采样时读取指定的本地 JSON 文件。请让可信 CI 在工作树外原子替换报告。下例使用模拟标识。必须提供本机任务键、完整 Git 提交号（40 或 64 位小写十六进制）和至少一项观测值。可选的 `ci`、`tests`、`build`、`deployment` 接受 `success`、`failure`、`pending`、`unknown`。测试数 `passed` 和 `total` 需成对提供，`artifacts` 为报告记录的产物数量。
+
+```json
+{
+  "task": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "ci": "success",
+  "passed": 42,
+  "total": 42,
+  "build": "success",
+  "deployment": "pending",
+  "artifacts": 2
+}
+```
+
+缺失、错配或无效的报告不会提供任何检查结果。拒绝重复字段、额外字段、符号链接以及超过 16 KiB 的文件。每次重新采样仓库都会替换此前自动采集和 GitHub 查询的结果。手动补记时不加 `--repo` 可保留这些结果。交付页区分 Git 未解决的合并冲突和工作树间的重叠改动，并列出不同来源的矛盾与缺少证据的环节。验收和清理始终需要明确确认。
+
+采集只记录 12 位提交前缀、计数、状态、时间和匹配方式。报告路径、工作流编号、产物名、网址和完整提交号不会写入证据。共享自动采集字段前请先升级服务器和查看端。需要恢复手动采集时，先停止监听，再用 `--task "$TASK" --repo .` 重新采样或移除该条记录。
+
 ## 升级和回退
 
 先备份数据库并升级服务器，再升级客户端和上报服务。可选启动参数 `--allow-continuity` 允许所有已授权查看者在共享列表中添加和移除标记。共享列表最多 256 项，仅返回仍在当前快照内的任务。停用参数可关闭入口，数据库保留。回退前先停用工程证据上报并确认所有设备已发出兼容的快照。保持现有凭据和最新授权数据库。

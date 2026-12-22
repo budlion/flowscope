@@ -1,5 +1,30 @@
 // Observations are bounded to reported rows. Completion and human acceptance are distinct.
 const workKinds = {build:"开发",design:"设计",research:"研究",review:"审查",test:"测试",release:"发布",other:"其他"};
+// Compare independent observations without using releases, artifacts or CI as proof of a build.
+function deliveryChecks(o){
+  const a=o.automation, c=a?.checks||{}, g=o.github||{}, w=a?.actions||{};
+  const counted=x=>x.total>0?(x.passed===x.total?"success":"failure"):"unknown";
+  const sources={
+    CI:[g.ci,c.ci], 测试:[counted(o),w.tests,c.tests??counted(c)],
+    构建:[w.build,c.build], 部署:[g.deployment,c.deployment]
+  };
+  const missing=[], failed=[], pending=[], conflicts=[];
+  for(const [title,values] of Object.entries(sources)){
+    const states=new Set(values.filter(v=>v&&v!=="unknown"));
+    if(!states.size)missing.push(title);
+    if(states.has("failure"))failed.push(title);
+    if(states.has("pending"))pending.push(title);
+    if(states.has("success")&&states.has("failure"))conflicts.push(title);
+  }
+  if(o.total!=null&&c.total!=null&&(c.passed!==o.passed||c.total!==o.total))conflicts.push("测试数");
+  if(!(c.artifacts>0||w.artifacts>0))missing.push("产物");
+  if(o.dirty==null)missing.push("工作树状态");
+  if(a&&a.unmerged==null)missing.push("合并状态");
+  const issue=({missing:"尚未找到报告",invalid:"报告格式或内容无效",task:"报告任务不匹配",revision:"报告提交不匹配"})[a?.report];
+  const uncertain=[c,g,w].some(fields=>Object.values(fields).includes("unknown"))||w.artifacts===null;
+  return {missing,failed,pending,conflicts,issue,uncertain};
+}
+
 function workSummary(tasks, now) {
   const alerts=[], offline=new Set();
   let active=0, done=0;
@@ -63,11 +88,23 @@ function workSummary(tasks, now) {
     }
     if(!waiting && evidence.waiting===true)add(0,"等待确认","任务负责人标记");
     if(evidence.conflicts>0)add(1,"工作树存在重叠改动",evidence.conflicts+" 个文件 · 未判断内容冲突");
-    if(evidence.github?.ci==="failure"||evidence.github?.deployment==="failure")add(1,"交付检查失败","查看当前提交的流水线或部署");
-    if(evidence.passed>0 && evidence.passed===evidence.total && evidence.github?.ci==="success" &&
-       !r.active && !["accepted","rejected"].includes(evidence.outcome)){
-      if(evidence.dirty===false)add(3,"等待验收","已记录的测试和 CI 均通过");
-      else if(evidence.dirty==null)add(2,"工作树待核验","缺少工作树状态，暂不能判断是否可验收");
+    if(evidence.automation){
+      const checks=deliveryChecks(evidence), unmerged=evidence.automation.unmerged;
+      if(unmerged>0)add(1,"合并冲突未解决",unmerged+" 个文件");
+      if(evidence.dirty==null)add(2,"工作树待核验","工作树状态缺失");
+      if(checks.issue)add(2,checks.issue,"请核对任务键、提交和报告来源");
+      if(checks.conflicts.length)add(1,"交付记录不一致",checks.conflicts.join("、"));
+      if(checks.failed.length)add(1,"交付检查失败",checks.failed.join("、"));
+      if(!r.active && evidence.dirty===false && unmerged===0 && !evidence.conflicts && !checks.issue && !checks.uncertain &&
+         !checks.failed.length && !checks.pending.length && !checks.conflicts.length && !checks.missing.length &&
+         !["accepted","rejected"].includes(evidence.outcome))add(3,"等待验收","已记录的检查均通过，请人工复核");
+    }else{
+      if(evidence.github?.ci==="failure"||evidence.github?.deployment==="failure")add(1,"交付检查失败","查看当前提交的流水线或部署");
+      if(evidence.passed>0 && evidence.passed===evidence.total && evidence.github?.ci==="success" &&
+         !r.active && !["accepted","rejected"].includes(evidence.outcome)){
+        if(evidence.dirty===false)add(3,"等待验收","已记录的测试和 CI 均通过");
+        else if(evidence.dirty==null)add(2,"工作树待核验","缺少工作树状态，暂不能判断是否可验收");
+      }
     }
   }
   return {active,done,alerts:alerts.sort((a,b)=>a.rank-b.rank)};
@@ -117,4 +154,4 @@ function overlapTime(nodes) {
   }
   return shared;
 }
-if(typeof module!=="undefined" && module.exports)module.exports={workSummary,workInsights,overlapTime};
+if(typeof module!=="undefined" && module.exports)module.exports={workSummary,workInsights,overlapTime,deliveryChecks};

@@ -37,6 +37,37 @@ Categories are build, design, research, review, test, release and other. Outcome
 
 The local evidence.json retains at most 512 records. To share matched records with all readers, explicitly add --share-operations when configuring the reporter and restart it. Repeat all desired project, privacy and other flags when reconfiguring. A project-scoped reporter omits device resources.
 
+## Automatic capture
+
+Run this only in a trusted working directory. Automatic capture is off by default. Open **Delivery** in Operations to see the sampled HEAD and time, the match method, the source of each result and any gaps.
+
+```sh
+./flowscope evidence --auto --repo .
+./flowscope evidence --auto --repo . --report ../checks.json --watch 120
+./flowscope evidence --auto --repo . --task "$TASK" --github --test-workflow 123 --build-workflow 456
+```
+
+- Without a key, capture requires exactly one active local task whose recorded working directory matches the supplied directory. It records HEAD at that moment and makes no claim of authorship. If the task ends, changes or becomes ambiguous, watching stops. Use `--list` and specify `--task` to select a local task in the same directory, including a finished one. Watching a selected task stops if HEAD changes. Restart after checking the new revision.
+- Only `--github` makes remote queries. Replace the example IDs with known GitHub Actions workflow IDs to track tests and builds separately. A workflow result gives no test count. Skipped and cancelled runs stay unknown. Only non-expired artifacts whose run matches HEAD count. A lower bound (≥) means only part of the list was available. No artifacts are downloaded.
+- `--report` reads one trusted local JSON file each time. Have the CI producer replace it atomically outside the worktree. The example below uses synthetic IDs. Supply the local task key and the complete lowercase Git revision (40 or 64 hex digits). Include at least one observation. The optional `ci`, `tests`, `build` and `deployment` states accept `success`, `failure`, `pending` or `unknown`. Provide `passed` and `total` together. `artifacts` counts outputs reported by the producer.
+
+```json
+{
+  "task": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "ci": "success",
+  "passed": 42,
+  "total": 42,
+  "build": "success",
+  "deployment": "pending",
+  "artifacts": 2
+}
+```
+
+A missing, mismatched or invalid file contributes no measurements. Reports with duplicate or unknown fields, symlinks or files over 16 KiB are rejected. A fresh repository sample replaces prior automatic and GitHub observations. A manual update without `--repo` keeps them. Delivery distinguishes unresolved Git merges from possible worktree overlap, flags conflicting results and lists missing stages. Acceptance and cleanup always require explicit confirmation.
+
+Only the 12-character commit prefix, counts, states, timestamps and matching method are added to evidence. The report path, workflow IDs, artifact names, URLs and full revision stay out. Upgrade the relay and viewers before sharing automatic fields. To return to manual capture, stop watching and resample with `--task "$TASK" --repo .` or remove the record.
+
 ## Upgrade and rollback
 
 Back up SQLite and upgrade the relay first. The optional --allow-continuity flag lets all authorized viewers add or remove shared markers. Up to 256 records are retained, with reads limited to current tasks. To disable sharing, remove the flag. Existing records stay in SQLite. Before rollback, disable evidence reporting and wait for compatible snapshots. Preserve credentials and current revocations.

@@ -140,26 +140,47 @@ function installOperations() {
     note("当前画布已结束分支的重叠时长 "+span(overlap)+"。重叠不等于节省的工时。仅统计已加载样本，余额不计入任务成本。");
   }
   function renderDelivery(){
-    const items=rows.filter(r=>r.ops);
+    const items=rows.filter(r=>r.ops), selected=current();
+    const index=items.findIndex(r=>r.id===selected?.id);
+    if(index>0)items.unshift(...items.splice(index,1));
     heading("交付记录 · "+items.length);
-    if(!items.length)note("尚未关联工程证据。在开发机运行 ./flowscope evidence --list 选择任务，再用 --task 和 --repo 记录。工程数据默认不共享。");
+    if(!items.length)note("尚未关联工程证据。可在开发机运行 ./flowscope evidence --list 选择任务。工程数据默认不共享。");
     for(const r of items.slice(0,48)){
-      const o=r.ops,g=o.github||{};
-      line(r.title,[o.commit||source(r),g.pr?"PR #"+g.pr:"",o.captured?fmtTime(o.captured*1000):""].filter(Boolean).join(" · "),
+      const o=r.ops,g=o.github||{},a=o.automation;
+      const time=a?.at??o.captured;
+      line(r.title,[o.commit||source(r),g.pr?"PR #"+g.pr:"",a?(a.binding==="active"?"目录匹配":"指定任务"):"",
+        time?fmtTime(time*1000):"",r.stale?"上报已中断":""].filter(Boolean).join(" · "),
         o.outcome==="accepted"?"验收通过 ›":o.outcome==="rejected"?"验收未过 ›":"查看 ›",go(r));
       const chips=make("div","opChips");
+      const chip=(k,v)=>{if(v!=null&&v!=="")chips.append(make("span","",k+" "+v));};
       for(const [k,v] of [["工作树",o.dirty===true?"有改动":o.dirty===false?"干净":""],["上游",o.pushed===true?"包含提交":o.pushed===false?"未包含":""],
-        ["测试",o.total!=null?o.passed+"/"+o.total:""],["CI",stage[g.ci]],["版本",g.release?"已发布":g.release===false?"未发布":""],
-        ["部署",stage[g.deployment]],["清理",o.cleaned===true?"已确认":o.cleaned===false?"待完成":""],
-        ["成本",o.cost!=null?usageAmount({value:o.cost,unit:o.currency}):""],["重叠改动",o.conflicts?o.conflicts+" 个文件":""]])
-        if(v)chips.append(make("span","",k+" "+v));
+        [a?"手动测试":"测试",o.total!=null?o.passed+"/"+o.total:""],["版本",g.release?"已发布":g.release===false?"未发布":""],
+        ["清理",o.cleaned===true?"已确认":o.cleaned===false?"待完成":""],["成本",o.cost!=null?usageAmount({value:o.cost,unit:o.currency}):""],
+        ["重叠改动",o.conflicts?o.conflicts+" 个文件":""]])chip(k,v);
       if(o.agents){
         for(const [index,value] of Object.entries(o.agents))
-          chips.append(make("span","","Agent "+index+" · "+usageAmount({value,unit:o.currency})));
+          chip("Agent "+index+" ·",usageAmount({value,unit:o.currency}));
       }
+      const stages=(label,checks)=>{
+        for(const [key,title] of [["ci","CI"],["tests","测试"],["build","构建"],["deployment","部署"]])
+          chip(label+title,stage[checks[key]]);
+        if(checks.total!=null)chip(label+"测试数",checks.passed+"/"+checks.total);
+        if(checks.artifacts!==undefined)chip(label+"产物",checks.artifacts===null?"暂无记录":(checks.partial?"≥ ":"")+checks.artifacts+" 个");
+      };
+      stages(a?"GitHub ":"",{...g,...a?.actions});
+      if(a?.report==="matched")stages("报告 ",a.checks);
       content.append(chips);
+      if(a){
+        const {issue,conflicts,missing,failed}=deliveryChecks(o);
+        const warnings=[issue,a.unmerged>0?a.unmerged+" 个文件存在合并冲突":"",
+          conflicts.length?"记录不一致 · "+conflicts.join("、"):"",failed.length?"检查失败 · "+failed.join("、"):""];
+        if(warnings.some(Boolean))line("请复核",warnings.filter(Boolean).join("。"),"!",null,"warn");
+        if(missing.length)note("缺少证据 · "+missing.join("、"));
+      }
     }
-    note("Git 上游状态来自本地跟踪分支。清理、验收和测试数由开发者或 CI 明确记录。");
+    if(items.length>48)note("仅列出前 48 项。打开任务后可优先查看它的交付记录。");
+    note("在可信目录运行 ./flowscope evidence --auto --repo . 可匹配唯一活跃任务。加 --report 文件读取 CI 报告，或加 --github 查询远端。");
+    note("目录匹配只记录采样时的 HEAD。上游状态来自本地跟踪分支。产物数量不代表通过验证，验收与清理需明确记录。");
   }
   function renderDevices(){
     const devices=new Map();

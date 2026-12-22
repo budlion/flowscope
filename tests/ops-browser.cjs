@@ -16,9 +16,14 @@ const rows = Array.from({length:7}, (_,i)=>({
   start:stamp(-60000),last:stamp(0),title:"Example <sample> "+i,origin:"server",count:1,
   device:"fixture",deviceLabel:"Fixture Mac",seen:Math.floor(now/1000),
   ops:{category:"build",cost:1,currency:i===6?"CNY":"USD",outcome:i===4?"rejected":"accepted",
-    commit:"abcdef0",passed:12,total:12,cleaned:true,captured:Math.floor(now/1000),resources,
-    github:{ci:"success",pr:7,deployment:"pending"}}
+    commit:"abcdef012345",dirty:i===0,conflicts:0,passed:12,total:12,cleaned:true,captured:Math.floor(now/1000),resources,
+    github:{ci:"success",pr:7,deployment:"pending",release:null}}
 }));
+rows[0].ops.automation={at:Math.floor(now/1000),binding:"active",unmerged:1,report:"matched",
+  checks:{passed:11,total:12,build:"failure",deployment:"pending",artifacts:2},
+  actions:{tests:"success",build:"success",artifacts:1,partial:true}};
+rows[1].ops.automation={at:Math.floor(now/1000),binding:"selected",unmerged:0,report:"revision",checks:{},
+  actions:{artifacts:null,partial:false}};
 function snapshot(key) {
   const all=key.startsWith("@all:"), cluster=all?"fixture":"";
   const root=cluster+"/root";
@@ -111,6 +116,12 @@ async function scenario(browser, hosted, width, height) {
     await fit("filters");
     await tab("delivery");
     assert.match(await content(),hosted?/12\/12/:/交付记录/);
+    if(hosted){
+      for(const label of ["目录匹配","报告 测试数 11/12","GitHub 构建 通过","GitHub 产物 ≥ 1 个","报告 产物 2 个",
+        "合并冲突","记录不一致","报告提交不匹配","缺少证据"]){
+        assert((await content()).includes(label),label);
+      }
+    }
     await fit("delivery");
     await tab("devices");
     assert.match(await content(),hosted?/10\.0 GB/:/上报来源/);

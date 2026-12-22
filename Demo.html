@@ -2355,6 +2355,31 @@ function handoffTrail(events, target) {
 
 // Observations are bounded to reported rows. Completion and human acceptance are distinct.
 const workKinds = {build:"开发",design:"设计",research:"研究",review:"审查",test:"测试",release:"发布",other:"其他"};
+// Compare independent observations without using releases, artifacts or CI as proof of a build.
+function deliveryChecks(o){
+  const a=o.automation, c=a?.checks||{}, g=o.github||{}, w=a?.actions||{};
+  const counted=x=>x.total>0?(x.passed===x.total?"success":"failure"):"unknown";
+  const sources={
+    CI:[g.ci,c.ci], 测试:[counted(o),w.tests,c.tests??counted(c)],
+    构建:[w.build,c.build], 部署:[g.deployment,c.deployment]
+  };
+  const missing=[], failed=[], pending=[], conflicts=[];
+  for(const [title,values] of Object.entries(sources)){
+    const states=new Set(values.filter(v=>v&&v!=="unknown"));
+    if(!states.size)missing.push(title);
+    if(states.has("failure"))failed.push(title);
+    if(states.has("pending"))pending.push(title);
+    if(states.has("success")&&states.has("failure"))conflicts.push(title);
+  }
+  if(o.total!=null&&c.total!=null&&(c.passed!==o.passed||c.total!==o.total))conflicts.push("测试数");
+  if(!(c.artifacts>0||w.artifacts>0))missing.push("产物");
+  if(o.dirty==null)missing.push("工作树状态");
+  if(a&&a.unmerged==null)missing.push("合并状态");
+  const issue=({missing:"尚未找到报告",invalid:"报告格式或内容无效",task:"报告任务不匹配",revision:"报告提交不匹配"})[a?.report];
+  const uncertain=[c,g,w].some(fields=>Object.values(fields).includes("unknown"))||w.artifacts===null;
+  return {missing,failed,pending,conflicts,issue,uncertain};
+}
+
 function workSummary(tasks, now) {
   const alerts=[], offline=new Set();
   let active=0, done=0;
@@ -2418,11 +2443,23 @@ function workSummary(tasks, now) {
     }
     if(!waiting && evidence.waiting===true)add(0,"等待确认","任务负责人标记");
     if(evidence.conflicts>0)add(1,"工作树存在重叠改动",evidence.conflicts+" 个文件 · 未判断内容冲突");
-    if(evidence.github?.ci==="failure"||evidence.github?.deployment==="failure")add(1,"交付检查失败","查看当前提交的流水线或部署");
-    if(evidence.passed>0 && evidence.passed===evidence.total && evidence.github?.ci==="success" &&
-       !r.active && !["accepted","rejected"].includes(evidence.outcome)){
-      if(evidence.dirty===false)add(3,"等待验收","已记录的测试和 CI 均通过");
-      else if(evidence.dirty==null)add(2,"工作树待核验","缺少工作树状态，暂不能判断是否可验收");
+    if(evidence.automation){
+      const checks=deliveryChecks(evidence), unmerged=evidence.automation.unmerged;
+      if(unmerged>0)add(1,"合并冲突未解决",unmerged+" 个文件");
+      if(evidence.dirty==null)add(2,"工作树待核验","工作树状态缺失");
+      if(checks.issue)add(2,checks.issue,"请核对任务键、提交和报告来源");
+      if(checks.conflicts.length)add(1,"交付记录不一致",checks.conflicts.join("、"));
+      if(checks.failed.length)add(1,"交付检查失败",checks.failed.join("、"));
+      if(!r.active && evidence.dirty===false && unmerged===0 && !evidence.conflicts && !checks.issue && !checks.uncertain &&
+         !checks.failed.length && !checks.pending.length && !checks.conflicts.length && !checks.missing.length &&
+         !["accepted","rejected"].includes(evidence.outcome))add(3,"等待验收","已记录的检查均通过，请人工复核");
+    }else{
+      if(evidence.github?.ci==="failure"||evidence.github?.deployment==="failure")add(1,"交付检查失败","查看当前提交的流水线或部署");
+      if(evidence.passed>0 && evidence.passed===evidence.total && evidence.github?.ci==="success" &&
+         !r.active && !["accepted","rejected"].includes(evidence.outcome)){
+        if(evidence.dirty===false)add(3,"等待验收","已记录的测试和 CI 均通过");
+        else if(evidence.dirty==null)add(2,"工作树待核验","缺少工作树状态，暂不能判断是否可验收");
+      }
     }
   }
   return {active,done,alerts:alerts.sort((a,b)=>a.rank-b.rank)};
@@ -2472,7 +2509,7 @@ function overlapTime(nodes) {
   }
   return shared;
 }
-if(typeof module!=="undefined" && module.exports)module.exports={workSummary,workInsights,overlapTime};
+if(typeof module!=="undefined" && module.exports)module.exports={workSummary,workInsights,overlapTime,deliveryChecks};
 
 const brands = {"codex":"<img src=\"data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkNvZGV4PC90aXRsZT48cGF0aCBkPSJNMTkuNTAzIDBINC40OTZBNC40OTYgNC40OTYgMCAwMDAgNC40OTZ2MTUuMDA3QTQuNDk2IDQuNDk2IDAgMDA0LjQ5NiAyNGgxNS4wMDdBNC40OTYgNC40OTYgMCAwMDI0IDE5LjUwM1Y0LjQ5NkE0LjQ5NiA0LjQ5NiAwIDAwMTkuNTAzIDB6IiBmaWxsPSIjZmZmIj48L3BhdGg+PHBhdGggZD0iTTkuMDY0IDMuMzQ0YTQuNTc4IDQuNTc4IDAgMDEyLjI4NS0uMzEyYzEgLjExNSAxLjg5MS41NCAyLjY3MyAxLjI3NS4wMS4wMS4wMjQuMDE3LjAzNy4wMjFhLjA5LjA5IDAgMDAuMDQzIDAgNC41NSA0LjU1IDAgMDEzLjA0Ni4yNzVsLjA0Ny4wMjIuMTE2LjA1N2E0LjU4MSA0LjU4MSAwIDAxMi4xODggMi4zOTljLjIwOS41MS4zMTMgMS4wNDEuMzE1IDEuNTk1YTQuMjQgNC4yNCAwIDAxLS4xMzQgMS4yMjMuMTIzLjEyMyAwIDAwLjAzLjExNWMuNTk0LjYwNy45ODggMS4zMyAxLjE4MyAyLjE3LjI4OSAxLjQyNS0uMDA3IDIuNzEtLjg4NyAzLjg1NGwtLjEzNi4xNjZhNC41NDggNC41NDggMCAwMS0yLjIwMSAxLjM4OC4xMjMuMTIzIDAgMDAtLjA4MS4wNzZjLS4xOTEuNTUxLS4zODMgMS4wMjMtLjc0IDEuNDk0LS45IDEuMTg3LTIuMjIyIDEuODQ2LTMuNzExIDEuODM4LTEuMTg3LS4wMDYtMi4yMzktLjQ0LTMuMTU3LTEuMzAyYS4xMDcuMTA3IDAgMDAtLjEwNS0uMDI0Yy0uMzg4LjEyNS0uNzguMTQzLTEuMjA0LjEzOGE0LjQ0MSA0LjQ0MSAwIDAxLTEuOTQ1LS40NjYgNC41NDQgNC41NDQgMCAwMS0xLjYxLTEuMzM1Yy0uMTUyLS4yMDItLjMwMy0uMzkyLS40MTQtLjYxN2E1LjgxIDUuODEgMCAwMS0uMzctLjk2MSA0LjU4MiA0LjU4MiAwIDAxLS4wMTQtMi4yOTguMTI0LjEyNCAwIDAwLjAwNi0uMDU2LjA4NS4wODUgMCAwMC0uMDI3LS4wNDggNC40NjcgNC40NjcgMCAwMS0xLjAzNC0xLjY1MSAzLjg5NiAzLjg5NiAwIDAxLS4yNTEtMS4xOTIgNS4xODkgNS4xODkgMCAwMS4xNDEtMS42Yy4zMzctMS4xMTIuOTgyLTEuOTg1IDEuOTMzLTIuNjE4LjIxMi0uMTQxLjQxMy0uMjUxLjYwMS0uMzMuMjE1LS4wODkuNDMtLjE2NC42NDYtLjIyN2EuMDk4LjA5OCAwIDAwLjA2NS0uMDY2IDQuNTEgNC41MSAwIDAxLjgyOS0xLjYxNSA0LjUzNSA0LjUzNSAwIDAxMS44MzctMS4zODh6bTMuNDgyIDEwLjU2NWEuNjM3LjYzNyAwIDAwMCAxLjI3MmgzLjYzNmEuNjM3LjYzNyAwIDEwMC0xLjI3MmgtMy42MzZ6TTguNDYyIDkuMjNhLjYzNy42MzcgMCAwMC0xLjEwNi42MzFsMS4yNzIgMi4yMjQtMS4yNjYgMi4xMzZhLjYzNi42MzYgMCAxMDEuMDk1LjY0OWwxLjQ1NC0yLjQ1NWEuNjM2LjYzNiAwIDAwLjAwNS0uNjRMOC40NjIgOS4yM3oiIGZpbGw9InVybCgjbG9iZS1pY29ucy1jb2RleC1fUl8wXykiPjwvcGF0aD48ZGVmcz48bGluZWFyR3JhZGllbnQgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiIGlkPSJsb2JlLWljb25zLWNvZGV4LV9SXzBfIiB4MT0iMTIiIHgyPSIxMiIgeTE9IjMiIHkyPSIyMSI+PHN0b3Agc3RvcC1jb2xvcj0iI0IxQTdGRiI+PC9zdG9wPjxzdG9wIG9mZnNldD0iLjUiIHN0b3AtY29sb3I9IiM3QTlERkYiPjwvc3RvcD48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMzOTQxRkYiPjwvc3RvcD48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48L3N2Zz4=\" alt=\"\" aria-hidden=\"true\">","claude":"<img src=\"data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkNsYXVkZTwvdGl0bGU+PHBhdGggZD0iTTQuNzA5IDE1Ljk1NWw0LjcyLTIuNjQ3LjA4LS4yMy0uMDgtLjEyOEg5LjJsLS43OS0uMDQ4LTIuNjk4LS4wNzMtMi4zMzktLjA5Ny0yLjI2Ni0uMTIyLS41NzEtLjEyMUwwIDExLjc4NGwuMDU1LS4zNTIuNDgtLjMyMS42ODYuMDYgMS41Mi4xMDMgMi4yNzguMTU4IDEuNjUyLjA5NyAyLjQ0OS4yNTVoLjM4OWwuMDU1LS4xNTctLjEzNC0uMDk4LS4xMDMtLjA5Ny0yLjM1OC0xLjU5Ni0yLjU1Mi0xLjY4OC0xLjMzNi0uOTcyLS43MjQtLjQ5MS0uMzY0LS40NjItLjE1OC0xLjAwOC42NTYtLjcyMi44ODEuMDYuMjI1LjA2MS44OTMuNjg2IDEuOTA4IDEuNDc2IDIuNDkxIDEuODMzLjM2NS4zMDQuMTQ1LS4xMDMuMDE5LS4wNzMtLjE2NC0uMjc0LTEuMzU1LTIuNDQ2LTEuNDQ2LTIuNDktLjY0NC0xLjAzMi0uMTctLjYxOWEyLjk3IDIuOTcgMCAwMS0uMTA0LS43MjlMNi4yODMuMTM0IDYuNjk2IDBsLjk5Ni4xMzQuNDIuMzY0LjYyIDEuNDE0IDEuMDAyIDIuMjI5IDEuNTU1IDMuMDMuNDU2Ljg5OC4yNDMuODMyLjA5MS4yNTVoLjE1OFY5LjAxbC4xMjgtMS43MDYuMjM3LTIuMDk1LjIzLTIuNjk1LjA4LS43Ni4zNzYtLjkxLjc0Ny0uNDkyLjU4NC4yOC40OC42ODUtLjA2Ny40NDQtLjI4NiAxLjg1MS0uNTU5IDIuOTAzLS4zNjQgMS45NDJoLjIxMmwuMjQzLS4yNDIuOTg1LTEuMzA2IDEuNjUyLTIuMDY0LjczLS44Mi44NS0uOTA0LjU0Ny0uNDMxaDEuMDMzbC43NiAxLjEyOS0uMzQgMS4xNjYtMS4wNjQgMS4zNDctLjg4MSAxLjE0Mi0xLjI2NCAxLjctLjc5IDEuMzYuMDczLjExLjE4OC0uMDIgMi44NTYtLjYwNiAxLjU0My0uMjggMS44NDEtLjMxNS44MzMuMzg4LjA5MS4zOTUtLjMyOC44MDctMS45NjkuNDg2LTIuMzA5LjQ2Mi0zLjQzOS44MTMtLjA0Mi4wMy4wNDkuMDYxIDEuNTQ5LjE0Ni42NjIuMDM2aDEuNjIybDMuMDIuMjI1Ljc5LjUyMi40NzQuNjM4LS4wNzkuNDg1LTEuMjE1LjYyLTEuNjQtLjM4OS0zLjgyOS0uOTEtMS4zMTItLjMyOWgtLjE4MnYuMTFsMS4wOTMgMS4wNjggMi4wMDYgMS44MSAyLjUwOSAyLjMzLjEyNy41NzgtLjMyMi40NTUtLjM0LS4wNDktMi4yMDUtMS42NTctLjg1MS0uNzQ3LTEuOTI2LTEuNjJoLS4xMjh2LjE3bC40NDQuNjQ5IDIuMzQ1IDMuNTIxLjEyMiAxLjA4LS4xNy4zNTMtLjYwOC4yMTMtLjY2OC0uMTIyLTEuMzc0LTEuOTI1LTEuNDE1LTIuMTY3LTEuMTQzLTEuOTQzLS4xNC4wOC0uNjc0IDcuMjU0LS4zMTYuMzctLjcyOS4yOC0uNjA3LS40NjEtLjMyMi0uNzQ3LjMyMi0xLjQ3Ni4zODktMS45MjQuMzE1LTEuNTMuMjg2LTEuOS4xNy0uNjMyLS4wMTItLjA0Mi0uMTQuMDE4LTEuNDM0IDEuOTY3LTIuMTggMi45NDUtMS43MjYgMS44NDUtLjQxNC4xNjQtLjcxNy0uMzcuMDY3LS42NjIuNDAxLS41ODkgMi4zODgtMy4wMzYgMS40NC0xLjg4Mi45My0xLjA4Ni0uMDA2LS4xNThoLS4wNTVMNC4xMzIgMTguNTZsLTEuMTMuMTQ2LS40ODctLjQ1Ni4wNjEtLjc0Ni4yMzEtLjI0MyAxLjkwOC0xLjMxMi0uMDA2LjAwNnoiIGZpbGw9IiNEOTc3NTciIGZpbGwtcnVsZT0ibm9uemVybyI+PC9wYXRoPjwvc3ZnPg==\" alt=\"\" aria-hidden=\"true\">"};
 function mountBoard(initialKey){
@@ -5218,26 +5255,47 @@ function installOperations() {
     note("当前画布已结束分支的重叠时长 "+span(overlap)+"。重叠不等于节省的工时。仅统计已加载样本，余额不计入任务成本。");
   }
   function renderDelivery(){
-    const items=rows.filter(r=>r.ops);
+    const items=rows.filter(r=>r.ops), selected=current();
+    const index=items.findIndex(r=>r.id===selected?.id);
+    if(index>0)items.unshift(...items.splice(index,1));
     heading("交付记录 · "+items.length);
-    if(!items.length)note("尚未关联工程证据。在开发机运行 ./flowscope evidence --list 选择任务，再用 --task 和 --repo 记录。工程数据默认不共享。");
+    if(!items.length)note("尚未关联工程证据。可在开发机运行 ./flowscope evidence --list 选择任务。工程数据默认不共享。");
     for(const r of items.slice(0,48)){
-      const o=r.ops,g=o.github||{};
-      line(r.title,[o.commit||source(r),g.pr?"PR #"+g.pr:"",o.captured?fmtTime(o.captured*1000):""].filter(Boolean).join(" · "),
+      const o=r.ops,g=o.github||{},a=o.automation;
+      const time=a?.at??o.captured;
+      line(r.title,[o.commit||source(r),g.pr?"PR #"+g.pr:"",a?(a.binding==="active"?"目录匹配":"指定任务"):"",
+        time?fmtTime(time*1000):"",r.stale?"上报已中断":""].filter(Boolean).join(" · "),
         o.outcome==="accepted"?"验收通过 ›":o.outcome==="rejected"?"验收未过 ›":"查看 ›",go(r));
       const chips=make("div","opChips");
+      const chip=(k,v)=>{if(v!=null&&v!=="")chips.append(make("span","",k+" "+v));};
       for(const [k,v] of [["工作树",o.dirty===true?"有改动":o.dirty===false?"干净":""],["上游",o.pushed===true?"包含提交":o.pushed===false?"未包含":""],
-        ["测试",o.total!=null?o.passed+"/"+o.total:""],["CI",stage[g.ci]],["版本",g.release?"已发布":g.release===false?"未发布":""],
-        ["部署",stage[g.deployment]],["清理",o.cleaned===true?"已确认":o.cleaned===false?"待完成":""],
-        ["成本",o.cost!=null?usageAmount({value:o.cost,unit:o.currency}):""],["重叠改动",o.conflicts?o.conflicts+" 个文件":""]])
-        if(v)chips.append(make("span","",k+" "+v));
+        [a?"手动测试":"测试",o.total!=null?o.passed+"/"+o.total:""],["版本",g.release?"已发布":g.release===false?"未发布":""],
+        ["清理",o.cleaned===true?"已确认":o.cleaned===false?"待完成":""],["成本",o.cost!=null?usageAmount({value:o.cost,unit:o.currency}):""],
+        ["重叠改动",o.conflicts?o.conflicts+" 个文件":""]])chip(k,v);
       if(o.agents){
         for(const [index,value] of Object.entries(o.agents))
-          chips.append(make("span","","Agent "+index+" · "+usageAmount({value,unit:o.currency})));
+          chip("Agent "+index+" ·",usageAmount({value,unit:o.currency}));
       }
+      const stages=(label,checks)=>{
+        for(const [key,title] of [["ci","CI"],["tests","测试"],["build","构建"],["deployment","部署"]])
+          chip(label+title,stage[checks[key]]);
+        if(checks.total!=null)chip(label+"测试数",checks.passed+"/"+checks.total);
+        if(checks.artifacts!==undefined)chip(label+"产物",checks.artifacts===null?"暂无记录":(checks.partial?"≥ ":"")+checks.artifacts+" 个");
+      };
+      stages(a?"GitHub ":"",{...g,...a?.actions});
+      if(a?.report==="matched")stages("报告 ",a.checks);
       content.append(chips);
+      if(a){
+        const {issue,conflicts,missing,failed}=deliveryChecks(o);
+        const warnings=[issue,a.unmerged>0?a.unmerged+" 个文件存在合并冲突":"",
+          conflicts.length?"记录不一致 · "+conflicts.join("、"):"",failed.length?"检查失败 · "+failed.join("、"):""];
+        if(warnings.some(Boolean))line("请复核",warnings.filter(Boolean).join("。"),"!",null,"warn");
+        if(missing.length)note("缺少证据 · "+missing.join("、"));
+      }
     }
-    note("Git 上游状态来自本地跟踪分支。清理、验收和测试数由开发者或 CI 明确记录。");
+    if(items.length>48)note("仅列出前 48 项。打开任务后可优先查看它的交付记录。");
+    note("在可信目录运行 ./flowscope evidence --auto --repo . 可匹配唯一活跃任务。加 --report 文件读取 CI 报告，或加 --github 查询远端。");
+    note("目录匹配只记录采样时的 HEAD。上游状态来自本地跟踪分支。产物数量不代表通过验证，验收与清理需明确记录。");
   }
   function renderDevices(){
     const devices=new Map();
