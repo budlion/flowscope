@@ -1,4 +1,4 @@
-# Deploying RelayComb 5.0.3
+# Deploying RelayComb 5.0.4
 
 [简体中文](Migration.zh-CN.md)
 

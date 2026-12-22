@@ -164,7 +164,7 @@ func probeFixture(_ status: Int, _ body: String, _ claim: Int? = nil, _ reply: S
     precondition(sent == (claim == nil ? 1 : 2))
     return result
 }
-let health = #"{"product":"RelayComb","version":"5.0.3","pairing":true}"#
+let health = #"{"product":"RelayComb","version":"5.0.4","pairing":true}"#
 let working = await probeFixture(200,health,400)
 precondition(working.count == 3 && working.allSatisfy { $0.outcome == .passed })
 let oldRelay = await probeFixture(404,"",400)

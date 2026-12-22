@@ -1,5 +1,19 @@
 # Changelog
 
+## 5.0.4
+
+Mac build 27. This release covers GitHub downloads and the signed Mac update feed. TestFlight remains on the previous submission.
+
+- When summaries are enabled, a uniquely linked Claude Code node can show redacted task, progress and collaboration summaries. A return summary requires a final reply and a successful exit observed by the caller. Replay respects the event time.
+- Update the reporter on the machine running Codex. Existing permissions and metadata-only settings stay in place. See the [handoff guide](docs/Harness.md).
+- The development [playbook](docs/Agent-Workflow.md) now requires three-way design input and a final decision by Codex. The offline planner can propose Antigravity tasks. The viewer remains read-only with respect to worker execution.
+
+Mac 构建号为 27。本轮发布 GitHub 下载和 Mac 签名更新，TestFlight 保持上一版送审状态。
+
+- 启用摘要并唯一关联 Claude Code 后，调用图可展示脱敏的任务、进展与协作摘要。只有主调方收到成功退出状态且子会话确有最终答复时，才展示返回摘要。回放遵循事件发生时间。
+- 更新运行 Codex 的设备上的上报端。现有权限和仅元数据设置保持不变。参见[跨工具接入](docs/Harness.zh-CN.md)。
+- [开发手册](docs/Agent-Workflow.zh-CN.md)约定三方共同参与设计，由 Codex 最终决策。离线规划器支持为 Antigravity 分配候选任务，查看端不会启动开发工具。
+
 ## 5.0.3
 
 Apple build 26. See [upgrade and rollback](docs/Migration.md).

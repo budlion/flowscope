@@ -11,7 +11,7 @@ RelayComb 5.0 creates an empty `task_history` table. History is off by default. 
 先在测试机使用一份隔离的合成数据验证。此包使用专用 Linux 主机、Docker Compose v2、UID 10001 和主机网络。保留原配置、数据卷和反向代理，不能把已运行的目录整体打包或覆盖。
 
 1. 从旧版升级时，先在原目录运行 sudo sh hub backup。将备份另存到可信位置。记下之前的镜像标签和启动参数，并保留旧镜像可回退。
-2. 将本包解压到单独目录执行 sudo docker build -t relaycomb-hub:5.0.3 . 。在原目录只修改 hub 的镜像标签，不更改 state、.env、代理配置与启动参数。确认容器没有绑定旧源码覆盖镜像内容。使用外部编排的实例请在原编排中更新镜像。
+2. 将本包解压到单独目录执行 sudo docker build -t relaycomb-hub:5.0.4 . 。在原目录只修改 hub 的镜像标签，不更改 state、.env、代理配置与启动参数。确认容器没有绑定旧源码覆盖镜像内容。使用外部编排的实例请在原编排中更新镜像。
 3. 对原单机包，仍在原目录执行 sudo sh hub start。确认服务正常并核对已有设备。不要再次执行 init。已有管理端的用户保留配对和管理凭据，跳过签发。仅首次启用配对时执行 sudo docker compose exec -T hub python3 -I -B /app/fs_server.py pairing-owner --web-origin https://sync.example.org 。使用真实的公开 HTTPS 地址。将生成的管理文件交给可信管理员，详见 Pairing.zh-CN.md。
 4. 服务器先升级，再升级客户端和上报端。新来源和额度共享默认关闭。回退时先恢复旧上报端并确认已收到不含扩展字段的快照，再改回原镜像并按原配置重新启动。不要把旧备份无条件覆盖到已有数据库。
 
