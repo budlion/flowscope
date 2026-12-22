@@ -87,7 +87,7 @@ Unzip the Mac download and run **Install.command**. Select Claude Code or Codex 
 | Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
 | Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |
 
-The Mac app uses an ad hoc signature and lacks Apple notarization. macOS may block a downloaded build. You can [build it from source](CONTRIBUTING.md) or use Web mode. The Git repository contains source and prebuilt HTML. The compiled app is distributed separately under Releases.
+The Developer ID signed Mac build is awaiting Apple notarization. The original 4.0.0 ZIP remains ad hoc signed. Follow the [release page](https://github.com/budlion/flowscope/releases/tag/v4.0.0) for the verified download. macOS may block a downloaded build. You can [build it from source](CONTRIBUTING.md) or use Web mode. The Git repository contains source and prebuilt HTML. The compiled app is distributed separately under Releases.
 
 ## Canvas and playback
 

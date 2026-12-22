@@ -72,3 +72,13 @@ The generated bundle is ignored by Git. Use the tagged release for compiled down
 For role assignments, acceptance checks and handoffs, see the [agent workflow](docs/Agent-Workflow.md). Run `python3 -I scripts/agents.py check` to check both sets of profiles.
 
 Run `node tests/graph.cjs` for the 101-node graph. With a Chromium browser and motion enabled, run `python3 tests/motion.py /path/to/chrome` to compare rendered pixels in simulated live, paused and replay states.
+
+### Verify the Mac distribution
+
+Keep the original release archive and its checksums intact. Submit the Developer ID signed application to Apple, staple the accepted ticket, then repackage it with LICENSE and NOTICE. Verify the extracted app both before upload and after downloading the published ZIP.
+
+```sh
+./scripts/verify-macos-release.sh /path/to/FlowScope.app
+```
+
+The script checks the bundle identifier, Developer ID signature, hardened runtime, timestamp, stapled ticket and Gatekeeper assessment. Compare the downloaded ZIP with the release checksum separately. Local ad hoc builds are expected to fail this distribution check.

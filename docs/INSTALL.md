@@ -6,6 +6,8 @@ Download the desired archive and [SHA256SUMS.txt](https://github.com/budlion/flo
 
 ## Mac
 
+The Developer ID signed Mac build is awaiting Apple notarization. The original 4.0.0 ZIP remains ad hoc signed. Follow the [release page](https://github.com/budlion/flowscope/releases/tag/v4.0.0) for the verified download.
+
 1. Download the macOS arm64 ZIP from [Releases](https://github.com/budlion/flowscope/releases/tag/v4.0.0). You need Apple Silicon, macOS 14+ and Python 3.10+ in /opt/homebrew/bin, /usr/local/bin or /usr/bin.
 2. Unzip the archive. Double-click **Install.command** or run `./Install.command --no-open`. It verifies the ad hoc signature and installs into ~/Applications/FlowScope.app for your account. A previous FlowScope bundle is retained under a timestamped backup name. Quit a running older copy first. No administrator privileges are needed.
 3. Open FlowScope. Click the project selector, choose a runtime or **全部来源**, then select a task. The native inspector has its own source switch.

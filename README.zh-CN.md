@@ -84,7 +84,7 @@ python3 -I -B src/monitor.py
 | Codex | 保留完整源码目录，执行 Install-Plugin.command。新开对话输入「使用 FlowScope 查看最新任务，项目选 all」。宿主需支持 MCP Apps 才能显示内嵌画布 |
 | 远程 | 在已建立 SSH 信任的机器之间按[远程指南](docs/REMOTE.md)配置。默认不开公网端口 |
 
-Mac 应用为本地临时签名，未经 Apple 公证。若系统拦截，可选择 Web 版或使用 Xcode 命令行工具在源码根目录执行 `./build.command`。
+Mac 版已完成 Developer ID 签名，正在等待 Apple 公证。当前可下载的 4.0.0 原版 ZIP 使用临时签名。公证及验证通过后，将在[发布页](https://github.com/budlion/flowscope/releases/tag/v4.0.0)提供新包。若系统拦截，可选择 Web 版或使用 Xcode 命令行工具在源码根目录执行 `./build.command`。
 
 ## 画布与回放
 

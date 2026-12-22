@@ -6,7 +6,9 @@
 
 ## Mac
 
-需要 Apple Silicon、macOS 14+ 和 Python 3.10+。安装包是本机临时签名，未经 Apple 公证。
+需要 Apple Silicon、macOS 14+ 和 Python 3.10+。
+
+Mac 版已完成 Developer ID 签名，正在等待 Apple 公证。当前可下载的 4.0.0 原版 ZIP 使用临时签名。公证及验证通过后，将在[发布页](https://github.com/budlion/flowscope/releases/tag/v4.0.0)提供新包。
 
 1. 退出旧版。解压后双击 **Install.command**，将应用安装到当前用户的「应用程序」目录。旧版自动保留为带时间戳的备份。不需要管理员权限。
 2. 按 ⌘K 打开对话选择器，在「全部来源」中选择工具，按项目和任务过滤。原生检查器也支持单独切换。
