@@ -1,5 +1,7 @@
 # Cross-tool calls and balance alerts
 
+For a Codex to Claude Code handoff, launch `claude --session-id <fresh-UUID> --model claude-fable-5-2 --effort high -p "task"` in the same directory. Use a literal command, keep Claude session logging enabled and poll the original process until it exits. Dynamic JavaScript and shell expressions can hide invocation evidence. Upgrade the reporter on the machine running Codex as well as the viewer.
+
 [中文](Harness.zh-CN.md) · [Reporter and server](Sync.md) · [Direct SSH](REMOTE.md)
 
 Start `./relaycomb web`, select a task and open **… → 跨工具追踪**. Each row shows the caller, tool, time, result and evidence for a child session. Filter for unlinked calls, missing replies, failures or interruptions. Select a row to unfold its branch and locate the invocation. Open a CLI hexagon to jump to the caller or inspect the evidence. During replay only events up to the playhead are shown.

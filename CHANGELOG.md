@@ -6,13 +6,13 @@ Apple build 26. See [upgrade and rollback](docs/Migration.md).
 
 - Live and replay views show one glass bubble beside the speaker. Assignments appear beside the recipient. The preview fades after 3.4 seconds, coalesces rapid updates and follows Reduce Motion.
 - Hover or tap a cell to revisit messages with their sender or recipient at the current playback position. Automatic previews skip tool output, withheld content and wallboard mode.
-- Hosted viewers receive the new UI when the hub is updated. The reporter and data sharing settings are unchanged from 5.0.2.
+- Hosted viewers receive the new UI when the hub is updated. Update the reporter to track asynchronous Codex → Claude Code calls across polling and suppress placeholder summaries. Sharing settings stay unchanged.
 
 Apple 构建号为 26。参见[升级与回退说明](docs/Migration.zh-CN.md)。
 
 - 实时和回放时，发言节点旁会出现毛玻璃气泡，派工显示在接收方旁边。气泡停留 3.4 秒后淡出，连续更新会合并，并遵循系统的「减少动态效果」设置。
 - 悬停或轻点蜂窝，可回看当前播放位置的消息及其发送方或接收方。自动气泡跳过工具输出和未共享的正文，投屏看板不弹出气泡。
-- 更新服务端即可启用新版托管界面。5.0.2 上报端和原有共享设置可继续使用。
+- 更新服务端即可启用新版托管界面。升级上报端可跟踪 Codex → Claude Code 的异步调用和返回，并过滤占位摘要。原有共享设置保持不变。
 
 ## 5.0.2
 

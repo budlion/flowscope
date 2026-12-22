@@ -106,7 +106,11 @@ def event_summary(kind, text):
     if kind == '工具':
         return '工具调用 · 已隐藏详情'
     if kind in ('派工','消息','回传','进展','任务'):
-        topic = summary(text)
+        # Claude's generated handoff labels contain 子任务, which would otherwise
+        # turn a status with no dialogue into a “多 Agent 协作” summary.
+        placeholder = ((kind == '派工' and text == '委派子任务') or
+                       (kind == '回传' and text in ('子任务完成', '子任务失败', '子任务中断')))
+        topic = '' if placeholder else summary(text)
         return '摘要 · ' + topic if topic else kind + ' · 已省略原文'
     return kind
 

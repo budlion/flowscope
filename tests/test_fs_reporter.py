@@ -140,6 +140,30 @@ class ReporterTests(unittest.TestCase):
             reporter.Reporter(self.config,include_content=True)
 
     @patch.object(reporter, 'exchange', side_effect=accepted)
+    def test_claude_status_placeholders_do_not_become_dialogue(self, exchange):
+        with (self.root / 'claude/projects/synthetic/other.jsonl').open('a') as log:
+            for role, block in [
+                ('assistant', dict(type='tool_use', name='Agent', id='job', input={})),
+                ('user', dict(type='tool_result', tool_use_id='job', content='HIDDEN')),
+            ]:
+                log.write(json.dumps(dict(type=role, timestamp='2026-01-01T00:00:01Z',
+                                          message=dict(content=[block]))) + '\n')
+        self.config['summaries'] = True
+        self.assertTrue(reporter.Reporter(self.config).tick(0))
+        payload = exchange.call_args.args[1]
+        fs_server.validate(payload)
+        task = next(r for r in payload['rows'] if r['runtime'] == 'claude')
+        events = payload['details'][task['id']]['events']
+        self.assertEqual([(e['kind'], e['text']) for e in events if e['dst']],
+                         [('派工', '派工 · 已省略原文'), ('回传', '回传 · 已省略原文')])
+        for text in ('子任务失败', '子任务中断'):
+            self.assertEqual(reporter.event_summary('回传', text), '回传 · 已省略原文')
+        self.assertEqual(reporter.event_summary('派工', '委派子任务检查接口'),
+                         '摘要 · 核验 · 多 Agent 协作')
+        self.assertEqual(reporter.event_summary('回传', '子任务完成，修复了布局'),
+                         '摘要 · 修复 · 多 Agent 协作、界面')
+
+    @patch.object(reporter, 'exchange', side_effect=accepted)
     def test_scope_and_content_require_explicit_opt_in(self, exchange):
         with redirect_stderr(StringIO()):
             self.assertEqual(reporter.main(['--once', '--project', '/HIDDEN',

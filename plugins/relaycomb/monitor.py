@@ -75,7 +75,8 @@ def session_options(tool, args):
         elif arg == '--json':
             structured = True
         elif arg in ('--system-prompt','--append-system-prompt','--model','--profile',
-                     '--input-format','--permission-mode','--settings'):
+                     '--input-format','--permission-mode','--settings','--effort','--tools',
+                     '--allowedTools','--allowed-tools','--disallowedTools','--disallowed-tools'):
             next(options, None)
         elif arg in ('-p','--prompt') and tool in ('antigravity','dsh'):
             next(options, None)
@@ -184,37 +185,86 @@ def cli_invocation(command, depth=0):
     return call
 
 
+# Read the literal command object, never execute a transcript or resolve
+# variables. Reject spreads, duplicate fields and interpolation.
+_JS_STRING = re.compile(r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\x60(?:[^\x60\\]|\\.)*\x60)""")
+_JS_FIELD = re.compile(r"""(["']?)(\w+)\1\s*:\s*""")
+_JS_ATOM = re.compile(r"(?:\d+|true|false|null)\b")
+_JS_SEPARATOR = re.compile(r"\s*(?:,\s*)?}\s*\)|\s*,\s*")
+_JS_DIRECTORY = re.compile(r"""(?:load\(["'][\w-]+["']\)|[a-zA-Z_]\w*)""")
+
+
+def bridge_string(token):
+    if token.startswith('"'):
+        return read(token)
+    if token.startswith('\x60') and '$'+'{' in token:
+        return None
+    return token[1:-1].replace(r"\n","\n").replace("\\"+token[0],token[0])
+
+
+def bridge_object(raw, pos):
+    fields={}
+    for _ in range(32):
+        field=_JS_FIELD.match(raw,pos)
+        if not field or field[2] in fields:return None
+        value=_JS_STRING.match(raw,field.end()) or _JS_ATOM.match(raw,field.end())
+        if not value and field[2] in ('workdir','cwd','working_directory'):
+            # Preserve the invocation, but never link across an unverified cwd.
+            value=_JS_DIRECTORY.match(raw,field.end())
+        if not value:return None
+        fields[field[2]]=value[0]
+        sep=_JS_SEPARATOR.match(raw,value.end())
+        if not sep:return None
+        if sep[0].endswith(')'):return fields
+        pos=sep.end()
+    return None
+
+
 def bridge_command(raw):
     """Recognize literal Codex exec wrappers without evaluating JS or shell."""
     if not isinstance(raw,str) or len(raw)>262144:return None
     raw=raw.strip()
-    poll=re.fullmatch(r"""await\s+eval\(load\(["']poll["']\)\)\((\d+)(?:,\s*\d+){0,2}\);?""",raw)
+    if raw.startswith('//'):
+        header, _, raw=raw.partition('\n')
+        if not re.fullmatch(r'//\s*@exec(?:\s*:\s*\{.*\})?\s*',header):return None
+        raw=raw.lstrip()
+    poll=re.fullmatch(r"""await\s+eval\(load\(["'](?:poll|tippoll)["']\)\)\((\d+)(?:,\s*\d+){0,2}\);?""",raw)
     if poll:return 'write_stdin',{'session_id':poll[1]}
-    direct=re.match(r"""(?:text\()?await\s+tools\.exec_command\(\{\s*["']?cmd["']?\s*:\s*""",raw)
-    runner=re.match(r"""await\s+eval\(load\(["'][qt]["']\)\)\(\s*""",raw)
+    direct=re.match(r"""(?:(?:const|let|var)\s+\w+\s*=\s*)?(?:text\(\s*)?await\s+tools\.(exec_command|write_stdin)\(\{\s*""",raw)
+    if direct:
+        fields=bridge_object(raw,direct.end())
+        if not fields:return None
+        if direct[1]=='write_stdin':
+            sid=fields.get('session_id','')
+            return ('write_stdin',{'session_id':sid}) if sid.isdigit() else None
+        token=fields.get('cmd','')
+        if not _JS_STRING.fullmatch(token):return None
+        cmd=bridge_string(token)
+        if not isinstance(cmd,str):return None
+        args={'cmd':cmd}
+        for key in ('workdir','cwd','working_directory'):
+            if key in fields:
+                value=fields[key]
+                args[key]=bridge_string(value) if _JS_STRING.fullmatch(value) else ''
+                if not isinstance(args[key],str):return None
+        return 'exec_command',args
+    runner=re.match(r"""await\s+eval\(load\(["'](?:q|t|runh)["']\)\)\(\s*""",raw)
     store=re.match(r"""store\(["']([a-zA-Z0-9_-]{1,64})["'],\s*""",raw)
-    head=direct or runner or store
+    head=runner or store
     if not head:return None
-    arg=raw[head.end():]
-    quoted=re.match(r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\x60(?:[^\x60\\]|\\.)*\x60)""",arg)
+    quoted=_JS_STRING.match(raw,head.end())
     if not quoted:return None
-    tail=arg[quoted.end():].lstrip()
+    tail=raw[quoted.end():].lstrip()
     if store:
-        run=re.match(r"""\);?\s*await\s+eval\(load\(["'][qt]["']\)\)\(load\(["']([a-zA-Z0-9_-]+)["']\)\s*[,)]""",tail)
+        run=re.match(r"""\);?\s*await\s+eval\(load\(["'](?:q|t|runh)["']\)\)\(load\(["']([a-zA-Z0-9_-]+)["']\)\s*[,)]""",tail)
         if not run or run[1]!=store[1]:return None
-    elif not tail.startswith((',', '}' if direct else ')')):return None
+    elif not tail.startswith((',',')')):return None
     token=quoted[1]
-    if token.startswith('"'):
-        cmd=read(token)
-    else:
-        cmd=token[1:-1].replace(r"\n","\n").replace("\\"+token[0],token[0])
-        if token[0]=='\x60':
-            cmd=re.sub(r"""\$\{load\(["'][\w-]+["']\)\}""",'WORKDIR',cmd)
-            if '$'+'{' in cmd:return None
+    if token.startswith('\x60'):
+        token=re.sub(r"""\$\{load\(["'][\w-]+["']\)\}""",'WORKDIR',token)
+    cmd=bridge_string(token)
     if not isinstance(cmd,str):return None
     args={'cmd':cmd}
-    # A wrapper may set the process directory elsewhere in the same object.
-    # Keep the request but never assume its session belongs to the caller.
     if re.search(r'\b(?:workdir|cwd|working_directory)\b',tail):
         args['workdir']=''
     return 'exec_command',args
@@ -239,10 +289,16 @@ def shell_step(command):
 def bridge_result(result):
     if not isinstance(result,list) or not result or len(result)>64:return result
     parts=[v.get('text','') for v in result if isinstance(v,dict) and isinstance(v.get('text',''),str)]
-    if not parts or not parts[0].startswith('Wall time:'):return {}
-    meta=read(parts[-1]) if len(parts[-1])<160 else {}
-    if isinstance(meta,dict) and len(meta)==1 and type(meta.get('id')) is int:
-        return dict(session_id=meta['id'],stdout=parts[1] if len(parts)>2 else '')
+    if not parts or not parts[0].startswith(('Wall time:', 'Script completed\nWall time ')):
+        return {'status':'running'}
+    meta=read(parts[-1]) if len(parts[-1])<65536 else {}
+    if not isinstance(meta,dict):meta={}
+    if 'wall_time_seconds' in meta and 'output' in meta and ('exit_code' in meta or 'session_id' in meta):
+        return meta
+    if len(meta)==1:
+        for key in ('id','session','session_id'):
+            if type(meta.get(key)) is int:
+                return dict(session_id=meta[key],stdout=parts[1] if len(parts)>2 else '')
     if isinstance(meta,dict) and len(meta)==1 and type(meta.get('exit')) is int:
         return dict(exit_code=meta['exit'],stdout=parts[1] if len(parts)>2 else '')
     return dict(stdout=parts[1] if len(parts)>1 else '')

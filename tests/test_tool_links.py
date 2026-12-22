@@ -74,6 +74,42 @@ class ToolLinks(unittest.TestCase):
         self.assertEqual(monitor.bridge_command('text(await tools.exec_command({cmd:"agy -p task"}))')[1]['cmd'],'agy -p task')
 
 
+    def test_codex_script_result_and_async_claude_session(self):
+        import fs_reporter
+        def bridge(i, key, code, meta):
+            return (event(i, 'custom_tool_call', name='exec', call_id=key, input=code),
+                    event(i+1, 'custom_tool_call_output', call_id=key, output=[
+                        {'text':'Script completed\nWall time 1.1 seconds\nOutput:\n'},
+                        {'text':json.dumps(meta)}]))
+        run = 'text(await tools.exec_command({cmd:"claude --effort high --session-id session -p PRIVATE",yield_time_ms:1000}))'
+        self.add(self.log, event(0,'session_meta',id='root',cwd='/example'),
+                 event(1,'task_started',turn_id='a'), *bridge(2,'start',run,{'session':917}))
+        self.add(self.claude, dict(timestamp=stamp(4),type='user',uuid='c',cwd='/example',
+                                  sessionId='session',message={'content':'PRIVATE'}),
+                 dict(timestamp=stamp(5),type='assistant',cwd='/example',sessionId='session',
+                      message={'content':'PRIVATE', 'stop_reason':'end_turn'}))
+        self.add(self.log, *bridge(6,'more','await eval(load("poll"))(917,5000)',{'id':917}))
+        def status():
+            node, = [n for n in self.store.detail('root_a')['nodes'] if n['role'].startswith('cli')]
+            return (node['role'], node['state'])
+        self.assertEqual(status(), ('cli-linked:claude','已请求'))
+        self.add(self.log,*bridge(8,'end','const x = await tools.write_stdin({session_id:917,chars:""})',{'exit':0}))
+        self.assertEqual(status(), ('cli-linked:claude','已返回'))
+        self.store = monitor.Store()
+        self.store.scan()
+        self.assertEqual(status(), ('cli-linked:claude','已返回'))
+        data,_=fs_reporter.snapshot(self.store,'fixture',None,False)
+        self.assertNotIn('PRIVATE',json.dumps(data))
+        self.assertEqual([e['kind'] for d in data['details'].values() for e in d['events']
+                          if e['kind'] in ('调用','返回')],['调用','返回'])
+
+    def test_reject_ambiguous_or_unexecuted_wrappers(self):
+        for raw in ['await tools.exec_command({cmd:"claude -p x",...other})',
+                    'await tools.exec_command({cmd:"claude -p x",cmd:"date"})',
+                    'if (false) await tools.exec_command({cmd:"claude -p x"})',
+                    'const text="await tools.exec_command({cmd:123})"']:
+            self.assertIsNone(monitor.bridge_command(raw))
+
     def test_long_task_keeps_cli_edges_in_report_and_overview(self):
         import fs_reporter
         from fs_hosted import Snapshot

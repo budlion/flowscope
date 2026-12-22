@@ -234,3 +234,52 @@ class CallTraceTests(unittest.TestCase):
             self.assertTrue(reporter.tick(20))
             self.assertEqual(transport.call_count,1)
             self.assertEqual(transport.call_args.args[1],dict(b,seq=2))
+
+
+class BridgeParserTests(unittest.TestCase):
+    """Synthetic wrapper text only. Nothing is evaluated, spawned or read from disk."""
+    CMD = 'claude --session-id child -p PRIVATE'
+
+    def test_assigned_exec_command_literal(self):
+        for quote in '"\'':
+            with self.subTest(quote=quote):
+                raw = 'const r = await tools.exec_command({cmd: %s%s%s});' % (quote,self.CMD,quote)
+                self.assertEqual(monitor.bridge_command(raw),('exec_command',{'cmd':self.CMD}))
+        # A variable is not a literal and must stay unrecognized.
+        self.assertIsNone(monitor.bridge_command('const r = await tools.exec_command({cmd: cmd});'))
+
+    def test_literal_workdir_before_cmd_is_kept(self):
+        out = monitor.bridge_command('await tools.exec_command({workdir: "/example", cmd: "%s"})' % self.CMD)
+        self.assertIsNotNone(out)
+        name,args = out
+        self.assertEqual((name,args.get('cmd')),('exec_command',self.CMD))
+        # The literal itself or the existing unknown-directory marker, never dropped.
+        self.assertIn(args.get('workdir'),('','/example'))
+        loose = monitor.bridge_command('await tools.exec_command({workdir: dir, cmd: "%s"})' % self.CMD)
+        self.assertTrue(loose is None or 'workdir' in loose[1])
+
+    def test_leading_exec_directive(self):
+        call = 'await tools.exec_command({cmd: "%s"})' % self.CMD
+        for directive in ('// @exec','// @exec: {"yield_time_ms": 10000}'):
+            with self.subTest(directive=directive):
+                self.assertEqual(monitor.bridge_command(directive+'\n'+call),
+                                 ('exec_command',{'cmd':self.CMD}))
+        # Skipping the directive must not turn a commented-out call into a request.
+        self.assertIsNone(monitor.bridge_command('// @exec\n// '+call))
+
+    def test_write_stdin_literal_session_id(self):
+        for raw in ('await tools.write_stdin({session_id: 120, chars: ""})',
+                    'const r = await tools.write_stdin({session_id: 120, chars: ""});'):
+            with self.subTest(raw=raw):
+                out = monitor.bridge_command(raw)
+                self.assertIsNotNone(out)
+                self.assertEqual((out[0],str(out[1].get('session_id'))),('write_stdin','120'))
+        self.assertIsNone(monitor.bridge_command(
+            'await tools.write_stdin({session_id: r.session_id, chars: ""})'))
+
+    def test_effort_value_does_not_hide_session_id(self):
+        sid = '11111111-2222-4333-8444-555555555555'
+        args = ['--effort','high','--session-id',sid,'--output-format','json','-p','PRIVATE']
+        self.assertEqual(monitor.session_options('claude',args),(sid,'new',True,''))
+        call = monitor.cli_invocation('claude --effort high --session-id child -p PRIVATE')
+        self.assertEqual((call['tool'],call['session'],call['mode']),('claude','child','new'))
