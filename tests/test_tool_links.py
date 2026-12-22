@@ -74,6 +74,28 @@ class ToolLinks(unittest.TestCase):
         self.assertEqual(monitor.bridge_command('text(await tools.exec_command({cmd:"agy -p task"}))')[1]['cmd'],'agy -p task')
 
 
+    def test_long_task_keeps_cli_edges_in_report_and_overview(self):
+        import fs_reporter
+        from fs_hosted import Snapshot
+        self.add(self.log,event(0,'session_meta',id='root'),event(1,'task_started',turn_id='a'),
+                 command(2,'run','claude -p PRIVATE'),result(3,'run','Process exited with code 0'),
+                 *(command(4,'ordinary'+str(i),'pwd') for i in range(400)),
+                 command(5,'last','pwd'))
+        boundary=[dict(kind=k) for k in ('调用','工具','返回','进展','工具','完成')]
+        self.assertEqual(monitor.event_window(boundary,4,2), [boundary[0],boundary[2],*boundary[-2:]])
+        report,_=fs_reporter.snapshot(self.store,'test',None,False)
+        remote=Snapshot({'test':('Device',1,1,report['rows'],report['details'])},set(),1)
+        detail=next(iter(report['details'].values()))
+        self.assertTrue(report['rows'][0]['truncated'])
+        for data,limit in [(detail,300),(json.loads(monitor.dashboard(self.store,'@all:')),120),
+                           (json.loads(monitor.dashboard(remote,'@all:')),120)]:
+            events=data['events']
+            self.assertEqual(len(events),limit)
+            self.assertEqual(events[-1]['time'],stamp(5))
+            self.assertEqual([e['kind'] for e in events if e['dst']],['调用','返回'])
+            self.assertEqual(events[0]['dst'],events[1]['src'])
+            self.assertNotIn('PRIVATE',json.dumps(events))
+
     def test_command_boundaries(self):
         for cmd,tool in [
                 ('/opt/bin/claude -p "codex exec prompt"','claude'),

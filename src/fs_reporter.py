@@ -22,7 +22,7 @@ HEARTBEAT = 15
 STATES = {'运行中', '完成', '静默', '失败', '中断', '未知'}
 CLI_ROLES = {prefix + key for key in monitor.CLI_NAMES for prefix in ('cli:', 'cli-linked:')}
 CLI_STATES = {'已请求', '已返回', '失败', '中断'}
-CLI_EVENTS = {'调用', '返回', '调用失败', '调用中断'}
+CLI_EVENTS = monitor.CLI_EVENTS
 KINDS = {'等待确认', '已确认', '启动', '任务', '派工', '消息', '回传', '工具', '进展', '发送请求', '完成', '失败', '中断'}
 TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
                        r"(?:[.][0-9]{1,12})?(?:[Zz]|[+-][0-9]{2}:?[0-9]{2})?")
@@ -175,16 +175,7 @@ def task_snapshot(row, detail, include_content, budget, summaries=False):
         return None
 
     # Keep the latest proven cross-tool calls visible even in very chatty tasks.
-    history=detail['events']
-    window=history[-MAX_EVENTS:]
-    if len(history)>MAX_EVENTS:
-        links=[i for i,e in enumerate(history) if e['kind'] in CLI_EVENTS][-48:]
-        if links:
-            wanted=set(links)
-            for i in range(len(history)-1,-1,-1):
-                if len(wanted)>=MAX_EVENTS:break
-                wanted.add(i)
-            window=[history[i] for i in sorted(wanted)]
+    window = monitor.event_window(detail['events'], MAX_EVENTS, 48)
     for event in reversed(window):
         kind = event['kind']
         src, dst = event['src'], event['dst']

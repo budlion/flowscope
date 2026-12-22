@@ -906,6 +906,29 @@ class Store:
             self.cache[uid]=payload
         return payload
 
+CLI_EVENTS = frozenset(('调用', '返回', '调用失败', '调用中断'))
+
+
+def event_window(history, limit, link_limit):
+    """Reserve some slots for recent CLI edges and fill the rest with the latest activity."""
+    if len(history) <= limit:
+        return history
+    links = []
+    for i in range(len(history)-1, -1, -1):
+        if history[i]['kind'] in CLI_EVENTS:
+            links.append(i)
+            if len(links) >= link_limit:
+                break
+    # Edges already in the tail use no extra slots. Preserve original event order.
+    start = len(history) - limit
+    earlier = []
+    for i in reversed(links):
+        if i < start:
+            earlier.append(history[i])
+            start += 1
+    return earlier + history[start:]
+
+
 def dashboard(store,uid):
     """Build a bounded overview from one revision. Namespaces also isolate identical /root paths."""
     if uid=='@first:':
@@ -927,7 +950,7 @@ def dashboard(store,uid):
             return key+path if path.startswith('/') else key+'/'+path
         for n in info['nodes'][:128]:
             nodes.append(dict(n,cluster=key,path=address(n['path'])))
-        for e in info['events'][-120:]:
+        for e in event_window(info['events'], 120, 24):
             events.append(dict(e,cluster=key,src=address(e['src']),dst=address(e['dst']) if e['dst'] else ''))
     events.sort(key=lambda e:(e['time'],e['cluster']))
     return json.dumps(dict(rows=store.rows,nodes=nodes,events=events,rev=store.rev,
