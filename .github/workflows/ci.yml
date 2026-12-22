@@ -52,7 +52,8 @@ jobs:
           python3 -I -B src/fs_server.py pairing-owner --web-origin https://sync.example.org
           python3 -I -B src/fs_server.py serve --help
   mac:
-    runs-on: macos-15
+    # Keep the distribution build targeting arm64 while hosted Apple silicon capacity is limited.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
         with:
