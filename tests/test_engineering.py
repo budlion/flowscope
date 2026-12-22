@@ -98,8 +98,13 @@ class DeliveryCapture(unittest.TestCase):
             with (self.logs / "rollout-PRIVATE.jsonl").open("a") as log:
                 log.write(event("task_complete", turn_id="a"))
             self.session("other", self.repo)
-        with patch.object(fs_ops.time, "sleep", side_effect=change_task), self.assertRaises(ValueError):
-            self.capture("--watch", "60")
+        # Patching time.sleep globally can trigger the change while Git is still
+        # running, since subprocess also sleeps when waiting with a timeout.
+        with patch.object(fs_ops, "time", wraps=fs_ops.time) as clock:
+            clock.sleep.side_effect = change_task
+            with self.assertRaisesRegex(ValueError, "Active task changed"):
+                self.capture("--watch", "60")
+            clock.sleep.assert_called_once_with(60)
         self.assertEqual(list(fs_ops.records()), [self.key])
         original = fs_ops.records()
         with patch.object(engineering, "_head", side_effect=[self.sha, "e"*40]), self.assertRaises(ValueError):
@@ -109,8 +114,11 @@ class DeliveryCapture(unittest.TestCase):
     def test_selected_watch_stops_at_new_revision(self):
         def change_head(_):
             self.git("commit", "--allow-empty", "-m", "another task")
-        with patch.object(fs_ops.time, "sleep", side_effect=change_head), self.assertRaisesRegex(ValueError, "HEAD changed"):
-            self.capture("--watch", "60", "--task", self.key)
+        with patch.object(fs_ops, "time", wraps=fs_ops.time) as clock:
+            clock.sleep.side_effect = change_head
+            with self.assertRaisesRegex(ValueError, "HEAD changed for a selected task"):
+                self.capture("--watch", "60", "--task", self.key)
+            clock.sleep.assert_called_once_with(60)
         self.assertEqual(fs_ops.records()[self.key]["commit"], self.sha[:12])
         self.assertNotEqual(self.git("rev-parse", "HEAD"), self.sha)
 
