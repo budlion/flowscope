@@ -452,6 +452,18 @@ function installReview() {
   };
   return {
     get station() { return station; },
+    get disconnected() {return disconnected;},
+    importMarks(items) {
+      const map=new Map(rows.map(row=>[row.id,taskKey(row)]));
+      const watches=load("watch"), marks=load("marks");
+      for(const v of items.slice(0,256)){
+        const key=map.get(v.id);if(!key)continue;
+        if(v.watch===true)watches[key]=true;
+        if(Number.isFinite(v.seen)&&v.seen>0)marks[key]=Math.max(marks[key]||0,v.seen);
+      }
+      for(const [field,values] of [["marks",marks],["watch",watches]])
+        save(field,Object.fromEntries(Object.entries(values).slice(-256)));
+    },
     observe, endTrace,
     unchanged() { baseline = !scope.hidden && cursor === null && !window.demo; },
     missingLock() {

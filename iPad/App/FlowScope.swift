@@ -3,6 +3,8 @@ import Security
 
 @main
 struct FlowScopeApp: App {
+    @UIApplicationDelegateAdaptor(AlertDelegate.self) private var appDelegate
+
     var body: some Scene {
         WindowGroup {
             Home()

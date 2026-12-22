@@ -23,7 +23,7 @@ STATES = {'运行中', '完成', '静默', '失败', '中断', '未知'}
 CLI_ROLES = {prefix + key for key in monitor.CLI_NAMES for prefix in ('cli:', 'cli-linked:')}
 CLI_STATES = {'已请求', '已返回', '失败', '中断'}
 CLI_EVENTS = {'调用', '返回', '调用失败', '调用中断'}
-KINDS = {'启动', '任务', '派工', '消息', '回传', '工具', '进展', '发送请求', '完成', '失败', '中断'}
+KINDS = {'等待确认', '已确认', '启动', '任务', '派工', '消息', '回传', '工具', '进展', '发送请求', '完成', '失败', '中断'}
 TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
                        r"(?:[.][0-9]{1,12})?(?:[Zz]|[+-][0-9]{2}:?[0-9]{2})?")
 
@@ -174,7 +174,18 @@ def task_snapshot(row, detail, include_content, budget, summaries=False):
     if not nodes:
         return None
 
-    for event in reversed(detail['events'][-MAX_EVENTS:]):
+    # Keep the latest proven cross-tool calls visible even in very chatty tasks.
+    history=detail['events']
+    window=history[-MAX_EVENTS:]
+    if len(history)>MAX_EVENTS:
+        links=[i for i,e in enumerate(history) if e['kind'] in CLI_EVENTS][-48:]
+        if links:
+            wanted=set(links)
+            for i in range(len(history)-1,-1,-1):
+                if len(wanted)>=MAX_EVENTS:break
+                wanted.add(i)
+            window=[history[i] for i in sorted(wanted)]
+    for event in reversed(window):
         kind = event['kind']
         src, dst = event['src'], event['dst']
         if kind in CLI_EVENTS:
@@ -280,6 +291,7 @@ class Reporter:
         self.store = monitor.Store(harnesses=config.get("harnesses") is True)
         self.current = None
         self.revision = None
+        self.evidence = {}
         self.share_usage = config.get("share_usage") is True
         self.usage = []
         self.next_usage = 0
@@ -330,11 +342,26 @@ class Reporter:
             self.usage=fs_usage.read(config_dir(),samples,runtime=monitor.RUNTIME,
                                      accounts=self.projects is None)['items'][:64]
             self.next_usage=now+60
-        if refresh or self.store.rev != self.revision:
+        evidence={}
+        if self.config.get('share_operations') is True:
+            import fs_ops
+            evidence=fs_ops.records()
+        if refresh or self.store.rev != self.revision or evidence!=self.evidence:
+            self.evidence=evidence
             latest, omitted = snapshot(self.store, self.config['device'],
                                        self.projects, self.include_content, self.summaries)
             if self.usage and len(encoded(latest))+len(encoded(self.usage))+64<MAX_BYTES:
                 latest['usage']=self.usage
+            if evidence:
+                left=MAX_BYTES-len(encoded(latest))-256
+                for row in latest['rows']:
+                    ops=evidence.get(row['id'])
+                    if not ops:continue
+                    if self.projects is not None:
+                        ops={k:v for k,v in ops.items() if k!='resources'}
+                    if ops and len(encoded(ops))+12<=left:
+                        row['ops']=ops
+                        left-=len(encoded(ops))+12
             self.state['omitted'] = omitted
             if latest != self.current:
                 self.current = latest

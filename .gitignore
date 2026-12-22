@@ -23,6 +23,7 @@ reporter*.json
 reporter.lock
 client.json
 usage.json
+evidence.json
 server.sqlite3*
 tunnel.json
 task-names.json

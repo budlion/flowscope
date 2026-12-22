@@ -1,0 +1,100 @@
+// Observations are bounded to reported rows. Completion and human acceptance are distinct.
+const workKinds = {build:"开发",design:"设计",research:"研究",review:"审查",test:"测试",release:"发布",other:"其他"};
+function workSummary(tasks, now) {
+  const alerts=[], offline=new Set();
+  let active=0, done=0;
+  for(const t of tasks){
+    const r=t.row, evidence=r.ops||{};
+    const add=(rank,title,reason,path="")=>alerts.push({rank,title,reason,path,id:r.id,task:r.title});
+    if(t.stale || r.stale){
+      if(!offline.has(r.device)){
+        offline.add(r.device);
+        add(2,"上报已中断",r.deviceLabel||"正在等候新的服务器快照");
+      }
+      continue;
+    }
+    const byPath=new Map();
+    for(const e of t.events) {
+      let a=byPath.get(e.src);
+      if(!a){a={};byPath.set(e.src,a);}
+      if(e.kind==="等待确认") a.waiting=true;
+      if(["已确认","完成","中断","失败"].includes(e.kind)) a.waiting=false;
+      if(e.kind==="派工" && e.dst) a.waitingFor=e.dst;
+      if(e.kind==="回传" && e.dst && byPath.get(e.dst)?.waitingFor===e.src) byPath.get(e.dst).waitingFor="";
+    }
+    let waiting=false;
+    const streak=new Map();
+    for(const n of t.nodes) {
+      const d=byPath.get(n.path);
+      if(n.state==="运行中"||n.state==="已请求")active++;
+      if(n.state==="完成"||n.state==="已返回")done++;
+      if(d?.waiting && r.active){waiting=true;add(0,"等待确认",n.nick,n.path);}
+      if(n.state==="失败"||n.state==="中断")add(1,n.state,n.nick,n.path);
+      if(n.state==="运行中"||n.state==="已请求"){
+        const lag=now-Date.parse(n.last);
+        if(lag>=300000)add(2,n.state==="已请求"||d?.waitingFor?"尚未收到回传":"长时间没有更新",
+          n.nick+" · "+Math.floor(lag/60000)+" 分钟，仅供排查",n.path);
+      }
+      if(n.role?.startsWith("cli:")||n.role?.startsWith("cli-linked:")){
+        const key=n.path.slice(0,n.path.lastIndexOf("/"))+"|"+n.role.split(":")[1];
+        const list=streak.get(key)||[];
+        list.push(n);streak.set(key,list);
+      }
+    }
+    for(const list of streak.values()){
+      list.sort((a,b)=>Date.parse(b.start)-Date.parse(a.start));
+      if(list.length>=5 && list.slice(0,5).every(n=>n.state==="失败"))
+        add(0,"同一工具连续 5 次失败",list[0].nick,list[0].path);
+    }
+    if(!waiting && evidence.waiting===true)add(0,"等待确认","任务负责人标记");
+    if(evidence.conflicts>0)add(1,"工作树存在重叠改动",evidence.conflicts+" 个文件 · 未判断内容冲突");
+    if(evidence.github?.ci==="failure"||evidence.github?.deployment==="failure")add(1,"交付检查失败","查看当前提交的流水线或部署");
+    if(evidence.passed>0 && evidence.passed===evidence.total && evidence.github?.ci==="success" &&
+       !r.active && !evidence.dirty && !["accepted","rejected"].includes(evidence.outcome))add(3,"等待验收","已记录的测试和 CI 均通过");
+  }
+  return {active,done,alerts:alerts.sort((a,b)=>a.rank-b.rank)};
+}
+function workInsights(rows, kind, period, now, currency, project="") {
+  const groups=new Map(), units=new Map(), buckets=new Map();
+  let cost=0, costs=0;
+  for(const r of rows){
+    const e=r.ops||{}, end=Date.parse(r.last), start=Date.parse(r.start);
+    if(!Number.isFinite(end)||end>now||end<now-period || (project && r.project!==project) ||
+        (kind && e.category!==kind))continue;
+    let g=groups.get(r.runtime);
+    if(!g){
+      g={tool:r.runtime,all:0,accepted:0,decided:0,duration:0,timed:0,cost:0,priced:0};
+      groups.set(r.runtime,g);
+    }
+    g.all++;
+    if(e.outcome==="accepted"||e.outcome==="rejected"){
+      g.decided++;
+      if(e.outcome==="accepted")g.accepted++;
+      if(!r.active && !r.stale && end>=start){g.duration+=end-start;g.timed++;}
+    }
+    if(Number.isFinite(e.cost) && e.currency===currency){
+      cost+=e.cost;costs++;g.cost+=e.cost;g.priced++;
+      const day=new Date(end);day.setHours(0,0,0,0);
+      buckets.set(+day,(buckets.get(+day)||0)+e.cost);
+      units.set(r.project,(units.get(r.project)||0)+e.cost);
+    }
+  }
+  const entries=[...groups.values()].sort((a,b)=>b.all-a.all);
+  const ranked=entries.filter(g=>g.decided>=3).sort((a,b)=>b.accepted/b.decided-a.accepted/a.decided || b.decided-a.decided);
+  return {entries,cost,costs,units,buckets,ranked};
+}
+function overlapTime(nodes) {
+  const points=[];
+  for(const n of nodes){
+    if(!["完成","已返回","中断","失败"].includes(n.state) || !n.path.includes("/root/"))continue;
+    const start=Date.parse(n.start),end=Date.parse(n.last);
+    if(end>start)points.push([start,1],[end,-1]);
+  }
+  let count=0,prev=0,shared=0;
+  for(const [t,d] of points.sort((a,b)=>a[0]-b[0])){
+    if(count>=2)shared+=t-prev;
+    count+=d;prev=t;
+  }
+  return shared;
+}
+if(typeof module!=="undefined" && module.exports)module.exports={workSummary,workInsights,overlapTime};

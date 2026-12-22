@@ -232,3 +232,108 @@ enum CloudDiscovery {
         if !store.synchronize() { throw PairFailure("等待 iCloud 同步，请稍后检查。") }
     }
 }
+
+/// A user-initiated, credential-free probe. No saved reader, code, or device name
+/// is sent. A malformed claim cannot consume an invitation on older relays.
+enum ConnectionCheck {
+    struct Step: Equatable {
+        enum Outcome { case passed, unknown, failed }
+        let name: String
+        let detail: String
+        let outcome: Outcome
+        init(_ name: String, _ detail: String, _ outcome: Outcome) {
+            self.name = name
+            self.detail = detail
+            self.outcome = outcome
+        }
+    }
+
+    private struct Health: Decodable {
+        let product, version: String
+        let pairing: Bool
+    }
+
+    static func problem(_ error: Error) -> Step {
+        switch (error as? URLError)?.code {
+        case .cannotFindHost, .dnsLookupFailed:
+            return Step("域名解析", "找不到主机，请检查域名和 DNS。", .failed)
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+             .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .clientCertificateRejected,
+             .clientCertificateRequired, .appTransportSecurityRequiresSecureConnection:
+            return Step("HTTPS", "安全连接失败，请检查域名、证书和设备时间。", .failed)
+        case .cannotConnectToHost:
+            return Step("网络", "连接被拒绝，请确认端口和服务状态。", .failed)
+        case .timedOut:
+            return Step("网络", "请求超时，请检查网络或代理。", .failed)
+        case .notConnectedToInternet, .networkConnectionLost:
+            return Step("网络", "设备离线或网络连接已中断。", .failed)
+        default:
+            return Step("连接", "未能完成请求，请检查地址和服务器。", .failed)
+        }
+    }
+
+    static func run(_ server: Server,
+                    send: (URLRequest) async throws -> (Data, HTTPURLResponse) = PairAPI.send) async -> [Step] {
+        var steps: [Step] = []
+        do {
+            let request = URLRequest(url: server.root.appendingPathComponent("v1/health"),
+                                     cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
+            let start = ContinuousClock.now
+            let (data, http) = try await send(request)
+            let time = start.duration(to: .now).components
+            let ms = time.seconds * 1000 + time.attoseconds / 1_000_000_000_000_000
+            let network = server.root.scheme == "https" ? "HTTPS" : "本机回环"
+            steps.append(Step(network, "收到响应 · \(ms) ms", .passed))
+            switch http.statusCode {
+            case 200:
+                guard let health = try? JSONDecoder().decode(Health.self, from: data),
+                      health.product == "FlowScope",
+                      health.version.range(of: #"^[0-9][A-Za-z0-9.+-]{0,30}\z"#, options: .regularExpression) != nil else {
+                    return steps + [Step("服务版本", "无法识别 FlowScope 响应，请核对地址。", .failed)]
+                }
+                steps.append(Step("服务版本", "FlowScope " + health.version, .passed))
+                if !health.pairing {
+                    return steps + [Step("设备配对", "服务端未启用配对。", .failed)]
+                }
+            case 404, 405:
+                steps.append(Step("服务版本", "旧版服务或未提供版本信息。", .unknown))
+            default:
+                return steps + [refusal("服务版本", http.statusCode)]
+            }
+            try Task.checkCancellation()
+            var claim = URLRequest(url: server.root.appendingPathComponent("v1/pair/claim"),
+                                   cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
+            claim.httpMethod = "POST"
+            claim.httpBody = Data("{}".utf8)
+            claim.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            let (body, response) = try await send(claim)
+            let empty = (try? JSONDecoder().decode([String:String].self, from: body))?.isEmpty == true
+            switch response.statusCode {
+            case 400 where empty:
+                steps.append(Step("设备配对", "已收到预期的空请求响应，可申请配对。", .passed))
+            case 403 where empty:
+                steps.append(Step("设备配对", "服务端未开放配对（403）。", .failed))
+            case 404:
+                steps.append(Step("设备配对", "未找到接口（404），请核对服务版本。", .failed))
+            case 429:
+                steps.append(Step("设备配对", "请求频繁（429），请稍后再试。", .unknown))
+            default:
+                steps.append(refusal("设备配对", response.statusCode))
+            }
+        } catch {
+            if !Task.isCancelled { steps.append(problem(error)) }
+        }
+        return steps
+    }
+
+    private static func refusal(_ endpoint: String, _ status: Int) -> Step {
+        switch status {
+        case 300..<400:
+            return Step(endpoint, "地址发生重定向（\(status)），请使用最终地址。", .failed)
+        case 401,403:
+            return Step(endpoint, "访问被拒绝（\(status)），请检查网络代理或访问策略。", .failed)
+        default:
+            return Step(endpoint, "响应异常（\(status)），请核对服务地址和状态。", .failed)
+        }
+    }
+}

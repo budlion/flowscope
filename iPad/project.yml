@@ -8,8 +8,9 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: 3.1.0
-    CURRENT_PROJECT_VERSION: 16
+    MARKETING_VERSION: 4.0.0
+    CURRENT_PROJECT_VERSION: 17
+    FLOW_BUNDLE_ID: local.flowscope.studio.ios
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
   FlowScope:
@@ -17,12 +18,20 @@ targets:
     platform: iOS
     sources:
       - path: App
+      - path: Shared
       - path: ../Demo.html
         buildPhase: resources
+    dependencies:
+      - target: FlowScopeActivity
+        embed: true
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1,2"
-        PRODUCT_BUNDLE_IDENTIFIER: local.flowscope.studio.ios
+        PRODUCT_BUNDLE_IDENTIFIER: "$(FLOW_BUNDLE_ID)"
+        FLOW_REMOTE_PUSH: NO
+        FLOW_PUSH_ENTITLEMENTS_YES: Push.entitlements
+        CODE_SIGN_ENTITLEMENTS: "$(FLOW_PUSH_ENTITLEMENTS_$(FLOW_REMOTE_PUSH))"
+        FLOW_APS_ENVIRONMENT: development
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
@@ -35,6 +44,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSRequiresIPhoneOS: true
+        NSSupportsLiveActivities: true
+        FlowRemotePush: "$(FLOW_REMOTE_PUSH)"
         UILaunchScreen: {}
         NSCameraUsageDescription: 扫描管理设备显示的 FlowScope 临时配对二维码。
         FlowCloudDiscovery: "$(FLOW_CLOUD_DISCOVERY)"
@@ -53,6 +64,28 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+  FlowScopeActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: LiveWidget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(FLOW_BUNDLE_ID).activity"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SUPPORTS_MACCATALYST: NO
+    info:
+      path: LiveWidget/Info.plist
+      properties:
+        CFBundleDisplayName: FlowScope
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 schemes:
   FlowScope:
     build:

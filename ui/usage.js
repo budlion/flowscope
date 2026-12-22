@@ -241,5 +241,5 @@ function installUsage() {
   interval(refresh,30000);
   on(scope,"visibilitychange",refresh);
   signal.addEventListener("abort",cancel,{once:true});
-  return {update};
+  return {update,low:()=>usageRows(items,limits,Date.now()/1000).filter(item=>item.low)};
 }

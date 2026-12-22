@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.0.0
+
+Apple version 4.0.0, build 17. [Read the upgrade notes](docs/Operations.md) before enabling shared features.
+
+- Add the Operations sheet, attention signals, measured tool comparisons, cost breakdowns, read-only Git and optional GitHub observations, device diagnostics and explicit handoffs.
+- Add fixed-size spotlight filters, event lighting, time-aligned branch tracks and a follow mode with manual override. Recognize bounded Codex command wrappers and session polling for nested CLI tools.
+- Add Mac status and notifications, iPhone Live Activities with Dynamic Island, iPad focus, energy and Pencil controls. APNs requires a separately configured provider, signed app and opt-in.
+- Add optional shared bookmarks, the credential-free health endpoint and action-specific pairing errors. Keep engineering reports and push delivery off by default.
+
 ## 3.1.0
 
 Apple version 3.1.0, build 16. Upgrade the server before enabling new reporting options. Retain the existing database and grants. Direct SSH users should run Remote.command again.

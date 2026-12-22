@@ -41,6 +41,7 @@ footer{position:absolute;bottom:20px;left:22px;right:22px;height:69px;padding:0 
     <button id="barMore" type="button" title="更多操作" aria-label="更多操作" aria-controls="barMenu" aria-expanded="false"><svg viewBox="0 0 20 20" fill="currentColor" stroke="none"><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="16" cy="10" r="1.7"/></svg></button>
   </div>
   <div id="barMenu" role="group" aria-label="画布操作" hidden>
+    <button id="opOpen" type="button"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor"><path d="M2 10h4l3-7 3 14 2-7h4"/></svg><span>协作中心</span></button>
     <button id="barMode" data-icon="M3 3h5v5H3z M12 3h5v5h-5z M3 12h5v5H3z M12 12h5v5h-5z"></button>
     <button id="toggle" title="活动面板" data-icon="M3 3h14v14H3z M12 3v14"></button>
     <button id="serverSettings" hidden type="button" title="服务器连接" aria-label="服务器连接"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="6" rx="2"/><rect x="2" y="11" width="16" height="6" rx="2"/><path d="M5 6h2m-2 8h2"/></svg></button><button id="finish" aria-label="拟物主题">拟物</button><button id="pop" title="在独立窗口打开" data-icon="M10 4H4v12h12v-6 M11 3h6v6 M17 3l-8 8"></button>
@@ -56,6 +57,11 @@ footer{position:absolute;bottom:20px;left:22px;right:22px;height:69px;padding:0 
 <aside id="dock" class="panel"><nav><button>通信</button><button>工具</button><button>全部</button></nav><div class="row" id="context"></div><div id="feed"></div></aside>
 <footer><button id="stepBack" title="上一事件 · ←" data-icon="M5 4v12M15 4l-8 6 8 6z"></button><button id="play" title="播放 / 暂停"></button><button id="stepNext" title="下一事件 · →" data-icon="M15 4v12M5 4l8 6-8 6z"></button><span id="elapsed" class="mono"></span><div title="按事件顺序拖动 · 紫色派工，蓝色消息，绿色回传或进展，橙色工具" id="scrub"><div id="bars"></div><i id="head"></i><input aria-label="事件回放" id="tick" type="range" min="0" max="1"></div><time id="clock"></time><button id="speed">1×</button><button class="on" id="live">跟随实时</button></footer>
 <!--REVIEW-->
+<dialog id="operations" aria-labelledby="opName">
+  <div class="opHead"><strong id="opName">协作中心</strong><button id="opClose" type="button">完成</button></div>
+  <div id="opTabs" role="group" aria-label="协作视图"></div>
+  <div id="opContent"></div><div id="opStatus" role="status"></div>
+</dialog>
 </main>
 <dialog id="rename" class="settings" aria-labelledby="renameTitle">
   <form id="renameForm" autocomplete="off">
@@ -104,6 +110,7 @@ function mountBoard(initialKey){
   /*REVIEW*/
   /*TOOLBAR*/
   /*USAGE*/
+  /*OPS*/
 /*FLOW*/
 }
 /*WORKSPACE*/

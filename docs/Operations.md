@@ -1,0 +1,35 @@
+# FlowScope 4.0 · Operations
+
+[中文](Operations.zh-CN.md) · [Pairing](Pairing.md) · [Push guide](Push.md)
+
+Open 协作中心 from the Web toolbar menu or press Shift+O on the canvas. The Mac menu item and the mobile toolbar also open these views.
+
+- **Attention** shows recorded requests, failures, repeated failures of the same tool by one caller, quiet branches, low balances and explicit delivery signals. Silence is a hint. Only devices and reported evidence are checked outside the loaded graph. No approval or remote execution happens here.
+- **Spotlight** in the node tooltip follows callers, callees, failures and unresolved or timed returns without moving the graph. The bottom tracks show a bounded window of activity, with event order as a fallback for unreliable timestamps.
+- **Insights** groups the loaded rows by last activity, category, project, tool and currency. Acceptance requires an explicit outcome. Compare a selected category only after at least two tools have three decisions each. Overlap is concurrent wall time. Quotas do not count as spending.
+- **Delivery** shows captured commit, local upstream inclusion, tests, PR, CI, release, deployment and cleanup confirmations. The same modified relative path in different worktrees indicates possible overlap. Check the actual changes locally.
+- **Devices** shows sources with reported tasks, heartbeat, context samples and available measurements. Local mode samples load, memory, disk and the dedicated build cache on demand. A machine configured as a reporter uses server data exclusively. Run connection diagnostics to check the endpoint, version and pairing support.
+- **Continuity** lets authorized viewers share a task, starred state, read timestamp, node and playback position. Explicitly hand off the current task, then continue on another viewer. Optionally merge shared stars and read times into local review. Removing a shared marker leaves imported preferences intact. A missing event falls back to live mode.
+
+## Attach evidence
+
+Use a trusted working directory. Select a key by local source and start time. The following amounts and tests are examples. Include only measurements you have verified.
+
+```sh
+./flowscope evidence --list
+./flowscope evidence --task "$TASK" --repo . --github --resources --category build --watch 120
+./flowscope evidence --task "$TASK" --tests 42/42 --cost 1.20 --currency USD --agent-cost 1=0.85 --agent-cost 2=0.35 --outcome accepted --cleaned
+./flowscope evidence --task "$TASK" --remove
+```
+
+Git inspection does not fetch. Only --github contacts GitHub through gh for the selected commit. Missing information remains unknown. Recapturing a changed HEAD clears prior test and acceptance results. Stop foreground refresh with Ctrl+C. Use one writer at a time. The minimum interval is 60 seconds.
+
+Categories are build, design, research, review, test, release and other. Outcomes are accepted, rejected and unknown. --waiting and --no-waiting set an explicit request. --cleaned records confirmation and deletes nothing. Cache size estimates cover ~/.cache/flowscope/build. The operator assigns agent numbers and allocations. Their sum may not exceed the task total. USD and CNY have separate totals.
+
+The local evidence.json retains at most 512 records. To share matched records with all readers, explicitly add --share-operations when configuring the reporter and restart it. Repeat all desired project, privacy and other flags when reconfiguring. A project-scoped reporter omits device resources.
+
+## Upgrade and rollback
+
+Back up SQLite and upgrade the relay first. The optional --allow-continuity flag lets all authorized viewers add or remove shared markers. Up to 256 records are retained, with reads limited to current tasks. To disable sharing, remove the flag. Existing records stay in SQLite. Before rollback, disable evidence reporting and wait for compatible snapshots. Preserve credentials and current revocations.
+
+Mac builds are ad hoc signed. Sign both the iOS application and its Live Activity extension. Activity updates depend on foreground data availability. See the [push guide](Push.md) for optional APNs and session limits.

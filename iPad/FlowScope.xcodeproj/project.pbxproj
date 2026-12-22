@@ -9,43 +9,87 @@
 /* Begin PBXBuildFile section */
 		44358D596A623E79A78D3440 /* Server.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD9D184906C1B8DFCC78DE00 /* Server.swift */; };
 		50D16DFC85851050A9C785B9 /* ConnectionPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4045E06B2D278B7454797FE /* ConnectionPanel.swift */; };
-		968FC04673D63112CD145362 /* Demo.html in Resources */ = {isa = PBXBuildFile; fileRef = 75F6F7941D517539F3249267 /* Demo.html */; };
+		59FB970F69D3332E3A7FAC19 /* FlowScopeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0707A8BDF12D66E1B58C5E5 /* FlowScopeWidget.swift */; };
+		5D10A4E88A1B2F2BB5FAA0E1 /* MobileSignal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C80884ED58B03CA811B7CA8 /* MobileSignal.swift */; };
+		5D16F94B6095F09CD8548689 /* FlowActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C9A9ADF6F2840D5C691470 /* FlowActivity.swift */; };
 		984D93544F88A1DE6885E344 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EBB029C3E0C9CE61679335F8 /* Assets.xcassets */; };
+		99622CFA818F68E1B03FFBD3 /* FlowScopeActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DE6F5E6D0CD3220070CD3B9B /* FlowScopeActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B156159CA2BCE03B865715A4 /* MobileAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69662F2BEB81AA883FDA736D /* MobileAlerts.swift */; };
 		B39E02C27855FC5C5F89748A /* CloudControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 911860BF49A6D96A1B2339A0 /* CloudControls.swift */; };
 		BB97C97666C732992CD5BFD8 /* CloudProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = E257837C6D8DEC6E620E8264 /* CloudProfile.swift */; };
 		BF7CCF6CE0F9602CC97325AD /* FlowScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = B83BB2D610762A65F232D1B5 /* FlowScope.swift */; };
 		C6D43C84F75A981439FF28B6 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2448E294B5F1A87AA3B9FB0D /* Dashboard.swift */; };
+		CB2A839E6490FEA188BFC53A /* Demo.html in Resources */ = {isa = PBXBuildFile; fileRef = B5650856E763E2A1BCBEEE86 /* Demo.html */; };
 		CC77F487F87CEAFEB55011CA /* DeviceCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F86721438223EA974442CAAE /* DeviceCenter.swift */; };
 		CF13C831A8D87C968CF5EC4F /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5D5FD7DB8F77FB4182A0A9D /* Pairing.swift */; };
 		E0105B4D4588E6C6150ADEB9 /* LinkedProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BC26C0B29A2778F07BBC9B7 /* LinkedProfile.swift */; };
+		E54FBCB1BE6E5D67CB9678F2 /* FlowActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C9A9ADF6F2840D5C691470 /* FlowActivity.swift */; };
 		F9FF316D9C2A97CB69FB69CD /* OriginRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5965A4AC0E603A806B1CBD26 /* OriginRules.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		35777842F6915C78C18A016A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5366C3E337F68256CB3B276F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D03D0F54C9E99BFD3A4C846A;
+			remoteInfo = FlowScopeActivity;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A6F03103CA4D6BFFB10E81D7 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				99622CFA818F68E1B03FFBD3 /* FlowScopeActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		0BCBCC2AF1DE9233227B8E34 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		2448E294B5F1A87AA3B9FB0D /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
 		4CC448E28008A3DCF3B36824 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5965A4AC0E603A806B1CBD26 /* OriginRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriginRules.swift; sourceTree = "<group>"; };
-		75F6F7941D517539F3249267 /* Demo.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = Demo.html; sourceTree = "<group>"; };
+		69662F2BEB81AA883FDA736D /* MobileAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileAlerts.swift; sourceTree = "<group>"; };
 		911860BF49A6D96A1B2339A0 /* CloudControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudControls.swift; sourceTree = "<group>"; };
 		9BC26C0B29A2778F07BBC9B7 /* LinkedProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkedProfile.swift; sourceTree = "<group>"; };
+		9C80884ED58B03CA811B7CA8 /* MobileSignal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileSignal.swift; sourceTree = "<group>"; };
 		AD9D184906C1B8DFCC78DE00 /* Server.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Server.swift; sourceTree = "<group>"; };
+		B0707A8BDF12D66E1B58C5E5 /* FlowScopeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowScopeWidget.swift; sourceTree = "<group>"; };
+		B5650856E763E2A1BCBEEE86 /* Demo.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = Demo.html; sourceTree = "<group>"; };
 		B5D5FD7DB8F77FB4182A0A9D /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
 		B83BB2D610762A65F232D1B5 /* FlowScope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowScope.swift; sourceTree = "<group>"; };
 		C9996D8CF817C58F9CDBD3E0 /* FlowScope.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FlowScope.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D4045E06B2D278B7454797FE /* ConnectionPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionPanel.swift; sourceTree = "<group>"; };
+		DE6F5E6D0CD3220070CD3B9B /* FlowScopeActivity.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = FlowScopeActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E257837C6D8DEC6E620E8264 /* CloudProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudProfile.swift; sourceTree = "<group>"; };
 		EBB029C3E0C9CE61679335F8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F2C9A9ADF6F2840D5C691470 /* FlowActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowActivity.swift; sourceTree = "<group>"; };
 		F86721438223EA974442CAAE /* DeviceCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCenter.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
-		755AEF53624CFBBDC620D757 /* source */ = {
+		211821511CDD633AF5C862F6 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
-				75F6F7941D517539F3249267 /* Demo.html */,
+				F2C9A9ADF6F2840D5C691470 /* FlowActivity.swift */,
 			);
-			name = source;
-			path = ..;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		69B5371412F0B7D5C3781730 /* LiveWidget */ = {
+			isa = PBXGroup;
+			children = (
+				B0707A8BDF12D66E1B58C5E5 /* FlowScopeWidget.swift */,
+				0BCBCC2AF1DE9233227B8E34 /* Info.plist */,
+			);
+			path = LiveWidget;
 			sourceTree = "<group>";
 		};
 		87F18EA35E4A58E7A94B1313 /* App */ = {
@@ -60,6 +104,8 @@
 				B83BB2D610762A65F232D1B5 /* FlowScope.swift */,
 				4CC448E28008A3DCF3B36824 /* Info.plist */,
 				9BC26C0B29A2778F07BBC9B7 /* LinkedProfile.swift */,
+				69662F2BEB81AA883FDA736D /* MobileAlerts.swift */,
+				9C80884ED58B03CA811B7CA8 /* MobileSignal.swift */,
 				5965A4AC0E603A806B1CBD26 /* OriginRules.swift */,
 				B5D5FD7DB8F77FB4182A0A9D /* Pairing.swift */,
 				AD9D184906C1B8DFCC78DE00 /* Server.swift */,
@@ -71,6 +117,7 @@
 			isa = PBXGroup;
 			children = (
 				C9996D8CF817C58F9CDBD3E0 /* FlowScope.app */,
+				DE6F5E6D0CD3220070CD3B9B /* FlowScopeActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -79,9 +126,20 @@
 			isa = PBXGroup;
 			children = (
 				87F18EA35E4A58E7A94B1313 /* App */,
-				755AEF53624CFBBDC620D757 /* source */,
+				69B5371412F0B7D5C3781730 /* LiveWidget */,
+				FB3AE3B38FF4EADA362C85D5 /* repo */,
+				211821511CDD633AF5C862F6 /* Shared */,
 				90397524E554674E057253E7 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		FB3AE3B38FF4EADA362C85D5 /* repo */ = {
+			isa = PBXGroup;
+			children = (
+				B5650856E763E2A1BCBEEE86 /* Demo.html */,
+			);
+			name = repo;
+			path = ..;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -93,10 +151,12 @@
 			buildPhases = (
 				F5DDC5A115DFEC717431A6BA /* Sources */,
 				C99AF00523BD6A077FA3802A /* Resources */,
+				A6F03103CA4D6BFFB10E81D7 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				0454BF26C44A18B7784AC1AB /* PBXTargetDependency */,
 			);
 			name = FlowScope;
 			packageProductDependencies = (
@@ -104,6 +164,23 @@
 			productName = FlowScope;
 			productReference = C9996D8CF817C58F9CDBD3E0 /* FlowScope.app */;
 			productType = "com.apple.product-type.application";
+		};
+		D03D0F54C9E99BFD3A4C846A /* FlowScopeActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5D65CA4255BBAA9BFFA84D74 /* Build configuration list for PBXNativeTarget "FlowScopeActivity" */;
+			buildPhases = (
+				35B22B8D425B4C3CA1BEF379 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FlowScopeActivity;
+			packageProductDependencies = (
+			);
+			productName = FlowScopeActivity;
+			productReference = DE6F5E6D0CD3220070CD3B9B /* FlowScopeActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -115,6 +192,9 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					B11D3E44A9BB3DF19FCE1F0E = {
+						ProvisioningStyle = Automatic;
+					};
+					D03D0F54C9E99BFD3A4C846A = {
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -134,6 +214,7 @@
 			projectRoot = "";
 			targets = (
 				B11D3E44A9BB3DF19FCE1F0E /* FlowScope */,
+				D03D0F54C9E99BFD3A4C846A /* FlowScopeActivity */,
 			);
 		};
 /* End PBXProject section */
@@ -144,13 +225,22 @@
 			buildActionMask = 2147483647;
 			files = (
 				984D93544F88A1DE6885E344 /* Assets.xcassets in Resources */,
-				968FC04673D63112CD145362 /* Demo.html in Resources */,
+				CB2A839E6490FEA188BFC53A /* Demo.html in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		35B22B8D425B4C3CA1BEF379 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5D16F94B6095F09CD8548689 /* FlowActivity.swift in Sources */,
+				59FB970F69D3332E3A7FAC19 /* FlowScopeWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		F5DDC5A115DFEC717431A6BA /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -160,8 +250,11 @@
 				50D16DFC85851050A9C785B9 /* ConnectionPanel.swift in Sources */,
 				C6D43C84F75A981439FF28B6 /* Dashboard.swift in Sources */,
 				CC77F487F87CEAFEB55011CA /* DeviceCenter.swift in Sources */,
+				E54FBCB1BE6E5D67CB9678F2 /* FlowActivity.swift in Sources */,
 				BF7CCF6CE0F9602CC97325AD /* FlowScope.swift in Sources */,
 				E0105B4D4588E6C6150ADEB9 /* LinkedProfile.swift in Sources */,
+				B156159CA2BCE03B865715A4 /* MobileAlerts.swift in Sources */,
+				5D10A4E88A1B2F2BB5FAA0E1 /* MobileSignal.swift in Sources */,
 				F9FF316D9C2A97CB69FB69CD /* OriginRules.swift in Sources */,
 				CF13C831A8D87C968CF5EC4F /* Pairing.swift in Sources */,
 				44358D596A623E79A78D3440 /* Server.swift in Sources */,
@@ -170,19 +263,50 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		0454BF26C44A18B7784AC1AB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D03D0F54C9E99BFD3A4C846A /* FlowScopeActivity */;
+			targetProxy = 35777842F6915C78C18A016A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		03B586FCF5A358A34604AF26 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = LiveWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FLOW_BUNDLE_ID).activity";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		19EFF2F8C8BBAB58B2A4E193 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "$(FLOW_PUSH_ENTITLEMENTS_$(FLOW_REMOTE_PUSH))";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
+				FLOW_APS_ENVIRONMENT = development;
+				FLOW_PUSH_ENTITLEMENTS_YES = Push.entitlements;
+				FLOW_REMOTE_PUSH = NO;
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = local.flowscope.studio.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FLOW_BUNDLE_ID)";
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
@@ -195,18 +319,41 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "$(FLOW_PUSH_ENTITLEMENTS_$(FLOW_REMOTE_PUSH))";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
+				FLOW_APS_ENVIRONMENT = development;
+				FLOW_PUSH_ENTITLEMENTS_YES = Push.entitlements;
+				FLOW_REMOTE_PUSH = NO;
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = local.flowscope.studio.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FLOW_BUNDLE_ID)";
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		699A8CB9435D18FE7D36F193 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = LiveWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FLOW_BUNDLE_ID).activity";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
@@ -245,11 +392,12 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 17;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				FLOW_BUNDLE_ID = local.flowscope.studio.ios;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -265,7 +413,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 3.1.0;
+				MARKETING_VERSION = 4.0.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -311,11 +459,12 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 17;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				FLOW_BUNDLE_ID = local.flowscope.studio.ios;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
@@ -325,7 +474,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 3.1.0;
+				MARKETING_VERSION = 4.0.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -339,6 +488,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		5D65CA4255BBAA9BFFA84D74 /* Build configuration list for PBXNativeTarget "FlowScopeActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				03B586FCF5A358A34604AF26 /* Debug */,
+				699A8CB9435D18FE7D36F193 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		CE5A8B4DAA5B9A23951ACF85 /* Build configuration list for PBXNativeTarget "FlowScope" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

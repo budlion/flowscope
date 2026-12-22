@@ -47,6 +47,33 @@ class ToolLinks(unittest.TestCase):
                 dest.write(json.dumps(item)+'\n')
         self.store.scan()
 
+    def test_codex_multiline_runner_and_poll(self):
+        import fs_reporter
+        raw = ('store("batch",`set -eu\\ncd /tmp\\nmkdir -p analysis\\ncd analysis\\n'
+               'claude -p "PRIVATE" > answer\\nwc -c answer\\nhead -c 50 answer`);'
+               'await eval(load("t"))(load("batch"),"reason",500)')
+        self.add(self.log,event(0,'session_meta',id='root'),event(1,'task_started',turn_id='a'),
+                 event(2,'custom_tool_call',name='exec',call_id='run',input=raw),
+                 event(3,'custom_tool_call_output',call_id='run',output=[
+                     {'text':'Wall time: 1 second'}, {'text':'{"id":456}'}]))
+        uid=self.store.rows[0]['id']
+        self.assertEqual(self.store.detail(uid)['nodes'][-1]['state'],'已请求')
+        self.add(self.log,event(4,'custom_tool_call',name='exec',call_id='poll',
+                                input='await eval(load("poll"))(456,1000)'),
+                 event(5,'custom_tool_call_output',call_id='poll',
+                       output=[{'text':'Wall time: 1 second'},{'text':'PRIVATE'}]))
+        payload=fs_reporter.snapshot(self.store,'test',None,False)[0]
+        detail=next(iter(payload['details'].values()))
+        self.assertEqual(detail['nodes'][-1]['role'],'cli:claude')
+        self.assertEqual(detail['nodes'][-1]['state'],'已返回')
+        self.assertEqual([e['kind'] for e in detail['events'] if e['dst']],['调用','返回'])
+        self.assertNotIn('PRIVATE',json.dumps(payload))
+        self.assertIsNone(monitor.bridge_command(raw.replace('load("batch")','load("other")')))
+        self.assertIsNone(monitor.shell_step('echo hello\nclaude -p x'))
+        self.assertIsNone(monitor.shell_step('cat <<EOF\nclaude -p x\nEOF'))
+        self.assertEqual(monitor.bridge_command('text(await tools.exec_command({cmd:"agy -p task"}))')[1]['cmd'],'agy -p task')
+
+
     def test_command_boundaries(self):
         for cmd,tool in [
                 ('/opt/bin/claude -p "codex exec prompt"','claude'),

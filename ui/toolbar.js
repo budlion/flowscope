@@ -69,7 +69,7 @@ function installToolbar() {
     }
     if (subtitle.textContent !== detail) subtitle.textContent = detail;
     if (!native) return;
-    const model = {title:head.slice(0,128), detail:detail.slice(0,160), overview:all, alert:$("recapOpen").classList.contains("hasAlert")};
+    const model = {...operations.signalInfo(),title:head.slice(0,128), detail:detail.slice(0,160), overview:all, alert:$("recapOpen").classList.contains("hasAlert")};
     const next = JSON.stringify(model);
     if (next !== lastTitle) {
       lastTitle = next;

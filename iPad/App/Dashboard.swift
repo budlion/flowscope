@@ -11,7 +11,65 @@ private final class Station: ObservableObject {
     @Published private(set) var name = ""
     @Published private(set) var overview = true
     @Published private(set) var alert = false
+    @Published private(set) var supportsOperations = false
+    @Published private(set) var canFollow = false
+    @Published private(set) var following = false
+    @Published private(set) var dimmed = false
+    @Published var conserve = true { didSet { wake() } }
+    let alerts = MobileAlerts()
+    private var idle: Task<Void,Never>?
     private weak var canvas: WKWebView?
+
+    enum Operation: String { case attention, insights, delivery, devices, continuity }
+
+    func open(_ tab: Operation) {
+        guard connected, supportsOperations else { return }
+        exit()
+        canvas?.evaluateJavaScript("window.flowOperationsOpen?.('\(tab.rawValue)')")
+    }
+
+    func respond(to id: String) {
+        guard connected, supportsOperations else { return }
+        if let task = alerts.taskForNotice(id), !task.isEmpty {
+            exit()
+            canvas?.callAsyncJavaScript("window.flowFocusTask?.(task)",
+                                        arguments: ["task":task], in: nil, in: .page) { _ in }
+        } else if alerts.subscribed || alerts.taskForNotice(id) != nil {
+            open(.attention)
+        }
+    }
+
+    func toggleFollow() {
+        guard connected, canFollow, let canvas else { return }
+        wake()
+        let page = generation
+        canvas.evaluateJavaScript("window.flowFollowLive?.(\(!following))") { [weak self] value, _ in
+            guard let self, page == self.generation else { return }
+            self.following = (value as? Bool) == true
+        }
+    }
+
+    func mark() {
+        guard connected else { return }
+        wake()
+        canvas?.evaluateJavaScript("window.flowPencilMark?.()")
+    }
+
+    func wake() {
+        idle?.cancel()
+        idle = nil
+        if dimmed {
+            dimmed = false
+            canvas?.evaluateJavaScript("window.flowEnergySaving?.(false)")
+        }
+        guard mode == .active, conserve else { return }
+        idle = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(90)) } catch { return }
+            guard let self, self.mode == .active else { return }
+            self.dimmed = true
+            _ = try? await self.canvas?.evaluateJavaScript("window.flowEnergySaving?.(true)")
+        }
+    }
 
     // Only the native UI can send these commands. The page can update
     // display text, but cannot request navigation or keep the screen awake.
@@ -33,6 +91,10 @@ private final class Station: ObservableObject {
         if overview != all { overview = all }
         if alert != problem { alert = problem }
         if !connected { connected = true }
+        let signal = MobileSignal(item)
+        if signal?.needsNotice(since: alerts.signal) == true { wake() }
+        alerts.accept(signal)
+        if let signal, following != signal.following { following = signal.following }
     }
 
     private var generation = 0
@@ -43,8 +105,9 @@ private final class Station: ObservableObject {
         guard let url = view.url, workspace.permits(url) else { return }
         let check: String
         switch workspace {
-        case .hosted:
+        case .hosted(let server):
             guard url.path(percentEncoded: true) == "/view/" else { return }
+            alerts.attach(view, server: server)
             check = "!!document.querySelector('main[data-hosted] #space')"
         case .demo:
             check = "window.demo === true && !!document.getElementById('space')"
@@ -53,7 +116,15 @@ private final class Station: ObservableObject {
         let page = generation
         view.evaluateJavaScript("typeof window.flowStation === 'function' && \(check)") { [weak self] value, error in
             guard let self, self.generation == page, error == nil, value as? Bool == true else { return }
-            view.evaluateJavaScript("window.flowEmbedToolbar?.()", completionHandler: nil)
+            view.evaluateJavaScript("""
+            window.flowEmbedToolbar?.();
+            [typeof window.flowOperationsOpen === 'function', typeof window.flowFollowLive === 'function']
+            """) { [weak self] result, _ in
+                guard let self, self.generation == page,
+                      let flags = result as? [Bool], flags.count == 2 else { return }
+                self.supportsOperations = flags[0]
+                self.canFollow = flags[1]
+            }
             if UIDevice.current.userInterfaceIdiom == .pad { self.mode = .ready }
         }
     }
@@ -73,6 +144,7 @@ private final class Station: ObservableObject {
             self.previousIdleSetting = UIApplication.shared.isIdleTimerDisabled
             UIApplication.shared.isIdleTimerDisabled = true
             self.mode = .active
+            self.wake()
         }
     }
 
@@ -84,11 +156,16 @@ private final class Station: ObservableObject {
             self.previousIdleSetting = nil
         }
         mode = .ready
+        wake()
         canvas?.evaluateJavaScript("window.flowStation?.(false)", completionHandler: nil)
     }
 
     func detach() {
+        alerts.disconnect()
         canvas = nil
+        supportsOperations = false
+        canFollow = false
+        following = false
         connected = false
         name = ""
         overview = true
@@ -134,6 +211,7 @@ struct Dashboard: View {
     @State private var loading = true
     @State private var problem: String?
     @State private var refresh = 0
+    @State private var showingAlerts = false
     @StateObject private var station = Station()
     @Environment(\.scenePhase) private var phase
 
@@ -145,6 +223,15 @@ struct Dashboard: View {
                     .opacity(problem == nil ? 1 : 0)
                     .accessibilityHidden(problem != nil)
                     .allowsHitTesting(problem == nil)
+                if station.dimmed {
+                    Button(action: station.wake) {
+                        Color.black.opacity(0.55)
+                            .overlay(alignment: .bottom) {
+                                Label("节能显示 · 点按唤醒", systemImage: "moon.fill")
+                                    .font(.subheadline).foregroundStyle(.white).padding(.bottom, 80)
+                            }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel("唤醒画布")
+                }
                 if loading {
                     ProgressView("正在打开画布…").padding(24).background(.thinMaterial, in: .rect(cornerRadius: 20))
                 } else if let problem {
@@ -168,24 +255,40 @@ struct Dashboard: View {
             }
             .overlay(alignment: .topTrailing) {
                 if station.mode == .active {
-                    Button(action: station.exit) {
-                        ViewThatFits(in: .horizontal) {
-                            Label("退出常驻", systemImage: "arrow.down.right.and.arrow.up.left")
-                                .fixedSize(horizontal: true, vertical: false)
-                            Image(systemName: "arrow.down.right.and.arrow.up.left")
+                    HStack(spacing: 2) {
+                        if station.canFollow {
+                            Button(action: station.toggleFollow) {
+                                Image(systemName: station.following ? "location.fill" : "location")
+                                    .foregroundStyle(station.following ? Color.teal : .primary)
+                                    .frame(width: 46, height: 44).contentShape(Rectangle())
+                            }.accessibilityLabel(station.following ? "停止跟随" : "跟随实时任务")
+                            Divider().frame(height: 20)
                         }
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 8).frame(width: 112, height: 44)
-                        .modifier(BarGlass())
-                    }
-                    .accessibilityLabel("退出常驻")
-                    .keyboardShortcut(.cancelAction)
+                        Button(action: station.exit) {
+                            Image(systemName: "arrow.down.right.and.arrow.up.left")
+                                .frame(width: 46, height: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("退出常驻")
+                        .keyboardShortcut(.cancelAction)
+                    }.font(.headline).buttonStyle(.plain)
+                    .padding(.horizontal, 4).modifier(BarGlass())
                     .padding(10)
                 }
             }
         }
         .onChange(of: phase) { if phase != .active { station.exit() } }
         .onDisappear { station.exit() }
+        .onChange(of: station.connected) { if !station.connected { showingAlerts = false } }
+        .onReceive(NotificationCenter.default.publisher(for: AlertDelegate.opened)) { notice in
+            guard let id = notice.object as? String else { return }
+            showingAlerts = false
+            station.respond(to: id)
+        }
+        .sheet(isPresented: $showingAlerts) {
+            if case .hosted(let host) = workspace {
+                AlertSettings(alerts: station.alerts, server: host)
+            }
+        }
     }
 
     private var endpoint: String {
@@ -247,7 +350,25 @@ struct Dashboard: View {
                         Button("显示或收起活动面板", systemImage: "sidebar.right") { station.click(.toggle) }
                         Button("切换画布外观", systemImage: "circle.lefthalf.filled") { station.click(.finish) }
                     }
+                    if station.connected, station.supportsOperations {
+                        Button("注意力中心", systemImage: "bell.badge") { station.open(.attention) }
+                        Menu("协作与交付", systemImage: "chart.bar.xaxis") {
+                            Button("效能分析", systemImage: "chart.line.uptrend.xyaxis") { station.open(.insights) }
+                            Button("交付核对", systemImage: "checklist") { station.open(.delivery) }
+                            Button("设备健康", systemImage: "desktopcomputer") { station.open(.devices) }
+                            Button("跨设备接力", systemImage: "arrow.triangle.2.circlepath") { station.open(.continuity) }
+                        }
+                        if case .hosted = workspace {
+                            Button("实时活动与通知", systemImage: "livephoto") { showingAlerts = true }
+                        }
+                    }
                     if station.mode == .ready || station.mode == .entering {
+                        if station.canFollow {
+                            Button(station.following ? "停止跟随" : "跟随实时任务",
+                                   systemImage: station.following ? "location.fill" : "location",
+                                   action: station.toggleFollow)
+                            Toggle("常驻闲置 90 秒后节能", isOn: $station.conserve)
+                        }
                         Button("常驻亮屏", systemImage: "display", action: station.enter)
                             .disabled(phase != .active || station.mode != .ready || loading || problem != nil)
                     }
@@ -314,6 +435,19 @@ private struct HostedView: UIViewRepresentable {
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.allowsLinkPreview = false
         view.scrollView.bounces = false
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let pencil = UIPencilInteraction()
+            pencil.delegate = context.coordinator
+            view.addInteraction(pencil)
+            let touch = UITapGestureRecognizer(target: context.coordinator,
+                                                action: #selector(Coordinator.touched))
+            touch.cancelsTouchesInView = false
+            touch.delaysTouchesEnded = false
+            touch.delegate = context.coordinator
+            view.addGestureRecognizer(touch)
+            view.scrollView.panGestureRecognizer.addTarget(context.coordinator,
+                                                          action: #selector(Coordinator.pan(_:)))
+        }
         context.coordinator.open(view)
         return view
     }
@@ -334,7 +468,20 @@ private struct HostedView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler,
+                             UIPencilInteractionDelegate, UIGestureRecognizerDelegate {
+        func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
+            parent.station.mark()
+        }
+        @objc func touched() { parent.station.wake() }
+        @objc func pan(_ recognizer: UIPanGestureRecognizer) {
+            if recognizer.state == .began || recognizer.state == .ended { touched() }
+        }
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            true
+        }
+
         func userContentController(_ controller: WKUserContentController,
                                    didReceive message: WKScriptMessage) {
             guard message.name == "flowTitle", let url = message.webView?.url,

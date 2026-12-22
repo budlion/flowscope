@@ -1,4 +1,6 @@
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+let energySaving = false;
+const reduced = {get matches() {return energySaving || motionPreference.matches;}};
 let rack = true;
 try {
   rack = localStorage.getItem("flowscope.porcelain") !== "flat";
@@ -127,7 +129,7 @@ function layout() {
     const row = a.cluster ? groups.get(a.cluster)?.row : current;
     if (a.cli && a.parentPath) a.invoker = callerLabel(a.parentPath, row);
     const stale = row?.stale;
-    if (cursor === null && stale && a.status === "运行中") a.status = "待同步";
+    if (cursor === null && stale && (a.status === "运行中" || a.status === "等待确认")) a.status = "待同步";
     if (
       !window.demo &&
       cursor === null &&
@@ -150,6 +152,7 @@ function layout() {
   camera();
 }
 function locate(path) {
+  spotlight.follow(false);
   review.endTrace();
   if (!path) return;
   for (const p of folded) if (path.startsWith(p + "/")) folded.delete(p);
@@ -264,7 +267,9 @@ function flowStroke(path, {phase: progress, ink, strength}, muted) {
   if (Math.hypot(last[0] - first[0], last[1] - first[1]) < 2) return;
   const wash = ctx.createLinearGradient(...first, ...last);
   wash.addColorStop(0, ink + "00");
-  wash.addColorStop(0.56, ink);
+  wash.addColorStop(0.42, ink);
+  wash.addColorStop(0.61, rack ? "#fbfff5" : "#dcfffb");
+  wash.addColorStop(0.72, ink);
   wash.addColorStop(1, ink + "00");
   ctx.save();
   ctx.globalAlpha = strength * (muted ? 0.22 : 0.9);
@@ -286,8 +291,8 @@ function activityAt(t) {
   const accents = new Map(), links = new Map();
   packets = packets.filter(p => t - p.start < 1300);
   if (reduced.matches) return {accents, links};
-  function accent(node, amount, ink) {
-    if (amount > (accents.get(node)?.amount || 0)) accents.set(node, { amount, ink });
+  function accent(node, amount, ink, phase) {
+    if (amount > (accents.get(node)?.amount || 0)) accents.set(node, { amount, ink, phase });
   }
   for (const {e, start} of packets) {
     const a = graph.representative.get(e.src);
@@ -296,11 +301,11 @@ function activityAt(t) {
     const f = (t - start) / 1300, ink = color(e);
     // A local action only tints the existing inner bevel, at a fixed radius.
     if (a === b) {
-      accent(a, 0.48 * Math.sin(Math.PI * f) ** 2, ink);
+      accent(a, 0.58 * Math.sin(Math.PI * f) ** 2, ink, f);
       continue;
     }
-    if (f < 0.46) accent(a, 0.38 * Math.sin(Math.PI * f / 0.46) ** 2, ink);
-    if (f > 0.54) accent(b, 0.48 * Math.sin(Math.PI * (f - 0.54) / 0.46) ** 2, ink);
+    if (f < 0.46) accent(a, 0.38 * Math.sin(Math.PI * f / 0.46) ** 2, ink, f / 0.46);
+    if (f > 0.54) accent(b, 0.48 * Math.sin(Math.PI * (f - 0.54) / 0.46) ** 2, ink, (f - 0.54) / 0.46);
     const phase = (f - 0.06) / 0.82;
     if (phase <= 0 || phase >= 1) continue;
     const strength = Math.sin(Math.PI * phase);
@@ -435,6 +440,7 @@ function changingText(key, value, draw) {
 const badgeColors = new Map([
   ["运行中", ["#239279", "#0c745f"]], ["完成", ["#3d8fbe", "#246c9d"]],
   ["失败", ["#dd5475", "#bd3353"]], ["中断", ["#b67735", "#9c4d25"]],
+  ["等待确认", ["#d78722", "#aa5d0b"]],
   ["静默", ["#778194", "#5b687d"]], ["待同步", ["#aa7843", "#875525"]],
 ]);
 function drawStatus(status, t, compact) {
@@ -465,6 +471,10 @@ function drawStatus(status, t, compact) {
         move(x, -h);
         line(x, h);
       }
+      break;
+    case "等待确认":
+      move(0, -0.48); line(0, 0.04);
+      move(0, 0.46); line(0, 0.48);
       break;
     case "完成":
       move(-0.46, 0); line(-0.11, 0.33); line(0.49, -0.32);
@@ -534,6 +544,7 @@ function drawCell(a, t, accent) {
   const align = (v, o) => Math.round((o + v) * density) / density - o;
   c.translate(align(x, ox), align(y, oy));
   if (
+    spotlight.target === a.path ||
     hover === a.path ||
     focusId === a.path ||
     (selected && [selected.src, selected.dst].includes(a.path))
@@ -551,9 +562,22 @@ function drawCell(a, t, accent) {
     c.save();
     c.globalAlpha *= accent.amount;
     hex(0, 0, radius - (compact ? 4 : 6));
-    c.strokeStyle = accent.ink;
-    c.lineWidth = 2;
+    // Follow the inner bevel once, then retire the highlight with the event.
+    // Neither the outline nor the hit target grows as the light moves.
+    const cx = radius * (2.4 * accent.phase - 1.2);
+    const glint = c.createLinearGradient(cx - radius, -20, cx + radius, 20);
+    glint.addColorStop(0, accent.ink + "36");
+    glint.addColorStop(0.4, accent.ink);
+    glint.addColorStop(0.51, "#ffffff");
+    glint.addColorStop(0.62, accent.ink);
+    glint.addColorStop(1, accent.ink + "36");
+    c.strokeStyle = glint;
+    c.lineWidth = compact ? 2 : 2.75;
     c.stroke();
+    c.clip();
+    c.fillStyle = glint;
+    c.globalAlpha *= rack ? 0.16 : 0.24;
+    c.fillRect(-radius, -radius, 2 * radius, 2 * radius);
     c.restore();
   }
   c.textAlign = "center";
@@ -571,6 +595,7 @@ function drawCell(a, t, accent) {
   if (a.cli) drawTerminal(col, compact);
   else changingText(a.path + "|badge", a.status, status => drawStatus(status, t, compact));
   const statusInk = a.status === "失败" ? (rack ? "#b33b54" : "#ff95ac")
+    : a.status === "等待确认" ? (rack ? "#98540b" : "#ffd68e")
     : a.cli && a.status === "已返回" ? (rack ? "#146e5d" : "#89deca")
     : a.cli && a.status === "已请求" ? (rack ? "#935b22" : "#ffcb83") : sub;
   if (compact) {
@@ -664,9 +689,11 @@ function paint(t) {
     }
     const p = route(a, b),
       col = e ? color(e) : rack ? "#93a29c" : "#74869d";
-    const lit =
-      (e && selected === e) || (focusId && [a.path, b.path].includes(focusId));
-    c.globalAlpha = lit ? 1 : focusId ? 0.18 : tree ? 0.74 : 0.58;
+    const lit = spotlight.active
+      ? spotlight.includes(a.path) && spotlight.includes(b.path)
+      : (e && selected === e) || (focusId && [a.path, b.path].includes(focusId));
+    const faint = (spotlight.active || focusId) && !lit;
+    c.globalAlpha = lit ? 1 : faint ? 0.18 : tree ? 0.74 : 0.58;
     c.beginPath();
     c.moveTo(...p.slice(0, 2));
     for (let j = 2; j < p.length; j += 6) c.bezierCurveTo(...p.slice(j, j + 6));
@@ -676,7 +703,7 @@ function paint(t) {
     c.stroke();
     c.setLineDash([]);
     const signal = links.get(a)?.get(b);
-    if (signal) flowStroke(p, signal, focusId && !lit);
+    if (signal) flowStroke(p, signal, faint);
     if (e) {
       const tight = overview() && distance < 150;
       const arrow = tight ? 0.56 : 0.76;
@@ -694,7 +721,7 @@ function paint(t) {
       c.restore();
       const [mx, my] = point(p, tight ? 0.5 : 0.30);
       if (count > 1 && !tight) {
-        c.globalAlpha = focusId && !lit ? 0.28 : 1;
+        c.globalAlpha = faint ? 0.28 : 1;
         dot(mx, my, count < 100 ? 9 : 11.5, rack ? "#fffcf5" : "#162132");
         c.strokeStyle = col + "55";
         c.lineWidth = 1;
@@ -716,10 +743,9 @@ function paint(t) {
     )
       continue;
     if (a.status === "运行中") visibleRunning = true;
-    const muted = review.dim(a);
-    if (muted) c.globalAlpha = 0.42;
+    c.globalAlpha = spotlight.opacity(a.path) * (review.dim(a) ? 0.42 : 1);
     drawCell(a, t, accents.get(a));
-    if (muted) c.globalAlpha = 1;
+    c.globalAlpha = 1;
   }
   tips.place();
 }

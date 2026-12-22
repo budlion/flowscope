@@ -3,6 +3,7 @@ import Combine
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
+import UserNotifications
 
 let harnessTitles = [
     "codex":"Codex",
@@ -71,10 +72,15 @@ func label(_ s:String)->String {s=="/root" ? "主 Agent" : String(s.split(separa
     @Published var data=Snapshot(rev:0,rows:[],nodes:[],events:[])
     @Published var selected=""
     @Published var status="正在连接数据源…"
-    @Published var url=""
+    let menu = ActivityMenu()
+    @Published var url="" {
+        didSet { if url != oldValue { menu.watch(url, ssh: remote) } }
+    }
     @Published private(set) var collectorStarted=false
     @Published private(set) var startFailed=false
-    @Published var sourceGeneration=0
+    @Published var sourceGeneration=0 {
+        didSet { menu.watch(url, ssh: remote) }
+    }
     @Published var arrival:String?
     func agentLabel(_ path:String) -> String {
         guard let nick=data.nodes.first(where:{$0.path==path})?.nick,!nick.isEmpty else {return label(path)}
@@ -483,13 +489,343 @@ struct Dashboard:View {
         }
     }
 }
+// The menu reads the same bounded overview as the canvas. Its model does not
+// decode event bodies, paths to files, prompts, or tool output.
+enum DesktopRoute {
+    case window, follow, task(String), tab(String)
+}
+
+private struct MenuSnapshot: Decodable {
+    struct Row: Decodable {
+        struct Operations: Decodable {
+            struct Build: Decodable { let ci: String? }
+            let conflicts, retries: Int?
+            let waiting: Bool?
+            let github: Build?
+        }
+        let id, title: String
+        let active: Bool
+        let stale: Bool?
+        let ops: Operations?
+    }
+    struct Node: Decodable {
+        let cluster, path, state: String
+    }
+    struct Cluster: Decodable { let key, id: String }
+    struct Source: Decodable { let state: String; let usage: [MenuUsage]? }
+    let rev: Int
+    let rows: [Row]
+    let clusters: [Cluster]
+    let nodes: [Node]
+    let sync: Source?
+}
+
+private struct MenuUsage: Decodable {
+    struct Local: Decodable { let items: [MenuUsage] }
+    let provider, unit, label: String
+    let remaining, asOf: Double
+    let resetAt: Double?
+    let deviceLabel: String?
+
+    func display(at now: TimeInterval) -> String? {
+        guard let tool = harnessTitles[provider], ["%", "USD", "CNY"].contains(unit),
+              asOf <= now + 300, now - asOf < 900, (resetAt ?? .infinity) > now,
+              remaining >= 0, remaining <= (unit == "%" ? 100 : 1e12) else { return nil }
+        let percent = unit == "%"
+        let minimum = percent ? 0.1 : 0.01
+        let tiny = remaining > 0 && remaining < minimum
+        let amount = (tiny ? minimum : remaining).formatted(.number.precision(.fractionLength(percent ? 0...1 : 2...2)))
+        let value = (tiny ? "< " : "") + (unit == "USD" ? "US$" : unit == "CNY" ? "¥" : "") + amount + (percent ? "%" : "")
+        let device = deviceLabel.map { " · " + $0.prefix(12) } ?? ""
+        return "\(tool) · \(label)    \(value)\(device)"
+    }
+}
+
+private struct MenuPulse {
+    struct Entry {
+        let id, title: String
+        let active, issue, done: Bool
+    }
+    let rev, active, stale, running: Int
+    let recent: [Entry]
+    let issues: Set<String>
+    let source: String?
+    let usage: [MenuUsage]
+
+    init(_ snapshot: MenuSnapshot) {
+        var active = 0, stale = 0, running = 0
+        var issues = Set<String>()
+        var entries = [Entry]()
+        var current = [String:MenuSnapshot.Row]()
+        let ids = Set(snapshot.clusters.map(\.id))
+        for row in snapshot.rows {
+            if row.stale == true { stale += 1; continue }
+            if row.active { active += 1 }
+            if ids.contains(row.id) { current[row.id] = row }
+            if let op = row.ops, op.waiting == true || (op.conflicts ?? 0) > 0 ||
+                (op.retries ?? 0) >= 5 || op.github?.ci == "failure" {
+                issues.insert(row.id)
+            }
+        }
+        let grouped = Dictionary(grouping: snapshot.nodes, by: \.cluster)
+        for cluster in snapshot.clusters {
+            guard let row = current[cluster.id] else { continue }
+            var done = false
+            for node in grouped[cluster.key] ?? [] {
+                if node.state == "运行中" { running += 1 }
+                if ["中断", "失败", "等待确认"].contains(node.state) { issues.insert(row.id) }
+                if node.path == cluster.key + "/root" && node.state == "完成" { done = true }
+            }
+            let title = row.title.isEmpty ? "未命名任务" : String(row.title.prefix(48))
+            entries.append(Entry(id: row.id, title: title, active: row.active,
+                                 issue: issues.contains(row.id), done: done && !row.active))
+        }
+        self.active = active
+        self.running = running
+        self.issues = issues
+        self.stale = stale
+        self.recent = entries
+        self.rev = snapshot.rev
+        self.source = snapshot.sync?.state
+        self.usage = snapshot.sync?.usage ?? []
+    }
+
+    // No first-load, reconnected, stale, newly visible or replayed alerts.
+    // A task disappearing from the top four is never evidence of completion.
+    func notification(since previous: MenuPulse) -> String? {
+        guard source == previous.source, source == nil || source == "已同步" else { return nil }
+        var problems = 0, done = 0
+        for entry in recent {
+            guard let old = previous.recent.first(where: { $0.id == entry.id }) else { continue }
+            if entry.issue && !old.issue { problems += 1 }
+            else if entry.done && old.active && !entry.issue { done += 1 }
+        }
+        var parts = [String]()
+        if problems > 0 { parts.append("\(problems) 个任务需要关注") }
+        if done > 0 { parts.append("\(done) 个任务已完成") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+@MainActor final class ActivityMenu: NSObject, NSMenuDelegate, UNUserNotificationCenterDelegate {
+    static let keepKey = "FlowScope.keepMenu." + Vault.scope
+    private static let notifyKey = "FlowScope.notify." + Vault.scope
+    var stays: Bool { UserDefaults.standard.bool(forKey: Self.keepKey) }
+    private var alerts: Bool { UserDefaults.standard.bool(forKey: Self.notifyKey) }
+    var open: ((DesktopRoute) -> Void)?
+    private var item: NSStatusItem?
+    private var pulse: MenuPulse?
+    private var localUsage = [MenuUsage]()
+    private var task: Task<Void,Never>?
+    private var offline = false
+    private var permissionNote = ""
+    private var requesting = false
+
+    func install() {
+        guard item == nil else { return }
+        let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        status.button?.imagePosition = .imageLeading
+        status.button?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        let menu = NSMenu()
+        menu.delegate = self
+        status.menu = menu
+        item = status
+        UNUserNotificationCenter.current().delegate = self
+        render()
+    }
+
+    func remove() {
+        task?.cancel()
+        if let item { NSStatusBar.system.removeStatusItem(item) }
+        item = nil
+        open = nil
+    }
+
+    private func render() {
+        let count = pulse?.active ?? 0
+        let attention = pulse?.issues.count ?? 0
+        let warning = offline || attention > 0 || (pulse?.stale ?? 0) > 0
+        let icon = warning ? "exclamationmark.triangle" : "hexagon.fill"
+        item?.button?.image = NSImage(systemSymbolName: icon, accessibilityDescription: "FlowScope")
+        item?.button?.title = offline ? " —" : pulse == nil ? " …" :
+            attention > 0 ? " \(count) · \(attention)" : " \(count)"
+        item?.button?.toolTip = caption
+    }
+
+    private var caption: String {
+        if offline { return "连接中断 · 等待同步" }
+        guard let pulse else { return "正在读取任务…" }
+        if let source = pulse.source, source != "已同步" { return "服务器 · " + source }
+        return "\(pulse.active) 个活跃任务 · \(pulse.issues.count) 个需要关注"
+    }
+
+    func watch(_ address: String, ssh: Bool) {
+        task?.cancel()
+        pulse = nil
+        localUsage = []
+        offline = false
+        render()
+        guard let base = URL(string: address), base.scheme == "http", base.host == "127.0.0.1",
+              let url = URL(string: address + "?@all:") else { return }
+        task = Task { [weak self] in
+            // Yield to the initial interactive canvas read.
+            try? await Task.sleep(for: .seconds(1))
+            var usageDue = Date.distantPast
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.read(url)
+                if !Task.isCancelled, !ssh, !self.offline, self.pulse != nil,
+                   self.pulse?.source == nil, Date() >= usageDue {
+                    usageDue = Date().addingTimeInterval(60)
+                    await self.readUsage(base.appendingPathComponent("usage"))
+                }
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            }
+        }
+    }
+
+    private nonisolated static func fetch(_ request: URLRequest) async throws -> MenuPulse? {
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try Task.checkCancellation()
+        guard let http = response as? HTTPURLResponse, http.url == request.url else { throw URLError(.badServerResponse) }
+        if http.statusCode == 304 { return nil }
+        guard http.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return MenuPulse(try JSONDecoder().decode(MenuSnapshot.self, from: data))
+    }
+
+    private func read(_ url: URL) async {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
+        if let pulse { request.setValue("\"\(pulse.rev)\"", forHTTPHeaderField: "If-None-Match") }
+        do {
+            guard let next = try await Self.fetch(request), !Task.isCancelled else { return }
+            let previous = pulse
+            pulse = next
+            offline = false
+            if next.source != nil { localUsage = [] }
+            render()
+            if alerts, let previous, let text = next.notification(since: previous) {
+                let note = UNMutableNotificationContent()
+                note.title = "FlowScope · 任务总览"
+                note.body = text
+                // Only aggregate counts may reach the lock screen.
+                let request = UNNotificationRequest(identifier: "FlowScope.overview", content: note, trigger: nil)
+                do { try await UNUserNotificationCenter.current().add(request) }
+                catch { permissionNote = "通知不可用，请检查系统设置。" }
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            offline = true
+            pulse = nil
+            localUsage = []
+            render()
+        }
+    }
+
+    private func readUsage(_ url: URL) async {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        request.setValue("usage", forHTTPHeaderField: "X-FlowScope")
+        let result = try? await PairAPI.send(request)
+        guard !Task.isCancelled else { return }
+        if let (data, response) = result, response.statusCode == 200,
+           let local = try? JSONDecoder().decode(MenuUsage.Local.self, from: data) {
+            localUsage = local.items
+        } else { localUsage = [] }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        func row(_ title: String, _ icon: String? = nil, _ route: DesktopRoute? = nil) {
+            let entry = NSMenuItem(title: title, action: route == nil ? nil : #selector(navigate(_:)), keyEquivalent: "")
+            if let icon { entry.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil) }
+            entry.target = self
+            entry.representedObject = route
+            menu.addItem(entry)
+        }
+        row("FlowScope", "hexagon.fill", .window)
+        row(caption)
+        if let pulse {
+            if pulse.stale > 0 { row("\(pulse.stale) 个任务等待同步") }
+            if !pulse.recent.isEmpty {
+                menu.addItem(.separator())
+                row("总览 · \(pulse.recent.count) 个任务 · \(pulse.running) 个运行中节点")
+                for entry in pulse.recent {
+                    row(entry.title, entry.issue ? "exclamationmark.circle" : entry.active ? "waveform" :
+                            entry.done ? "checkmark.circle" : "circle", .task(entry.id))
+                }
+            }
+            let now = Date().timeIntervalSince1970
+            let usage = (pulse.source == nil ? localUsage : pulse.usage).compactMap { $0.display(at: now) }
+            if !usage.isEmpty {
+                menu.addItem(.separator())
+                row("剩余额度")
+                for line in usage.prefix(4) { row(line) }
+            }
+        }
+        menu.addItem(.separator())
+        row("切换活动跟随", "location.viewfinder", .follow)
+        row("注意力中心", "bell.badge", .tab("attention"))
+        row("效能与成本", "chart.xyaxis.line", .tab("insights"))
+        row("工程交付", "shippingbox", .tab("delivery"))
+        row("设备健康", "desktopcomputer", .tab("devices"))
+        row("跨设备接力", "arrow.triangle.2.circlepath", .tab("continuity"))
+        menu.addItem(.separator())
+        let keep = menu.addItem(withTitle: "关闭窗口后驻留菜单栏", action: #selector(toggleKeep), keyEquivalent: "")
+        keep.target = self
+        keep.state = stays ? .on : .off
+        let notify = menu.addItem(withTitle: requesting ? "正在申请通知权限…" : "总览异常与完成通知",
+                                  action: requesting ? nil : #selector(toggleAlerts), keyEquivalent: "")
+        notify.target = self
+        notify.state = alerts ? .on : .off
+        if !permissionNote.isEmpty { row(permissionNote) }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "退出 FlowScope", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+
+    @objc private func navigate(_ sender: NSMenuItem) {
+        if let route = sender.representedObject as? DesktopRoute { open?(route) }
+    }
+    @objc private func toggleKeep() {
+        UserDefaults.standard.set(!stays, forKey: Self.keepKey)
+        if !stays { open?(.window) }
+    }
+    @objc private func toggleAlerts() {
+        guard !requesting else { return }
+        permissionNote = ""
+        if alerts {
+            UserDefaults.standard.set(false, forKey: Self.notifyKey)
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["FlowScope.overview"])
+            return
+        }
+        requesting = true
+        Task {
+            defer { requesting = false }
+            let allowed = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
+            UserDefaults.standard.set(allowed == true, forKey: Self.notifyKey)
+            if allowed != true { permissionNote = "请在系统设置中允许 FlowScope 通知。" }
+        }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                             withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            Task { @MainActor [weak self] in self?.open?(.tab("attention")) }
+        }
+        completionHandler()
+    }
+}
+
 enum StudioMode:String {
     case overview, task, inspector
 }
 
 // WKUserContentController retains its handler. Keep only a weak link back to WebKit.
 @MainActor final class CanvasBridge:NSObject,ObservableObject,WKScriptMessageHandler {
-    enum Action:String { case task, center, finish, toggle, recapOpen }
+    enum Action:String { case task, center, finish, toggle, recapOpen, multiTrack }
     @Published private(set) var headline = "FlowScope"
     @Published private(set) var subtitle = "连接中"
     @Published private(set) var hasAlert = false
@@ -497,6 +833,33 @@ enum StudioMode:String {
     @Published private(set) var ready=false
     weak var view:WKWebView?
     private var requested:StudioMode?
+    private var pending:DesktopRoute?
+
+    func detach() {
+        view = nil
+        ready = false
+    }
+
+    func route(_ destination: DesktopRoute) {
+        if case .window = destination { return }
+        pending = destination
+        if mode == .inspector { select(.overview) }
+        dispatchPending()
+    }
+
+    private func dispatchPending() {
+        guard ready, let view, let pending else { return }
+        self.pending = nil
+        switch pending {
+        case .window: break
+        case .follow:
+            view.evaluateJavaScript("window.flowFollowLive?.(!window.flowIsFollowing?.())")
+        case .task(let id):
+            view.callAsyncJavaScript("window.flowFocusTask?.(id)", arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
+        case .tab(let tab):
+            view.callAsyncJavaScript("window.flowOperationsOpen?.(tab)", arguments: ["tab": tab], in: nil, in: .page, completionHandler: nil)
+        }
+    }
 
     func select(_ value:StudioMode) {
         guard mode != value else {return}
@@ -531,6 +894,7 @@ enum StudioMode:String {
             if headline != title {headline=title}
             if subtitle != note {subtitle=note}
             if hasAlert != alert {hasAlert=alert}
+            dispatchPending()
             return
         }
         guard let key=message.body as? String, let value=StudioMode(rawValue:key),
@@ -580,7 +944,7 @@ struct FlowCanvas:NSViewRepresentable {
     func updateNSView(_ view:CanvasWebView,context:Context) { view.openIfReady(url) }
     static func dismantleNSView(_ view:CanvasWebView, coordinator:CanvasBridge) {
         view.configuration.userContentController.removeScriptMessageHandler(forName:"flowMode")
-        if coordinator.view === view {coordinator.view=nil}
+        if coordinator.view === view {coordinator.detach()}
         view.stopLoading()
         // Discard the document and its animation timers even during a transition.
         view.loadHTMLString("", baseURL:nil)
@@ -668,8 +1032,9 @@ private struct ServerForm: View {
 struct Studio:View {
     @State private var showServer = false
     @State private var startupAttempt = 0
-    @StateObject private var m=Monitor()
-    @StateObject private var bridge=CanvasBridge()
+    @ObservedObject var m: Monitor
+    @ObservedObject var bridge: CanvasBridge
+    @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     private var inspector:Bool {bridge.mode == .inspector}
@@ -749,12 +1114,17 @@ struct Studio:View {
                                 Button("选择对话",systemImage:"text.magnifyingglass"){bridge.click(.task)}
                                     .keyboardShortcut("k")
                             }
+                            Button("切换活动跟随",systemImage:"location.viewfinder"){bridge.route(.follow)}
+                            Button("多轨回放",systemImage:"timeline.selection"){bridge.click(.multiTrack)}
                             Button("回到主节点",systemImage:"scope"){bridge.click(.center)}
                             Button("切换画布外观",systemImage:"circle.lefthalf.filled"){bridge.click(.finish)}
                             Button("活动侧栏",systemImage:"sidebar.right"){bridge.click(.toggle)}
                                 .keyboardShortcut("i",modifiers:[.command,.option])
                             Divider()
                         }
+                        Button("注意力中心",systemImage:"bell.badge"){bridge.route(.tab("attention"))}
+                            .keyboardShortcut("a",modifiers:[.option,.command])
+                            .disabled(m.url.isEmpty)
                         Button("设备配对与同步",systemImage:"server.rack"){showServer=true}
                             .keyboardShortcut(",",modifiers:.command)
                             .disabled(m.url.isEmpty || m.remote)
@@ -767,13 +1137,39 @@ struct Studio:View {
             }
             .sheet(isPresented:$showServer) { ServerForm(monitor:m) }
             .task(id:startupAttempt) { await m.start() }
-            .onDisappear { m.stop() }
+            .onAppear {
+                m.menu.open = { [openWindow, bridge] route in
+                    NSApp.activate(ignoringOtherApps: true)
+                    openWindow(id: "main")
+                    bridge.route(route)
+                }
+            }
+            .onDisappear {
+                if !m.menu.stays { m.stop() }
+            }
     }
 }
-class Delegate:NSObject,NSApplicationDelegate {
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
+
+@MainActor final class Delegate: NSObject, NSApplicationDelegate {
+    let monitor = Monitor()
+    let bridge = CanvasBridge()
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        monitor.menu.install()
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !monitor.menu.stays
+    }
+    func applicationWillTerminate(_ notification: Notification) {
+        monitor.stop()
+        monitor.menu.remove()
+    }
 }
-@main struct FlowScope:App {
+
+@main struct FlowScope: App {
     @NSApplicationDelegateAdaptor(Delegate.self) var delegate
-    var body:some Scene{Window("FlowScope",id:"main"){Studio()}.windowToolbarStyle(.unified).defaultSize(width:1320,height:850)}
+    var body: some Scene {
+        Window("FlowScope", id: "main") {
+            Studio(m: delegate.monitor, bridge: delegate.bridge)
+        }.windowToolbarStyle(.unified).defaultSize(width:1320,height:850)
+    }
 }

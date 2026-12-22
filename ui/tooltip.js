@@ -141,6 +141,17 @@ function installTips(canvas) {
     close();
     if (target && agents.has(target)) locate(target);
   };
+  const beam = scope.createElement("button");
+  beam.type = "button";
+  beam.id = "tipSpotlight";
+  beam.textContent = "聚光";
+  beam.title = "突出显示调用关系";
+  beam.onclick = () => {
+    const target = path;
+    close();
+    spotlight.show(target);
+  };
+  $("tipLocate").after(beam);
   $("tipClose").onclick = close;
   $("tipLocate").onclick = () => {
     const target = path;

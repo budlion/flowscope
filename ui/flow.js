@@ -23,6 +23,7 @@ const cyan = "#3588b6",
   gold = "#c77b2d",
   pink = "#dc5379";
 const stateColors = {
+  等待确认: "#bf721b",
   已请求: gold,
   已返回: mint,
   运行中: mint,
@@ -33,6 +34,7 @@ const stateColors = {
   待同步: "#ac8144",
 };
 function color(e) {
+  if (e.kind === "等待确认") return stateColors.等待确认;
   if (e.kind === "调用" || e.kind === "工具") return gold;
   if (e.kind === "调用中断") return stateColors.中断;
   if (e.kind === "调用失败" || e.kind === "失败") return pink;
@@ -176,7 +178,7 @@ function camera() {
   const fitsAcross = overview() && !anchorPath && graph?.w <= w - 24;
   ox = w / 2 + dx - (fitsAcross ? 0 : anchor?.x ?? 0);
   oy =
-    height / 2 +
+    height / 2 - spotlight.lift +
     dy -
     (anchor?.y ?? 0) -
     (macHost && overview() && !anchor ? 22 : 0);
@@ -469,6 +471,7 @@ function choose(v) {
     $("chooser").hidden = true;
     return;
   }
+  spotlight.reset();
   // Superseded HTTP reads must not hold the next selection behind a slow poll.
   activeRead?.abort();
   resetJoins();
@@ -560,6 +563,8 @@ async function poll() {
     const r = first ? await localRead("@first:") : await /*READ*/ localRead(key);
     if (activeRead?.signal.aborted || signal.aborted) return;
     if (board.dataset.hosted && [401, 403].includes(r.status)) {
+      operations.reset();
+      spotlight.reset();
       budgets.update({state:"查看权限失效"});
       location.replace("/");
       return;
@@ -601,6 +606,8 @@ async function poll() {
     const sourceRestricted = d.sync?.state === "查看权限失效" ||
       (d.sync?.mode === "server" && rows.some(r => r.origin === "local" || !r.origin));
     if (sourceRestricted) {
+      operations.reset();
+      spotlight.reset();
       if (editor.open) editor.close();
       tasks.replaceChildren();
       matches = [];
@@ -674,6 +681,8 @@ async function poll() {
     }
     refreshList();
     update();
+    operations.refresh();
+    spotlight.live();
   } catch (err) {
     if (signal.aborted || activeRead?.signal.aborted || key !== id) return;
     review.connection(false);
@@ -749,6 +758,7 @@ function frame(ts) {
         const g = groups.get(item.cluster);
         if (g) g.latest = item;
         updateGroups(item);
+        spotlight.live(item);
       }
     }
     lastDemo = motion;
@@ -778,6 +788,7 @@ let barData,
   displayedPlaying,
   barBins = 0;
 function timeline() {
+  spotlight.tracks();
   const n = events.length,
     i = cursor ?? n - 1;
   $("tick").max = Math.max(0, n - 1);
@@ -982,7 +993,7 @@ function stateSummary() {
   const key = JSON.stringify([...groups]);
   if (key === summaryKey) return;
   summaryKey = key;
-  const rank = ["失败", "中断", "待同步", "运行中", "已请求", "静默", "已返回", "完成"];
+  const rank = ["等待确认", "失败", "中断", "待同步", "运行中", "已请求", "静默", "已返回", "完成"];
   $("signals").replaceChildren(
     ...[...groups]
       .sort(([a], [b]) => rank.indexOf(a) - rank.indexOf(b))
@@ -1040,6 +1051,7 @@ function update() {
           ? "暂无会话，按 ⌘K 选择对话"
           : "暂无会话，点击左上角选择对话";
   layout();
+  spotlight.refresh();
   tips.refresh();
   stateSummary();
   if (overview()) updateGroups();
@@ -1066,6 +1078,8 @@ function update() {
   toolbar.refresh(r);
 }
 function seek(v) {
+  if (v !== null) spotlight.follow(false);
+  const restoring = v === null && pending;
   review.endTrace();
   pendingSeek = null;
   packets = [];
@@ -1080,9 +1094,11 @@ function seek(v) {
   selected = null;
   update();
   scrubbing = false;
+  if (restoring) operations.refresh();
 }
 $("play").onclick = () => {
   if (review.station) return;
+  spotlight.follow(false);
   review.endTrace();
   if (!events.length) return;
   if (!playing && (cursor === null || cursor >= events.length - 1)) {
@@ -1129,6 +1145,7 @@ $("tick").oninput = (e) => {
 };
 $("tick").onchange = flushSeek;
 $("live").onclick = () => {
+  spotlight.follow(false);
   if (cursor === null && events.length) {
     cursor = events.length - 1;
     playing = false;
@@ -1175,9 +1192,11 @@ const cv = $("space");
 const tips = installTips(cv);
 const review = installReview();
 const toolbar = installToolbar();
+const spotlight = installSpotlight();
 cv.onwheel = (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey || drag) return;
+  spotlight.follow(false);
   stopGlide();
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1;
   if (e.shiftKey && !e.deltaX) panTo(dx - e.deltaY * unit, dy);
@@ -1203,6 +1222,7 @@ const hit = (event) => {
 };
 cv.onpointerdown = (e) => {
   if (!e.isPrimary || e.button !== 0) return;
+  spotlight.follow(false);
   stopGlide();
   scope.activeElement?.blur();
   cv.setPointerCapture(e.pointerId);
@@ -1263,7 +1283,10 @@ cv.onpointerup = (e) => {
   if (overview() && h?.path)
     currentGroup = agents.get(h.path)?.cluster || currentGroup;
   if (h?.fold && agents.has(h.path)) return foldBranch(h.path);
-  if (h?.hex) return tips.show(h.path);
+  if (h?.hex) {
+    if (e.pointerType === "pen") spotlight.show(h.path);
+    return tips.show(h.path);
+  }
   if (review.station && h?.e) return locate(h.e.src);
   selected = h?.e || null;
   focusId = h?.path === focusId ? "" : h?.path || "";
@@ -1289,7 +1312,7 @@ on(window, "keydown", (e) => {
     if (review.escape()) return;
     const hadTip = !$("agentTip").hidden;
     tips.close();
-    if (hadTip) return;
+    if (hadTip || spotlight.escape()) return;
     $("chooser").hidden = true;
     focusId = "";
     selected = null;
@@ -1313,7 +1336,7 @@ const observer = new ResizeObserver(entries => {
 });
 observer.observe(board);
 observer.observe($("scrub"));
-on(reduced, "change", () => {
+function refreshMotion() {
   if (reduced.matches) {
     for (const a of board.getAnimations({ subtree: true })) a.cancel();
     packets = [];
@@ -1327,12 +1350,19 @@ on(reduced, "change", () => {
     camera();
   }
   invalidate();
-});
+}
+on(motionPreference, "change", refreshMotion);
+window.flowEnergySaving = (enabled) => {
+  energySaving = enabled === true;
+  refreshMotion();
+  return energySaving;
+};
 installConsole();
 for (const [key,[title]] of harnessCatalog) {
   if (!$("runtime").querySelector('option[value="'+key+'"]')) $("runtime").add(new Option(title,key));
 }
 const budgets = installUsage();
+const operations = installOperations();
 switchMode(false);
 window.flowShowMode = (mode) => {
   if (overview() !== (mode === "overview"))

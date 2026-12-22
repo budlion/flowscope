@@ -1,0 +1,293 @@
+function installOperations() {
+  const sheet=$("operations"), content=$("opContent"), status=$("opStatus");
+  const tabs={attention:"待处理",insights:"效能",delivery:"交付",devices:"设备",continuity:"接力"};
+  const stage={success:"通过",failure:"失败",pending:"进行中",unknown:"暂无记录"};
+  let tab="attention", period=7, category="",project="",currency="USD", shared=null, loading=false;
+  let request=null, route=null, revision="", marked=false, latest=null, generation=0;
+  let syncStars=false;
+  const make=(tag,cls,text)=>{
+    const n=scope.createElement(tag);
+    if(cls)n.className=cls;
+    if(text!=null)n.textContent=text;
+    return n;
+  };
+  function button(label,fn,cls="opAction"){
+    const b=make("button",cls,label);b.type="button";b.onclick=fn;return b;
+  }
+  function line(title,detail,value="",action=null,tone=""){
+    const item=action?button("",action,"opLine"):make("div","opLine");
+    const words=make("span","opWords");
+    words.append(make("b","",title),make("small","",detail));
+    item.append(words);
+    if(value!=="")item.append(make("span","opValue "+tone,value));
+    content.append(item);return item;
+  }
+  const heading=s=>content.append(make("h3","",s));
+  const note=s=>content.append(make("p","opNote",s));
+  const fmtTime=ms=>new Date(ms).toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
+  const span=ms=>ms>3600000?(ms/3600000).toFixed(1)+" 小时":ms>=60000?Math.round(ms/60000)+" 分钟":Math.round(ms/1000)+" 秒";
+  const bytes=n=>Number.isFinite(n)?(n/1073741824).toFixed(1)+" GB":"—";
+  const live=()=>cursor===null && !!rev && !review.disconnected && (!syncInfo || syncInfo.state==="已同步") && !window.demo;
+  const connected=()=>board.dataset.hosted||board.dataset.settings;
+  const current=()=>overview()?groups.get(currentGroup)?.row || [...groups.values()][0]?.row:rows.find(r=>r.id===id);
+  function metrics(){
+    if(cursor!==null)return {active:0,done:0,alerts:[]};
+    const key=[id,rev,review.disconnected,syncInfo?.state,Math.floor(Date.now()/30000)].join("/");
+    if(key!==revision){
+      const map=new Map();
+      if(overview())for(const g of groups.values())map.set(g.key,g.row);
+      else map.set("",current());
+      const grouped=new Map([...map].filter(([,r])=>r).map(([k,row])=>[k,{row,nodes:[],events:[]}]));
+      for(const n of nodes)grouped.get(n.cluster||"")?.nodes.push(n);
+      for(const e of events.slice(-1500))grouped.get(e.cluster||"")?.events.push(e);
+      const present=new Set([...map.values()].map(r=>r?.id));
+      for(const row of rows.slice(0,1024))if(!present.has(row.id)&&(row.ops||row.stale))
+        grouped.set("extra:"+row.id,{row,nodes:[],events:[]});
+      latest=workSummary(grouped.values(),window.demo?Math.max(...rows.map(r=>Date.parse(r.last)||0)):Date.now());
+      revision=key;
+    }
+    return latest;
+  }
+  function signalInfo(){
+    const m=metrics(),active=live()&&(overview()||!current()?.stale);
+    return {taskID:overview()?"":id,live:active,following:!!window.flowIsFollowing?.(),
+      activeCount:m.active,completedCount:m.done,attentionCount:m.alerts.length,
+      state:!active?"paused":m.alerts.length?"attention":m.active?"active":"idle"};
+  }
+  function resume(){
+    if(!route||!rev)return;
+    const r=route;route=null;
+    if(!rows.some(x=>x.id===r.id))return;
+    if(id!==r.id){route=r;choose(r.id);return;}
+    if(r.position>=0){
+      const i=events.findIndex(e=>Date.parse(e.time)===r.position && (!r.node||e.src===r.node||e.dst===r.node));
+      if(i>=0)seek(i);
+      else {if(cursor!==null)seek(null);open("continuity");status.textContent="记录已超出保留范围，已定位到实时任务。";return;}
+    } else if(cursor!==null)seek(null);
+    if(r.node&&nodes.some(n=>n.path===r.node))locate(r.node);
+  }
+  function focus(key,node="",position=-1){
+    if(typeof key!=="string"||!key)return false;
+    sheet.close();if($("recap").open)$("recap").close();
+    route={id:key,node,position};resume();return true;
+  }
+  const go=r=>()=>focus(r.id);
+  function renderAttention(){
+    const m=metrics(), issues=m.alerts, low=budgets.low();
+    heading(issues.length+low.length ? "需要留意 · "+(issues.length+low.length):"当前没有待处理事项");
+    if(!issues.length&&!low.length)note("画布上的分支暂无异常。任务结束不代表已通过验收。");
+    for(const x of low)line(x.provider+" · 额度偏低",x.label||x.device,usageAmount(x),null,"warn");
+    for(const a of issues.slice(0,64)){
+      line(a.title,a.task+" · "+a.reason,"定位 ›",()=>{
+        sheet.close();
+        if(a.path&&agents.has(a.path))locate(a.path);else focus(a.id);
+      },a.rank<2?"warn":"");
+    }
+    if(issues.length>64)note("优先显示前 64 条，切入单个对话查看详细信息。");
+    heading("正在协作");
+    for(const r of rows.filter(r=>r.active&&!r.stale).slice(0,12))
+      line(r.title,[source(r),r.deviceLabel||r.project].filter(Boolean).join(" · "),r.count+" 个节点 ›",go(r));
+    note("等待与失败按画布已加载的事件判断。其他任务仅检查设备状态和共享的工程记录。");
+  }
+  function select(label,items,value,change){
+    const s=make("select");s.setAttribute("aria-label",label);
+    for(const [v,title] of items)s.add(new Option(title,v));
+    s.value=value;s.onchange=()=>{change(s.value);render();};return s;
+  }
+  function renderInsights(){
+    const options=make("div","opOptions");
+    const projects=[...new Set(rows.map(r=>r.project).filter(Boolean))];
+    if(!projects.includes(project))project="";
+    options.append(select("时间范围",[[1,"24 小时"],[7,"7 天"],[30,"30 天"]],period,v=>period=Number(v)),
+      select("任务类型",[["","全部职责"],...Object.entries(workKinds)],category,v=>category=v),
+      select("计价单位",[["USD","美元"],["CNY","人民币"]],currency,v=>currency=v),
+      select("项目",[["","所有项目"],...projects.map(v=>[v,v])],project,v=>project=v));
+    content.append(options);
+    const now=window.demo?Math.max(...rows.map(r=>Date.parse(r.last)||0)):Date.now();
+    const m=workInsights(rows,category,period*86400000,now,currency,project);
+    const cost=n=>usageAmount({unit:currency,value:n});
+    heading("任务消费 · "+(m.costs?cost(m.cost):"暂无金额记录"));
+    if(m.costs){
+      const chart=make("div","opChart"), max=Math.max(...m.buckets.values(),.01);
+      const date=new Date(now);date.setHours(0,0,0,0);date.setDate(date.getDate()-period+1);
+      for(let i=0;i<period;i++){
+        const n=m.buckets.get(+date),bar=make("span");
+        bar.title=date.toLocaleDateString()+" · "+(n==null?"无记录":cost(n));
+        bar.style.height=(n==null?2:Math.max(5,100*n/max))+"%";chart.append(bar);
+        date.setDate(date.getDate()+1);
+      }
+      content.append(chart);
+      for(const [name,total] of [...m.units].sort((a,b)=>b[1]-a[1]).slice(0,8))
+        line(name||"未标注项目","按任务最后活动日归集",cost(total));
+    }
+    heading("工具表现");
+    for(const g of m.entries){
+      const rate=g.decided?Math.round(g.accepted/g.decided*100)+"% 通过":"未验收";
+      const sub=[g.all+" 个任务",g.decided+" 次验收",g.timed?"平均 "+span(g.duration/g.timed):"",g.priced?"均价 "+cost(g.cost/g.priced):""];
+      line(source({runtime:g.tool})||g.tool,sub.filter(Boolean).join(" · "),rate);
+    }
+    if(!m.entries.length)note("这段时间没有匹配的任务。");
+    heading("分工建议");
+    if(category && m.ranked.length>=2){
+      const [a,b]=m.ranked;
+      const label=a.accepted/a.decided>b.accepted/b.decided?"优先考虑":"验收率相同，可比较";
+      line(workKinds[category]+" · "+label+" "+a.tool,
+        a.accepted+"/"+a.decided+" 通过 · "+b.tool+" "+b.accepted+"/"+b.decided+" 通过");
+    }else note("选择职责后，至少两种工具各有 3 次明确验收，才会比较历史通过率。");
+    const overlap=overlapTime(nodes);
+    note("当前画布已结束分支的重叠时长 "+span(overlap)+"。重叠不等于节省的工时。仅统计已加载样本，余额不计入任务成本。");
+  }
+  function renderDelivery(){
+    const items=rows.filter(r=>r.ops);
+    heading("交付记录 · "+items.length);
+    if(!items.length)note("尚未关联工程证据。在开发机运行 ./flowscope evidence --list 选择任务，再用 --task 和 --repo 记录。工程数据默认不共享。");
+    for(const r of items.slice(0,48)){
+      const o=r.ops,g=o.github||{};
+      line(r.title,[o.commit||source(r),g.pr?"PR #"+g.pr:"",o.captured?fmtTime(o.captured*1000):""].filter(Boolean).join(" · "),
+        o.outcome==="accepted"?"验收通过 ›":o.outcome==="rejected"?"验收未过 ›":"查看 ›",go(r));
+      const chips=make("div","opChips");
+      for(const [k,v] of [["工作树",o.dirty===true?"有改动":o.dirty===false?"干净":""],["上游",o.pushed===true?"包含提交":o.pushed===false?"未包含":""],
+        ["测试",o.total!=null?o.passed+"/"+o.total:""],["CI",stage[g.ci]],["版本",g.release?"已发布":g.release===false?"未发布":""],
+        ["部署",stage[g.deployment]],["清理",o.cleaned===true?"已确认":o.cleaned===false?"待完成":""],
+        ["成本",o.cost!=null?usageAmount({value:o.cost,unit:o.currency}):""],["重叠改动",o.conflicts?o.conflicts+" 个文件":""]])
+        if(v)chips.append(make("span","",k+" "+v));
+      if(o.agents){
+        for(const [index,value] of Object.entries(o.agents))
+          chips.append(make("span","","Agent "+index+" · "+usageAmount({value,unit:o.currency})));
+      }
+      content.append(chips);
+    }
+    note("Git 上游状态来自本地跟踪分支。清理、验收和测试数由开发者或 CI 明确记录。");
+  }
+  function renderDevices(){
+    const devices=new Map();
+    for(const r of rows){
+      const key=r.device||"local";
+      if(!devices.has(key))devices.set(key,{r,count:0});
+      const entry=devices.get(key);entry.count++;
+      if(r.ops?.resources && (!entry.ops||r.ops.captured>entry.ops.captured))entry.ops=r.ops;
+    }
+    heading("上报来源 · "+devices.size);
+    for(const [key,{r,count,ops}] of devices){
+      const label=r.deviceLabel|| (window.demo?"演示设备":"本机");
+      const seen=r.seen?" · "+fmtTime(r.seen*1000):"";
+      line(label,count+" 个任务"+seen,r.stale?"待同步":r.origin==="server"?"已上报":"本地",null,r.stale?"warn":"");
+      const a=key==="local"?shared?.resources||ops?.resources:ops?.resources;
+      if(a){
+        line("可用磁盘 "+bytes(a.diskFreeBytes),"总容量 "+bytes(a.diskTotalBytes)+" · 构建缓存 "+bytes(a.cacheBytes));
+        line((a.cpuCount??"—")+" 核 · 1 分钟负载 "+(a.load1?.toFixed(2)??"—"),"可用内存 "+bytes(a.availableMemoryBytes)+" / "+bytes(a.memoryBytes));
+        if(ops?.captured)note("采样于 "+fmtTime(ops.captured*1000));
+      }
+    }
+    const ctx=[...events].reverse().find(e=>Number.isFinite(e.context)&&e.limit>0);
+    if(ctx)line("最近一次上下文采样",ctx.context+" / "+ctx.limit,Math.round(ctx.context/ctx.limit*100)+"%");
+    note("只展示已有任务的上报设备。设备资源为采样值。服务器模式不会读取查看机的本地任务和资源。");
+  }
+  async function fetchState(payload){
+    if(!connected()||window.demo||signal.aborted||loading)return;
+    const token=++generation;
+    loading=true;
+    if(sheet.open&&tab==="continuity")for(const b of content.querySelectorAll("button"))b.disabled=true;
+    const controller=request=new AbortController(), timer=setTimeout(()=>controller.abort(),8000);
+    try{
+      const response=await fetch(payload?"continuity":"operations",{method:payload?"POST":"GET",
+        headers:{"X-FlowScope":"operations","Content-Type":"application/json"},body:payload?JSON.stringify(payload):undefined,
+        cache:"no-store",redirect:"error",signal:controller.signal});
+      if(!response.ok)throw Error(String(response.status));
+      const data=await response.json();
+      if(token!==generation||signal.aborted)return;
+      shared=data;
+      if(data.shared && Array.isArray(data.items)){
+        if(syncStars)review.importMarks(data.items);
+        if(payload)status.textContent="接力状态已同步";
+      }
+    }catch(err){
+      if(token!==generation)return;
+      shared=null;
+      status.textContent=err.message==="404"?"服务端未开启接力":err.message==="409"?"任务记录已更新，请重新定位后交接":"暂时无法同步，稍后重试";
+    }finally{
+      clearTimeout(timer);
+      if(token===generation){loading=false;request=null;if(sheet.open)render();}
+    }
+  }
+  function renderContinuity(){
+    if(!shared?.shared){
+      heading(loading?"正在读取服务器…":"接力未启用");
+      note("需要 4.0 服务端启用 --allow-continuity 并连接到同一服务器。原有本机标记不受影响。");
+      return;
+    }
+    note("主动交接的任务、标记时间与关注状态对本服务器所有已授权查看者可见。");
+    const r=current();
+    if(r?.origin==="server"&&!r.stale){
+      const saved=shared.items.find(v=>v.id===r.id);
+      const label=overview()?"交接选中任务":"交接当前进度";
+      line(r.title,source(r),label,()=>fetchState({id:r.id,node:overview()?"":(cursor!==null?events[cursor]?.src:focusId)||"",position:overview()?-1:cursor??-1,...(!overview()&&cursor!==null?{at:events[cursor]?.time}:{})}));
+      content.append(button(saved?.watch?"取消共享关注":"共享关注",()=>fetchState({id:r.id,watch:!saved?.watch})));
+    }
+    content.append(button(syncStars?"停止合并到本机":"合并共享标记到本机",()=>{
+      syncStars=!syncStars;
+      if(syncStars)review.importMarks(shared.items);
+      render();
+    }));
+    heading("其他设备也能继续");
+    const mapping=new Map(rows.map(r=>[r.id,r]));
+    for(const item of shared.items){
+      const row=mapping.get(item.id);if(!row)continue;
+      const el=line((item.watch?"★ ":"")+row.title,fmtTime(item.stamp)+(item.position>=0?" · 回放位置":" · 实时"),"继续 ›",
+                    ()=>focus(item.id,item.node,item.position));
+      const forget=button("移除共享标记",()=>fetchState({id:item.id,forget:true}),"opForget");
+      el.after(forget);
+    }
+    if(!shared.items.length)note("还没有共享的任务。");
+  }
+  function render(){
+    if(!sheet.open)return;
+    const scroll=content.scrollTop;
+    content.replaceChildren();
+    for(const b of $("opTabs").children)b.setAttribute("aria-pressed",String(b.dataset.tab===tab));
+    if(cursor!==null&&tab!=="continuity"){
+      note("回放中，返回实时后查看最新状态。");content.append(button("返回实时",()=>{seek(null);render();}));
+    }else if((review.disconnected||syncInfo&&syncInfo.state!=="已同步")&&!window.demo){
+      note("当前连接不可用。恢复同步后自动更新。");
+    }else ({attention:renderAttention,insights:renderInsights,devices:renderDevices,delivery:renderDelivery,continuity:renderContinuity})[tab]();
+    if(loading&&tab==="continuity")for(const b of content.querySelectorAll("button"))b.disabled=true;
+    content.scrollTop=scroll;
+  }
+  function open(next){
+    if(review.station)return false;
+    if(!sheet.open){tips.close();$("chooser").hidden=true;sheet.showModal();}
+    tab=Object.hasOwn(tabs,next)?next:"attention";
+    content.scrollTop=0;
+    status.textContent="";
+    if(tab==="devices"||tab==="continuity")fetchState();
+    render();return true;
+  }
+  function reset(){
+    generation++;request?.abort();request=null;loading=false;shared=null;route=null;revision="";latest=null;
+    syncStars=false;sheet.close();content.replaceChildren();status.textContent="";
+  }
+  for(const [k,v] of Object.entries(tabs)){
+    const b=button(v,()=>open(k),"opTab");b.dataset.tab=k;$("opTabs").append(b);
+  }
+  $("opOpen").onclick=()=>open("attention");
+  $("opClose").onclick=()=>sheet.close();
+  on(sheet,"close",()=>{if(!sheet.open)content.replaceChildren();});
+  on(window,"keydown",e=>{
+    if(e.shiftKey && e.key.toLowerCase()==="o" && !e.metaKey&&!e.altKey && e.target===scope.body)open("attention");
+  });
+  const refresh=()=>{
+    if(route)resume();
+    const attention=cursor===null && !review.disconnected && metrics().alerts.length>0;
+    if(attention!==marked){marked=attention;$("opOpen").classList.toggle("marked",attention);}
+    if(sheet.open&&!content.contains(scope.activeElement))render();
+  };
+  interval(()=>{
+    if(scope.hidden)return;
+    if((sheet.open&&tab==="continuity")||syncStars)fetchState();
+    if(sheet.open)refresh();
+  },15000);
+  window.flowOperationsOpen=open;
+  window.flowFocusTask=id=>focus(id);
+  signal.addEventListener("abort",()=>{reset();delete window.flowOperationsOpen;delete window.flowFocusTask;},{once:true});
+  return {refresh,reset,signalInfo};
+}

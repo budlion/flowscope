@@ -151,6 +151,65 @@ def cli_invocation(command, depth=0):
     return dict(tool=tool, session=session, mode=mode, state='已请求', end='')
 
 
+def bridge_command(raw):
+    """Recognize literal Codex exec wrappers without evaluating JS or shell."""
+    if not isinstance(raw,str) or len(raw)>262144:return None
+    raw=raw.strip()
+    poll=re.fullmatch(r"""await\s+eval\(load\(["']poll["']\)\)\((\d+)(?:,\s*\d+){0,2}\);?""",raw)
+    if poll:return 'write_stdin',{'session_id':poll[1]}
+    direct=re.match(r"""(?:text\()?await\s+tools\.exec_command\(\{\s*["']?cmd["']?\s*:\s*""",raw)
+    runner=re.match(r"""await\s+eval\(load\(["'][qt]["']\)\)\(\s*""",raw)
+    store=re.match(r"""store\(["']([a-zA-Z0-9_-]{1,64})["'],\s*""",raw)
+    head=direct or runner or store
+    if not head:return None
+    arg=raw[head.end():]
+    quoted=re.match(r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\x60(?:[^\x60\\]|\\.)*\x60)""",arg)
+    if not quoted:return None
+    tail=arg[quoted.end():].lstrip()
+    if store:
+        run=re.match(r"""\);?\s*await\s+eval\(load\(["'][qt]["']\)\)\(load\(["']([a-zA-Z0-9_-]+)["']\)\s*[,)]""",tail)
+        if not run or run[1]!=store[1]:return None
+    elif not tail.startswith((',', '}' if direct else ')')):return None
+    token=quoted[1]
+    if token.startswith('"'):
+        cmd=read(token)
+    else:
+        cmd=token[1:-1].replace(r"\n","\n").replace("\\"+token[0],token[0])
+        if token[0]=='\x60':
+            cmd=re.sub(r"""\$\{load\(["'][\w-]+["']\)\}""",'WORKDIR',cmd)
+            if '$'+'{' in cmd:return None
+    return ('exec_command',dict(cmd=cmd)) if isinstance(cmd,str) else None
+
+
+def shell_step(command):
+    """One request surrounded only by simple setup and size checks."""
+    if not isinstance(command,str) or '\n' not in command or len(command)>65536:return None
+    lines=[s.strip() for s in command.strip().splitlines() if s.strip()]
+    if not lines or len(lines)>24:return None
+    result=None
+    for line in lines:
+        if not result and re.fullmatch(r'(?:set -[euo]+(?: pipefail)?|(?:cd|mkdir -p) [\w./-]+)',line):continue
+        if result and re.fullmatch(r'(?:head|wc) -c(?: \d+)? [\w./-]+',line):continue
+        if result or any(c in line for c in ('<<','\x00','\x60','$(')):return None
+        result=cli_invocation(line)
+        if not result:return None
+    if result:result.update(session='',mode='')
+    return result
+
+
+def bridge_result(result):
+    if not isinstance(result,list) or not result or len(result)>64:return result
+    parts=[v.get('text','') for v in result if isinstance(v,dict) and isinstance(v.get('text',''),str)]
+    if not parts or not parts[0].startswith('Wall time:'):return {}
+    meta=read(parts[-1]) if len(parts[-1])<160 else {}
+    if isinstance(meta,dict) and len(meta)==1 and type(meta.get('id')) is int:
+        return dict(session_id=meta['id'])
+    if isinstance(meta,dict) and len(meta)==1 and type(meta.get('exit')) is int:
+        return dict(exit_code=meta['exit'])
+    return {}
+
+
+
 def cli_request(log, turn, name, raw, call_id, stamp):
     if name.startswith('functions.'):
         name = name[10:]
@@ -159,8 +218,11 @@ def cli_request(log, turn, name, raw, call_id, stamp):
             return None
     elif name not in _SHELL_TOOLS:
         return None
-    elif isinstance(raw,str) and (len(raw)>262144 or ('flowscope' not in raw and not any(x in raw for x in _CLI_BIN))):
+    elif name!='exec' and isinstance(raw,str) and (len(raw)>262144 or ('flowscope' not in raw and not any(x in raw for x in _CLI_BIN))):
         return None
+    if name=='exec' and isinstance(raw,str):
+        wrapped=bridge_command(raw)
+        if wrapped:name,raw=wrapped
     args = raw
     if isinstance(raw, str) and raw.lstrip().startswith(('{','[')):
         args = read(raw)
@@ -171,7 +233,7 @@ def cli_request(log, turn, name, raw, call_id, stamp):
                 log.cli_pending[call_id] = pending
         return None
     command = (args.get('cmd') or args.get('command')) if isinstance(args,dict) else args
-    call = cli_invocation(command)
+    call = cli_invocation(command) or shell_step(command)
     if call and stamp:
         if call['session'] and isinstance(args,dict):
             cwd = turn.get('cwd',getattr(log,'cwd',''))
@@ -193,6 +255,7 @@ def cli_result(log, call_id, stamp, result, failed=False):
     if not pair or not stamp or stamp < pair[1]['start']:
         return
     cancelled=False
+    result=bridge_result(result)
     if isinstance(result, str):
         header = result[:1024].partition('Output:')[0]
         running = re.search(r'(?m)^Process running with session ID (\d+)',header)
@@ -332,6 +395,9 @@ class Log:
             msg=s.split('Payload:',1)[-1].strip() or ('正文已加密 · 仅显示通信记录' if any(x.get('type')=='encrypted_content' for x in p.get('content',[])) else '日志无正文')
         elif t in ('custom_tool_call','function_call'):
             kind='工具';msg=p.get('name','')
+            if msg in ('request_user_input','request_user_input_async'):
+                kind='等待确认'
+                a['pending_input']=p.get('call_id')
             raw=p.get('input') or p.get('arguments') or ''
             target=cli_request(self,a,msg,raw,p.get('call_id'),stamp)
             if target:
@@ -342,6 +408,12 @@ class Log:
             if msg in ('spawn_agent','send_message','followup_task','wait_agent','interrupt_agent'):
                 args=read(p.get('arguments','{}'))
                 msg+='  '+str(args.get('target') or args.get('task_name') or '')
+        elif t in ('approval_requested','approval_resolved','user_input_received'):
+            kind='等待确认' if t=='approval_requested' else '已确认'
+            msg=kind
+        elif t=='message' and p.get('role')=='user' and a.get('pending_input') and '<send_user_message_question_reply>' in body(p):
+            kind='已确认';msg=kind
+            a.pop('pending_input',None)
         elif t=='message' and p.get('role')=='assistant' and body(p):
             kind='进展';msg=body(p)
         elif t in ('task_complete','turn_aborted','task_failed'):
@@ -718,6 +790,7 @@ class Store:
     CACHE_ENTRIES=12
     def __init__(self, names=None, *, harnesses=True):
         self.names=names
+        self.evidence=None
         self.links={}
         self.adapters=[]
         if harnesses:
@@ -750,7 +823,12 @@ class Store:
             except OSError:continue
         for adapter in self.adapters:
             dirty=adapter.scan(RUNTIME) or dirty
-        if self.names and self.names.changed():dirty=True
+        evidence={}
+        if self.names:
+            import fs_ops
+            evidence=fs_ops.records()
+            if self.names.changed() or evidence!=self.evidence:dirty=True
+            self.evidence=evidence
         if dirty or not self.rev:
             self.rev+=1;self.cache={}
             logs={f.id:f for f in self.files.values() if f.id and not f.skip}
@@ -793,7 +871,11 @@ class Store:
             for row in self.rows:
                 if row['id'] in self.links:
                     row['count']=len(self.detail(row['id'])['nodes'])
-                if self.names:self.names.apply(row)
+                if self.names:
+                    self.names.apply(row)
+                    if evidence:
+                        ops=evidence.get(fs_ops.task_id(row['id']))
+                        if ops:row['ops']=ops
             self.rows.sort(key=lambda r:r['last'],reverse=True)
     def detail(self,uid):
         data=self.direct_detail(uid)
@@ -873,7 +955,7 @@ def mcp(req,store):
     out=dict(jsonrpc='2.0',id=req['id'])
     if method=='initialize':
         v=p.get('protocolVersion')
-        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='3.1.0'),capabilities=dict(tools={},resources={}))
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='4.0.0'),capabilities=dict(tools={},resources={}))
     elif method=='tools/list':result=dict(tools=TOOLS)
     elif method=='ping':result={}
     elif method=='resources/list':result=dict(resources=[RESOURCE])
@@ -965,7 +1047,7 @@ def lines(store,raw=False):
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v3.1.0/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v4.0.0/src/monitor.py '+mode]
 
 def run():
     import subprocess
@@ -1072,10 +1154,33 @@ def run():
             # Never block unrelated snapshot polls on a network operation.
             code,_,_=fs_sync.exchange(reader,rename=dict(id=uid,name=name))
             return self.connection_reply(code if code in (200,400,401,403,404,409,429) else 502)
+        def operations(self, values=None):
+            with lock:
+                select_source()
+                source=store
+                server=isinstance(store,fs_sync.ClientStore)
+                reader=store.reader if server else None
+            if not server and values is None:
+                import fs_engineering
+                info=dict(resources=fs_engineering.local_resources(),shared=False)
+            elif reader:
+                try:
+                    status,info,_=fs_sync.exchange(dict(reader),rename=values,continuity=True)
+                except (ValueError,OSError):
+                    return self.connection_reply(503)
+                if status!=200:return self.connection_reply(status if status in (400,401,403,404,409,429) else 502)
+                info={k:v for k,v in info.items() if k in ('shared','items')}
+            else:return self.connection_reply(403)
+            with lock:
+                select_source()
+                if source is not store:return self.connection_reply(409)
+            return self.connection_reply(200,**info)
+
         def do_POST(self):
             nonlocal store,view,native
             rename=self.valid_connection_request('task-name','rename')
-            if not rename and not self.valid_connection_request():
+            checkpoint=self.valid_connection_request('continuity','operations')
+            if not rename and not checkpoint and not self.valid_connection_request():
                 self.send_error(403)
                 return
             if not self.ready():return
@@ -1087,6 +1192,7 @@ def run():
             try:
                 values=json.loads(self.rfile.read(int(lengths[0])))
                 if not isinstance(values,dict):raise ValueError()
+                if checkpoint:return self.operations(values)
                 if rename:
                     try:return self.rename(values)
                     except OSError:return self.connection_reply(503)
@@ -1125,6 +1231,9 @@ def run():
                     return self.connection_reply(500,error='无法写入查看配置')
             self.connection_reply(200,devices=total)
         def do_GET(self):
+            if self.valid_connection_request('operations','operations'):
+                if not self.ready():return
+                return self.operations()
             if self.valid_connection_request('usage','usage'):
                 if not self.ready():return
                 with lock:

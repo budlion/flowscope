@@ -162,11 +162,13 @@ function swarmGraph() {
   return out;
 }
 function homeView() {
+  spotlight.follow(false);
   currentGroup = overview() ? [...groups.keys()][0] || "" : "";
   glide(() => centerOn(overview() ? "" : "/root"));
   if (overview()) updateGroups();
 }
 function selectGroup(key) {
+  spotlight.follow(false);
   const g = groups.get(key);
   if (!g?.visible) return;
   currentGroup = key;
@@ -248,6 +250,8 @@ function paintGroups() {
       continue;
     c.save();
     c.translate(x, y);
+    if (spotlight.active && g.key !== agents.get(spotlight.target)?.cluster)
+      c.globalAlpha *= 0.35;
     c.textAlign = "center";
     const accent = rack
       ? g.color

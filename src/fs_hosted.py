@@ -14,6 +14,8 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import fs_sync
 import fs_pair
+import fs_push
+import fs_relay
 import monitor
 
 
@@ -192,6 +194,7 @@ class Hosted:
         self.secure = bool(origin)
         self.cookie = "__Host-FlowScope" if origin else f"FlowScope{port}"
         self.sessions = {}
+        self.push = fs_push.Notifications()
         self.session_lock = threading.Lock()
         self.read_lock = threading.Lock()
         self.projections = {}  # Separate at most two representations (rename capable or read only).
@@ -201,12 +204,16 @@ class Hosted:
             now = time.monotonic()
             for key, (expiry, _) in list(self.sessions.items()):
                 if expiry <= now:
+                    self.push.remove(key)
                     del self.sessions[key]
             if remove or login:
                 self.sessions.pop(sid, None)
+                self.push.remove(sid)
             if login:
                 if len(self.sessions) >= MAX_SESSIONS:
-                    del self.sessions[next(iter(self.sessions))]
+                    oldest=next(iter(self.sessions))
+                    self.push.remove(oldest)
+                    del self.sessions[oldest]
                 sid = secrets.token_urlsafe(32)
                 self.sessions[sid] = (now + LIFETIME, login)
                 return sid
@@ -327,6 +334,24 @@ class Hosted:
         with closing(connect(req.server.database)) as db:
             if write and req.path == "/login":
                 return self.login(req, db, sid)
+            if (req.path == '/view/operations' and not write) or (req.path == '/view/continuity' and write):
+                if h.get_all('X-FlowScope',[])!=['operations']:
+                    return self.reply(req,403)
+                status,out=fs_relay.serve(req,db,self.session(sid),write)
+                return self.reply(req,status,json.dumps(out).encode())
+            if write and req.path=='/view/push':
+                if not self.secure or h.get_all('X-FlowScope',[])!=['push']:
+                    return self.reply(req,403)
+                key=self.session(sid)
+                if not key or not fs_pair.reader(db,key):return self.reply(req,401)
+                if not req.server.allowed('web:read'):return self.reply(req,429)
+                error,raw=req.json_body(1024)
+                if error:return self.reply(req,error)
+                with self.session_lock:
+                    if sid not in self.sessions:return self.reply(req,401)
+                    from fs_server import unique_object
+                    result=self.push.subscribe(sid,json.loads(raw.decode(),object_pairs_hook=unique_object))
+                return self.reply(req,result,b'{}')
             if write and req.path == "/view/task-name":
                 if h.get_all("X-FlowScope") != ["rename"]:
                     return self.reply(req, 403)

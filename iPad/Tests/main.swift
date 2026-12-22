@@ -144,3 +144,42 @@ let pending = try PairAPI.decode(Data("{}".utf8),status:202,action:"redeem")
 let claimed = try PairAPI.decode(Data(#"{"check":"012345"}"#.utf8),status:200,action:"claim")
 precondition(pending.token == nil && claimed.check == "012345")
 print("Pairing response, recovery and privacy checks passed")
+
+// No auth or invitation data is required, even while testing the old relay path.
+func probeFixture(_ status: Int, _ body: String, _ claim: Int? = nil, _ reply: String = "{}") async -> [ConnectionCheck.Step] {
+    var sent = 0
+    let result = await ConnectionCheck.run(server) { req in
+        precondition(req.value(forHTTPHeaderField:"Authorization") == nil)
+        precondition(req.value(forHTTPHeaderField:"Cookie") == nil)
+        precondition(req.url?.host == server.host && req.url?.scheme == "https")
+        sent += 1
+        if sent == 1 {
+            precondition(req.url?.path == "/v1/health" && req.httpMethod == "GET" && req.httpBody == nil)
+        } else {
+            precondition(req.url?.path == "/v1/pair/claim" && req.httpMethod == "POST" && req.httpBody == Data("{}".utf8))
+        }
+        let response = HTTPURLResponse(url:req.url!,statusCode:sent == 1 ? status : claim!,httpVersion:nil,headerFields:nil)!
+        return (Data((sent == 1 ? body : reply).utf8),response)
+    }
+    precondition(sent == (claim == nil ? 1 : 2))
+    return result
+}
+let health = #"{"product":"FlowScope","version":"4.0.0","pairing":true}"#
+let working = await probeFixture(200,health,400)
+precondition(working.count == 3 && working.allSatisfy { $0.outcome == .passed })
+let oldRelay = await probeFixture(404,"",400)
+precondition(oldRelay[1].outcome == .unknown && oldRelay.last?.outcome == .passed)
+let blocked = await probeFixture(200,health,403,"private content")
+precondition(blocked.last?.outcome == .failed && blocked.last?.detail.contains("访问被拒绝") == true)
+precondition(blocked.allSatisfy { !$0.detail.contains("private content") })
+let disabled = await probeFixture(200,health.replacingOccurrences(of:"true",with:"false"))
+precondition(disabled.last?.outcome == .failed)
+let moved = await probeFixture(301,"")
+precondition(moved.last?.outcome == .failed)
+let throttled = await probeFixture(404,"",429)
+precondition(throttled.last?.outcome == .unknown)
+let badEndpoint = await probeFixture(200,"<html>private</html>")
+precondition(badEndpoint.last?.outcome == .failed)
+precondition(ConnectionCheck.problem(URLError(.cannotFindHost)).name == "域名解析")
+precondition(ConnectionCheck.problem(URLError(.serverCertificateUntrusted)).name == "HTTPS")
+print("Credential-free connection checks passed")

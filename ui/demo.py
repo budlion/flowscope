@@ -91,6 +91,13 @@ if tools:
     nodes=[dict(path=p,nick=n,role=r,state=st,start=at(a),last=at(b),model='',tools=0)
            for p,(n,r,a,b,st) in zip(paths,specs)]
     data={'demo':dict(nodes=nodes,events=events)}
+for i,row in enumerate(rows):
+    row.setdefault('last',at(185))
+    row['active']=True
+    row['ops']=dict(category='test' if i else 'build',currency='USD',cost=0.42 if i else 1.28,
+                    passed=47 if i else 48,total=48,commit='b30de1a52ab0' if i else '1df38f09aee0',
+                    pushed=True,dirty=False,conflicts=i,github=dict(pr=24+i,ci='failure' if i else 'success',
+                    deployment='pending',release=False))
 mock=SimpleNamespace(rev=1,rows=rows,detail=lambda uid:data[uid])
 data["@all:"]=json.loads(dashboard(mock,"@all:"))
 payload=json.dumps(dict(rows=rows,data=data),ensure_ascii=False)

@@ -20,6 +20,7 @@ def setup(action, args):
         p.add_argument('reporter', type=Path, help='Import reporter-DEVICE.json')
         p.add_argument('--project', action='append', type=Path)
         p.add_argument('--harnesses', action='store_true',help='Also share additional local runtimes and trace spans')
+        p.add_argument('--share-operations', action='store_true',help='Share task engineering evidence with authorized readers')
         p.add_argument('--share-usage', action='store_true',help='Share remaining usage and balances with all authorized readers')
         mode=p.add_mutually_exclusive_group()
         mode.add_argument('--summaries', action='store_true',help='Local topic summaries without raw text')
@@ -77,6 +78,7 @@ def setup(action, args):
         clean['include_content']=opts.include_content
         if opts.summaries: clean['summaries']=True
         if opts.harnesses: clean['harnesses']=True
+        if opts.share_operations: clean['share_operations']=True
         if opts.share_usage: clean['share_usage']=True
         sync.write_config(name, clean)
         print('Reporter configured. '+('Includes content.' if opts.include_content else 'Local summaries only.' if opts.summaries else 'Metadata only.'))
@@ -124,10 +126,14 @@ def main(args):
               '  report [--once]                Run in the foreground\n'
               '  pair --host HOST [--port PORT]    Pair a viewer with a one-time code\n'
               '  client local|server|hybrid|ssh     Select sources for all viewers\n'
+              '  evidence --list | --task KEY  Record opt-in delivery and cost evidence\n'
               '  trace RUNTIME -- COMMAND [ARGS]   Record a harness call without its arguments or output\n'
               '  web                            Open the local Web viewer')
         return 0
     cmd, rest = args[0], args[1:]
+    if cmd == 'evidence':
+        import fs_ops
+        return fs_ops.main(rest)
     if cmd == 'trace':
         import fs_harness
         return fs_harness.main(rest)

@@ -22,6 +22,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>FlowCloudDiscovery</key>
 	<string>$(FLOW_CLOUD_DISCOVERY)</string>
+	<key>FlowRemotePush</key>
+	<string>$(FLOW_REMOTE_PUSH)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -33,6 +35,8 @@
 	<string>扫描管理设备显示的 FlowScope 临时配对二维码。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>连接你指定的局域网 FlowScope 服务器，查看已上报的任务。</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

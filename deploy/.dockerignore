@@ -10,3 +10,7 @@
 !src/fs_harness.py
 !src/fs_usage.py
 !src/fs_extra.py
+!src/fs_relay.py
+!src/fs_push.py
+!src/fs_ops.py
+!src/fs_engineering.py

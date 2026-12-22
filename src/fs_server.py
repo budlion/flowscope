@@ -18,6 +18,7 @@ import time
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fs_pair
+import fs_relay
 import fs_harness
 
 PORT = 8768
@@ -99,6 +100,8 @@ def revoke_device(root, device):
         raise ValueError("Invalid device ID")
     with closing(connect(root / "server.sqlite3")) as db, db:
         db.execute(NAME_SCHEMA)  # An older relay may not have been restarted yet.
+        db.execute(fs_relay.SCHEMA)
+        db.execute("DELETE FROM checkpoints WHERE substr(task,1,?)=?", (len(device)+6, 'sync.'+device+'.'))
         if not db.execute("DELETE FROM peers WHERE device=?", (device,)).rowcount:
             raise ValueError("Unknown device")
         db.execute("DELETE FROM task_names WHERE device=?", (device,))
@@ -152,6 +155,10 @@ def validate(snapshot):
     require(isinstance(rows, list) and len(rows) <= 128 and isinstance(details, dict))
     ids = set()
     for row in rows:
+        if isinstance(row,dict) and 'ops' in row:
+            from fs_ops import valid
+            require(valid(row['ops']))
+            row={k:v for k,v in row.items() if k!='ops'}
         fields(row, dict(id=256, runtime=16, project=4096, cwd=4096, title=4096, start=64, last=64),
                integers=("count",), flags=("active", "truncated"), optional=("truncated",))
         uid = row["id"]
@@ -272,10 +279,11 @@ def read_all(db, key, previous, *, allow_renaming=False):
 
 
 class SyncServer(ThreadingHTTPServer):
-    def __init__(self, database, port=PORT, web_origin=None, allow_renaming=False):
+    def __init__(self, database, port=PORT, web_origin=None, allow_renaming=False, allow_continuity=False):
         from fs_hosted import Hosted, external_origin
         origin = external_origin(web_origin)
         self.database = database
+        self.allow_continuity=allow_continuity
         self.allow_renaming = allow_renaming
         self.read_all = partial(read_all, allow_renaming=allow_renaming)
         with closing(connect(database)) as db:
@@ -283,12 +291,22 @@ class SyncServer(ThreadingHTTPServer):
                 raise ValueError("Initialize the server first")
             db.execute(NAME_SCHEMA)
             fs_pair.schema(db)
+            db.execute(fs_relay.SCHEMA)
         self.pairing = fs_pair.Pairing()
         self.slots = threading.BoundedSemaphore(8)
         self.lock = threading.Lock()
         self.requests = {}
         super().__init__(("127.0.0.1", port), Handler)
         self.web = Hosted(self.server_port, origin)
+
+    def active(self, sid):
+        key=self.web.session(sid)
+        with closing(connect(self.database)) as db:
+            return bool(key and fs_pair.reader(db,key))
+
+    def server_close(self):
+        if hasattr(self,'web'):self.web.push.close()
+        super().server_close()
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -368,7 +386,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403)
         if self.path.startswith(("/v1/pair/", "/pair/")):
             return fs_pair.handle(self, connect, unique_object)
-        if self.path not in (PATH, NAME_PATH):
+        if self.path == '/v1/health' and self.command=='GET':
+            if self.headers.get_all('Host',[]) != [self.server.web.host] or 'Origin' in self.headers:
+                return self.reply(403)
+            with closing(connect(self.server.database)) as db:
+                pairing=bool(db.execute("SELECT 1 FROM pairing_owner WHERE id=1").fetchone())
+            return self.reply(200,dict(product="FlowScope",version="4.0.0",pairing=pairing))
+        if self.path not in (PATH, NAME_PATH, '/v1/continuity'):
             return self.server.web.route(self, connect, self.server.read_all)
         if "Origin" in self.headers or "Transfer-Encoding" in self.headers:
             return self.reply(403)
@@ -379,6 +403,8 @@ class Handler(BaseHTTPRequestHandler):
         with closing(connect(self.server.database)) as db:
             key = sha256(auth[0][7:].encode()).digest()
             account = db.execute("SELECT device FROM peers WHERE key_hash=?", (key,)).fetchone()
+            if self.path=='/v1/continuity':
+                return self.reply(*fs_relay.serve(self,db,key,writing))
             if not account and self.path == PATH and not writing and fs_pair.viewer(db, key):
                 if not self.server.allowed("pair:read"):
                     return self.reply(429)
@@ -399,7 +425,10 @@ class Handler(BaseHTTPRequestHandler):
             error, raw = self.json_body(MAX_BODY)
             if error:
                 return self.reply(error)
-            return self.reply(*publish(db, device, key, raw))
+            status,result=publish(db, device, key, raw)
+            if status==200 and self.server.web.push.enabled:
+                self.server.web.push.updated(device,json.loads(raw),self.server.active)
+            return self.reply(status,result)
 
     def do_GET(self):
         try:
@@ -421,6 +450,7 @@ def main(argv=None):
         sub = commands.add_parser(action)
         if action == "serve":
             sub.add_argument("--web-origin", help="HTTPS origin, requires trusted reverse proxy")
+            sub.add_argument("--allow-continuity",action="store_true",help="Share explicit read markers and stars among authorized viewers")
             sub.add_argument("--allow-renaming", action="store_true",
                              help="Allow the legacy shared reader to change shared task display names")
         if action != "revoke-device":
@@ -456,7 +486,7 @@ def main(argv=None):
                                   init=args.command == "init"):
                 print("Created", path)
             return
-        with SyncServer(root / "server.sqlite3", args.port, args.web_origin, args.allow_renaming) as server:
+        with SyncServer(root / "server.sqlite3", args.port, args.web_origin, args.allow_renaming, args.allow_continuity) as server:
             print(f"FlowScope Web {server.web.origin}/", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:

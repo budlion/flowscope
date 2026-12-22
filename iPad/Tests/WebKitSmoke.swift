@@ -6,11 +6,14 @@ import WebKit
 @MainActor
 final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     private var receivedOverview = false
+    private var liveTask = false
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "flowTitle", message.frameInfo.isMainFrame,
-              let fields = message.body as? [String:Any], fields["overview"] as? Bool == true,
-              fields["title"] as? String == "任务总览" else { return }
-        receivedOverview = true
+              let fields = message.body as? [String:Any],
+              let signal = MobileSignal(fields) else { return }
+        if signal.overview && fields["title"] as? String == "任务总览" { receivedOverview = true }
+        if message.webView?.url?.isFileURL == false, signal.live, !signal.overview,
+           signal.active == 1 && !signal.taskID.isEmpty { liveTask = true }
     }
 
     let server = Server(address: "127.0.0.1", port: CommandLine.arguments[1])!
@@ -22,7 +25,7 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             do {
                 let probe = Probe()
                 try await probe.exercise()
-                print("WebKit demo, station toggle, isolated hosted sign-in, rename and logout passed")
+                print("WebKit demo, station controls, mobile activity data, isolated hosted sign-in, rename and logout passed")
                 exit(0)
             } catch {
                 print("WebKit check failed: \((error as NSError).code)")
@@ -90,6 +93,23 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         try await wait(tablet, "window.flowEmbedToolbar?.() === true && !document.querySelector('#toolbar').offsetHeight", step: "use one native toolbar")
         try await wait(tablet, "document.querySelector('#recapOpen').click(), document.querySelector('#recap').open", step: "native review")
         _ = try await tablet.evaluateJavaScript("document.querySelector('#recapClose').click()")
+        try await wait(tablet, """
+            window.flowFollowLive?.(true) === true && window.flowIsFollowing?.() === true &&
+            window.flowFollowLive?.(false) === false && window.flowEnergySaving?.(true) === true &&
+            window.flowEnergySaving?.(false) === false && typeof window.flowPencilMark === 'function' &&
+            typeof window.flowOperationsOpen === 'function' && typeof window.flowFocusTask === 'function'
+            """, step: "follow, idle display, operations and Pencil bridge")
+        try await wait(tablet, """
+            window.flowPencilMark() === true && window.flowPencilMark() === false
+            """, step: "toggle selected branch from Pencil")
+        for tab in ["attention","delivery","devices","continuity","insights"] {
+            try await wait(tablet, """
+                window.flowOperationsOpen('\(tab)') === true &&
+                  document.querySelector('#operations').open &&
+                  document.querySelector('#opTabs [aria-pressed=true]')?.dataset.tab === '\(tab)'
+                """, step: "open native menu destination " + tab)
+        }
+        _ = try await tablet.evaluateJavaScript("document.querySelector('#opClose').click()")
         try await verifyStation(tablet)
         guard receivedOverview else { throw URLError(.cannotParseResponse) }
         tablet.configuration.userContentController.removeScriptMessageHandler(forName:"flowTitle")
@@ -100,6 +120,7 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         _ = try await phone.evaluateJavaScript("token.value='\(reader)';token.form.requestSubmit()")
         try await wait(phone, "location.pathname==='/view/' && !!document.querySelector('main[data-hosted]')", step: "authenticated view")
         try await wait(phone, "document.querySelector('#status').textContent.includes('已同步')", step: "snapshot")
+        try await wait(phone, "window.flowEmbedToolbar?.() === true", step: "phone toolbar")
         _ = try await phone.evaluateJavaScript("document.querySelector('#single').click()")
         try await wait(phone, "document.querySelector('#heading').textContent === '示例任务' && !document.querySelector('#renameTask').hidden", step: "open task")
         _ = try await phone.evaluateJavaScript("document.querySelector('#renameTask').click()")
@@ -109,5 +130,9 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         _ = try await phone.evaluateJavaScript("document.querySelector('form[action=\"/logout\"]').requestSubmit()")
         try await wait(phone, "location.pathname==='/' && !!document.getElementById('token') && typeof window.flowStation === 'undefined'", step: "logout")
         phone.configuration.userContentController.removeScriptMessageHandler(forName:"flowTitle")
+        guard liveTask else {
+            print("Phone did not receive a live task signal for the synthetic running agent")
+            throw URLError(.cannotParseResponse)
+        }
     }
 }

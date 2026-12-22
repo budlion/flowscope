@@ -153,7 +153,7 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(len(self.store.detail("root_4")["events"]),125)
 
     def test_bundles_in_sync(self):
-        for file in ("index.html", "monitor.py", "bridge.js", "fs_sync.py", "fs_harness.py", "fs_extra.py", "fs_usage.py"):
+        for file in ("index.html", "monitor.py", "bridge.js", "fs_sync.py", "fs_harness.py", "fs_extra.py", "fs_usage.py", "fs_ops.py", "fs_engineering.py"):
             self.assertEqual((ROOT / "src" / file).read_bytes(),
                              (ROOT / "plugins/flowscope" / file).read_bytes())
 

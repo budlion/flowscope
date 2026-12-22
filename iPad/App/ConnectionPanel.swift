@@ -18,6 +18,7 @@ struct ConnectionPanel: View {
     @State private var manual = ""
     @State private var advanced = false
     @State private var management = false
+    @State private var diagnosing = false
     @State private var importing = false
     @State private var cloudBusy = false
     @State private var busy = false
@@ -109,8 +110,10 @@ struct ConnectionPanel: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(server == nil || busy || cloudBusy || (!code.isEmpty && code.count != 8))
                 if canPair {
-                    Button("设备与授权",systemImage:"laptopcomputer.and.iphone") {management=true}
-                        .disabled(busy || cloudBusy).buttonStyle(.borderless)
+                    HStack(spacing: 20) {
+                        Button("设备与授权",systemImage:"laptopcomputer.and.iphone") {management=true}
+                        Button("连接诊断",systemImage:"waveform.path.ecg") {diagnosing=true}
+                    }.font(.callout).disabled(busy || cloudBusy).buttonStyle(.borderless)
                 }
                 Divider()
                 DisclosureGroup("高级设置",isExpanded:$advanced) {
@@ -154,6 +157,16 @@ struct ConnectionPanel: View {
         .onChange(of:host) {clear()}
         .onChange(of:port) {clear()}
         .onDisappear {op?.cancel();clear()}
+        .sheet(isPresented:$diagnosing) {
+            if let server {
+                #if os(iOS)
+                ScrollView { ConnectionDiagnostics(server: server) }
+                    .presentationDetents([.medium, .large]).presentationBackground(.ultraThinMaterial)
+                #else
+                ConnectionDiagnostics(server: server).presentationBackground(.ultraThinMaterial)
+                #endif
+            }
+        }
         .sheet(isPresented:$management) { if let server { DeviceCenter(server:server).presentationBackground(.ultraThinMaterial) } }
         .fileImporter(isPresented:$importing,allowedContentTypes:[.json]) { result in
             guard case let .success(url)=result, let server else {return}
@@ -287,5 +300,57 @@ private struct ConnectStyle: ViewModifier {
         #else
         content.buttonStyle(.borderedProminent)
         #endif
+    }
+}
+
+private struct ConnectionDiagnostics: View {
+    let server: Server
+    @Environment(\.dismiss) private var dismiss
+    @State private var result: [ConnectionCheck.Step]?
+    @State private var attempt = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Label("连接诊断", systemImage: "waveform.path.ecg").font(.headline)
+                Spacer()
+                Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            Text(server.origin).font(.callout).lineLimit(2).truncationMode(.middle)
+            if let result {
+                ForEach(result.indices, id: \.self) { index in
+                    let step = result[index]
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: step.outcome == .passed ? "checkmark.circle.fill" :
+                                step.outcome == .failed ? "exclamationmark.triangle.fill" : "minus.circle.fill")
+                            .foregroundStyle(step.outcome == .passed ? Color.teal :
+                                                step.outcome == .failed ? .orange : .secondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(step.name).fontWeight(.medium)
+                            Text(step.detail).foregroundStyle(.secondary)
+                        }
+                    }.fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                ProgressView("正在检查连接…").controlSize(.small)
+                    .frame(maxWidth: .infinity, minHeight: 100)
+            }
+            Divider()
+            Text("诊断不发送密钥、配对码或任务信息，不会变更授权。")
+                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button("重新检查", systemImage: "arrow.clockwise") {
+                result = nil
+                attempt += 1
+            }.disabled(result == nil)
+        }
+        .padding(24)
+        #if os(macOS)
+        .frame(width: 380)
+        #endif
+        .task(id: attempt) {
+            let steps = await ConnectionCheck.run(server)
+            if !Task.isCancelled { result = steps }
+        }
     }
 }

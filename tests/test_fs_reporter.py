@@ -63,6 +63,22 @@ class ReporterTests(unittest.TestCase):
             self.addCleanup(override.stop)
 
     @patch.object(reporter, 'exchange', side_effect=accepted)
+    def test_share_operations_opt_in(self, exchange):
+        fs_sync.write_config('evidence',{reporter.task_id('HIDDEN_a'):dict(cost=2,currency="USD",resources=dict(cpuCount=8))})
+        for share in [False,True]:
+            self.config['share_operations']=share
+            service=reporter.Reporter(self.config)
+            service.tick(0)
+            payload=exchange.call_args.args[1]
+            fs_server.validate(payload)
+            self.assertEqual("ops" in payload["rows"][0],share)
+            self.assertNotIn('HIDDEN',json.dumps(payload))
+        self.config["projects"]=["/HIDDEN"]
+        service=reporter.Reporter(self.config)
+        service.tick(0)
+        self.assertNotIn("resources",exchange.call_args.args[1]["rows"][0]["ops"])
+
+    @patch.object(reporter, 'exchange', side_effect=accepted)
     def test_metadata_sorted_graph_and_heartbeat(self, exchange):
         service = reporter.Reporter(self.config)
         self.assertTrue(service.tick(0))

@@ -71,6 +71,8 @@ function indexEvents(events, previous) {
       if (e.dst) g.通信.push(i);
     }
     if (e.context != null) src.usage.push(i);
+    if (["等待确认","已确认","完成","失败","中断"].includes(e.kind))
+      (src.confirmations ||= []).push(i);
     // Separate shell returns from work inside an explicitly linked session.
     // A child's own completion does not establish that its caller got a result.
     if (e.dst && (e.kind === "返回" || e.kind === "调用失败" || e.kind === "调用中断"))
@@ -82,6 +84,14 @@ function indexEvents(events, previous) {
         dst.全部.push(i);
         dst.通信.push(i);
         if (e.kind === "调用") dst.request ??= i;
+        // Index only directional parent/child handoffs. Other messages or a
+        // child's own "完成" do not establish a reply to the caller.
+        if ((e.kind === "派工" || e.kind === "调用") &&
+            e.src === e.dst.slice(0, e.dst.lastIndexOf("/")))
+          (dst.assignments ||= []).push(i);
+        if (["回传", "返回", "调用中断", "调用失败"].includes(e.kind) &&
+            e.dst === e.src.slice(0, e.src.lastIndexOf("/")))
+          (src.replies ||= []).push(i);
       }
       let targets = pairs.get(e.src);
       if (!targets) pairs.set(e.src, (targets = new Map()));
@@ -115,6 +125,7 @@ function projectGraph(
     if (!g || g.全部[0] >= end) continue;
     a.usage = last(g.usage);
     a.lastKind = last(g.local)?.kind;
+    a.awaitsConfirmation = last(g.confirmations || [])?.kind === "等待确认";
     a.calls = before(g.工具, end);
     a.tool = active[g.工具[a.calls - 1]];
   }
@@ -155,6 +166,7 @@ function projectGraph(
       : ["完成", "失败", "中断"].includes(a.lastKind)
         ? a.lastKind
         : "运行中";
+    if (a.status === "运行中" && a.awaitsConfirmation) a.status = "等待确认";
     if (owner) {
       owner.children.push(a);
       a.parentPath = p;

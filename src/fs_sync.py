@@ -164,7 +164,7 @@ def pair_request(host,port,action,param):
         conn.close()
 
 
-def exchange(config, payload=None, etag='', *, rename=None):
+def exchange(config, payload=None, etag='', *, rename=None, continuity=False):
     """No redirects or proxy environment. Never give a renderer credentials."""
     u = urlsplit(validate('reporter' if payload is not None else 'reader', config)['url'])
     typ = http.client.HTTPSConnection if u.scheme == 'https' else http.client.HTTPConnection
@@ -172,7 +172,11 @@ def exchange(config, payload=None, etag='', *, rename=None):
     headers = {'Authorization': 'Bearer '+config['token'], 'Accept': 'application/json'}
     body = None
     path = '/v1/snapshots'
-    if rename is not None:
+    if continuity:
+        if payload is not None:raise ValueError('Reporter cannot share a checkpoint')
+        path='/v1/continuity'
+        payload=rename
+    elif rename is not None:
         if payload is not None:
             raise ValueError('Ambiguous operation')
         path = '/v1/task-name'
@@ -252,6 +256,9 @@ def decode(body, runtime):
                 or any(not all(isinstance(e[k], str) for k in ('time','kind','src','dst','text'))
                        for e in detail['events'])):
                 raise ValueError('Invalid task data')
+            if 'ops' in r:
+                from fs_ops import valid
+                if not valid(r['ops']):raise ValueError('Invalid delivery evidence')
             rows.append(r)
             details[uid] = detail
         result[key] = (dev['label'], float(dev['seen']), int(dev['seq']), rows, details)
