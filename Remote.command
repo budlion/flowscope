@@ -6,7 +6,7 @@ if [[ -e "$dir/reporter.json" ]]; then
  echo "本机已配置上报，请使用服务器模式。"
  exit 1
 fi
-echo "输入已建立信任的 SSH 别名，回车恢复本机。连接时将上传采集脚本至远端新目录 ~/RelayComb-v5.0.2/src，不上传本机日志。"
+echo "输入已建立信任的 SSH 别名，回车恢复本机。连接时将上传采集脚本至远端新目录 ~/RelayComb-v5.0.3/src，不上传本机日志。"
 read -r aliasname
 if [[ -z "$aliasname" ]]; then
  if [[ -f "$dir/ssh-host" ]]; then mv "$dir/ssh-host" "$dir/previous-$(date +%s)"; fi
@@ -16,9 +16,9 @@ if [[ -z "$aliasname" ]]; then
 fi
 [[ "$aliasname" =~ '^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$' ]] || exit 1
 opts=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=6)
-ssh "$opts[@]" "$aliasname" 'set -e; python3 -V; if test -e RelayComb-v5.0.2; then test -f RelayComb-v5.0.2/src/monitor.py && test -f RelayComb-v5.0.2/src/index.html; else umask 077; mkdir -p RelayComb-v5.0.2/src; echo new; fi' > /dev/null
+ssh "$opts[@]" "$aliasname" 'set -e; python3 -V; if test -e RelayComb-v5.0.3; then test -f RelayComb-v5.0.3/src/monitor.py && test -f RelayComb-v5.0.3/src/index.html; else umask 077; mkdir -p RelayComb-v5.0.3/src; echo new; fi' > /dev/null
 for f in monitor.py fs_harness.py fs_extra.py fs_usage.py fs_sync.py fs_ops.py fs_engineering.py bridge.js index.html remote_mcp.py; do
- ssh "$opts[@]" "$aliasname" "set -e; cd RelayComb-v5.0.2/src; if test -e $f; then cmp -s - $f; else set -C; cat > $f; fi" <"src/$f" || { echo "远端文件版本不同或无法写入，未覆盖。";exit 1; }
+ ssh "$opts[@]" "$aliasname" "set -e; cd RelayComb-v5.0.3/src; if test -e $f; then cmp -s - $f; else set -C; cat > $f; fi" <"src/$f" || { echo "远端文件版本不同或无法写入，未覆盖。";exit 1; }
 done
 mkdir -p "$dir"
 printf '%s\n' "$aliasname" > "$dir/ssh-host"

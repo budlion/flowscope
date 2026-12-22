@@ -1,6 +1,8 @@
-# Deploying RelayComb 5.0.2
+# Deploying RelayComb 5.0.3
 
 [简体中文](Migration.zh-CN.md)
+
+For 5.0.2 installations, update the standalone app or the hub serving the viewer. The preview uses the existing data policy. No new pairing, database migration or reporter changes are required. For direct SSH, rerun `Remote.command`. To roll back, restore the previous app or hub image and retain the current state directory.
 
 Already on RelayComb 5.0.1? Keep the existing service settings, device pairings and data. Update the hub, restart the reporter from the new source directory with the same environment, then update the viewers. Earlier app identities require the following migration.
 
