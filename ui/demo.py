@@ -74,6 +74,8 @@ if tools:
     add(0,0,'启动','整理搜索需求')
     add(5,0,'工具','Claude Code')
     add(6,0,'调用','Claude Code',1)
+    # Simulated fixed-word summaries in the redacted format; the call/return events stay separate.
+    add(10,1,'任务','摘要 · 修复 · 界面、交互')
     add(10,1,'启动','检查实现')
     add(17,1,'工具','Antigravity')
     add(18,1,'调用','Antigravity',2)
@@ -83,6 +85,8 @@ if tools:
     add(56,1,'工具','Codex')
     add(57,1,'调用','Codex',3)
     add(94,3,'返回','Codex',1)
+    add(110,1,'进展','摘要 · 核验 · 交互')
+    add(128,1,'消息','摘要 · 更新 · 界面',0)
     add(128,1,'返回','Claude Code',0)
     add(176,0,'进展','等待 DSH 的结果')
     specs=[('主控协调','主控',0,176,'运行中'),('Claude Code','cli-linked:claude',6,128,'已返回'),

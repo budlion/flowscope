@@ -27,6 +27,12 @@ const probe=`
     const snap=async name=>{
       if(process.env.RELAYCOMB_TEST_OUTPUT)await p.screenshot({path:join(process.env.RELAYCOMB_TEST_OUTPUT,name+width+".png"),scale:"css"});
     };
+    // Text of a tooltip line that is actually on screen at this viewport.
+    const seen=async id=>{
+      const box=await p.locator(id).boundingBox();
+      assert.ok(box&&box.x>=0&&box.y>=0&&box.x+box.width<=width&&box.y+box.height<=height,id+" 不在视口内");
+      return p.locator(id).innerText();
+    };
     assert.ok(await p.evaluate(()=>document.querySelector("#usageNotice").getBoundingClientRect().top>=document.querySelector("#signals").getBoundingClientRect().bottom));
     await snap("graph");
     await p.click("#usageNotice");
@@ -40,6 +46,10 @@ const probe=`
     assert.match(await p.locator("#tipMeta").textContent(),/已关联/);
     await p.waitForTimeout(270);
     await snap("link");
+    // Redacted summaries: the assignment, the latest progress and where the reply went.
+    assert.equal(await seen("#tipAssignment"),"分工 · 修复 · 界面、交互");
+    assert.equal(await seen("#tipProgress"),"进展 · 核验 · 交互");
+    assert.match(await seen("#tipMessage"),/消息 · 发给 主控协调 · 摘要 · 更新 · 界面$/);
     await p.click("#tipCaller");
     assert.equal(await p.evaluate(()=>demoBoard.focus),"/root");
     await p.click("#barMore");
@@ -72,9 +82,17 @@ const probe=`
     assert.equal(await p.locator(".callRow").count(),1);
     assert.doesNotMatch(await p.innerText("#callsList"),/已关联子会话|已返回|Antigravity|启动参数/);
     await p.click("#callsClose");
+    // Early replay shows the assignment only; later progress and replies must not leak.
+    await seek(3);
+    await p.evaluate(()=>demoBoard.open("/root/claude"));
+    assert.equal(await seen("#tipAssignment"),"分工 · 修复 · 界面、交互");
+    assert.doesNotMatch((await p.locator("#tipProgress,#tipMessage,#tipEvent").allTextContents()).join(),
+      /进展|回传|返回|核验|更新/);
+    await p.evaluate(()=>demoBoard.open(""));
+    // Indices after the summaries: Antigravity returns at 9, Claude Code at 15.
     assert.equal((await seek(6)).find(n=>n[2]==="antigravity")[1],"已请求");
-    assert.equal((await seek(8)).find(n=>n[2]==="antigravity")[1],"已返回");
-    assert.equal((await seek(12)).find(n=>n[2]==="claude")[1],"已返回");
+    assert.equal((await seek(9)).find(n=>n[2]==="antigravity")[1],"已返回");
+    assert.equal((await seek(15)).find(n=>n[2]==="claude")[1],"已返回");
     await p.click("#live");
     await p.click(await p.locator("#swarm").isVisible()?"#swarm":"#navBack");
     await p.waitForFunction(()=>demoBoard.nodes.filter(n=>n[2]).length===4);

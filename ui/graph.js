@@ -105,6 +105,7 @@ function indexEvents(events, previous) {
       (src.results ||= []).push(i);
     if (!e.dst) {
       src.local.push(i);
+      if (e.kind === "任务") (src.tasks ||= []).push(i);
       if ((e.kind === "进展" || e.kind === "任务") && workText(e))
         (src.progress ||= []).push(i);
     }
@@ -198,15 +199,16 @@ function projectGraph(
     // Replay can only count events observed up to its own cursor.
     a.calls = Math.max(a.calls, visibleCalls);
     a.tool = active[g.工具[visibleCalls - 1]];
-    const request = g.assignments && last(g.assignments);
+    // A CLI task is dialogue, not a second handoff for history or spotlight.
+    const request = (a.cli && g.tasks && last(g.tasks)) || (g.assignments && last(g.assignments));
     const progress = g.progress && last(g.progress);
-    a.assignment = request?.kind === "派工" ? workText(request) : "";
+    a.assignment = request && ["派工","任务"].includes(request.kind) ? workText(request) : "";
     a.progress = workText(progress);
     // A summary consisting of a verb alone is less useful than the assignment.
     const actionOnly = progress?.text?.startsWith("摘要 · ") && /^(修复|排查|优化|开发|更新|核验|构建|部署)$/.test(a.progress);
     a.work = (actionOnly && a.assignment) || a.progress || a.assignment;
     a.metadataOnly = request?.text === "正文未同步" || last(g.local)?.text === "正文未同步";
-    a.omitted = !a.work && request?.text === "派工 · 已省略原文";
+    a.omitted = !a.work && ["派工 · 已省略原文","任务 · 已省略原文"].includes(request?.text);
   }
   const roots = [],
     visible = new Map(),

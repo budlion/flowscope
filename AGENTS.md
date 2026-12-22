@@ -20,7 +20,9 @@ When the user creates multiple independent tasks, the lead starts multiple agent
 
 For concrete programming work run Claude Code with `--model claude-fable-5-2 --effort high`. Give each worker a fresh `--session-id` and launch it from the Codex session directory. Put relative file boundaries and acceptance criteria in the prompt. Use a direct single-line literal `claude --session-id … --model claude-fable-5-2 --effort high -p …` command with session persistence. Keep the shell job identifier for polling. Never send credentials, real transcripts or private release material. If workers or the model are unavailable, disclose the gap and continue independent work without silently switching models.
 
-Verify the Codex → Claude Code node and status in the viewer's actual data source. Distinguish a proposal, submitted command, linked child and confirmed return. The planner and viewer never start workers.
+Keep the Codex context small. Delegate substantive investigation, implementation and focused tests to Claude Code where possible. Share a narrow file list, ask for a short handoff with changed paths, checks and unresolved risks, and inspect the relevant diff and failures before integration. Reuse evidence across roles.
+
+For an asynchronous Codex shell job, use a separate direct `tools.write_stdin` call with the literal numeric shell session ID for each worker. Return the tool's structured result including exit status. A combined polling helper can hide which job finished. Prefer a longer blocking wait over repeated short polls. Verify the Codex → Claude Code node and status in the viewer's actual data source. Distinguish a proposal, submitted command, linked child and confirmed return. The planner and viewer never start workers.
 
 ## Protect the data and the contract
 

@@ -59,6 +59,8 @@ TOPICS = (
     ("界面", r"界面|配色|布局|样式|图标|layout|design|icon"),
     ("交互", r"动画|交互|动效|触控|回放|animation|motion|replay"),
     ("多 Agent 协作", r"agent|智能体|子任务|协作|派工"),
+    ("调用追踪", r"调用链|调用追踪|跨工具|子会话|回传|call trac|handoff"),
+    ("额度与成本", r"额度|配额|成本|用量|账单|预算|quota|budget|token (?:usage|cost)"),
     ("数据同步", r"同步|上报|共享|icloud|sync\b|reporter"),
     ("访问控制", r"权限|授权|登录|鉴权|认证|auth|login|permission"),
     ("网络连接", r"域名|网络|证书|隧道|dns\b|https|tunnel"),
@@ -113,6 +115,14 @@ def event_summary(kind, text):
         topic = '' if placeholder else summary(text)
         return '摘要 · ' + topic if topic else kind + ' · 已省略原文'
     return kind
+
+
+class _Digest(str):
+    """Trusted only in memory. A log string starting with 摘要 still needs filtering."""
+    __slots__ = ()
+
+    def __new__(cls, kind, text):
+        return super().__new__(cls, event_summary(kind, text))
 
 
 def default_title(row, uid):
@@ -198,8 +208,11 @@ def task_snapshot(row, detail, include_content, budget, summaries=False):
             text = target['nick']
         else:
             kind = kind if kind in KINDS else '未知'
-            text = (event_summary(kind, event['text']) if summaries else
-                    content(event['text']) if include_content else '正文未同步')
+            raw = event['text']
+            if summaries:
+                text = str(raw) if type(raw) is _Digest else event_summary(kind, raw)
+            else:
+                text = content(raw) if include_content else '正文未同步'
         item = dict(time=stamp(event['time']), kind=kind, src=alias(src), dst=alias(dst), text=text)
         for key in ('context', 'limit'):
             if type(event.get(key)) is int and 0 <= event[key] <= MAX_SEQ:
@@ -241,7 +254,8 @@ def snapshot(store, device, projects, include_content, summaries=False):
             break
         reserve = 0 if include_content else 4096 * (len(selected)-index-1)
         try:
-            task = task_snapshot(row, store.detail(row["id"]), include_content,
+            detail = store.detail(row["id"], summarize=_Digest) if summaries else store.detail(row["id"])
+            task = task_snapshot(row, detail, include_content,
                                  min(384 * 1024, left - reserve), summaries)
         except (ValueError, KeyError, TypeError, AttributeError):
             # A malformed task should not prevent others from reporting.

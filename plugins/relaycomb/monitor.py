@@ -814,6 +814,10 @@ class ClaudeLog:
             emit('启动', '开始执行')
         if kind == 'assistant':
             turn['model'] = str(msg.get('model') or '')
+            turn.pop('answer', None)
+            if isinstance(body, str) and text:
+                blocks = [dict(type='text', text=text)]
+            first = len(turn['events'])
             for b in blocks:
                 if b.get('type') == 'text' and b.get('text'):
                     emit('进展', b['text'])
@@ -836,6 +840,10 @@ class ClaudeLog:
             stop = msg.get('stop_reason')
             if stop in ('end_turn', 'stop_sequence', 'max_tokens', 'refusal'):
                 turn['state'] = '完成' if stop in ('end_turn','stop_sequence') else '中断'
+                # An earlier update followed by a tool call is not a final answer.
+                if (turn['state']=='完成' and len(turn['events'])>first
+                        and turn['events'][-1]['kind']=='进展'):
+                    turn['answer'] = turn['events'][-1]['text']
                 emit(turn['state'],turn['state'])
             elif blocks:
                 turn['state'] = '运行中'
@@ -861,7 +869,7 @@ def claude_groups(files):
 
             def visit(a, path, nick, depth, role='', function=''):
                 events = [dict(e,src=path) for e in a['events']]
-                group.append((SimpleNamespace(pathName=path, nick=nick, role=role, function=function, session=root.session,
+                group.append((SimpleNamespace(pathName=path, nick=nick, role=role, function=function, session=root.session, native_claude=True,
                                               session_conflict=root.session_conflict),dict(a,events=events)))
                 if depth >= 16:
                     return
@@ -1056,9 +1064,31 @@ def cli_sessions(rows, groups, harnesses=True):
     return links
 
 
-def expand_cli(store,uid,result):
+def claude_dialogue(store,child,base,node,summarize):
+    """Keep the CLI lifecycle as the sole source of handoff timing."""
+    if not summarize or node['role']!='cli:claude':
+        return None
+    turn=next((a for f,a in store.groups.get(child,())
+               if f.pathName=='/root' and getattr(f,'native_claude',False)),None)
+    if not turn:
+        return None
+    extra=[]
+    if turn.get('title'):
+        extra.append(dict(kind='任务',time=turn['start'],src=base,dst='',
+                          text=summarize('任务',turn['title'])))
+    if node['state']=='已返回' and turn['state']=='完成' and turn.get('answer'):
+        reply=summarize('消息',turn['answer'])
+        if reply.startswith('摘要 · '):
+            extra.append(dict(kind='消息',time=node['last'],src=base,
+                              dst=base.rpartition('/')[0],text=reply))
+    return extra
+
+
+def expand_cli(store,uid,result,summarize=None):
     """Graft a linked session under its CLI invocation, retaining the
     invocation's own lifecycle. Leave separate source tasks intact.
+    summarize(kind,text) must return fixed vocabulary only. With it, a
+    native Claude session also projects summaries, never its own text.
     """
     seen={uid}
     nodes={n['path']:n for n in result['nodes']}
@@ -1069,8 +1099,9 @@ def expand_cli(store,uid,result):
             base=prefix+path[5:]
             if base not in nodes or not nodes[base].get('role','').startswith('cli:'):continue
             part=store.direct_detail(child)
+            dialogue=claude_dialogue(store,child,base,nodes[base],summarize)
             if (len(result['nodes'])+len(part['nodes'])-1>1024 or
-                    len(result['events'])+len(part['events'])>8192):continue
+                    len(result['events'])+len(part['events'])+len(dialogue or ())>8192):continue
             names={n['path']:base+n['path'][5:] for n in part['nodes']
                    if n['path']=='/root' or n['path'].startswith('/root/')}
             if '/root' not in names or len(names)!=len(part['nodes']):continue
@@ -1084,13 +1115,16 @@ def expand_cli(store,uid,result):
                 item=dict(n,path=names[n['path']])
                 nodes[item['path']]=item
                 result['nodes'].append(item)
+            if dialogue:
+                result['events'].extend(dialogue)
             for event in part['events']:
                 if event['src'] not in names or (event['dst'] and event['dst'] not in names):continue
-                # Keep child text in its own task. The caller needs only
-                # event types, public tool identities and edge directions.
+                # Never copy free text from a child into its caller.
                 label=event['kind']
                 if label in ('调用','返回','调用失败','调用中断'):
                     label=event['text']
+                elif dialogue is not None and label in ('进展','派工','消息','回传','任务'):
+                    label=summarize(label,event['text'])
                 # The native task owns its accounting. Project only graph facts.
                 result['events'].append(dict(kind=event['kind'],time=event['time'],src=names[event['src']],
                     dst=names.get(event['dst'],''),text=label,
@@ -1205,9 +1239,9 @@ class Store:
                     ops=fs_ops.with_costs(row,self.groups[row['id']],evidence.get(fs_ops.task_id(row['id']),{}))
                     if ops:row['ops']=ops
             self.rows.sort(key=lambda r:r['last'],reverse=True)
-    def detail(self,uid):
+    def detail(self,uid,summarize=None):
         data=self.direct_detail(uid)
-        return expand_cli(self,uid,data) if uid in self.links else data
+        return expand_cli(self,uid,data,summarize) if uid in self.links else data
     def direct_detail(self,uid):
         nodes=[];events=[]
         for f,a in self.groups.get(uid,[]):
@@ -1243,7 +1277,7 @@ def event_window(history, limit, link_limit):
     """Keep call edges and per-agent work visible alongside the recent tail."""
     if len(history) <= limit:
         return history
-    links, assignments, progress = [], {}, {}
+    links, assignments, progress, replies = [], {}, {}, {}
     # Both the reporter and the overview apply a window. Cap the additional
     # reservations so that a wide task cannot displace all recent activity.
     slots = limit // 3
@@ -1253,13 +1287,20 @@ def event_window(history, limit, link_limit):
             links.append(i)
         elif e['kind']=='派工' and e.get('dst') and len(assignments)<slots:
             assignments.setdefault(e['dst'],i)
+        elif (e['kind']=='任务' and e.get('src') and not e.get('dst')
+              and e.get('text','').startswith('摘要 · ') and len(assignments)<slots):
+            assignments.setdefault(e['src'],i)
+        elif (e['kind']=='消息' and e.get('src') and e.get('dst')
+              and e['src'].rpartition('/')[0]==e['dst']
+              and e.get('text','').startswith('摘要 · ') and len(replies)<slots):
+            replies.setdefault(e['src'],i)
         elif (e['kind'] in ('进展','任务') and e.get('src') and not e.get('dst')
               and len(progress)<slots and e.get('text') not in
               ('',None,e['kind'],'正文未同步',e['kind']+' · 已省略原文')):
             progress.setdefault(e['src'],i)
         if len(links)>=link_limit and len(assignments)>=slots and len(progress)>=slots:
             break
-    work = [*assignments.values(), *progress.values()]
+    work = [*assignments.values(), *progress.values(), *replies.values()]
     # Edges already in the tail use no extra slots. Preserve original event order.
     start = len(history) - limit
     earlier = []

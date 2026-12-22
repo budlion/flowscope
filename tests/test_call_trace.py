@@ -235,6 +235,135 @@ class CallTraceTests(unittest.TestCase):
             self.assertEqual(transport.call_count,1)
             self.assertEqual(transport.call_args.args[1],dict(b,seq=2))
 
+    # A Codex parent may show a redacted digest of the one Claude session it started.
+    TASK, STEP, REPLY = '修复界面动画 PRIVATE', '核对数据同步测试 PRIVATE', '更新文档 PRIVATE'
+    RESUME = 'claude --resume child -p "%s"' % TASK
+    WORDING = ('PRIVATE','修复界面','动画','核对','同步测试','更新文档')
+    LABELS = ('摘要','修复','界面','核验','数据同步','文档')
+    # What the tool input and output below would become if they were ever summarised.
+    TOOL_LABELS = ('部署','服务端','优化','数据存储','性能')
+
+    def child(self):
+        say = lambda text: [dict(type='text',text=text)]
+        return self.write('projects/demo/child.jsonl',line(3,'user',self.TASK),
+                          line(4,'assistant',say(self.STEP)),
+                          line(5,'assistant',[dict(type='tool_use',name='Bash',id='PRIVATE-use',
+                               input=dict(command='echo 部署服务端 PRIVATE'))]),
+                          line(6,'user',[dict(type='tool_result',tool_use_id='PRIVATE-use',
+                               content='优化数据库性能 PRIVATE')]),
+                          line(7,'assistant',say(self.REPLY),stop_reason='end_turn'))
+
+    def view(self, uid, full=False, summaries=False):
+        payload,_ = fs_reporter.snapshot(self.store,'device',{'/example'},full,summaries)
+        key = fs_sync.task_id(uid)
+        return next(r for r in payload['rows'] if r['id']==key), payload['details'][key]
+
+    def absent(self, value, *words):
+        text = json.dumps(value,ensure_ascii=False)
+        for word in words:
+            self.assertNotIn(word,text)
+
+    @staticmethod
+    def touching(detail):
+        cli = detail['nodes'][1]['path']
+        return [e['kind'] for e in detail['events'] if cli in (e['src'],e['dst'])]
+
+    def test_linked_claude_digest_reaches_parent_only_in_summary_mode(self):
+        self.child()
+        self.store.scan()
+        own = self.store.rows[0]['id']
+        modes = [(False,False),(False,True),(True,False)]
+        alone = [self.view(own,*mode) for mode in modes]
+        self.parent(command(2,'A','claude --output-format json -p "%s"' % self.TASK))
+        self.store.scan()
+        # No returned session id yet. The request owns no session, whatever its prompt says.
+        row,detail = self.view('parent_a',summaries=True)
+        self.assertEqual(self.touching(detail),['调用'])
+        self.absent(row,*self.WORDING)
+        self.absent(detail,*self.WORDING,*self.TOOL_LABELS,*self.LABELS)
+        self.write('sessions/rollout-parent.jsonl',
+                   result(9,'A',output(type='result',session_id='child',result=self.REPLY)))
+        self.store.scan()
+        payload,_ = fs_reporter.snapshot(self.store,'device',{'/example'},False,True)
+        payload['seq'] = 1
+        fs_server.validate(payload)
+        self.absent(payload,'PRIVATE')
+        row,detail = self.view('parent_a',summaries=True)
+        root,cli = [n['path'] for n in detail['nodes']]
+        self.assertEqual((detail['nodes'][1]['role'],detail['nodes'][1]['trace']),
+                         ('cli-linked:claude','output'))
+        edges = [e for e in detail['events'] if e['dst']]
+        self.assertEqual([(e['kind'],e['src'],e['dst']) for e in edges],
+                         [('调用',root,cli),('消息',cli,root),('返回',cli,root)])
+        self.assertEqual(edges[1]['text'],'摘要 · 更新 · 文档')
+        self.assertEqual(edges[1]['time'],stamp(9))
+        self.assertIn((cli,stamp(3),'摘要 · 修复 · 界面、交互'),
+                      [(e['src'],e['time'],e['text']) for e in detail['events'] if e['kind']=='任务'])
+        self.assertIn((cli,'摘要 · 核验 · 数据同步、测试'),
+                      [(e['src'],e['text']) for e in detail['events'] if e['kind']=='进展'])
+        self.absent((row,detail),*self.WORDING,*self.TOOL_LABELS)
+        # Unshared and full-content modes must continue to omit the child's text.
+        raw = self.store.detail('parent_a')
+        for row,graph in [({},raw),self.view('parent_a'),self.view('parent_a',full=True)]:
+            self.assertEqual([e['kind'] for e in graph['events'] if e['dst']],['调用','返回'])
+            self.absent((row,graph),*self.WORDING,*self.LABELS)
+        # The Claude session's own task looks the same as before anyone claimed it.
+        self.assertEqual([self.view(own,*mode) for mode in modes],alone)
+
+    def test_no_handback_without_confirmed_success(self):
+        self.child()
+        self.parent(command(2,'A','claude --session-id child -p PRIVATE'))
+        for outcome in (None,'Process exited with code 2'):
+            with self.subTest(outcome=outcome):
+                if outcome:
+                    self.write('sessions/rollout-parent.jsonl',result(9,'A',outcome))
+                self.store.scan()
+                row,detail = self.view('parent_a',summaries=True)
+                self.assertNotIn('消息',[e['kind'] for e in detail['events']])
+                self.assertIn('进展',self.touching(detail))
+                self.absent((row,detail),*self.WORDING,*self.TOOL_LABELS)
+
+    def test_busy_caller_keeps_child_context_without_extra_handoffs(self):
+        self.child()
+        self.parent(command(2,'A',self.RESUME),result(9,'A','Process exited with code 0'),
+                    *(command(10,'step'+str(i),'pwd') for i in range(410)))
+        self.store.scan()
+        row,detail=self.view('parent_a',summaries=True)
+        self.assertTrue(row['truncated'])
+        remote=fs_hosted.Snapshot({'test':('Device',1,1,[row],{row['id']:detail})},set(),1)
+        overview=json.loads(monitor.dashboard(remote,'@all:'))
+        for graph,limit in ((detail,300),(overview,120)):
+            self.assertEqual(len(graph['events']),limit)
+            self.assertEqual(self.touching(graph),['调用','任务','进展','消息','返回'])
+            self.absent(graph,*self.WORDING,*self.TOOL_LABELS)
+
+    def test_plain_text_is_filtered_even_with_summary_prefix_and_empty_final(self):
+        self.parent(command(2,'A',self.RESUME),result(9,'A','Process exited with code 0'))
+        self.write('projects/demo/child.jsonl',line(3,'user','摘要 · PRIVATE'),
+                   line(4,'assistant','摘要 · PRIVATE 核对预算'),
+                   line(7,'assistant',[],stop_reason='end_turn'))
+        self.store.scan()
+        _,detail=self.view('parent_a',summaries=True)
+        self.assertNotIn('消息',self.touching(detail))
+        self.assertIn('摘要 · 核验 · 额度与成本',[e['text'] for e in detail['events']])
+        self.absent(detail,'PRIVATE')
+
+    def test_handback_needs_a_reply_and_digest_needs_one_session(self):
+        self.parent(command(2,'A',self.RESUME),result(9,'A','Process exited with code 0'))
+        self.write('projects/demo/child.jsonl',line(3,'user',self.TASK))
+        self.store.scan()
+        row,detail = self.view('parent_a',summaries=True)
+        self.assertEqual(detail['nodes'][1]['trace'],'explicit')
+        self.assertNotIn('消息',[e['kind'] for e in detail['events']])
+        self.absent((row,detail),*self.WORDING)
+        self.write('projects/demo/child.jsonl',line(7,'user','排查网络证书 PRIVATE'))
+        self.store.scan()
+        row,detail = self.view('parent_a',summaries=True)
+        self.assertEqual(detail['nodes'][1]['trace'],'ambiguous')
+        self.assertEqual(self.touching(detail),['调用','返回'])
+        self.absent(row,*self.WORDING)
+        self.absent(detail,*self.WORDING,*self.LABELS,'排查','网络连接')
+
 
 class BridgeParserTests(unittest.TestCase):
     """Synthetic wrapper text only. Nothing is evaluated, spawned or read from disk."""

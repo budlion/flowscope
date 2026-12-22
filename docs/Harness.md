@@ -4,6 +4,14 @@ For a Codex to Claude Code handoff, launch `claude --session-id <fresh-UUID> --m
 
 [中文](Harness.zh-CN.md) · [Reporter and server](Sync.md) · [Direct SSH](REMOTE.md)
 
+## See Claude Code activity in the calling task
+
+Update the reporter on the machine running Codex and enable `--summaries`. In the standalone Mac app, choose Claude Code under **总览 → 定位节点**, then click the hexagon to see details and **追踪 ›**. Open the individual conversation for older events outside the overview window.
+
+For a uniquely linked native Claude Code session, the reporter projects fixed-vocabulary summaries of the task, progress and internal collaboration. A final message back to the caller requires both a completed answer and evidence of a successful CLI return. It appears at return time and does not count as another handoff. Unmatched text stays hidden. Metadata and full-content modes both keep the child's text out of the parent graph.
+
+Poll each asynchronous shell job separately. A dynamic script combining multiple polls can obscure which call returned. If you see progress and a pending call, check the caller's exit record.
+
 Start `./relaycomb web`, select a task and open **… → 跨工具追踪**. Each row shows the caller, tool, time, result and evidence for a child session. Filter for unlinked calls, missing replies, failures or interruptions. Select a row to unfold its branch and locate the invocation. Open a CLI hexagon to jump to the caller or inspect the evidence. During replay only events up to the playhead are shown.
 
 | Observation | How to interpret it |
