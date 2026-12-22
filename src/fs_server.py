@@ -411,7 +411,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(403)
             with closing(connect(self.server.database)) as db:
                 pairing=bool(db.execute("SELECT 1 FROM pairing_owner WHERE id=1").fetchone())
-            return self.reply(200,dict(product="RelayComb",version="5.0.4",pairing=pairing))
+            return self.reply(200,dict(product="RelayComb",version="5.0.5",pairing=pairing))
         if self.path not in (PATH, NAME_PATH, '/v1/continuity','/v1/history'):
             return self.server.web.route(self, connect, self.server.read_all)
         if "Origin" in self.headers or "Transfer-Encoding" in self.headers:

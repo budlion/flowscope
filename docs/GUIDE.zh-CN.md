@@ -89,13 +89,13 @@ python3 ui/demo.py
 
 未配置上报的查看机可以使用 SSH 直读。Mac、本地 Web、Codex 插件三种入口共享 SSH 选择，如使用过旧版，请重新运行 Remote.command 部署新版。使用远端用户的 ~/.codex/sessions 和 session_index.jsonl。需要远端 Python 3、SSH 公钥登录和已经核实过的主机密钥。可先在终端验证 ssh 别名。远端机器须能直接读取对应 Codex 日志，不会自动获取托管云环境的会话。
 
-1. 运行 Remote.command，输入已配置的 SSH 别名或 user@host。脚本将采集和界面文件复制到远端 ~/RelayComb-v5.0.4/src，不上传本地日志，不覆盖内容不同的文件。
+1. 运行 Remote.command，输入已配置的 SSH 别名或 user@host。脚本将采集和界面文件复制到远端 ~/RelayComb-v5.0.5/src，不上传本地日志，不覆盖内容不同的文件。
 2. 重启应用、Web 服务或 Codex。采集器经 SSH 标准输入输出传输数据，不开放公网端口。配置保存在 ~/.config/relaycomb/ssh-host。Mac 应用若无法使用 SSH 密钥，请检查 SSH Agent 和 ~/.ssh/config。
 3. 再运行 Remote.command 并直接回车，重启后恢复本地。远端脚本保留。只想临时连接已部署的主机，可运行 `RELAYCOMB_SSH=myhost python3 -I -B src/monitor.py`。
 
 ### 可选的远程 MCP HTTP 接口
 
-已有 SSH 模式时无需启动。若客户端要求 Streamable HTTP，可在远端设置一个独立的高强度随机环境变量 RELAYCOMB_TOKEN（至少 32 个字符），在远端运行 `python3 -I -B ~/RelayComb-v5.0.4/src/remote_mcp.py`。服务只监听 127.0.0.1:8767，客户端通过 `ssh -N -L 127.0.0.1:8767:127.0.0.1:8767 myhost` 转发。在客户端设置同一环境变量后运行以下命令。不要将令牌写入共享代码或聊天记录。
+已有 SSH 模式时无需启动。若客户端要求 Streamable HTTP，可在远端设置一个独立的高强度随机环境变量 RELAYCOMB_TOKEN（至少 32 个字符），在远端运行 `python3 -I -B ~/RelayComb-v5.0.5/src/remote_mcp.py`。服务只监听 127.0.0.1:8767，客户端通过 `ssh -N -L 127.0.0.1:8767:127.0.0.1:8767 myhost` 转发。在客户端设置同一环境变量后运行以下命令。不要将令牌写入共享代码或聊天记录。
 
 ```sh
 codex mcp add relaycomb-http --url http://127.0.0.1:8767/mcp --bearer-token-env-var RELAYCOMB_TOKEN

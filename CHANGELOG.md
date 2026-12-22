@@ -1,5 +1,19 @@
 # Changelog
 
+## 5.0.5
+
+Mac build 28 · GitHub and signed Mac updates
+
+- Large groups now form honeycomb rings. Smaller worker cells leave more room for the main agent. Selecting a node or following a handoff keeps the cell sizes fixed.
+- See the execution tool in each cell, with 16 icons available offline. Hover or tap to read exchanges and replies. Navigate pending requests and replies to the parent separately, even in collapsed branches and replay.
+- Live updates and replay reuse tool icons and labels. Rapid events share a highlight. Reduce Motion turns off panning transitions and glows. Long messages scroll inside the popover on small screens.
+
+Mac 构建号 28 · GitHub 与 Mac 签名更新
+
+- 多个子 Agent 围绕主控排成蜂窝环，子节点比主控窄约 27%。定位、选中和回放时，节点尺寸保持不变。
+- 蜂窝内显示实际执行工具的图标，内置 16 个离线图标。悬停或点按可查看交互和回复。「待确认」和「已回传」分别定位，支持折叠分支和回放。只有向上级发出的回传才计入「已回传」。
+- 实时与回放复用图标和文字缓存，连续事件合并高亮。开启「减少动态效果」后取消平移动画与高光。窄屏上的长消息可在浮层内滚动。
+
 ## 5.0.4
 
 Mac build 27. This release covers GitHub downloads and the signed Mac update feed. TestFlight remains on the previous submission.
