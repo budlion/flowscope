@@ -1,0 +1,401 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0B227F7BFA12FC144F81F269 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 45EE85CB95990DC136B54277 /* LICENSE */; };
+		24FF21C37C9E1B7490A019BC /* RelayComb.icns in Resources */ = {isa = PBXBuildFile; fileRef = D5D3DB0562B2A5AD4B519171 /* RelayComb.icns */; };
+		279B8BB333DC26C30E284556 /* OriginRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17DDB2EC03F5A2FC52399800 /* OriginRules.swift */; };
+		44A6065A5466F8D2847C26B1 /* Demo.html in Resources */ = {isa = PBXBuildFile; fileRef = 8F7154323C3F1B9851F45A34 /* Demo.html */; };
+		53BA1FF34E78F836AD81175A /* Server.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA48291C29DDCE25DCF59A2B /* Server.swift */; };
+		6848503E80CDCB4BE8B40701 /* NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A2E4C1599867CEFAD01FEA13 /* NOTICE.txt */; };
+		6C0984EC27C78AC9C3C4FAF1 /* LinkedProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D136AA7DCB5BCB625B6A95DA /* LinkedProfile.swift */; };
+		9950221DBCB33830236D3F3E /* ConnectionPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC2863DAD1D51CE10DFF6B8E /* ConnectionPanel.swift */; };
+		B4416688AD5C134782F9E827 /* Viewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9D9622EB3D53C7949D9E9BC /* Viewer.swift */; };
+		B590DB2466E1B5968AFD6098 /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9925456D161A43D918264B77 /* Pairing.swift */; };
+		CFD2E9C371DECBEC3A7BCEB3 /* DeviceCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AC8DCB0A60E33F47BA109E6 /* DeviceCenter.swift */; };
+		D1F5521E7792D6C7C7968A3D /* CloudProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B937AB95180C84B494A66F3 /* CloudProfile.swift */; };
+		F8C57D5C355F061D3D6FF094 /* CloudControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4127211321A68AFD2C1D65ED /* CloudControls.swift */; };
+		FFFF771C06E4890CF3352EAA /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A7BC048CDD351D19FB7953EE /* PrivacyInfo.xcprivacy */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		17DDB2EC03F5A2FC52399800 /* OriginRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriginRules.swift; sourceTree = "<group>"; };
+		3A06E5A0812916AC9CCE6CEB /* RelayComb.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RelayComb.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		3AC8DCB0A60E33F47BA109E6 /* DeviceCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCenter.swift; sourceTree = "<group>"; };
+		3B937AB95180C84B494A66F3 /* CloudProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudProfile.swift; sourceTree = "<group>"; };
+		4127211321A68AFD2C1D65ED /* CloudControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudControls.swift; sourceTree = "<group>"; };
+		45EE85CB95990DC136B54277 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
+		8F7154323C3F1B9851F45A34 /* Demo.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = Demo.html; sourceTree = "<group>"; };
+		9925456D161A43D918264B77 /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
+		A2E4C1599867CEFAD01FEA13 /* NOTICE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = NOTICE.txt; sourceTree = "<group>"; };
+		A7BC048CDD351D19FB7953EE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B9D9622EB3D53C7949D9E9BC /* Viewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Viewer.swift; sourceTree = "<group>"; };
+		D136AA7DCB5BCB625B6A95DA /* LinkedProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkedProfile.swift; sourceTree = "<group>"; };
+		D5D3DB0562B2A5AD4B519171 /* RelayComb.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = RelayComb.icns; sourceTree = "<group>"; };
+		EC2863DAD1D51CE10DFF6B8E /* ConnectionPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionPanel.swift; sourceTree = "<group>"; };
+		FA48291C29DDCE25DCF59A2B /* Server.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Server.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		42069F60A5659B6DDB627C9C /* src */ = {
+			isa = PBXGroup;
+			children = (
+				D5D3DB0562B2A5AD4B519171 /* RelayComb.icns */,
+			);
+			name = src;
+			path = ../src;
+			sourceTree = "<group>";
+		};
+		470B9764C23662265EA9B1D7 /* vendor */ = {
+			isa = PBXGroup;
+			children = (
+				45EE85CB95990DC136B54277 /* LICENSE */,
+			);
+			name = vendor;
+			path = ../ui/vendor;
+			sourceTree = "<group>";
+		};
+		62AE2EF84EAB76CBDCEB72FE /* ui */ = {
+			isa = PBXGroup;
+			children = (
+				A2E4C1599867CEFAD01FEA13 /* NOTICE.txt */,
+			);
+			name = ui;
+			path = ../ui;
+			sourceTree = "<group>";
+		};
+		B47476CFD22B3132342F42AF /* App */ = {
+			isa = PBXGroup;
+			children = (
+				4127211321A68AFD2C1D65ED /* CloudControls.swift */,
+				3B937AB95180C84B494A66F3 /* CloudProfile.swift */,
+				EC2863DAD1D51CE10DFF6B8E /* ConnectionPanel.swift */,
+				3AC8DCB0A60E33F47BA109E6 /* DeviceCenter.swift */,
+				D136AA7DCB5BCB625B6A95DA /* LinkedProfile.swift */,
+				17DDB2EC03F5A2FC52399800 /* OriginRules.swift */,
+				9925456D161A43D918264B77 /* Pairing.swift */,
+				A7BC048CDD351D19FB7953EE /* PrivacyInfo.xcprivacy */,
+				FA48291C29DDCE25DCF59A2B /* Server.swift */,
+			);
+			name = App;
+			path = ../iPad/App;
+			sourceTree = "<group>";
+		};
+		CDA364F4F135674C851365F7 = {
+			isa = PBXGroup;
+			children = (
+				B9D9622EB3D53C7949D9E9BC /* Viewer.swift */,
+				B47476CFD22B3132342F42AF /* App */,
+				FE5324F5C3F31518A3154588 /* macbranch */,
+				42069F60A5659B6DDB627C9C /* src */,
+				62AE2EF84EAB76CBDCEB72FE /* ui */,
+				470B9764C23662265EA9B1D7 /* vendor */,
+				FDF8AADCC9BBED5FD5FAECDC /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		FDF8AADCC9BBED5FD5FAECDC /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				3A06E5A0812916AC9CCE6CEB /* RelayComb.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		FE5324F5C3F31518A3154588 /* macbranch */ = {
+			isa = PBXGroup;
+			children = (
+				8F7154323C3F1B9851F45A34 /* Demo.html */,
+			);
+			name = macbranch;
+			path = ..;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F75D48CC2ACCDBD751C2F0FB /* RelayComb */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D1F3F30220C424AFD2B67BAC /* Build configuration list for PBXNativeTarget "RelayComb" */;
+			buildPhases = (
+				9A2D1CFE3550004B4A78D61D /* Sources */,
+				4AF4D28CF38C520302611793 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RelayComb;
+			packageProductDependencies = (
+			);
+			productName = RelayComb;
+			productReference = 3A06E5A0812916AC9CCE6CEB /* RelayComb.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		2B1AED3087813B7E0F543E56 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					F75D48CC2ACCDBD751C2F0FB = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = E8B4AC519ABE7D658C6CAE6F /* Build configuration list for PBXProject "RelayCombStore" */;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = CDA364F4F135674C851365F7;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = FDF8AADCC9BBED5FD5FAECDC /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F75D48CC2ACCDBD751C2F0FB /* RelayComb */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		4AF4D28CF38C520302611793 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				44A6065A5466F8D2847C26B1 /* Demo.html in Resources */,
+				0B227F7BFA12FC144F81F269 /* LICENSE in Resources */,
+				6848503E80CDCB4BE8B40701 /* NOTICE.txt in Resources */,
+				FFFF771C06E4890CF3352EAA /* PrivacyInfo.xcprivacy in Resources */,
+				24FF21C37C9E1B7490A019BC /* RelayComb.icns in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		9A2D1CFE3550004B4A78D61D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F8C57D5C355F061D3D6FF094 /* CloudControls.swift in Sources */,
+				D1F5521E7792D6C7C7968A3D /* CloudProfile.swift in Sources */,
+				9950221DBCB33830236D3F3E /* ConnectionPanel.swift in Sources */,
+				CFD2E9C371DECBEC3A7BCEB3 /* DeviceCenter.swift in Sources */,
+				6C0984EC27C78AC9C3C4FAF1 /* LinkedProfile.swift in Sources */,
+				279B8BB333DC26C30E284556 /* OriginRules.swift in Sources */,
+				B590DB2466E1B5968AFD6098 /* Pairing.swift in Sources */,
+				53BA1FF34E78F836AD81175A /* Server.swift in Sources */,
+				B4416688AD5C134782F9E827 /* Viewer.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		316B27D691AF41B37FA2A8CF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 24;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 5.0.1;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		6FE2D036588D83BC63A23BAE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 24;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 5.0.1;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		737ECEE552087DA1CE3DA8A8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Viewer.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readwrite;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.relaycomb;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) RELAYCOMB_STORE";
+			};
+			name = Release;
+		};
+		95D007BA96A300EB20290EF6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Viewer.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readwrite;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.relaycomb;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) RELAYCOMB_STORE";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		D1F3F30220C424AFD2B67BAC /* Build configuration list for PBXNativeTarget "RelayComb" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				95D007BA96A300EB20290EF6 /* Debug */,
+				737ECEE552087DA1CE3DA8A8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E8B4AC519ABE7D658C6CAE6F /* Build configuration list for PBXProject "RelayCombStore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6FE2D036588D83BC63A23BAE /* Debug */,
+				316B27D691AF41B37FA2A8CF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 2B1AED3087813B7E0F543E56 /* Project object */;
+}

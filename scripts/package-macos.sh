@@ -1,6 +1,8 @@
 #!/bin/bash
 # Package an already signed, notarized and stapled app from a clean build.
 set -euo pipefail
+# The disk image must be readable after an administrator installs it for other users.
+umask 022
 root=$(cd "$(dirname "$0")/.." && pwd)
 app="$root/RelayComb.app"
 out=$(cd "${1:?Provide a staging directory}" && pwd)
@@ -24,6 +26,8 @@ trap 'rm -rf -- "$tmp"' EXIT
 mkdir "$tmp/image"
 ditto --norsrc --noextattr "$app" "$tmp/image/RelayComb.app"
 cp "$root/LICENSE" "$root/NOTICE" "$tmp/image/"
+chmod -R a+rX "$tmp/image"
+codesign --verify --strict --deep "$tmp/image/RelayComb.app"
 ln -s /Applications "$tmp/image/Applications"
 hdiutil create -quiet -volname "RelayComb $version" -srcfolder "$tmp/image" -fs APFS -format ULFO "$tmp/$file"
 codesign --timestamp --sign "$identity" "$tmp/$file"

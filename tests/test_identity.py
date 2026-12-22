@@ -26,6 +26,16 @@ class IdentityTest(unittest.TestCase):
             os.environ["RELAYCOMB_CONFIG_DIR"] = str(other)
             self.assertTrue(fs_sync.reporter_here())
 
+    def test_independent_mac_viewer_identity(self):
+        spec = (ROOT / "macOS/project.yml").read_text()
+        self.assertIn("PRODUCT_BUNDLE_IDENTIFIER: app.relaycomb\n", spec)
+        self.assertNotIn("Sparkle", spec)
+        entitlements = plistlib.loads((ROOT / "macOS/Viewer.entitlements").read_bytes())
+        self.assertTrue(entitlements["com.apple.security.app-sandbox"])
+        self.assertTrue(entitlements["com.apple.security.network.client"])
+        self.assertNotIn("com.apple.security.network.server", entitlements)
+        self.assertNotIn("com.apple.security.get-task-allow", entitlements)
+
     def test_release_identity(self):
         mac = plistlib.loads((ROOT / "src/Info.plist").read_bytes())
         self.assertEqual(mac["CFBundleIdentifier"], "app.relaycomb.macos")

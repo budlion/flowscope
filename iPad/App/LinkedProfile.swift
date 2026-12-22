@@ -23,8 +23,12 @@ struct LinkedProfile: Sendable {
     private static func resolve(_ bookmark: Data) throws -> URL {
         var stale = false
         // A fresh bookmark is generated after every successful read, including stale resolutions.
+        var options: URL.BookmarkResolutionOptions = [.withoutUI, .withoutImplicitStartAccessing]
+        #if RELAYCOMB_STORE
+        options.insert(.withSecurityScope)
+        #endif
         return try URL(resolvingBookmarkData: bookmark,
-                       options: [.withoutUI, .withoutImplicitStartAccessing],
+                       options: options,
                        relativeTo: nil, bookmarkDataIsStale: &stale)
     }
 
@@ -64,7 +68,12 @@ struct LinkedProfile: Sendable {
         }
         if let failure { throw failure }
         guard let (profile, data) = try result?.get() else { throw Failure.invalid }
-        let bookmark = try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil,
+        #if RELAYCOMB_STORE
+        let options: URL.BookmarkCreationOptions = .withSecurityScope
+        #else
+        let options: URL.BookmarkCreationOptions = .minimalBookmark
+        #endif
+        let bookmark = try url.bookmarkData(options: options, includingResourceValuesForKeys: nil,
                                             relativeTo: nil)
         return LinkedProfile(bookmark: bookmark, profile: profile, original: data)
     }

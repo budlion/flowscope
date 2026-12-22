@@ -65,6 +65,10 @@ jobs:
           otool -L RelayComb.app/Contents/MacOS/RelayComb | grep -F '@rpath/Sparkle.framework/'
       - run: ./iPad/Tests/check.sh
       - run: xcodebuild -project iPad/RelayComb.xcodeproj -scheme RelayComb -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
+      - name: Build the sandboxed Mac TestFlight target
+        run: |
+          xcodebuild -project macOS/RelayCombStore.xcodeproj -scheme RelayComb -configuration Release -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/macstore" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
+          python3 -B macOS/preflight.py "$RUNNER_TEMP/macstore/Build/Products/Release/RelayComb.app"
   agent-workflow:
     runs-on: ubuntu-latest
     steps:

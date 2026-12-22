@@ -1,0 +1,67 @@
+name: RelayCombStore
+options:
+  developmentLanguage: zh-Hans
+  deploymentTarget:
+    macOS: "14.0"
+  xcodeVersion: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    MARKETING_VERSION: 5.0.1
+    CURRENT_PROJECT_VERSION: 24
+targets:
+  RelayComb:
+    type: application
+    platform: macOS
+    sources:
+      - path: Viewer.swift
+      - path: ../iPad/App
+        includes:
+          - CloudProfile.swift
+          - LinkedProfile.swift
+          - Server.swift
+          - CloudControls.swift
+          - Pairing.swift
+          - DeviceCenter.swift
+          - ConnectionPanel.swift
+          - OriginRules.swift
+          - PrivacyInfo.xcprivacy
+      - path: ../src/RelayComb.icns
+        buildPhase: resources
+      - path: ../Demo.html
+        buildPhase: resources
+      - path: ../ui/NOTICE.txt
+        buildPhase: resources
+      - path: ../ui/vendor/LICENSE
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.relaycomb
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Viewer.entitlements
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+        ENABLE_USER_SELECTED_FILES: readwrite
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) RELAYCOMB_STORE"
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: RelayComb
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleIconFile: RelayComb.icns
+        LSApplicationCategoryType: public.app-category.developer-tools
+        LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
+        NSPrincipalClass: NSApplication
+        NSLocalNetworkUsageDescription: 连接你指定的局域网 RelayComb 服务器，查看已上报的任务。
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+schemes:
+  RelayComb:
+    build:
+      targets:
+        RelayComb: all
+    archive:
+      config: Release

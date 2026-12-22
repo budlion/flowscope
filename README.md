@@ -1,6 +1,6 @@
 # RelayComb
 
-**5.0** · [History and critical paths](docs/Operations.md) · [Trace evidence](docs/Harness.md) · [Mobile delivery](docs/Push.md)
+**5.0.1** · [TestFlight for macOS, iPhone and iPad](macOS/README.md) · [History and critical paths](docs/Operations.md) · [Trace evidence](docs/Harness.md) · [Mobile delivery](docs/Push.md)
 
 Open `Demo.html`, choose **协作中心 → 复盘** and select **开发** to compare synthetic runs. Select a handoff on the critical path to replay it.
 

@@ -1,6 +1,6 @@
 # RelayComb
 
-**5.0** · [历史与关键路径](docs/Operations.zh-CN.md) · [跨工具追踪](docs/Harness.zh-CN.md) · [移动端通知](docs/Push.zh-CN.md)
+**5.0.1** · [macOS、iPhone 与 iPad 的 TestFlight 版本](macOS/README.md#中文) · [历史与关键路径](docs/Operations.zh-CN.md) · [跨工具追踪](docs/Harness.zh-CN.md) · [移动端通知](docs/Push.zh-CN.md)
 
 打开 `Demo.html`，进入「协作中心 → 复盘」，选择「开发」对比模拟任务。点击关键路径上的节点可回放交接时刻。
 

@@ -75,23 +75,8 @@ private struct Home: View {
             // Existing servers still support their own hosted sign-in screen.
             session=nil;prepared=nil;workspace = .hosted(server);return
         }
-        guard Vault.valid(key) else {throw PairFailure("查看密钥格式无效。")}
-        var request=URLRequest(url:server.root.appendingPathComponent("login"),timeoutInterval:12)
-        request.httpMethod="POST"
-        request.setValue(server.origin,forHTTPHeaderField:"Origin")
-        request.setValue("application/x-www-form-urlencoded",forHTTPHeaderField:"Content-Type")
-        request.httpBody=Data(("token="+key).utf8)
         async let protection = try? OriginRules.Prepared(for: server.root)
-        let (_,response)=try await PairAPI.send(request)
-        if response.statusCode == 401 {throw PairFailure("此设备的授权已失效，请重新配对。")}
-        let secure=server.root.scheme=="https"
-        let name=secure ? "__Host-RelayComb" : "RelayComb\(server.port)"
-        guard response.statusCode == 303, response.value(forHTTPHeaderField:"Location")=="/view/",
-              let header=response.value(forHTTPHeaderField:"Set-Cookie"),
-              let cookie=HTTPCookie.cookies(withResponseHeaderFields:["Set-Cookie":header],for:server.root)
-                  .first(where:{$0.name==name && $0.isHTTPOnly && $0.domain==server.host &&
-                                $0.path=="/" && (!secure || $0.isSecure)})
-        else {throw PairFailure("未取得有效的查看会话，请检查服务器。")}
+        let cookie = try await PairAPI.login(server, key: key)
         let rules = await protection
         try Task.checkCancellation()
         try Vault.put(key,for:server)

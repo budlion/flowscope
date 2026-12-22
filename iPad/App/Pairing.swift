@@ -52,7 +52,7 @@ enum Vault {
         #endif
     }()
     static func localViewer(_ server: Server) -> String? {
-        #if os(macOS)
+        #if os(macOS) && !RELAYCOMB_STORE
         let base=ProcessInfo.processInfo.environment["RELAYCOMB_CONFIG_DIR"] ?? NSHomeDirectory()+"/.config/relaycomb"
         let file=URL(fileURLWithPath:base).appendingPathComponent("reader.json")
         guard let json=try? Vault.file(file),let url=json["url"] as? String,
@@ -187,6 +187,27 @@ enum PairAPI {
         case 429: throw PairFailure("尝试过多，请稍后再试。")
         default: throw PairFailure("服务器无法完成配对，请检查地址。")
         }
+    }
+
+    // Only the short-lived session cookie enters the embedded browser.
+    static func login(_ server: Server, key: String) async throws -> HTTPCookie {
+        guard Vault.valid(key) else {throw PairFailure("查看密钥格式无效。")}
+        var request=URLRequest(url:server.root.appendingPathComponent("login"),timeoutInterval:12)
+        request.httpMethod="POST"
+        request.setValue(server.origin,forHTTPHeaderField:"Origin")
+        request.setValue("application/x-www-form-urlencoded",forHTTPHeaderField:"Content-Type")
+        request.httpBody=Data(("token="+key).utf8)
+        let (_,response)=try await PairAPI.send(request)
+        if response.statusCode == 401 {throw PairFailure("此设备的授权已失效，请重新配对。")}
+        let secure=server.root.scheme=="https"
+        let name=secure ? "__Host-RelayComb" : "RelayComb\(server.port)"
+        guard response.statusCode == 303, response.value(forHTTPHeaderField:"Location")=="/view/",
+              let header=response.value(forHTTPHeaderField:"Set-Cookie"),
+              let cookie=HTTPCookie.cookies(withResponseHeaderFields:["Set-Cookie":header],for:server.root)
+                  .first(where:{$0.name==name && $0.isHTTPOnly && $0.domain==server.host &&
+                                $0.path=="/" && (!secure || $0.isSecure)})
+        else {throw PairFailure("未取得有效的查看会话，请检查服务器。")}
+        return cookie
     }
 
     static func join(_ server: Server, code: String, name: String,
