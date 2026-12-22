@@ -2,7 +2,15 @@
 
 [中文](Harness.zh-CN.md) · [Reporter and server](Sync.md) · [Direct SSH](REMOTE.md)
 
-Use FlowScope 4.0.2. Start `./flowscope web`, select a task and open a CLI hexagon to see who called it. Replay the timeline to check the order of requests and returns.
+Start `./flowscope web`, select a task and open **… → 跨工具追踪**. Each row shows the caller, tool, time, result and evidence for a child session. Filter for unlinked calls, missing replies, failures or interruptions. Select a row to unfold its branch and locate the invocation. Open a CLI hexagon to jump to the caller or inspect the evidence. During replay only events up to the playhead are shown.
+
+| Observation | How to interpret it |
+| --- | --- |
+| 已见调用 | A request is recorded. A reply has yet to appear. |
+| 已关联子会话 | An explicit ID matches a single child. Check the return status separately. |
+| 仅返回结果 | The command returned, failed or was interrupted. The child session could not be linked. |
+| 仅见返回 | Only the reply event survived in the current excerpt. |
+| 已记录父子调用 | A wrapper or hook supplied the parent span. No native session is inferred. |
 
 ## Coverage
 
@@ -16,7 +24,11 @@ Use FlowScope 4.0.2. Start `./flowscope web`, select a task and open a CLI hexag
 
 Use `FLOWSCOPE_RUNTIME` to restrict collection to a root source. The default is `all`. Identifiers are `codex claude dsh antigravity gemini opencode cursor copilot kimi qwen pi aider cline goose amp droid hermes openclaw windsurf custom`. The viewer filters by the root of a task. Calls to other tools can appear inside it.
 
-For example, Codex may launch `claude --session-id <UUID> -p ...` and Claude Code may then launch `agy -p ...`. Child expansion requires an explicit session reference, the same absolute working directory, a compatible time interval and one unambiguous match. Resumes require a closed interval. See the [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference). A time coincidence or a name in a prompt is insufficient. Dynamic commands, pipelines and aliases can be missed. The child remains independently accessible.
+For example, Codex may launch `claude --session-id <UUID> -p ...` and Claude Code may then launch `agy -p ...`. Expansion requires an explicit reference, the same absolute working directory, a compatible time interval and exactly one caller and child. Resumes and references derived from output require a closed interval. See the [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference). A time coincidence or a name in a prompt is insufficient. Dynamic commands, pipelines and aliases can be missed. The child remains independently accessible and owns its own accounting.
+
+The adapter recognizes literal session references in logged arguments, including Codex `resume`, Claude `--session-id` or `--resume`, DSH `--session-id` or `--resume`, and Antigravity `--conversation-id` or `--resume` when present. These are accepted log patterns. Check which flags the installed launcher supports. For commands requesting JSON or stream JSON, the leading structured record can supply a Codex `thread.started.thread_id`, Claude `system/init` or `result` with `session_id`, DSH `session` with `id`, or Antigravity `init` with `conversation_id`. Plain text, shell process numbers and conflicting identifiers cannot establish links.
+
+If a link is missing, check the reason in the inspector. Confirm the child source is enabled, the log is available in the same project and the timestamps cover the call. For Antigravity imports, a recording hook may supply a timezone-aware ISO `timestamp` on each event. A stream with only file modification times still shows calls and replies in its own task. It cannot establish a cross-session interval. A synthetic Codex → Claude Code → Antigravity → DSH → Codex example, including a final interrupted call, is in [the offline tests](../tests/test_call_trace.py).
 
 A solid request goes from the caller to the tool. A reply goes back. The graph distinguishes requests, returns, errors and interruptions. A completed child session alone does not confirm that its caller has received the result. Each invocation gets its own node, even when two tools call each other. Expansion stops at six levels, 64 tasks, 1024 nodes or 8192 events. [Reporter limits](Service.md) also apply.
 
@@ -75,7 +87,7 @@ Supply the remaining amount in `%`, `USD` or `CNY`. Optional `asOf` and `resetAt
 
 ## Remote use
 
-Upgrade the server and viewers before the reporter. Older servers may reject new fields. A viewer on a machine with a configured reporter uses server data even during outages. Remote views expose only shared quota data.
+Upgrade the server and viewers before the reporter. The optional `trace` field on a CLI node is an allowlisted reason code. It carries no raw identifiers, command, directory or output. On an HTTP 400 rejection the reporter can retry without those codes, then periodically check for support. Older snapshots still show call direction and state. A viewer on a machine with a configured reporter uses server data even during outages. Remote views expose only shared quota data.
 
 - Existing reporter roots remain Codex and Claude Code. Calls already recorded in their logs can show tool labels, direction and status.
 - `--harnesses` adds DSH, Antigravity and trace tasks. `--share-usage` separately shares quota data with all authorized viewers. Both default to off.

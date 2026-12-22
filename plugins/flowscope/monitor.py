@@ -50,6 +50,54 @@ def cli_path(parent, call, index):
     return f"{parent}/@cli-{call['tool']}-{index}"
 
 
+def session_options(tool, args):
+    """Read only literal options. Don't search prompts for a session reference."""
+    refs = []
+    structured = False
+    if tool == 'codex' and args[:1] in (['exec'], ['e']):
+        args = args[1:]
+    elif tool == 'dsh' and args[:1] == ['run']:
+        args = args[1:]
+    flags = {
+        'codex': {'resume': 'resume'},
+        'claude': {'--session-id': 'new', '--resume': 'resume', '-r': 'resume'},
+        'dsh': {'--session-id': 'resume', '--resume': 'resume'},
+        'antigravity': {'--conversation-id': 'resume', '--resume': 'resume'},
+    }.get(tool, {})
+    options = iter(args)
+    prompt = False
+    for arg in options:
+        flag, sep, value = arg.partition('=')
+        if flag in flags:
+            refs.append((value if sep else next(options, ''), flags[flag]))
+        elif flag == '--output-format':
+            structured = (value if sep else next(options, '')) in ('json','stream-json')
+        elif arg == '--json':
+            structured = True
+        elif arg in ('--system-prompt','--append-system-prompt','--model','--profile',
+                     '--input-format','--permission-mode','--settings'):
+            next(options, None)
+        elif arg in ('-p','--prompt') and tool in ('antigravity','dsh'):
+            next(options, None)
+        elif arg in ('-p','--print') and tool=='claude':
+            prompt=True
+        elif prompt and not arg.startswith('-'):
+            # A quoted prompt is one token. Options can follow it.
+            prompt=False
+        elif arg == '--' or not arg.startswith('-'):
+            break
+    if len(refs)>1:
+        return '', '', False, 'conflict'
+    session,mode = refs[0] if refs else ('','')
+    if not _SESSION.fullmatch(session):
+        session = mode = ''
+    return session,mode,structured,''
+
+
+def block_link(call, reason):
+    call.update(session='', mode='', structured=False, blocked=reason)
+
+
 def cli_invocation(command, depth=0):
     """Read a simple command, never evaluate shell syntax or scan arbitrary prose."""
     if depth > 2:
@@ -87,13 +135,13 @@ def cli_invocation(command, depth=0):
         if exe in ('bash','zsh','sh','dash','fish') and argv[i:i+1] in (['-c'],['-lc'],['-ic']):
             inner = cli_invocation(argv[i+1], depth+1) if len(argv)==i+2 else None
             if inner and detached:
-                inner.update(session='', mode='')
+                block_link(inner, 'directory')
             return inner
         if exe=='flowscope' and argv[i:i+1]==['trace']:
             wrapper=argv[i+1:i+3]
             if len(wrapper)!=2 or wrapper[0] not in CLI_NAMES or wrapper[1]!='--' or len(argv)<=i+3:
                 return None
-            return dict(tool=wrapper[0],session='',mode='',state='已请求',end='')
+            return dict(tool=wrapper[0],session='',mode='',state='已请求',end='',blocked='no-id')
         if exe in ('npx','bunx'):
             if argv[i:i+1] in (['-y'],['--yes']):
                 i += 1
@@ -115,40 +163,25 @@ def cli_invocation(command, depth=0):
         args=args[:-2]
     if not tool or not args or any(x in ('--help','--version','-h','-v','-V') or re.fullmatch(r'[;&|<>]+',x) for x in args):
         return None
-    # An explicit session argument is private evidence for child matching.
-    # Never search within prompts or use a working directory as an ID.
-    session = mode = ''
     if tool in ('opencode','goose','droid','hermes','openclaw'):
         if args[0] not in ('exec','run','chat','agent','-p','--prompt','--print'):return None
     elif tool == 'dsh':
-        if args[0] not in ('run','-p','--prompt','--profile') and not args[0].startswith(('--prompt=','--profile=')):
+        if args[0].partition('=')[0] not in ('run','-p','--prompt','--profile','--resume','--session-id','--json','--output-format'):
             return None
     elif tool == 'codex':
         if args[0] not in ('exec','e','review','resume'):
             return None
-        if args[0] in ('exec','e'):
-            args = args[1:]
-        if args[:1] == ['resume'] and len(args)>1:
-            session, mode = args[1], 'resume'
     else:
         if args[0] in ('help','version','config','mcp','auth','login','doctor','update','plugin','plugins','install','status'):
             return None
-        if tool == 'claude':
-            options = iter(args)
-            for token in options:
-                if token == '--' or not token.startswith('-'):
-                    break
-                flag, sep, value = token.partition('=')
-                if flag in ('--session-id','--resume','-r'):
-                    session = value if sep else next(options, '')
-                    mode = 'new' if flag=='--session-id' else 'resume'
-                    break
-                if flag in ('--system-prompt','--append-system-prompt','--model','--output-format',
-                            '--input-format','--permission-mode','--settings') and not sep:
-                    next(options, None)
-    if detached or not _SESSION.fullmatch(session) or any(x.partition('=')[0] in ('-C','--cd','--cwd','--worktree','-w') for x in args):
-        session = mode = ''
-    return dict(tool=tool, session=session, mode=mode, state='已请求', end='')
+    session,mode,structured,reason = session_options(tool,args)
+    call = dict(tool=tool, session=session, mode=mode, state='已请求', end='',
+                structured=structured, blocked=reason)
+    if detached or any(x.partition('=')[0] in ('-C','--cd','--cwd','--worktree','-w') for x in args):
+        block_link(call, 'directory')
+    if '--fork-session' in args:
+        block_link(call, 'conflict')
+    return call
 
 
 def bridge_command(raw):
@@ -178,7 +211,13 @@ def bridge_command(raw):
         if token[0]=='\x60':
             cmd=re.sub(r"""\$\{load\(["'][\w-]+["']\)\}""",'WORKDIR',cmd)
             if '$'+'{' in cmd:return None
-    return ('exec_command',dict(cmd=cmd)) if isinstance(cmd,str) else None
+    if not isinstance(cmd,str):return None
+    args={'cmd':cmd}
+    # A wrapper may set the process directory elsewhere in the same object.
+    # Keep the request but never assume its session belongs to the caller.
+    if re.search(r'\b(?:workdir|cwd|working_directory)\b',tail):
+        args['workdir']=''
+    return 'exec_command',args
 
 
 def shell_step(command):
@@ -193,7 +232,7 @@ def shell_step(command):
         if result or any(c in line for c in ('<<','\x00','\x60','$(')):return None
         result=cli_invocation(line)
         if not result:return None
-    if result:result.update(session='',mode='')
+    if result:block_link(result,'directory')
     return result
 
 
@@ -203,11 +242,59 @@ def bridge_result(result):
     if not parts or not parts[0].startswith('Wall time:'):return {}
     meta=read(parts[-1]) if len(parts[-1])<160 else {}
     if isinstance(meta,dict) and len(meta)==1 and type(meta.get('id')) is int:
-        return dict(session_id=meta['id'])
+        return dict(session_id=meta['id'],stdout=parts[1] if len(parts)>2 else '')
     if isinstance(meta,dict) and len(meta)==1 and type(meta.get('exit')) is int:
-        return dict(exit_code=meta['exit'])
-    return {}
+        return dict(exit_code=meta['exit'],stdout=parts[1] if len(parts)>2 else '')
+    return dict(stdout=parts[1] if len(parts)>1 else '')
 
+
+def output_session(call, stdout):
+    """Use the leading protocol record only, never a command's prose or the
+    shell runner's numeric session_id. Retain just a validated ID locally.
+    """
+    if not call.get('structured') or not isinstance(stdout,str):
+        return
+    line = stdout[:65537].lstrip().partition('\n')[0]
+    if not line.startswith('{') or len(line)>65536:
+        return
+    def unique(pairs):
+        item=dict(pairs)
+        if len(item)!=len(pairs):raise ValueError
+        return item
+    try:
+        item = json.loads(line,object_pairs_hook=unique)
+    except (RecursionError,ValueError):
+        return
+    if not isinstance(item,dict):
+        return
+    tool,kind = call['tool'],item.get('type')
+    if tool=='codex' and kind=='thread.started':
+        ref = item.get('thread_id')
+    elif tool=='claude' and (kind=='result' or (kind=='system' and item.get('subtype')=='init')):
+        ref = item.get('session_id')
+    elif tool=='antigravity' and item.get('event')=='init' and isinstance(item.get('init'),dict):
+        ref = item.get('conversation_id')
+    elif tool=='dsh' and kind=='session':
+        ref = item.get('id')
+    else:
+        return
+    if not isinstance(ref,str) or not _SESSION.fullmatch(ref):
+        return
+    if call['session'] and ref!=call['session']:
+        block_link(call,'conflict')
+    elif not call['session']:
+        call.update(session=ref,mode='output')
+
+
+def remember_call(log, call_id, pair):
+    old=log.cli_pending.get(call_id)
+    if call_id in log.cli_pending:
+        # Reused IDs cannot identify which outstanding command a reply belongs to.
+        if old:block_link(old[1],'conflict')
+        block_link(pair[1],'conflict')
+        log.cli_pending[call_id]=None
+    else:
+        log.cli_pending[call_id]=pair
 
 
 def cli_request(log, turn, name, raw, call_id, stamp):
@@ -227,40 +314,49 @@ def cli_request(log, turn, name, raw, call_id, stamp):
     if isinstance(raw, str) and raw.lstrip().startswith(('{','[')):
         args = read(raw)
     if name == 'write_stdin':
-        if isinstance(args,dict) and call_id:
+        if isinstance(args,dict) and isinstance(call_id,str) and call_id:
             pending = log.cli_sessions.pop(str(args.get('session_id')),None)
             if pending:
-                log.cli_pending[call_id] = pending
+                remember_call(log,call_id,pending)
         return None
     command = (args.get('cmd') or args.get('command')) if isinstance(args,dict) else args
     call = cli_invocation(command) or shell_step(command)
     if call and stamp:
-        if call['session'] and isinstance(args,dict):
+        if (call['session'] or call.get('structured')) and isinstance(args,dict):
             cwd = turn.get('cwd',getattr(log,'cwd',''))
             for key in ('workdir','cwd','working_directory'):
                 folder = args.get(key)
                 if folder is not None and (not isinstance(folder,str) or not os.path.isabs(folder)
                                            or not cwd or os.path.normpath(folder)!=os.path.normpath(cwd)):
-                    call.update(session='',mode='')
+                    block_link(call,'directory')
         call['start'] = stamp
         turn.setdefault('cli', []).append(call)
         if isinstance(call_id,str) and call_id:
-            log.cli_pending[call_id] = (turn,call)
+            remember_call(log,call_id,(turn,call))
         return CLI_NAMES[call['tool']]
     return None
 
 
-def cli_result(log, call_id, stamp, result, failed=False):
+def cli_result(log, call_id, stamp, result, failed=False, *, stdout=None):
+    if not isinstance(call_id,str):return
     pair = log.cli_pending.get(call_id)
-    if not pair or not stamp or stamp < pair[1]['start']:
+    if not pair or not stamp:
         return
+    start,end=instant(pair[1]['start']),instant(stamp)
+    if start is not None and end is not None:
+        if end<start:return
+    elif stamp < pair[1]['start']:return
     cancelled=False
     result=bridge_result(result)
     if isinstance(result, str):
         header = result[:1024].partition('Output:')[0]
+        if stdout is None:
+            marker=re.search(r'(?m)^Output:',result[:1024])
+            stdout=result[marker.end():marker.end()+65537] if marker else result
         running = re.search(r'(?m)^Process running with session ID (\d+)',header)
         exited = re.search(r'(?m)^Process exited with code (-?\d+)',header)
         if running and not failed:
+            output_session(pair[1],stdout)
             log.cli_sessions[running[1]] = log.cli_pending.pop(call_id)
             return
         if exited:
@@ -269,6 +365,8 @@ def cli_result(log, call_id, stamp, result, failed=False):
         elif result.startswith('{') and len(result) < 65536:
             result = read(result)
     if isinstance(result,dict):
+        if not (isinstance(stdout,str) and stdout.lstrip().startswith('{') and 'type' in result):
+            stdout=result.get('stdout') or result.get('output') or result.get('aggregated_output') or stdout
         meta = result.get('metadata')
         if not isinstance(meta,dict):
             meta = result
@@ -278,11 +376,13 @@ def cli_result(log, call_id, stamp, result, failed=False):
                    or result.get('status') in ('failed','error','killed','stopped'))
         if not failed and code is None:
             if isinstance(result.get('session_id'),(int,str)) and str(result['session_id']).isdigit():
+                output_session(pair[1],stdout)
                 log.cli_sessions[str(result['session_id'])] = log.cli_pending.pop(call_id)
                 return
             if result.get('isAsync') or result.get('backgroundTaskId') or result.get('status') in ('async_launched','running'):
                 return
     turn,call = log.cli_pending.pop(call_id)
+    output_session(call,stdout)
     call.update(end=stamp,state='中断' if cancelled else '失败' if failed else '已返回')
     turn['last'] = max(turn['last'],stamp)
 
@@ -292,6 +392,7 @@ def cli_detail(parent, turn, nodes, events):
         path = cli_path(parent,call,i)
         label = CLI_NAMES[call['tool']]
         nodes.append(dict(path=path,nick=label,role='cli:'+call['tool'],model='',tools=0,
+                          trace=call.get('trace','no-id'),
                           start=call['start'],last=call['end'] or call['start'],state=call['state']))
         events.append(dict(src=parent,dst=path,time=call['start'],kind='调用',text=label))
         if call['end']:
@@ -580,8 +681,8 @@ class ClaudeLog:
         if results:
             info = d.get('toolUseResult')
             for b in results:
-                cli_result(self,b.get('tool_use_id'),stamp,info if isinstance(info,dict) else None,
-                           bool(b.get('is_error')))
+                cli_result(self,b.get('tool_use_id'),stamp,info if isinstance(info,dict) and len(results)==1 else None,
+                           bool(b.get('is_error')),stdout=b.get('content'))
                 call = self.calls.get(b.get('tool_use_id'))
                 if not call:
                     continue
@@ -765,49 +866,71 @@ def instant(value):
     return None
 
 
-def cli_sessions(rows, groups):
-    """Resolve only explicit, unambiguous references within the same project.
-    This index is local. Never put session IDs or matching keys in snapshots.
-    """
+def cli_sessions(rows, groups, harnesses=True):
+    """Index only local ID references. A child and caller must both be unique."""
     calls=[]
     for uid,group in groups.items():
         for source,turn in group:
             for i,call in enumerate(turn.get('cli',()),1):
-                if call.get('session') and call['tool'] in ('codex','claude'):
+                tool=call['tool']
+                reason=call.get('blocked')
+                if not reason and tool not in ('codex','claude','antigravity','dsh'):
+                    reason='unsupported'
+                if not reason and (RUNTIME not in ('all',tool) or
+                                   (not harnesses and tool in ('antigravity','dsh'))):
+                    reason='filtered'
+                if not reason and turn.get('estimated') and call.get('session'):
+                    reason='interval'
+                if not reason and not call.get('session'):
+                    reason='no-id'
+                call['trace']=reason or 'missing'
+                if not reason:
                     calls.append((uid,cli_path(source.pathName,call,i),call))
     if not calls:return {}
     by_id={r['id']:r for r in rows}
     candidates={}
     for row in rows:
         root=next((f for f,_ in groups[row['id']] if f.pathName=='/root'),None)
-        session=getattr(root,'session' if row['runtime']=='claude' else 'id',None)
-        if session and row['cwd'] and os.path.isabs(row['cwd']):
+        session=getattr(root,'id' if row['runtime']=='codex' else 'session',None)
+        if isinstance(session,str) and session and row['cwd'] and os.path.isabs(row['cwd']):
             key=(row['runtime'],os.path.normpath(row['cwd']),session)
             candidates.setdefault(key,[]).append(row)
     claims={}
     for uid,path,call in calls:
         cwd=by_id[uid]['cwd']
-        if not cwd or not os.path.isabs(cwd):continue
+        if not cwd or not os.path.isabs(cwd):
+            call['trace']='directory'
+            continue
         options=candidates.get((call['tool'],os.path.normpath(cwd),call['session']),())
         start=instant(call['start'])
         end=instant(call.get('end'))
-        if not options or start is None or (call.get('end') and end is None):continue
-        # A resume can refer to an arbitrary older turn. Require a closed
-        # interval, never selecting the closest timestamp or last session.
-        if call['mode']=='resume' and end is None:continue
+        if start is None or (call.get('end') and end is None):
+            call['trace']='interval'
+            continue
+        # An older turn from a resumed conversation must never be attached.
+        if call['mode'] in ('resume','output') and end is None:
+            call['trace']='waiting'
+            continue
+        if not options:continue
         found=[]
         for row in options:
             t=instant(row['start'])
             last=instant(row['last'])
             if (row['id']!=uid and t is not None and last is not None and
-                start<=t<=last and (end is None or last<=end)):
+                start<=t<=last and (end is None or last<=end) and
+                not any(a.get('estimated') for _,a in groups[row['id']])):
                 found.append(row['id'])
-        if len(found)==1:claims.setdefault(found[0],[]).append((uid,path))
+        call['trace']='ambiguous' if found else 'interval'
+        # Even an ambiguous call prevents a competing owner claiming the same child.
+        for child in found:
+            claims.setdefault(child,[]).append((uid,path,call,len(found)))
     links={}
     for child,owners in claims.items():
         if len(owners)!=1:continue
-        uid,path=owners[0]
-        links.setdefault(uid,[]).append((path,child))
+        uid,path,call,count=owners[0]
+        if count!=1:continue
+        call['trace']='limit'  # Until the bounded expansion actually includes it.
+        links.setdefault(uid,[]).append((path,child,'output' if call['mode']=='output' else 'explicit'))
     return links
 
 
@@ -819,7 +942,7 @@ def expand_cli(store,uid,result):
     nodes={n['path']:n for n in result['nodes']}
     def visit(key,prefix,depth):
         if depth>=6 or len(seen)>=64:return
-        for path,child in store.links.get(key,()):
+        for path,child,reason in store.links.get(key,()):
             if child in seen or len(seen)>=64:continue
             base=prefix+path[5:]
             if base not in nodes or not nodes[base].get('role','').startswith('cli:'):continue
@@ -832,6 +955,7 @@ def expand_cli(store,uid,result):
             if any(len(p)>2048 or p.count('/')>64 or (p!=base and p in nodes)
                    for p in names.values()):continue
             seen.add(child)
+            nodes[base]['trace']=reason
             nodes[base]['role']=nodes[base]['role'].replace('cli:','cli-linked:',1)
             for n in part['nodes']:
                 if n['path']=='/root':continue
@@ -845,8 +969,10 @@ def expand_cli(store,uid,result):
                 label=event['kind']
                 if label in ('调用','返回','调用失败','调用中断'):
                     label=event['text']
-                result['events'].append(dict(event,src=names[event['src']],
-                    dst=names.get(event['dst'],''),text=label))
+                # The native task owns its accounting. Project only graph facts.
+                result['events'].append(dict(kind=event['kind'],time=event['time'],src=names[event['src']],
+                    dst=names.get(event['dst'],''),text=label,
+                    **{k:event[k] for k in ('context','limit') if k in event}))
             visit(child,base,depth+1)
     visit(uid,'/root',0)
     def when(event):
@@ -891,6 +1017,9 @@ class Store:
             for path in sessions:
                 try:dirty=self.claude.setdefault(path,ClaudeLog(path)).update() or dirty
                 except OSError:continue
+        elif self.claude:
+            self.claude.clear()
+            dirty=True
         for path in self.files.keys()-paths: del self.files[path];dirty=True
         for path in paths:
             try:dirty=self.files.setdefault(path,Log(path)).update() or dirty
@@ -941,7 +1070,7 @@ class Store:
                     if row['id'] not in self.groups:
                         self.groups[row['id']]=group
                         self.rows.append(dict(row))
-            self.links=cli_sessions(self.rows,self.groups)
+            self.links=cli_sessions(self.rows,self.groups,bool(self.adapters))
             for row in self.rows:
                 if row['id'] in self.links:
                     detail=self.detail(row['id'])
@@ -965,6 +1094,7 @@ class Store:
             role = '' if f.role.startswith(('cli:', 'cli-linked:')) else f.role
             if getattr(f,'harness',None) in CLI_NAMES:role='cli:'+f.harness
             nodes.append(dict(path=f.pathName,nick=f.nick,role=role,model=a.get('model') or '',state=turn_state(a),last=a['last'],start=a['start'],tools=sum(e['kind']=='工具' for e in a['events'])))
+            if role.startswith('cli:'):nodes[-1]['trace']='span'
             events.extend(a['events'])
             if a.get('cli'):
                 cli_detail(f.pathName,a,nodes,events)

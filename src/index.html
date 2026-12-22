@@ -1007,6 +1007,42 @@ header #swarm {
 #tipCaller:hover { text-decoration:underline }
 @media (pointer:coarse) { #agentTip #tipCaller:not([hidden]) { min-height:44px } }
 
+#agentTip #tipEvidence {
+  display:block; width:100%; margin:6px 0; padding:7px 9px;
+  color:inherit; background:#8e9fba26; border-radius:10px;
+  text-align:left; font-size:12px; line-height:1.55; white-space:normal;
+}
+#callInspector {
+  --callWash:#accee019; --callLine:#a0bcd735;
+  width:min(540px,calc(100vw - 24px)); max-height:calc(100dvh - 40px);
+  padding:16px; color:#e9f4f5; background:#172639;
+  border:1px solid var(--callLine); border-radius:24px;
+  box-shadow:0 18px 72px #08142345; font:14px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;
+}
+.rack #callInspector { color:#183c33; background:#f9fcf8; --callLine:#40655527; --callWash:#33766c0e }
+#callInspector[open] { display:flex; flex-direction:column }
+#callInspector::backdrop { background:#0915255c }
+#callInspector h2 { font-size:18px; margin:0 }
+#callInspector p { margin:10px 4px 0; font-size:12px; opacity:.8 }
+.callsHeading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; margin:0 3px 8px; font-size:13px }
+#callInspector :is(button,select) { color:inherit; background:var(--callWash); box-shadow:none; min-height:36px; border:0 }
+#callInspector :is(button,select):focus-visible { outline:2px solid var(--mint); outline-offset:-2px }
+#callsList { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
+#callInspector .callRow {
+  display:block; width:100%; padding:12px; min-height:62px; font:inherit; color:inherit;
+  text-align:left; background:none; border-bottom:1px solid var(--callLine);
+  white-space:normal; overflow-wrap:anywhere;
+}
+#callInspector .callRow:hover, #callInspector .callRow[aria-current] { background:var(--callWash) }
+.callRow b { font-weight:600 }
+.callRow small { display:block; color:inherit; opacity:.8; margin-top:3px; line-height:1.5 }
+.callRow span { float:right; margin-left:8px; font-size:13px; color:var(--mint) }
+.callRow .callError { color:#ffad8b }
+.rack .callRow .callError { color:#aa4624 }
+@media (pointer:coarse) {
+  #agentTip #tipEvidence, #callInspector :is(button,select) { min-height:44px }
+}
+
 /* Review is a single sheet over the live canvas. */
 #recapOpen, #stationStart, #stationExit, #recapClose, #stationLock {
   display:inline-flex; align-items:center; justify-content:center;
@@ -1940,7 +1976,8 @@ function indexEvents(events, previous) {
     }
     // Separate shell returns from work inside an explicitly linked session.
     // A child's own completion does not establish that its caller got a result.
-    if (e.dst && (e.kind === "返回" || e.kind === "调用失败" || e.kind === "调用中断"))
+    if (e.dst && e.dst === e.src.slice(0,e.src.lastIndexOf("/")) &&
+        (e.kind === "返回" || e.kind === "调用失败" || e.kind === "调用中断"))
       (src.results ||= []).push(i);
     if (!e.dst) src.local.push(i);
     else {
@@ -1948,7 +1985,7 @@ function indexEvents(events, previous) {
         const dst = group(e.dst);
         dst.全部.push(i);
         dst.通信.push(i);
-        if (e.kind === "调用") dst.request ??= i;
+        if (e.kind === "调用" && e.src === e.dst.slice(0,e.dst.lastIndexOf("/"))) dst.request ??= i;
         // Index only directional parent/child handoffs. Other messages or a
         // child's own "完成" do not establish a reply to the caller.
         if ((e.kind === "派工" || e.kind === "调用") &&
@@ -1966,6 +2003,43 @@ function indexEvents(events, previous) {
   }
   return { events, paths, pairs };
 }
+
+// The dialog and canvas read the same prefix, including folded calls. Only
+// live snapshots have collector diagnostics. Replay never borrows a later result.
+function callObservation(node, index, end, live) {
+  const lane = index.paths.get(node.path), results = lane?.results || [];
+  const request = lane?.request < end ? index.events[lane.request] : null;
+  const result = index.events[results[before(results, end) - 1]];
+  const linked = node.role.startsWith("cli-linked:") && (live || lane?.local[0] < end);
+  const status = result?.kind === "调用中断" ? "中断" : result?.kind === "调用失败" ? "失败" :
+    result ? "已返回" : live && ["已返回", "失败", "中断"].includes(node.state) ? node.state : "已请求";
+  return {request, result, linked, status, reason:live ? node.trace : ""};
+}
+const callReasons = new Map([
+  ["no-id","未见明确的子会话 ID。可用带标识的日志或追踪包装器。"],
+  ["directory","缺少同一绝对工作目录的证据。请检查启动目录。"],
+  ["interval","缺少可靠时间戳，或子会话不在调用时段内。"],
+  ["waiting","尚未收到调用结果，暂不能确定会话时段。"],
+  ["ambiguous","有多个候选会话或调用方，无法唯一关联。"],
+  ["missing","同目录未找到匹配会话。请检查子会话日志或导入文件。"],
+  ["filtered","子会话来源未开启。请检查采集来源和上报范围。"],
+  ["unsupported","此来源需要追踪包装器或 Hook 才能查看下游。"],
+  ["limit","已到展开边界。可在原始任务中继续查看。"],
+  ["span","追踪记录提供了明确的父子关系。"],
+  ["conflict","调用或会话标识有冲突，无法唯一关联。"],
+  ["explicit","启动参数中的会话 ID、目录和时段匹配。"],
+  ["output","结构化输出中的会话 ID、目录和时段匹配。"],
+]);
+function callDescription(obs, live) {
+  const returned = obs.status !== "已请求";
+  const label = obs.linked ? "已关联子会话" : obs.reason === "span" ? "已记录父子调用" :
+    obs.result && !obs.request ? "仅见返回" : returned ? "仅返回结果" : "已见调用";
+  const detail = callReasons.get(obs.reason) || (obs.linked ? "已见子会话活动。" :
+    live ? "快照未提供关联依据。" : "当前回放位置未见子会话活动。");
+  const gap = !obs.request && obs.result ? "当前节选缺少请求事件。" :
+    !returned && obs.reason !== "waiting" ? "尚未见返回。" : "";
+  return {label, detail:detail + gap};
+}
 function projectGraph(
   nodes,
   active,
@@ -1982,10 +2056,9 @@ function projectGraph(
     const g = index.paths.get(a.path);
     a.cli = cliRole(a.role);
     if (a.cli) {
-      a.linked = a.role.startsWith("cli-linked:") && (live || g?.local[0] < end);
-      const result = g?.results && last(g.results);
-      a.status = result?.kind === "调用中断" ? "中断" : result?.kind === "调用失败" ? "失败" : result ? "已返回"
-        : live && ["已返回", "失败", "中断"].includes(a.state) ? a.state : "已请求";
+      const obs = callObservation(a,index,end,live);
+      a.linked = obs.linked;
+      a.status = obs.status;
     }
     if (!g || g.全部[0] >= end) continue;
     a.usage = last(g.usage);
@@ -2003,7 +2076,8 @@ function projectGraph(
     const p = a.path.slice(0, a.path.lastIndexOf("/"));
     // Never surface a future call (or its descendants) while seeking, even
     // if a linked session contains an earlier timestamp from a resumed task.
-    if (!live && ((a.cli && index.paths.get(a.path)?.request >= end) ||
+    if (!live && ((a.cli && (index.paths.get(a.path)?.request ??
+        index.paths.get(a.path)?.全部[0] ?? Infinity) >= end) ||
         all.get(p)?.deferred)) {
       a.deferred = true;
       continue;
@@ -3632,6 +3706,17 @@ function installTips(canvas) {
   caller.hidden = true;
   caller.title = "定位调用方";
   $("tipMeta").before(caller);
+  const evidence = scope.createElement("button");
+  evidence.id = "tipEvidence";
+  evidence.type = "button";
+  evidence.title = "打开跨工具追踪";
+  $("tipMeta").after(evidence);
+  const inspector = installCallInspector();
+  evidence.onclick = () => {
+    const target = path;
+    close();
+    inspector.open(target);
+  };
   let path = "", pendingPath = "", timer, pinned = false;
   let metrics = null;
   function cancel() {
@@ -3672,6 +3757,7 @@ function installTips(canvas) {
     if (top !== metrics.top) tip.style.top = (metrics.top = top) + "px";
   }
   function refresh() {
+    inspector.refresh();
     if (!path) return;
     const a = agents.get(path);
     if (!a || scrubbing) return close();
@@ -3684,15 +3770,16 @@ function installTips(canvas) {
       ? "上下文\u00a0" + Math.min(100, Math.round(100 * a.usage.context / a.usage.limit)) + "%" : "";
     const runtime = a.runtime || row.runtime;
     const callerPath = a.cli && a.parentPath;
-    const relation = !a.cli ? "" : a.linked ? "已关联子会话"
-      : cursor === null ? "仅有调用记录" : "当前仅见调用记录";
+    const relation = a.cli && callDescription(
+      callObservation(a, historyIndex, endIndex, cursor === null), cursor === null);
     const values = {
       tipName: name(path),
       tipState: a.status,
       tipTask: (group ? group.letter + " · " : "") + row.title,
       tipCaller: a.invoker ? "来自 " + a.invoker : "",
-      tipMeta: [relation || roleOf(a), a.cli ? "" : a.model || source({runtime}),
+      tipMeta: [relation?.label || roleOf(a), a.cli ? "" : a.model || source({runtime}),
         a.cli && !a.linked ? "" : "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
+      tipEvidence: relation ? relation.detail + " 追踪 ›" : "",
       tipEvent: e ? [clock(e.time), invocationLabel(e) || e.kind,
         invocationLabel(e) ? activity(e) : hiddenTool(e) ? "已隐藏详情" : e.text !== e.kind ? e.text : ""].filter(Boolean).join(" · ") : "",
       tipFold: a.hidden ? "展开" : "折叠",
@@ -3708,6 +3795,7 @@ function installTips(canvas) {
     }
     $("tipState").style.setProperty("--state", stateColors[a.status] || "#889293");
     caller.hidden = !callerPath;
+    evidence.hidden = !a.cli;
     if ($("tipIcon").dataset.runtime !== runtime) {
       $("tipIcon").innerHTML = runtimeIcon({runtime});
       $("tipIcon").dataset.runtime = runtime || "";
@@ -3797,6 +3885,107 @@ function installTips(canvas) {
     if (agents.has(target)) foldBranch(target);
   };
   return { show, close, preview, refresh, place };
+}
+
+function installCallInspector() {
+  const entry = scope.createElement("button"), sheet = scope.createElement("dialog");
+  entry.id = "callsOpen";
+  entry.type = "button";
+  entry.setAttribute("aria-haspopup","dialog");
+  entry.innerHTML = icon("M3 4h6v5H3z M11 11h6v5h-6z M6 9v4h5") + "<span>跨工具追踪</span>";
+  $("opOpen").after(entry);
+  sheet.id = "callInspector";
+  sheet.setAttribute("aria-labelledby", "callsTitle");
+  sheet.innerHTML = '<div class="callsHeading"><h2 id="callsTitle">跨工具追踪</h2>' +
+    '<button type="button" id="callsClose">完成</button></div>' +
+    '<div class="callsHeading"><span id="callsSummary"></span>' +
+    '<select id="callsFilter" aria-label="筛选跨工具调用"><option value="">全部调用</option>' +
+    '<option value="missing">未关联子会话</option><option value="pending">未见返回</option>' +
+    '<option value="error">失败或中断</option></select></div><div id="callsList"></div>' +
+    '<p id="callsNote"></p>';
+  board.append(sheet);
+  const list = $("callsList"), filter = $("callsFilter");
+  let previous = "", selectedPath = "", limit = 60;
+  const make = (tag, text) => {
+    const el = scope.createElement(tag);
+    el.textContent = text;
+    return el;
+  };
+  function refresh() {
+    if (!sheet.open) return;
+    const live = cursor === null;
+    const items = [];
+    let linked = 0, pending = 0, partial = false;
+    const current = rows.find(r => r.id === id);
+    for (const n of nodes) {
+      if (!cliRole(n.role) || !graph?.representative.has(n.path)) continue;
+      const obs = callObservation(n, historyIndex, endIndex, live);
+      const group = groups.get(n.cluster), row = group?.row || current;
+      if (!row) continue;
+      partial ||= !!(group?.partial || row.truncated);
+      if (obs.linked) linked++;
+      if (obs.status === "已请求") pending++;
+      const parent = n.path.slice(0,n.path.lastIndexOf("/"));
+      const from = parent.endsWith("/root") ? source(row) : name(parent);
+      const label = (group ? group.letter + " · " : "") + from + " → " + name(n.path);
+      const time = obs.request?.time || (live ? n.start : obs.result?.time);
+      const order = historyIndex.paths.get(n.path)?.request ?? Infinity;
+      items.push({path:n.path,label,time,order,obs,stale:row.stale});
+    }
+    const shown = items.filter(({obs}) => filter.value === "missing" ? !obs.linked :
+      filter.value === "pending" ? obs.status === "已请求" :
+      filter.value === "error" ? ["失败","中断"].includes(obs.status) : true);
+    shown.sort((a,b) => a.order - b.order);
+    const page = shown.slice(0,limit);
+    const key = JSON.stringify([page,items.length,shown.length,linked,pending,partial,live,filter.value,selectedPath]);
+    if (key === previous) return;
+    previous = key;
+    $("callsSummary").textContent = items.length + " 次调用 · " + linked + " 已关联 · " + pending + " 未见返回";
+    $("callsNote").textContent = (live ? "当前画布" : "当前回放位置") +
+      (partial ? " · 记录有节选" : "") + "。选择一行定位调用。子会话结束不代表调用方已收到返回。";
+    const focused = list.contains(scope.activeElement) ? scope.activeElement.dataset.path : "";
+    list.replaceChildren();
+    if (!page.length) list.append(make("p",items.length ? "没有符合筛选条件的调用。" :
+      "此处未见跨工具调用。请检查调用方的工具记录，或为下游接入追踪包装器。"));
+    for (const {path,label,obs,time,stale} of page) {
+      const copy = callDescription(obs,live);
+      const button = scope.createElement("button");
+      button.type = "button";
+      button.dataset.path = path;
+      button.className = "callRow";
+      if (path === selectedPath) button.setAttribute("aria-current","true");
+      const head = make("b",label);
+      const status = make("span",obs.status + " ↗");
+      if (["失败","中断"].includes(obs.status)) status.className = "callError";
+      button.append(status,head,make("small",[
+        time ? clock(time) : "",copy.label,stale ? "上次快照" : ""
+      ].filter(Boolean).join(" · ")),make("small",copy.detail));
+      button.onclick = () => {
+        sheet.close();
+        if (graph?.representative.has(path)) locate(path);
+      };
+      list.append(button);
+      if (path === focused) button.focus({preventScroll:true});
+    }
+    if (shown.length > page.length) {
+      const more = make("button","继续显示 · 还有 " + (shown.length-page.length) + " 次");
+      more.onclick = () => { limit += 60; refresh(); };
+      list.append(more);
+    }
+  }
+  function open(path="") {
+    previous = filter.value = "";
+    selectedPath = path;
+    limit = path ? nodes.length : 60;
+    sheet.showModal();
+    refresh();
+    list.scrollTop = 0;
+    list.querySelector('[aria-current="true"]')?.scrollIntoView({block:"center"});
+  }
+  $("callsClose").onclick = () => sheet.close();
+  filter.onchange = () => { limit = 60; list.scrollTop = 0; refresh(); };
+  entry.onclick = () => open();
+  return {open,refresh};
 }
 
   // The local checkmark belongs to an observed return, never to a task outcome.
@@ -4861,7 +5050,7 @@ function installUsage() {
     heading("正在协作");
     for(const r of rows.filter(r=>r.active&&!r.stale).slice(0,12))
       line(r.title,[source(r),r.deviceLabel||r.project].filter(Boolean).join(" · "),r.count+" 个节点 ›",go(r));
-    note("等待与失败按画布已加载的事件判断。其他任务仅检查设备状态和共享的工程记录。");
+    note("失败、中断和待确认覆盖已收到的任务。未上报或已截掉的节点无法判断。");
   }
   function select(label,items,value,change){
     const s=make("select");s.setAttribute("aria-label",label);

@@ -197,12 +197,16 @@ class _Log:
         if not isinstance(data, dict) or type(seq) is not int or seq <= self.seq:
             return
         stamp = _stamp(record.get("time"), fallback)
+        estimated = type(record.get("time")) not in (int, float)
         self.seq = seq
         if kind == "turn/start" and type(data.get("turn")) is int:
             self._start(data["turn"], stamp)
+            self.current["estimated"] = estimated
             return
         if not self.current or ("turn" in data and str(data["turn"]) != self.current["key"]):
             return
+        if estimated:
+            self.current["estimated"] = True
         if kind == "user/message" and not self.current["title"]:
             content = data.get("content")
             if isinstance(content, list):
@@ -216,7 +220,8 @@ class _Log:
                 self._tool(data["name"], data.get("arguments"), key, stamp)
         elif kind == "tool/result":
             msg = data["message"]
-            monitor.cli_result(self, msg["toolCallId"], stamp, {}, bool(msg.get("isError")))
+            monitor.cli_result(self, msg["toolCallId"], stamp, {}, bool(msg.get("isError")),
+                               stdout=msg.get("content"))
         elif kind == "turn/end":
             reason = data["reason"].get("kind")
             self._finish({"completed": "完成", "error": "失败", "aborted": "中断",
@@ -228,13 +233,24 @@ class _Log:
         body = record.get(kind)
         if not isinstance(body, dict):
             return
+        # Collectors may put an ISO timestamp on each imported event. File
+        # modification time is useful for display but cannot prove containment.
+        event_time = monitor.instant(record.get("timestamp") or body.get("timestamp"))
+        estimated = event_time is None
+        if not estimated:
+            stamp = _stamp(event_time * 1000, stamp)
         if kind == "init" and isinstance(record.get("conversation_id"), str) and record["conversation_id"]:
+            if body.get("conversation_id",record["conversation_id"]) != record["conversation_id"]:
+                return
             self.session = record["conversation_id"]
             self.cwd = body.get("cwd") if isinstance(body.get("cwd"), str) else ""
             self._start(len(self.turns)+1, stamp)
+            self.current["estimated"] = estimated
             return
         if not self.session or body.get("conversation_id") != self.session:
             return
+        if self.current and estimated:
+            self.current["estimated"] = True
         if kind == "result" and self.current:
             self._finish({"SUCCESS":"完成", "ERROR":"失败", "CANCELLED":"中断"}.get(body.get("status"), "静默"), stamp)
         if kind != "step_update" or type(body.get("step_index")) is not int:
@@ -242,6 +258,7 @@ class _Log:
         step = body.get("step_type")
         if step == "user_input" and not self.current:
             self._start(len(self.turns)+1, stamp)
+            self.current["estimated"] = estimated
         if not self.current:
             return
         key = str(body["step_index"])
@@ -254,9 +271,9 @@ class _Log:
             command = params.get("CommandLine") if name=="run_command" else None
             if key not in self.seen and (command or body.get("state") == "DONE"):
                 self.seen.add(key)
-                self._tool(name, {"command": command}, key, stamp)
+                self._tool(name, {"command": command, "cwd": params.get("Cwd") or params.get("cwd")}, key, stamp)
             if body.get("state") == "DONE":
-                monitor.cli_result(self, key, stamp, {}, "error" in info)
+                monitor.cli_result(self, key, stamp, {}, "error" in info, stdout=info.get("output"))
         elif step == "agent_response" and body.get("state") == "DONE" and key not in self.seen:
             self.seen.add(key)
             self._emit("进展", "回复已生成", stamp)

@@ -18,6 +18,22 @@ NAMES = {
 ID = re.compile(r'[A-Za-z0-9_.-]{1,96}')
 MAX_BYTES = 2 * 1024 * 1024
 
+# Public diagnostics are categorical. No session, span, path or call IDs.
+UNLINKED = frozenset(('no-id','directory','interval','waiting','ambiguous','missing',
+                       'filtered','unsupported','limit','span','conflict'))
+LINKED = frozenset(('explicit','output'))
+
+
+def valid_trace(node):
+    if 'trace' not in node:
+        return True  # Earlier snapshots did not carry diagnostics.
+    role, trace = node.get('role'), node['trace']
+    if not isinstance(role, str) or not isinstance(trace, str) or node.get('path') == '/root':
+        return False
+    prefix, _, runtime = role.partition(':')
+    return runtime in NAMES and ((prefix == 'cli' and trace in UNLINKED)
+                                 or (prefix == 'cli-linked' and trace in LINKED))
+
 
 def directory():
     return Path(os.environ.get('FLOWSCOPE_CONFIG_DIR') or Path.home()/'.config/flowscope')/'harness'

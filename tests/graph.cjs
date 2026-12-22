@@ -123,3 +123,30 @@ assert.equal(harnessName("constructor"),"Custom");
 assert.equal(cliRole("cli:constructor"),"");
 assert.equal(harnessName("opencode"),"OpenCode");
 assert.equal(harnessName("dsh"),"DSH");
+
+// A shortened server window may contain only a reply. The inspector must
+// describe the gap without inventing the missing request or exposing a future ID.
+const {callObservation,callDescription} = new Function(
+  fs.readFileSync("ui/graph.js","utf8")+";return {callObservation,callDescription}")();
+const childLink = {...cliNodes[1],trace:"output"};
+const pending = callObservation(childLink,timeline,2,false);
+assert.deepEqual({...pending,request:undefined},{request:undefined,result:undefined,
+  status:"已请求",reason:"",linked:false});
+assert.equal(callDescription(pending,false).label,"已见调用");
+assert.doesNotMatch(callDescription(pending,false).detail,/结构化|ID/);
+const unreturned = callObservation(childLink,timeline,7,false);
+assert.equal(callDescription(unreturned,false).label,"已关联子会话");
+assert.match(callDescription(unreturned,false).detail,/尚未见返回/);
+const received = callObservation(childLink,timeline,8,true);
+assert.equal(received.status,"已返回");
+assert.match(callDescription(received,true).detail,/结构化输出/);
+const truncated = [trail[0],trail[7]], truncatedIndex = indexEvents(truncated);
+const missing = {...childLink,role:"cli:claude",trace:"no-id"};
+assert.equal(projectGraph([cliNodes[0],missing],truncated,false,new Set(),truncatedIndex,1).visible.size,1);
+const only = callDescription(callObservation(missing,truncatedIndex,2,true),true);
+assert.equal(only.label,"仅见返回");
+assert.match(only.detail,/缺少请求/);
+assert.match(only.detail,/子会话 ID/);
+assert.equal(callDescription({...received,reason:"no-id",linked:false},true).label,"仅返回结果");
+assert.doesNotMatch(callDescription({...received,reason:"PRIVATE"},true).detail,/PRIVATE/);
+console.log("Invocation diagnostics, partial windows and replay metadata OK");

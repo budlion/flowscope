@@ -79,7 +79,8 @@ function indexEvents(events, previous) {
     }
     // Separate shell returns from work inside an explicitly linked session.
     // A child's own completion does not establish that its caller got a result.
-    if (e.dst && (e.kind === "返回" || e.kind === "调用失败" || e.kind === "调用中断"))
+    if (e.dst && e.dst === e.src.slice(0,e.src.lastIndexOf("/")) &&
+        (e.kind === "返回" || e.kind === "调用失败" || e.kind === "调用中断"))
       (src.results ||= []).push(i);
     if (!e.dst) src.local.push(i);
     else {
@@ -87,7 +88,7 @@ function indexEvents(events, previous) {
         const dst = group(e.dst);
         dst.全部.push(i);
         dst.通信.push(i);
-        if (e.kind === "调用") dst.request ??= i;
+        if (e.kind === "调用" && e.src === e.dst.slice(0,e.dst.lastIndexOf("/"))) dst.request ??= i;
         // Index only directional parent/child handoffs. Other messages or a
         // child's own "完成" do not establish a reply to the caller.
         if ((e.kind === "派工" || e.kind === "调用") &&
@@ -105,6 +106,43 @@ function indexEvents(events, previous) {
   }
   return { events, paths, pairs };
 }
+
+// The dialog and canvas read the same prefix, including folded calls. Only
+// live snapshots have collector diagnostics. Replay never borrows a later result.
+function callObservation(node, index, end, live) {
+  const lane = index.paths.get(node.path), results = lane?.results || [];
+  const request = lane?.request < end ? index.events[lane.request] : null;
+  const result = index.events[results[before(results, end) - 1]];
+  const linked = node.role.startsWith("cli-linked:") && (live || lane?.local[0] < end);
+  const status = result?.kind === "调用中断" ? "中断" : result?.kind === "调用失败" ? "失败" :
+    result ? "已返回" : live && ["已返回", "失败", "中断"].includes(node.state) ? node.state : "已请求";
+  return {request, result, linked, status, reason:live ? node.trace : ""};
+}
+const callReasons = new Map([
+  ["no-id","未见明确的子会话 ID。可用带标识的日志或追踪包装器。"],
+  ["directory","缺少同一绝对工作目录的证据。请检查启动目录。"],
+  ["interval","缺少可靠时间戳，或子会话不在调用时段内。"],
+  ["waiting","尚未收到调用结果，暂不能确定会话时段。"],
+  ["ambiguous","有多个候选会话或调用方，无法唯一关联。"],
+  ["missing","同目录未找到匹配会话。请检查子会话日志或导入文件。"],
+  ["filtered","子会话来源未开启。请检查采集来源和上报范围。"],
+  ["unsupported","此来源需要追踪包装器或 Hook 才能查看下游。"],
+  ["limit","已到展开边界。可在原始任务中继续查看。"],
+  ["span","追踪记录提供了明确的父子关系。"],
+  ["conflict","调用或会话标识有冲突，无法唯一关联。"],
+  ["explicit","启动参数中的会话 ID、目录和时段匹配。"],
+  ["output","结构化输出中的会话 ID、目录和时段匹配。"],
+]);
+function callDescription(obs, live) {
+  const returned = obs.status !== "已请求";
+  const label = obs.linked ? "已关联子会话" : obs.reason === "span" ? "已记录父子调用" :
+    obs.result && !obs.request ? "仅见返回" : returned ? "仅返回结果" : "已见调用";
+  const detail = callReasons.get(obs.reason) || (obs.linked ? "已见子会话活动。" :
+    live ? "快照未提供关联依据。" : "当前回放位置未见子会话活动。");
+  const gap = !obs.request && obs.result ? "当前节选缺少请求事件。" :
+    !returned && obs.reason !== "waiting" ? "尚未见返回。" : "";
+  return {label, detail:detail + gap};
+}
 function projectGraph(
   nodes,
   active,
@@ -121,10 +159,9 @@ function projectGraph(
     const g = index.paths.get(a.path);
     a.cli = cliRole(a.role);
     if (a.cli) {
-      a.linked = a.role.startsWith("cli-linked:") && (live || g?.local[0] < end);
-      const result = g?.results && last(g.results);
-      a.status = result?.kind === "调用中断" ? "中断" : result?.kind === "调用失败" ? "失败" : result ? "已返回"
-        : live && ["已返回", "失败", "中断"].includes(a.state) ? a.state : "已请求";
+      const obs = callObservation(a,index,end,live);
+      a.linked = obs.linked;
+      a.status = obs.status;
     }
     if (!g || g.全部[0] >= end) continue;
     a.usage = last(g.usage);
@@ -142,7 +179,8 @@ function projectGraph(
     const p = a.path.slice(0, a.path.lastIndexOf("/"));
     // Never surface a future call (or its descendants) while seeking, even
     // if a linked session contains an earlier timestamp from a resumed task.
-    if (!live && ((a.cli && index.paths.get(a.path)?.request >= end) ||
+    if (!live && ((a.cli && (index.paths.get(a.path)?.request ??
+        index.paths.get(a.path)?.全部[0] ?? Infinity) >= end) ||
         all.get(p)?.deferred)) {
       a.deferred = true;
       continue;

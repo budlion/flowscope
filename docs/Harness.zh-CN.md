@@ -2,7 +2,15 @@
 
 [English](Harness.md) · [同步与上报](Sync.zh-CN.md) · [SSH](REMOTE.md)
 
-本页适用于 FlowScope 4.0.2。在源码目录运行 `./flowscope web`。在任务列表按来源筛选，点蜂窝里的 CLI 节点，查看调用方、返回状态和关联证据。用时间线回放同一条调用链。
+在源码目录运行 `./flowscope web`，选中任务，打开「… → 跨工具追踪」。每行对应一次调用，显示调用方、工具、时间、返回状态和关联证据。可筛选未关联子会话、未见返回、失败或中断。点一行可展开分支并定位该节点。点画布里的 CLI 节点，可以跳到调用方或查看证据。回放时只显示到当前进度为止的事件。
+
+| 画面提示 | 如何判断 |
+| --- | --- |
+| 已见调用 | 有调用记录，还没看到返回。 |
+| 已关联子会话 | 已根据明确标识匹配到唯一子会话。调用是否返回需另看状态。 |
+| 仅返回结果 | 已看到命令返回、失败或中断，未能关联子会话。 |
+| 仅见返回 | 当前节选中只保留了返回事件。 |
+| 已记录父子调用 | 包装器或 Hook 提供了父子标识，不据此推断原生会话。 |
 
 ## 接入覆盖
 
@@ -16,7 +24,11 @@
 
 来源标识为 `codex claude dsh antigravity gemini opencode cursor copilot kimi qwen pi aider cline goose amp droid hermes openclaw windsurf custom`。默认来源为 `all`，可设置 `FLOWSCOPE_RUNTIME` 限定采集。任务列表按根来源筛选。其他工具仍可作为该任务的被调用方出现。
 
-**关联依据**　例如，Codex 发起 `claude --session-id <UUID> -p ...`，Claude Code 再发起 `agy -p ...`。只有工具记录与明确的会话 ID、同一绝对工作目录、可验证的时间范围和唯一候选都一致时才展开。恢复会话需要已结束的调用区间。参考 [Claude Code 参数](https://code.claude.com/docs/en/cli-reference)。目录切换、歧义或缺少 ID 时，保留可证明的调用，子会话仍可独立查看。复杂管道、动态生成的命令和别名可能无法识别。不会根据时间相近或提示词中的工具名猜测关系。
+**关联依据**　例如，Codex 发起 `claude --session-id <UUID> -p ...`，Claude Code 再发起 `agy -p ...`。展开需要明确的会话 ID、相同的绝对工作目录、可验证的时间范围，且调用方与子会话都必须唯一。恢复会话或从返回值提取标识时还需已结束的调用区间。参考 [Claude Code 参数](https://code.claude.com/docs/en/cli-reference)。复杂管道、动态命令和别名可能无法识别。不会根据时间相近或提示词里的工具名猜测关系。子会话可独立查看，费用仍归原任务。
+
+适配器识别日志中的明确参数，包括 Codex 的 `resume`、Claude 的 `--session-id` 或 `--resume`、DSH 的 `--session-id` 或 `--resume`、Antigravity 的 `--conversation-id` 或 `--resume`。这些是可识别的日志形式，实际参数以安装的启动器为准。命令明确要求 JSON 或流式 JSON 时，还可从第一条结构化记录提取标识。Codex 取 `thread.started` 的 `thread_id`，Claude 取 `system/init` 或 `result` 的 `session_id`，DSH 取 `session` 的 `id`，Antigravity 取 `init` 的 `conversation_id`。普通文本、终端进程编号和互相冲突的标识均不能证明关联。
+
+**排查缺口**　先看追踪面板里的原因，核对采集来源、同目录的子会话日志和调用起止时间。导入 Antigravity 时，采集 Hook 可以给每条事件附加带时区的 ISO `timestamp`。只有文件修改时间时仍可在独立任务里看调用和返回，但无法用它证明跨会话时段。[离线测试](../tests/test_call_trace.py) 提供 Codex → Claude Code → Antigravity → DSH → Codex 的合成调用链，以及末端调用中断的示例。
 
 **如何看图**　实线指向被调用方，返回沿反方向。已请求表示看到了调用记录，已返回表示看到了调用结果。失败和中断单独显示。子会话完成时，如果调用方还没收到结果，调用仍显示已请求。循环调用按每次实际调用展开，避免把相同工具的多次运行合并。跨会话展开最多六层、64 个任务，每张展开图最多 1024 个节点和 8192 条事件。上报仍受[快照容量](Service.md)限制。
 
@@ -77,7 +89,7 @@ SDK 可在配置目录 `harness/` 下按每条链一个 `.jsonl` 文件追加。
 
 ## 同步与隐私
 
-先更新服务器和查看端，再更新上报端。旧服务器可能拒收新增字段。已配置上报的机器始终查看服务端快照，断线时也不会回退到原始日志。远程视图仅显示明确上报的额度。
+先更新服务器和查看端，再更新上报端。CLI 节点的可选字段 `trace` 只传固定类别，不含原始标识、命令、目录或输出。收到 HTTP 400 时上报端可去掉该字段重试，之后定期检查服务端是否已支持。旧快照仍可查看方向和状态。已配置上报的机器始终查看服务端快照，断线时也不会回退到原始日志。远程视图仅显示明确上报的额度。
 
 - 不带新开关时，上报仍以 Codex 和 Claude Code 为根来源。它们日志里已经有的工具调用会显示通用名称、状态和方向。
 - `--harnesses` 允许额外上报 DSH、Antigravity 和自定义追踪任务。`--share-usage` 独立开启额度共享，所有有查看权限的设备都能看到。两项默认关闭。

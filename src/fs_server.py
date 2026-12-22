@@ -172,8 +172,9 @@ def validate(snapshot):
         require(isinstance(events, list) and len(events) <= 8192)
         require(row["count"] == len(nodes) or (row.get("truncated") and row["count"] > len(nodes)))
         for node in nodes:
-            fields(node, dict(path=4096, nick=4096, role=4096, model=4096, state=32, last=64, start=64),
-                   integers=("tools",), optional=("role",))
+            fields(node, dict(path=4096, nick=4096, role=4096, model=4096, state=32, last=64, start=64, trace=16),
+                   integers=("tools",), optional=("role","trace"))
+            require(fs_harness.valid_trace(node))
             require(node["path"].startswith("/root/") or node["path"] == "/root")
         for event in events:
             fields(event, dict(time=64, kind=32, src=4096, dst=4096, text=4096),

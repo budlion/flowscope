@@ -8,6 +8,7 @@ import re
 import sys
 import time
 
+import fs_harness
 import monitor
 from fs_sync import DEVICE, config_dir, exchange, load_config, task_id, write_config
 
@@ -166,6 +167,8 @@ def task_snapshot(row, detail, include_content, budget, summaries=False):
         # Only public, generic role names may cross the metadata-only boundary.
         if cli or role in ("worker", "explorer", "reviewer", "general-purpose", "default"):
             item["role"] = role
+        if cli and 'trace' in node and fs_harness.valid_trace(node):
+            item['trace'] = node['trace']
         left -= len(encoded(item)) + 1
         if left < 0:
             break
@@ -287,6 +290,7 @@ class Reporter:
         self.usage = []
         self.next_usage = 0
         self.retry_at = self.heartbeat_at = 0
+        self.legacy_until = 0
         self.backoff = 1
 
     def reserve(self, after):
@@ -297,20 +301,36 @@ class Reporter:
         write_config('reporter-state', self.state)
 
     def send(self, now):
-        for _ in range(2):
+        stripped=now < self.legacy_until
+        rebased=False
+        for _ in range(3):
             # Reconfiguration must not keep a running process on an old policy.
             if load_config('reporter') != self.config:
                 raise ValueError("Reporter configuration changed. Restart the reporter.")
             try:
-                status, body, _etag = exchange(self.config, self.state['pending'])
+                payload=self.state['pending']
+                if stripped:
+                    # A pre-diagnostic server rejects unknown node fields. Retry
+                    # without optional codes, preserving all scope and privacy settings.
+                    payload=dict(payload,details={uid:dict(d,nodes=[
+                        {k:v for k,v in n.items() if k!='trace'} for n in d['nodes']])
+                        for uid,d in payload['details'].items()})
+                status, body, _etag = exchange(self.config, payload)
             except (OSError, ValueError):
                 break
+            if status==400 and not stripped and any('trace' in n for d in payload['details'].values()
+                                                     for n in d['nodes']):
+                stripped=True
+                continue
             if not isinstance(body, dict) or type(body.get('seq')) is not int:
                 break
-            if status == 409 and self.state['seq'] <= body['seq'] < MAX_SEQ:
+            if status == 409 and not rebased and self.state['seq'] <= body['seq'] < MAX_SEQ:
+                rebased=True
                 self.reserve(body['seq'])
                 continue
             if status == 200 and body['seq'] == self.state['seq']:
+                if stripped and now >= self.legacy_until:
+                    self.legacy_until=now+300
                 self.state.update(pending=None, last_success=int(time.time()))
                 write_config('reporter-state', self.state)
                 self.heartbeat_at = now + HEARTBEAT

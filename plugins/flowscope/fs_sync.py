@@ -226,6 +226,7 @@ def valid_usage(items):
 
 
 def decode(body, runtime):
+    import fs_harness
     devices = body['devices']
     if not isinstance(devices, list) or len(devices) > 8:
         raise ValueError('Unexpected devices')
@@ -251,7 +252,8 @@ def decode(body, runtime):
                 not all(isinstance(r[k], str) for k in ('runtime','project','title','cwd','start','last'))
                 or not isinstance(r['count'], int) or not isinstance(r['active'], bool)
                 or not isinstance(detail['nodes'], list) or not isinstance(detail['events'], list)
-                or any(not all(isinstance(n[k], str) for k in ('path','state','last','start','nick','model'))
+                or any(not isinstance(n,dict) or not fs_harness.valid_trace(n) or
+                       not all(isinstance(n[k], str) for k in ('path','state','last','start','nick','model'))
                        for n in detail['nodes'])
                 or any(not all(isinstance(e[k], str) for k in ('time','kind','src','dst','text'))
                        for e in detail['events'])):

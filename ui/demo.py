@@ -90,6 +90,8 @@ if tools:
            ('DSH','cli:dsh',30,30,'已请求')]
     nodes=[dict(path=p,nick=n,role=r,state=st,start=at(a),last=at(b),model='',tools=0)
            for p,(n,r,a,b,st) in zip(paths,specs)]
+    for node,reason in zip(nodes[1:],('explicit','no-id','missing','waiting')):
+        node['trace']=reason
     data={'demo':dict(nodes=nodes,events=events)}
 for i,row in enumerate(rows):
     row.setdefault('last',at(185))

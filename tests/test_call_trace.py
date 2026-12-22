@@ -1,0 +1,187 @@
+"""Isolated cross-runtime evidence. No command, model, filesystem outside the fixture or network."""
+import json
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+from contextlib import closing
+from unittest.mock import patch
+
+from test_tool_links import command, event, result, stamp
+from test_extra import dsh_event
+import fs_hosted
+import fs_reporter
+import fs_server
+import fs_sync
+import monitor
+
+
+def line(i, kind, body, **kwargs):
+    return dict(type=kind, timestamp=stamp(i), cwd='/example', uuid=str(i),
+                message=dict(content=body, **kwargs))
+
+
+def output(**fields):
+    return 'Process exited with code 0\nOutput:\n' + json.dumps(fields)
+
+
+class CallTraceTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for ctx in (patch.multiple(monitor, HOME=self.root, CLAUDE_HOME=self.root, RUNTIME='all'),
+                    patch.dict(os.environ, dict(FLOWSCOPE_CONFIG_DIR=temp.name,
+                                                DSH_HOME=temp.name))):
+            ctx.start()
+            self.addCleanup(ctx.stop)
+        self.store = monitor.Store()
+
+    def write(self, path, *items):
+        target = self.root/path
+        target.parent.mkdir(parents=True,exist_ok=True)
+        with target.open('a') as f:
+            for item in items:
+                f.write(json.dumps(item)+'\n')
+        return target
+
+    def parent(self,*items):
+        return self.write('sessions/rollout-parent.jsonl',event(0,'session_meta',id='parent',cwd='/example'),
+                          event(1,'task_started',turn_id='a'),*items)
+
+    def chain(self, timestamps=True):
+        self.parent(command(2,'PRIVATE-call','claude --output-format json -p PRIVATE'),
+                    result(25,'PRIVATE-call',output(type='result',session_id='PRIVATE-C',result='PRIVATE')))
+        init = dict(event='init',conversation_id='PRIVATE-A',init=dict(cwd='/example'))
+        self.write('projects/demo/PRIVATE-C.jsonl',line(3,'user','Fixture'),
+                   line(4,'assistant',[dict(type='tool_use',name='Bash',id='PRIVATE-use',
+                        input=dict(command='agy -p PRIVATE --output-format stream-json'))]),
+                   line(22,'user',[dict(type='tool_result',tool_use_id='PRIVATE-use',content=json.dumps(init))]),
+                   line(23,'assistant','OK',stop_reason='end_turn'))
+        def step(i,state):
+            info=dict(name='run_command',parameters=dict(CommandLine='dsh run --resume PRIVATE-D -p PRIVATE'))
+            return dict(event='step_update',step_update=dict(conversation_id='PRIVATE-A',step_index=1,
+                        step_type='tool',state=state,tool_info=info))
+        ag=[init,step(6,'ACTIVE'),step(19,'DONE'),
+            dict(event='result',result=dict(conversation_id='PRIVATE-A',status='SUCCESS'))]
+        if timestamps:
+            for record,t in zip(ag,(5,6,19,20)):
+                record.update(timestamp=stamp(t))
+        self.write('imports/antigravity/one.jsonl',*ag)
+        self.write('imports/dsh/d.jsonl',dict(type='session',id='PRIVATE-D',cwd='/example'),
+                   dsh_event(7,'turn/start',turn=1),
+                   dsh_event(8,'tool/call',turn=1,name='bash',callId='PRIVATE-bash',
+                             arguments={'command':'codex exec --json PRIVATE'}),
+                   dsh_event(16,'tool/result',turn=1,message=dict(toolCallId='PRIVATE-bash',
+                             content=json.dumps({'type':'thread.started','thread_id':'PRIVATE-X'}))),
+                   dsh_event(17,'turn/end',turn=1,reason={'kind':'completed'}))
+        self.write('sessions/rollout-child.jsonl',event(9,'session_meta',id='PRIVATE-X',cwd='/example'),
+                   event(10,'task_started',turn_id='b'),command(11,'P','claude -p PRIVATE'),
+                   result(12,'P','Process exited with code 130'),event(14,'task_complete'))
+        self.store.scan()
+        return self.store.detail('parent_a')
+
+    def test_cycle_returns_and_remote_metadata_only(self):
+        data = self.chain()
+        self.assertEqual(len(self.store.rows),5)
+        self.assertEqual([n.get('trace') for n in data['nodes']],
+                         [None,'output','output','explicit','output','no-id'])
+        self.assertEqual([n['role'] for n in data['nodes']],
+                         ['','cli-linked:claude','cli-linked:antigravity','cli-linked:dsh',
+                          'cli-linked:codex','cli:claude'])
+        self.assertNotIn('PRIVATE',json.dumps(data))
+        self.assertEqual(len(self.store.direct_detail('parent_a')['nodes']),2)
+        self.assertEqual([e['kind'] for e in data['events'] if e['dst']],
+                         ['调用']*5 + ['调用中断'] + ['返回']*4)
+        for full,summaries in [(False,False),(False,True),(True,False)]:
+            payload,_=fs_reporter.snapshot(self.store,'device',{'/example'},full,summaries)
+            payload['seq']=1
+            fs_server.validate(payload)
+            self.assertNotIn('PRIVATE',json.dumps(payload))
+        with closing(sqlite3.connect(':memory:')) as db:
+            db.execute(fs_server.SCHEMA)
+            db.execute(fs_server.NAME_SCHEMA)
+            with db:
+                db.executemany('INSERT INTO peers(device,label,key_hash) VALUES(?,?,?)',
+                               [('', '', b'reader'), ('device','Box',b'writer')])
+            self.assertEqual(fs_server.publish(db,'device',b'writer',fs_reporter.encoded(payload))[0],200)
+            status,body,_=fs_server.read_all(db,b'reader','')
+        self.assertEqual(status,200)
+        devices=fs_sync.decode(json.loads(body),'all')
+        remote=fs_hosted.Snapshot(devices,set(),1)
+        row=next(r for r in remote.rows if r['count']==6)
+        detail=remote.detail(row['id'])
+        self.assertEqual([n.get('trace') for n in detail['nodes']],[n.get('trace') for n in data['nodes']])
+        paths=[n['path'] for n in detail['nodes']]
+        forward=list(zip(paths,paths[1:]))
+        self.assertEqual([(e['src'],e['dst']) for e in detail['events'] if e['dst']],
+                         forward + [(b,a) for a,b in reversed(forward)])
+        for invalid in ['PRIVATE','explicit','output',[],1,None]:
+            detail['nodes'][-1]['trace']=invalid
+            with self.assertRaises(ValueError):
+                fs_sync.decode({'devices':[dict(payload,label='Box',seen=1,details=devices['device'][-1])]},'all')
+            payload['details'][fs_sync.task_id('parent_a')]['nodes'][-1]['trace']=invalid
+            with self.assertRaises(ValueError):
+                fs_server.validate(payload)
+
+    def test_missing_timestamps_cannot_link_even_with_convenient_mtime(self):
+        self.chain(timestamps=False)
+        ag=self.root/'imports/antigravity/one.jsonl'
+        os.utime(ag,(1767225615,1767225615))
+        self.store.scan()
+        data=self.store.detail('parent_a')
+        self.assertEqual(len(data['nodes']),3)
+        self.assertEqual(data['nodes'][2]['trace'],'interval')
+        self.assertEqual(data['nodes'][2]['state'],'已返回')
+        restricted=monitor.Store(harnesses=False)
+        restricted.scan()
+        self.assertEqual(restricted.detail('parent_a')['nodes'][2]['trace'],'filtered')
+
+    def test_pending_resume_closed_then_removed_then_conflicting_owners(self):
+        cmd='claude --resume child -p PRIVATE'
+        self.parent(command(2,'A',cmd))
+        path=self.write('projects/demo/child.jsonl',line(3,'user','Fixture'),
+                        line(4,'assistant','OK',stop_reason='end_turn'))
+        def codes():
+            self.store.scan()
+            return [n['trace'] for n in self.store.detail('parent_a')['nodes'][1:]]
+        self.assertEqual(codes(),['waiting'])
+        self.write('sessions/rollout-parent.jsonl',result(7,'A','Process exited with code 0'))
+        self.assertEqual(codes(),['explicit'])
+        path.rename(path.with_suffix('.old'))
+        self.assertEqual(codes(),['missing'])
+        self.write('projects/demo/child.jsonl',line(3,'user','Fixture'))
+        self.write('sessions/rollout-parent.jsonl',command(2,'B',cmd),result(7,'B','done'))
+        self.assertEqual(codes(),['ambiguous','ambiguous'])
+
+    def test_no_text_matching_or_misattributed_returns(self):
+        self.parent(command(2,'bad','claude -p PRIVATE'),
+                    result(9,'bad',output(type='result',session_id='child')),
+                    command(2,'conflict','claude --session-id child --output-format json -p PRIVATE'),
+                    result(9,'conflict',output(type='result',session_id='other')),
+                    command(2,'text','claude --output-format json -p PRIVATE'),
+                    result(9,'text','Output:\nExample:\n{"type":"result","session_id":"child"}'),
+                    command(2,'same','claude --session-id child -p PRIVATE'),
+                    command(2,'same','agy -p PRIVATE'),result(9,'same','done'),
+                    command(2,'different','cd /elsewhere && claude --session-id child -p PRIVATE'),
+                    command(2,'other','gemini -p PRIVATE'))
+        self.write('projects/demo/child.jsonl',line(3,'user','Fixture'))
+        self.store.scan()
+        nodes=self.store.detail('parent_a')['nodes'][1:]
+        self.assertEqual([n['trace'] for n in nodes],
+                         ['no-id','conflict','no-id','conflict','conflict','directory','unsupported'])
+        self.assertTrue(all(n['state']=='已请求' for n in nodes[3:]))
+
+    def test_legacy_400_retry_strips_diagnostics_only(self):
+        self.parent(command(2,'x','agy -p PRIVATE'),result(8,'x','done'))
+        config=dict(device='device')
+        reporter=fs_reporter.Reporter(config)
+        with patch.object(fs_reporter,'load_config',return_value=config),patch.object(fs_reporter,'exchange',
+             side_effect=[(400,{},''),(200,dict(seq=1),'')]) as transport:
+            self.assertTrue(reporter.tick(1))
+        a,b=[call.args[1] for call in transport.call_args_list]
+        detail=next(iter(a['details'].values()))
+        self.assertEqual(detail['nodes'][1].pop('trace'),'filtered')
+        self.assertEqual(a,b)
+        self.assertNotIn('PRIVATE',json.dumps(b))

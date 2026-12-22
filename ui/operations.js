@@ -87,7 +87,7 @@ function installOperations() {
     heading("正在协作");
     for(const r of rows.filter(r=>r.active&&!r.stale).slice(0,12))
       line(r.title,[source(r),r.deviceLabel||r.project].filter(Boolean).join(" · "),r.count+" 个节点 ›",go(r));
-    note("等待与失败按画布已加载的事件判断。其他任务仅检查设备状态和共享的工程记录。");
+    note("失败、中断和待确认覆盖已收到的任务。未上报或已截掉的节点无法判断。");
   }
   function select(label,items,value,change){
     const s=make("select");s.setAttribute("aria-label",label);
