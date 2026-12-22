@@ -32,4 +32,4 @@ The local evidence.json retains at most 512 records. To share matched records wi
 
 Back up SQLite and upgrade the relay first. The optional --allow-continuity flag lets all authorized viewers add or remove shared markers. Up to 256 records are retained, with reads limited to current tasks. To disable sharing, remove the flag. Existing records stay in SQLite. Before rollback, disable evidence reporting and wait for compatible snapshots. Preserve credentials and current revocations.
 
-Mac builds are ad hoc signed. Sign both the iOS application and its Live Activity extension. Activity updates depend on foreground data availability. See the [push guide](Push.md) for optional APNs and session limits.
+The [notarized Mac download](INSTALL.md#mac) uses Developer ID. Local source builds use ad hoc signing by default. Sign both the iOS application and its Live Activity extension. Activity updates depend on foreground data availability. See the [push guide](Push.md) for optional APNs and session limits.

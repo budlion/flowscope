@@ -2,16 +2,22 @@
 
 This release is **4.0.0**. See [harness setup and quota alerts](Harness.md) for the new opt-in reporting options. Pairing requires the new server. Start with the [upgrade and permissions guide](Pairing.md). Download the [Linux hub package](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-server.tar.gz) for Docker Compose. From the full source tree, `python3 -B scripts/package-server.py hub.tar.gz` creates the same file layout. The server archive has its own UPGRADE.md and hub script. Keep an existing server's data directory and configuration intact.
 
-Download the desired archive and [SHA256SUMS.txt](https://github.com/budlion/flowscope/releases/download/v4.0.0/SHA256SUMS.txt) from the same release. On macOS, run `shasum -a 256 FlowScope-4.0.0-macos-arm64.zip` in the download directory, substituting the actual filename. Check the entire digest against the corresponding entry before extracting.
+The [original checksum list](https://github.com/budlion/flowscope/releases/download/v4.0.0/SHA256SUMS.txt) covers the six initial downloads. The notarized Mac build has its own checksum below.
 
 ## Mac
 
-The Developer ID signed Mac build is awaiting Apple notarization. The original 4.0.0 ZIP remains ad hoc signed. Follow the [release page](https://github.com/budlion/flowscope/releases/tag/v4.0.0) for the verified download.
+You need Apple Silicon, macOS 14+ and Python 3.10+ in `/opt/homebrew/bin`, `/usr/local/bin` or `/usr/bin`.
 
-1. Download the macOS arm64 ZIP from [Releases](https://github.com/budlion/flowscope/releases/tag/v4.0.0). You need Apple Silicon, macOS 14+ and Python 3.10+ in /opt/homebrew/bin, /usr/local/bin or /usr/bin.
-2. Unzip the archive. Double-click **Install.command** or run `./Install.command --no-open`. It verifies the ad hoc signature and installs into ~/Applications/FlowScope.app for your account. A previous FlowScope bundle is retained under a timestamped backup name. Quit a running older copy first. No administrator privileges are needed.
+1. Download the [notarized Mac ZIP](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-macos-arm64-notarized.zip) and [its checksum](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-macos-arm64-notarized.zip.sha256) to the same directory. Run the following command there and check for `OK` before extracting.
+
+   ```sh
+   shasum -a 256 -c FlowScope-4.0.0-macos-arm64-notarized.zip.sha256
+   ```
+
+2. Quit any running copy. Back up the previous version if you want to keep it. Unzip the download and drag **FlowScope.app** into `~/Applications`. The app is signed with Developer ID and includes a stapled Apple notarization ticket.
 3. Open FlowScope. Click the project selector, choose a runtime or **全部来源**, then select a task. The native inspector has its own source switch.
-4. If macOS blocks the unnotarized download, use the source build with Xcode command-line tools or the Web viewer. From a clean source tree, `./Install.command` builds the app if no bundle is present. After source edits run `./build.command` before reinstalling.
+
+For an ad hoc build from a clean source tree with Xcode command-line tools, `./Install.command` builds the app if no bundle is present. After source edits run `./build.command` before reinstalling.
 
 The local viewer reads existing logs. It does not install hooks or require an API key. To uninstall, quit the app and move the installed bundle and any unwanted backups to the Trash.
 
@@ -25,7 +31,7 @@ For server data, press `⌘,`, enter a host and port, import `reader.json` and t
 
 ## Optional Claude Code integration
 
-The app can monitor Claude Code without installing anything into Claude. To let Claude Code query FlowScope as a tool, install the Mac app first, then run **Install-Claude.command**. This separate action registers a user-scope stdio server named flowscope, available across Claude Code projects. It uses the installed app resources and shows Claude tasks only. On a reporting computer it reads the server snapshots, otherwise it reads local Claude transcripts. Restart Claude Code and check `claude mcp get flowscope`. Remove it with `claude mcp remove flowscope -s user` before uninstalling the app.
+The app can monitor Claude Code without installing anything into Claude. To let Claude Code query FlowScope as a tool, install the Mac app first, then run **Install-Claude.command** from the source tree. This separate action registers a user-scope stdio server named flowscope, available across Claude Code projects. It uses the installed app resources and shows Claude tasks only. On a reporting computer it reads the server snapshots, otherwise it reads local Claude transcripts. Restart Claude Code and check `claude mcp get flowscope`. Remove it with `claude mcp remove flowscope -s user` before uninstalling the app.
 
 For a project-local registration from a source checkout, choose this alternative instead of the user installer. Run it in the target project with the absolute path to the checkout.
 

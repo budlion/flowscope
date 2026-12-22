@@ -74,20 +74,20 @@ The reporter names each task before uploading metadata. For example, `Codex · 0
 
 [Mac, iPhone, iPad and Claude Code setup](docs/INSTALL.md) · [Download source](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-source.zip) · [中文安装指南](INSTALL.zh-CN.md)
 
-Unzip the Mac download and run **Install.command**. Select Claude Code or Codex in the task chooser. Both sources are detected by default. No hooks, API keys or MCP registration are needed to view local logs. Use `FLOWSCOPE_RUNTIME=claude` or `FLOWSCOPE_RUNTIME=codex` for a single-source collector.
+Quit the previous version, unzip the [notarized Mac download](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-macos-arm64-notarized.zip) and move **FlowScope.app** to `~/Applications`. Open the app. Select Claude Code or Codex in the task chooser. Both sources are detected by default. No hooks, API keys or MCP registration are needed to view local logs. Use `FLOWSCOPE_RUNTIME=claude` or `FLOWSCOPE_RUNTIME=codex` for a single-source collector.
 
 ## Pick a way to run
 
 | Surface | Start here | What to expect |
 | --- | --- | --- |
 | Web | Run the command above or double-click `Web.command` on macOS | Canvas, per-agent activity, tool groups, event replay, detachable windows |
-| Mac | [Download the arm64 build](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-macos-arm64.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| Mac | [Download the notarized arm64 build](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-macos-arm64-notarized.zip) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
 | iPhone and iPad | [Build for your device](iPad/README.md) or download the [arm64 simulator build](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-ios-simulator-arm64.zip) | iOS or iPadOS 17+, SwiftUI connection screen, hosted WebKit dashboard and offline demo. Physical devices require signing in Xcode |
 | Claude Code | Optional Install-Claude.command after Mac installation | Local stdio MCP, user scope, Claude logs only |
 | Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
 | Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |
 
-The Developer ID signed Mac build is awaiting Apple notarization. The original 4.0.0 ZIP remains ad hoc signed. Follow the [release page](https://github.com/budlion/flowscope/releases/tag/v4.0.0) for the verified download. macOS may block a downloaded build. You can [build it from source](CONTRIBUTING.md) or use Web mode. The Git repository contains source and prebuilt HTML. The compiled app is distributed separately under Releases.
+The recommended Mac download contains a Developer ID signed app with a stapled Apple notarization ticket. [Download its SHA-256 checksum](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-macos-arm64-notarized.zip.sha256). [Source builds](CONTRIBUTING.md) use an ad hoc signature by default.
 
 ## Canvas and playback
 
