@@ -83,7 +83,15 @@ export SPARKLE_DIR="$(mktemp -d)/sparkle"
 ./build.command
 ```
 
-For distribution, set `FLOWSCOPE_SIGN_IDENTITY` to the Developer ID Application identity and `FLOWSCOPE_NOTARY_PROFILE` to the notarytool keychain profile **before building**. Keep the Sparkle signing key in the release Keychain under the app bundle ID. Never commit it. Compare the public key printed by `"$SPARKLE_DIR/bin/generate_keys" --account local.flowscope.studio -p` to `SUPublicEDKey`. Increment the build number on every update.
+For distribution, set `FLOWSCOPE_SIGN_IDENTITY` to the Developer ID Application identity and `FLOWSCOPE_NOTARY_PROFILE` to the notarytool keychain profile **before building**. Increment the build number on every update. Build the signing helper on the release Mac with the same Developer ID and compare its public key to `SUPublicEDKey`.
+
+```sh
+export FLOWSCOPE_RELEASE_SIGNER="$SPARKLE_DIR/ReleaseSigner"
+./scripts/build-signer.sh "$FLOWSCOPE_RELEASE_SIGNER"
+"$FLOWSCOPE_RELEASE_SIGNER" public
+```
+
+The helper owns a local, non-synchronizing Keychain item. It supplies the signing key to the pinned Sparkle tool through a private pipe. Keep the key on the release Mac. Only a new distribution with no existing users should initialize its key with `create`. Never regenerate it for routine updates. Building the app and verifying downloads require only the public key. When upgrading Sparkle, check the published archive digest and the extracted sign_update digest before changing both pins.
 
 Submit the signed app in a temporary ZIP with notarytool and staple its accepted ticket to the app. Run `./scripts/package-macos.sh /path/to/stage` to create, sign and notarize the DMG and sign the update feed. Include the other release assets, then generate `SHA256SUMS.txt` over the DMG, two ZIPs, server archive, two HTML files and appcast.xml. Keep the individual DMG checksum. Verify the entire staging directory before publication and repeat on freshly downloaded files. The stable GitHub release must serve the unmodified signed feed at `releases/latest/download/appcast.xml`.
 

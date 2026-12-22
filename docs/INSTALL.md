@@ -1,23 +1,25 @@
 # Local installation
 
-The source tree is **4.0.1**. The public downloads linked below are **4.0.0**. If you have the 4.0.1 package, verify the download with `shasum -a 256 -c FlowScope-4.0.1-macos-arm64-notarized.zip.sha256`.
+Install **4.0.1** manually once if you are running 4.0.0 or earlier. For direct SSH, run `Remote.command` again from the matching sources.
 
-See [harness setup and quota alerts](Harness.md) for the new opt-in reporting options. Pairing requires the new server. Start with the [upgrade and permissions guide](Pairing.md). Download the [Linux hub package](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-server.tar.gz) for Docker Compose. From the full source tree, `python3 -B scripts/package-server.py hub.tar.gz` creates the same file layout. The server archive has its own UPGRADE.md and hub script. Keep an existing server's data directory and configuration intact.
+See [harness setup and quota alerts](Harness.md) for the new opt-in reporting options. Pairing requires the new server. Start with the [upgrade and permissions guide](Pairing.md). Download the [Linux hub package](https://github.com/budlion/flowscope/releases/download/v4.0.1/FlowScope-4.0.1-server.tar.gz) for Docker Compose. From the full source tree, `python3 -B scripts/package-server.py hub.tar.gz` creates the same file layout. The server archive has its own UPGRADE.md and hub script. Keep an existing server's data directory and configuration intact.
 
-The [checksum list](https://github.com/budlion/flowscope/releases/download/v4.0.0/SHA256SUMS.txt) covers all six downloads, including the single notarized Mac app. For the Mac ZIP alone, use the individual checksum below.
+The [checksum list](https://github.com/budlion/flowscope/releases/download/v4.0.1/SHA256SUMS.txt) covers all six downloads and the signed update feed, including the single notarized Mac app. For the Mac DMG alone, use the individual checksum below.
 
 ## Mac
 
 You need Apple Silicon, macOS 14+ and Python 3.10+ in `/opt/homebrew/bin`, `/usr/local/bin` or `/usr/bin`.
 
-1. Download the [notarized Mac ZIP](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-macos-arm64-notarized.zip) and [its checksum](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-macos-arm64-notarized.zip.sha256) to the same directory. Run the following command there and check for `OK` before extracting.
+1. Download the [notarized Mac DMG](https://github.com/budlion/flowscope/releases/download/v4.0.1/FlowScope-4.0.1-macos-arm64-notarized.dmg) and [its checksum](https://github.com/budlion/flowscope/releases/download/v4.0.1/FlowScope-4.0.1-macos-arm64-notarized.dmg.sha256) to the same directory. Run the following command there and check for `OK` before opening the disk image.
 
    ```sh
-   shasum -a 256 -c FlowScope-4.0.0-macos-arm64-notarized.zip.sha256
+   shasum -a 256 -c FlowScope-4.0.1-macos-arm64-notarized.dmg.sha256
    ```
 
-2. Quit any running copy. Back up the previous version if you want to keep it. Unzip the download and drag **FlowScope.app** into `~/Applications`. The app is signed with Developer ID and includes a stapled Apple notarization ticket.
+2. Quit any running copy. Back up the previous version if you want to keep it. Open the DMG and drag **FlowScope.app** to Applications. If you installed in `~/Applications`, replace it there. Eject the disk image. The app is signed with Developer ID and includes a stapled Apple notarization ticket.
 3. Open FlowScope. Click the project selector, choose a runtime or **全部来源**, then select a task. The native inspector has its own source switch.
+
+The distributed Mac app checks GitHub for stable updates daily. By default it downloads verified updates in the background and installs them on quit when permitted. Use **FlowScope → 检查更新…** for a manual check or **FlowScope → 自动更新** to turn off checks or automatic installation. Only the Mac app is updated. Servers, reporters, mobile apps and local source builds have separate upgrade paths.
 
 For an ad hoc build from a clean source tree with Xcode command-line tools, `./Install.command` builds the app if no bundle is present. After source edits run `./build.command` before reinstalling.
 
@@ -27,8 +29,8 @@ For server data, press `⌘,`, enter a host and port, import `reader.json` and t
 
 ## iPhone and iPad
 
-- **On a device** with iOS or iPadOS 17+, unpack the [source archive](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-source.zip) and open `iPad/FlowScope.xcodeproj` in Xcode 16 or newer. Select the FlowScope target, choose your Team in Signing & Capabilities, set a unique bundle identifier, select your device and run.
-- **In Simulator** on Apple Silicon, use the [iOS simulator ZIP](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-ios-simulator-arm64.zip) with a compatible iOS runtime. This build runs only in Simulator. No TestFlight or signed device package is distributed.
+- **On a device** with iOS or iPadOS 17+, unpack the [source archive](https://github.com/budlion/flowscope/releases/download/v4.0.1/FlowScope-4.0.1-source.zip) and open `iPad/FlowScope.xcodeproj` in Xcode 16 or newer. Select the FlowScope target, choose your Team in Signing & Capabilities, set a unique bundle identifier, select your device and run.
+- **In Simulator** on Apple Silicon, use the [iOS simulator ZIP](https://github.com/budlion/flowscope/releases/download/v4.0.1/FlowScope-4.0.1-ios-simulator-arm64.zip) with a compatible iOS runtime. This build runs only in Simulator. No TestFlight or signed device package is distributed.
 - **In a mobile browser**, open the server's hosted page and sign in with the reader credential. The app offers the same dashboard plus a bundled offline demo. Use HTTPS or the mobile device's own loopback tunnel. See the [mobile guide](../iPad/README.md).
 
 ## Optional Claude Code integration

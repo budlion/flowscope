@@ -2,7 +2,7 @@
 
 ## 4.0.1
 
-Apple version 4.0.1, build 19. Direct SSH users should run `Remote.command` again to install the matching scripts.
+Apple version 4.0.1, build 20. Direct SSH users should run `Remote.command` again to install the matching scripts.
 
 - Pan the live canvas beneath the translucent Mac title bar while keeping the native controls and their hit targets in place. Adjust the tint when the canvas and system appearances differ.
 - Soften the top edge of the Web, iPhone and iPad toolbars. Keep titles and menus sharp and provide a solid background when transparency is reduced or contrast is increased.

@@ -56,6 +56,7 @@ jobs:
       - run: codesign --verify --strict --deep FlowScope.app
       - name: Build with the release updater
         run: |
+          swiftc -typecheck scripts/ReleaseSigner.swift
           ./scripts/get-sparkle.sh "$RUNNER_TEMP/sparkle"
           SPARKLE_DIR="$RUNNER_TEMP/sparkle" ./build.command
           otool -L FlowScope.app/Contents/MacOS/FlowScope | grep -F '@rpath/Sparkle.framework/'
