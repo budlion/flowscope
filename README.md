@@ -2,9 +2,11 @@
 
 [What's new in Operations](docs/Operations.md) · [Notifications and APNs](docs/Push.md)
 
+FlowScope 4.0.1 adds translucent title bars on Mac, iPhone, iPad and the Web. The background adapts to the canvas appearance and accessibility settings.
+
 Open the Operations sheet from the toolbar menu or press Shift+O. Trace a branch with Spotlight, scrub across tracks, review attention signals, compare measured outcomes and resume tasks on another viewer. The Mac menu bar, iPhone Live Activities and iPad follow controls keep a task in view. Sharing engineering evidence and sending notifications require explicit opt-in.
 
-**4.0.0** · [Pair a viewer](docs/Pairing.md) · [Download 4.0.0](https://github.com/budlion/flowscope/releases/tag/v4.0.0) · [Previous release 3.1.0](https://github.com/budlion/flowscope/releases/tag/v3.1.0)
+**[4.0.1 source](CHANGELOG.md#401)** · [Pair a viewer](docs/Pairing.md) · [Download 4.0.0](https://github.com/budlion/flowscope/releases/tag/v4.0.0) · [Previous release 3.1.0](https://github.com/budlion/flowscope/releases/tag/v3.1.0)
 
 [![CI](https://github.com/budlion/flowscope/actions/workflows/ci.yml/badge.svg)](https://github.com/budlion/flowscope/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/budlion/flowscope)](https://github.com/budlion/flowscope/releases/tag/v4.0.0)

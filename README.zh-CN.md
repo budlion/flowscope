@@ -1,8 +1,10 @@
 # FlowScope
 
-**4.0.0 正式版** · [配对与升级](docs/Pairing.zh-CN.md) · [下载 4.0.0](https://github.com/budlion/flowscope/releases/tag/v4.0.0) · [旧版 3.1.0](https://github.com/budlion/flowscope/releases/tag/v3.1.0)
+**[4.0.1 源码](CHANGELOG.md#401)** · [配对与升级](docs/Pairing.zh-CN.md) · [下载 4.0.0](https://github.com/budlion/flowscope/releases/tag/v4.0.0) · [旧版 3.1.0](https://github.com/budlion/flowscope/releases/tag/v3.1.0)
 
 [4.0 协作中心](docs/Operations.zh-CN.md) · [移动端推送](docs/Push.zh-CN.md)
+
+4.0.1 为 Mac、iPhone、iPad 和 Web 加入半透明顶栏。背景会随画布配色和辅助功能设置调整，标题与菜单保持清晰。
 
 进入「… → 协作中心」查看待处理事项、效能、工程交付、设备和跨设备接力。轻点蜂窝进入聚光，底部可展开多轨回放。Mac 菜单栏可以跟踪任务，iPhone 可手动开启实时活动，iPad 支持跟随、节能和 Pencil 定位。工程证据共享、系统通知和服务器推送需要单独开启。
 

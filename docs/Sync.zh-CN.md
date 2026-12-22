@@ -2,7 +2,7 @@
 
 [跨工具追踪、额外来源和额度共享](Harness.zh-CN.md)
 
-**4.0.0**可以[独立配对](Pairing.zh-CN.md)每个新查看设备，省去传递共享查看文件的步骤。旧查看文件保留原权限，配对设备只能读取全部已上报项目，即使启用 `--allow-renaming` 也不能改名。使用反向代理时，在现有托管页面路由外转发 `/v1/pair/*` 和 `/pair/*` 的 POST 请求，保留原始 Host、Origin 和 X-FlowScope 请求头。管理端和服务器需使用同一 HTTPS 地址。
+**4.0.1**可以[独立配对](Pairing.zh-CN.md)每个新查看设备，省去传递共享查看文件的步骤。旧查看文件保留原权限，配对设备只能读取全部已上报项目，即使启用 `--allow-renaming` 也不能改名。使用反向代理时，在现有托管页面路由外转发 `/v1/pair/*` 和 `/pair/*` 的 POST 请求，保留原始 Host、Origin 和 X-FlowScope 请求头。管理端和服务器需使用同一 HTTPS 地址。
 
 [English](Sync.md) · [上报服务](Service.md) · [单机 SSH 直读](REMOTE.md)
 

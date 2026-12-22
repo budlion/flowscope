@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.0.1
+
+Apple version 4.0.1, build 18. Direct SSH users should run `Remote.command` again to install the matching scripts.
+
+- Blend the Mac title bar into the canvas while keeping the native controls and their hit targets in place. Adjust the tint when the canvas and system appearances differ.
+- Soften the top edge of the Web, iPhone and iPad toolbars. Keep titles and menus sharp and provide a solid background when transparency is reduced or contrast is increased.
+- Distribute one notarized Mac ZIP. Verify its Developer ID signature, stapled ticket and both checksum files before distribution.
+
+Mac、iPhone、iPad 和 Web 顶栏采用半透明背景。画布与系统配色不同时会加强文字衬底。开启降低透明度或增强对比度后使用实色背景。Mac 仅提供一个 Apple 公证包。使用 SSH 直连时，请重新运行 `Remote.command` 部署本版脚本。
+
 ## 4.0.0
 
 Apple version 4.0.0, build 17. [Read the upgrade notes](docs/Operations.md) before enabling shared features.

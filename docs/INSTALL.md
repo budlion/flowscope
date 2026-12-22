@@ -1,6 +1,8 @@
 # Local installation
 
-This release is **4.0.0**. See [harness setup and quota alerts](Harness.md) for the new opt-in reporting options. Pairing requires the new server. Start with the [upgrade and permissions guide](Pairing.md). Download the [Linux hub package](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-server.tar.gz) for Docker Compose. From the full source tree, `python3 -B scripts/package-server.py hub.tar.gz` creates the same file layout. The server archive has its own UPGRADE.md and hub script. Keep an existing server's data directory and configuration intact.
+The source tree is **4.0.1**. The public downloads linked below are **4.0.0**. If you have the 4.0.1 package, verify the download with `shasum -a 256 -c FlowScope-4.0.1-macos-arm64-notarized.zip.sha256`.
+
+See [harness setup and quota alerts](Harness.md) for the new opt-in reporting options. Pairing requires the new server. Start with the [upgrade and permissions guide](Pairing.md). Download the [Linux hub package](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-server.tar.gz) for Docker Compose. From the full source tree, `python3 -B scripts/package-server.py hub.tar.gz` creates the same file layout. The server archive has its own UPGRADE.md and hub script. Keep an existing server's data directory and configuration intact.
 
 The [checksum list](https://github.com/budlion/flowscope/releases/download/v4.0.0/SHA256SUMS.txt) covers all six downloads, including the single notarized Mac app. For the Mac ZIP alone, use the individual checksum below.
 
@@ -51,4 +53,4 @@ FLOWSCOPE_RUNTIME=claude python3 -I -B src/monitor.py
 FLOWSCOPE_RUNTIME=codex python3 -I -B src/monitor.py
 ```
 
-The default is `all`. CODEX_HOME defaults to ~/.codex and CLAUDE_CONFIG_DIR defaults to ~/.claude. The source selector filters the display. Use the environment variable on the collector machine to limit collection to one root runtime. Direct SSH mode requires redeploying the 4.0.0 scripts with Remote.command.
+The default is `all`. CODEX_HOME defaults to ~/.codex and CLAUDE_CONFIG_DIR defaults to ~/.claude. The source selector filters the display. Use the environment variable on the collector machine to limit collection to one root runtime. For direct SSH, run `Remote.command` from the same source version as your client.
