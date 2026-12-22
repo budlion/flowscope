@@ -216,6 +216,26 @@ async function test() {
     await native.goto(require("node:url").pathToFileURL(resolve("Demo.html")).href);
     await native.waitForFunction(() => window.barModel?.darkCanvas === false);
     assert.equal(await native.locator("#toolbar").isVisible(), false);
+    // The native window covers a variable portion of the canvas. The
+    // interaction plane must stay below it, including on fullscreen return.
+    for (const inset of [52,0,38,52]) {
+      const geometry = await native.evaluate(async top => {
+        document.documentElement.style.setProperty("--mac-top", top + "px");
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const cv = document.getElementById("space");
+        await Promise.all(cv.getAnimations().map(animation => animation.finished));
+        const board = document.querySelector("main").getBoundingClientRect();
+        const surface = cv.getBoundingClientRect();
+        return [board.top, innerHeight - board.bottom, surface.top, surface.height - innerHeight,
+          Math.abs(cv.height / innerHeight - cv.width / innerWidth) < 0.01];
+      }, inset);
+      assert.deepEqual(geometry, [inset,0,0,0,true]);
+      await native.evaluate(() => document.getElementById("task").click());
+      const chooser = await native.locator("#chooser").boundingBox();
+      assert.ok(chooser && chooser.y >= inset);
+      await native.keyboard.press("Escape");
+      assert.equal(await native.locator("#chooser").isVisible(), false);
+    }
     for (const dark of [true,false]) {
       assert.equal(await native.evaluate(() => {
         document.getElementById("finish").click();

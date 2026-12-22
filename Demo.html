@@ -527,6 +527,26 @@ header #swarm {
   text-overflow: ellipsis;
   overflow: hidden;
 }
+/* Extend the drawing buffer under the native bar. All panels and pointer
+   coordinates remain relative to the unobscured part of the window. */
+.mac-host main {
+  top: var(--mac-top, 0px);
+  height: calc(100dvh - var(--mac-top, 0px));
+  overflow: visible;
+}
+.mac-host main::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--mac-top, 0px)) 0 0;
+  background: inherit;
+  pointer-events: none;
+  z-index: -1;
+}
+.mac-host #space {
+  position: absolute;
+  top: calc(-1 * var(--mac-top, 0px));
+  height: calc(100% + var(--mac-top, 0px));
+}
 .mac-host header {
   display: none;
 }
@@ -541,7 +561,7 @@ header #swarm {
   display: none;
 }
 .mac-host #chooser {
-  max-height: calc(100dvh - 36px);
+  max-height: calc(100% - 36px);
   z-index: 6;
 }
 @media (max-height: 780px) {
@@ -3024,8 +3044,9 @@ function paint(t) {
   visibleRunning = false;
   const c = ctx,
     d = cv.width / width;
-  c.setTransform(d, 0, 0, cv.height / height, 0, 0);
-  c.clearRect(0, 0, width, height);
+  const sy = cv.height / (height + canvasTop);
+  c.setTransform(d, 0, 0, sy, 0, canvasTop * sy);
+  c.clearRect(0, -canvasTop, width, height + canvasTop);
   hits = [];
   if (!graph) return;
   c.translate(ox, oy);
@@ -3048,7 +3069,7 @@ function paint(t) {
       if (
         Math.max(a.px, b.px) + ox < -pad ||
         Math.min(a.px, b.px) + ox > width + pad ||
-        Math.max(a.py, b.py) + oy < -pad ||
+        Math.max(a.py, b.py) + oy < -pad - canvasTop ||
         Math.min(a.py, b.py) + oy > height + pad
       )
         continue;
@@ -3105,7 +3126,7 @@ function paint(t) {
   for (const a of agents.values()) {
     if (
       Math.abs(ox + a.px - width / 2) > width / 2 + 125 ||
-      Math.abs(oy + a.py - height / 2) > height / 2 + 125
+      oy + a.py < -125 - canvasTop || oy + a.py > height + 125
     )
       continue;
     if (a.status === "运行中") visibleRunning = true;
@@ -3362,7 +3383,7 @@ function paintGroups() {
     if (
       ox + x < -210 ||
       ox + x > width + 210 ||
-      oy + y < -80 ||
+      oy + y < -80 - canvasTop ||
       oy + y > height + 70
     )
       continue;
@@ -5646,27 +5667,28 @@ function stepGlide(ts) {
     invalidate();
   }
 }
-let pixelRatio = 1;
+let pixelRatio = 1, canvasTop = 0;
 function resize() {
   tips.close();
   glideState = null;
   width = board.clientWidth;
   height = board.clientHeight;
+  canvasTop = macHost ? board.offsetTop : 0;
   dockWidth = scrubWidth = 0;
   if (!width || !height) return;
   if ($("locate").length) $("locate").options[0].text = width < 651 ? "定位" : "定位节点";
   const native = devicePixelRatio || 1;
   const d = Math.max(
     native,
-    Math.min(2, Math.sqrt(6000000 / (width * height))),
+    Math.min(2, Math.sqrt(6000000 / (width * (height + canvasTop)))),
   );
   pixelRatio = native;
   // Reassigning even an identical dimension discards the high-DPI buffer.
   const surface = $("space");
   if (surface.width !== Math.round(width * d))
     surface.width = Math.round(width * d);
-  if (surface.height !== Math.round(height * d))
-    surface.height = Math.round(height * d);
+  const pixels = Math.round((height + canvasTop) * d);
+  if (surface.height !== pixels) surface.height = pixels;
   invalidate();
   if (overview() && graph) layout();
   else camera();
@@ -6744,7 +6766,8 @@ on(window, "keydown", (e) => {
   }
 });
 const observer = new ResizeObserver(entries => {
-  if (width !== board.clientWidth || height !== board.clientHeight) return resize();
+  if (width !== board.clientWidth || height !== board.clientHeight ||
+      (macHost && canvasTop !== board.offsetTop)) return resize();
   for (const {target, contentRect} of entries) {
     if (target !== $("scrub") || !contentRect.width) continue;
     const w = Math.round(contentRect.width);

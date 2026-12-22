@@ -226,27 +226,28 @@ function stepGlide(ts) {
     invalidate();
   }
 }
-let pixelRatio = 1;
+let pixelRatio = 1, canvasTop = 0;
 function resize() {
   tips.close();
   glideState = null;
   width = board.clientWidth;
   height = board.clientHeight;
+  canvasTop = macHost ? board.offsetTop : 0;
   dockWidth = scrubWidth = 0;
   if (!width || !height) return;
   if ($("locate").length) $("locate").options[0].text = width < 651 ? "定位" : "定位节点";
   const native = devicePixelRatio || 1;
   const d = Math.max(
     native,
-    Math.min(2, Math.sqrt(6000000 / (width * height))),
+    Math.min(2, Math.sqrt(6000000 / (width * (height + canvasTop)))),
   );
   pixelRatio = native;
   // Reassigning even an identical dimension discards the high-DPI buffer.
   const surface = $("space");
   if (surface.width !== Math.round(width * d))
     surface.width = Math.round(width * d);
-  if (surface.height !== Math.round(height * d))
-    surface.height = Math.round(height * d);
+  const pixels = Math.round((height + canvasTop) * d);
+  if (surface.height !== pixels) surface.height = pixels;
   invalidate();
   if (overview() && graph) layout();
   else camera();
@@ -1324,7 +1325,8 @@ on(window, "keydown", (e) => {
   }
 });
 const observer = new ResizeObserver(entries => {
-  if (width !== board.clientWidth || height !== board.clientHeight) return resize();
+  if (width !== board.clientWidth || height !== board.clientHeight ||
+      (macHost && canvasTop !== board.offsetTop)) return resize();
   for (const {target, contentRect} of entries) {
     if (target !== $("scrub") || !contentRect.width) continue;
     const w = Math.round(contentRect.width);

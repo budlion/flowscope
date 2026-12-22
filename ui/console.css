@@ -485,6 +485,26 @@ header #swarm {
   text-overflow: ellipsis;
   overflow: hidden;
 }
+/* Extend the drawing buffer under the native bar. All panels and pointer
+   coordinates remain relative to the unobscured part of the window. */
+.mac-host main {
+  top: var(--mac-top, 0px);
+  height: calc(100dvh - var(--mac-top, 0px));
+  overflow: visible;
+}
+.mac-host main::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--mac-top, 0px)) 0 0;
+  background: inherit;
+  pointer-events: none;
+  z-index: -1;
+}
+.mac-host #space {
+  position: absolute;
+  top: calc(-1 * var(--mac-top, 0px));
+  height: calc(100% + var(--mac-top, 0px));
+}
 .mac-host header {
   display: none;
 }
@@ -499,7 +519,7 @@ header #swarm {
   display: none;
 }
 .mac-host #chooser {
-  max-height: calc(100dvh - 36px);
+  max-height: calc(100% - 36px);
   z-index: 6;
 }
 @media (max-height: 780px) {

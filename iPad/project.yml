@@ -9,7 +9,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: 4.0.1
-    CURRENT_PROJECT_VERSION: 18
+    CURRENT_PROJECT_VERSION: 19
     FLOW_BUNDLE_ID: local.flowscope.studio.ios
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:

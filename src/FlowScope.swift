@@ -4,6 +4,9 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import UserNotifications
+#if FLOWSCOPE_UPDATES
+import Sparkle
+#endif
 
 let harnessTitles = [
     "codex":"Codex",
@@ -832,7 +835,7 @@ enum StudioMode:String {
     @Published private(set) var darkCanvas = false
     @Published private(set) var mode:StudioMode = .overview
     @Published private(set) var ready=false
-    weak var view:WKWebView?
+    weak var view:CanvasWebView?
     private var requested:StudioMode?
     private var pending:DesktopRoute?
 
@@ -902,7 +905,10 @@ enum StudioMode:String {
         }
         guard let key=message.body as? String, let value=StudioMode(rawValue:key),
               value != .inspector else {return}
-        if !ready {ready=true}
+        if !ready {
+            view.canvasReady()
+            ready=true
+        }
         if let requested {
             self.requested=nil
             if value != requested {show(requested)}
@@ -916,6 +922,24 @@ enum StudioMode:String {
 // A given view takes exactly one real navigation, including across mode changes.
 final class CanvasWebView: WKWebView {
     private var started = false
+    private var lastInset: Int?
+
+    // WebKit reports a zero CSS safe-area on macOS, even under a native
+    // toolbar. Send the measured inset once per change, including fullscreen.
+    func canvasReady() {
+        lastInset = -1
+        updateInset()
+    }
+    override func layout() {
+        super.layout()
+        updateInset()
+    }
+    private func updateInset() {
+        let inset = Int(safeAreaInsets.top.rounded())
+        guard let lastInset, inset != lastInset else {return}
+        self.lastInset = inset
+        evaluateJavaScript("document.documentElement.style.setProperty('--mac-top','\(inset)px')")
+    }
     func prepare() {
         guard !started else { return }
         loadHTMLString("<meta name='color-scheme' content='light dark'>",baseURL:nil)
@@ -1051,6 +1075,7 @@ struct Studio:View {
             } else if m.collectorStarted {
                 let url = m.url.isEmpty ? nil : URL(string:m.url+(bridge.mode == .task ? "#task":""))
                 FlowCanvas(url:url,bridge:bridge).id(m.sourceGeneration)
+                    .ignoresSafeArea(.container, edges: .top)
                     .opacity(m.url.isEmpty ? 0 : 1)
                     .accessibilityHidden(m.url.isEmpty)
                     .allowsHitTesting(!m.url.isEmpty)
@@ -1065,34 +1090,34 @@ struct Studio:View {
         }
         .frame(minWidth:1040,minHeight:680)
     }
-    @ViewBuilder private var windowContent:some View {
-        // Keep WebKit and its hit targets inside the safe area. Only the blurred
-        // backdrop should extend beneath the window controls and native title.
-        #if compiler(>=6.2)
-        if #available(macOS 26, *) {
-            // The board can use a different appearance from the system title.
-            let tint = Color(nsColor: .windowBackgroundColor)
-            let matched = inspector || !bridge.ready || bridge.darkCanvas == (scheme == .dark)
-            let backdrop = LinearGradient(stops: [
-                .init(color: tint.opacity(matched ? 0.44 : 0.82), location: 0),
-                .init(color: tint.opacity(matched ? 0.30 : 0.74), location: 0.76),
-                .init(color: tint.opacity(0), location: 1)
-            ], startPoint: .top, endPoint: .bottom)
-            surface
-                .backgroundExtensionEffect(isEnabled: !solidBar)
-                .toolbarBackground(solidBar ? AnyShapeStyle(tint) : AnyShapeStyle(backdrop), for: .windowToolbar)
-                .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-        } else {
-            standardToolbar
-        }
-        #else
-        standardToolbar
-        #endif
-    }
-    private var standardToolbar:some View {
+    private var windowContent:some View {
         surface
-            .toolbarBackground(solidBar ? .thickMaterial : .regularMaterial, for: .windowToolbar)
-            .toolbarBackground(.visible, for: .windowToolbar)
+            .overlay {
+                GeometryReader { proxy in
+                    let top = proxy.safeAreaInsets.top
+                    let tint = Color(nsColor: .windowBackgroundColor)
+                    let matched = inspector || !bridge.ready || bridge.darkCanvas == (scheme == .dark)
+                    if top > 0 {
+                        if solidBar {
+                            tint.frame(height: top).offset(y: -top)
+                        } else if !inspector {
+                            // Blur the live canvas only. AppKit keeps the toolbar
+                            // controls, title and window drag region above it.
+                            Rectangle().fill(.ultraThinMaterial)
+                                .overlay(tint.opacity(matched ? 0.08 : 0.66))
+                                .mask(LinearGradient(stops: [
+                                    .init(color: .black, location: 0),
+                                    .init(color: .black.opacity(matched ? 0.76 : 1), location: 0.60),
+                                    .init(color: .clear, location: 1)
+                                ], startPoint: .top, endPoint: .bottom))
+                                .frame(height: top + 6).offset(y: -top)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .toolbarBackground(inspector && !solidBar ? .automatic : .hidden, for: .windowToolbar)
     }
     var body:some View {
         windowContent
@@ -1188,11 +1213,48 @@ struct Studio:View {
     }
 }
 
+#if FLOWSCOPE_UPDATES
+@MainActor final class AppUpdates: ObservableObject {
+    private let controller = SPUStandardUpdaterController(
+        startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil
+    )
+    @Published private(set) var canCheck = false
+    @Published private(set) var automatic = false
+    @Published private(set) var downloads = false
+
+    init() {
+        let updater = controller.updater
+        updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
+        updater.publisher(for: \.automaticallyChecksForUpdates).assign(to: &$automatic)
+        updater.publisher(for: \.automaticallyDownloadsUpdates).assign(to: &$downloads)
+    }
+
+    func check() { controller.checkForUpdates(nil) }
+    func setChecks(_ enabled: Bool) { controller.updater.automaticallyChecksForUpdates = enabled }
+    func setDownloads(_ enabled: Bool) { controller.updater.automaticallyDownloadsUpdates = enabled }
+}
+#endif
+
 @main struct FlowScope: App {
     @NSApplicationDelegateAdaptor(Delegate.self) var delegate
+    #if FLOWSCOPE_UPDATES
+    @StateObject private var updates = AppUpdates()
+    #endif
     var body: some Scene {
         Window("FlowScope", id: "main") {
             Studio(m: delegate.monitor, bridge: delegate.bridge)
         }.windowToolbarStyle(.unified).defaultSize(width:1320,height:850)
+        #if FLOWSCOPE_UPDATES
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("检查更新…", action: updates.check).disabled(!updates.canCheck)
+                Menu("自动更新") {
+                    Toggle("自动检查更新", isOn: Binding(get: {updates.automatic}, set: updates.setChecks))
+                    Toggle("自动下载并在退出时安装", isOn: Binding(get: {updates.downloads}, set: updates.setDownloads))
+                        .disabled(!updates.automatic)
+                }
+            }
+        }
+        #endif
     }
 }

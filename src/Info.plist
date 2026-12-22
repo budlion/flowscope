@@ -4,9 +4,16 @@
 <key>CFBundleIconFile</key><string>FlowScope</string>
 <key>CFBundleIdentifier</key><string>local.flowscope.studio</string>
 <key>CFBundleName</key><string>FlowScope</string>
-<key>CFBundleVersion</key><string>18</string>
+<key>CFBundleVersion</key><string>19</string>
 <key>CFBundleShortVersionString</key><string>4.0.1</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>SUFeedURL</key><string>https://github.com/budlion/flowscope/releases/latest/download/appcast.xml</string>
+<key>SUPublicEDKey</key><string>m1W+Fj2WLLFAb4H7CuFxtY3fbVj46T2OV4dldPik3kg=</string>
+<key>SURequireSignedFeed</key><true/>
+<key>SURequireFeedBundleIdentifier</key><true/>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
+<key>SUEnableAutomaticChecks</key><true/>
+<key>SUAutomaticallyUpdate</key><true/>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>

@@ -2,13 +2,13 @@
 
 ## 4.0.1
 
-Apple version 4.0.1, build 18. Direct SSH users should run `Remote.command` again to install the matching scripts.
+Apple version 4.0.1, build 19. Direct SSH users should run `Remote.command` again to install the matching scripts.
 
-- Blend the Mac title bar into the canvas while keeping the native controls and their hit targets in place. Adjust the tint when the canvas and system appearances differ.
+- Pan the live canvas beneath the translucent Mac title bar while keeping the native controls and their hit targets in place. Adjust the tint when the canvas and system appearances differ.
 - Soften the top edge of the Web, iPhone and iPad toolbars. Keep titles and menus sharp and provide a solid background when transparency is reduced or contrast is increased.
-- Distribute one notarized Mac ZIP. Verify its Developer ID signature, stapled ticket and both checksum files before distribution.
+- Distribute a single notarized Mac DMG with Sparkle updates. Sign the update feed and disk image. Verify its Developer ID signature, stapled ticket and both checksum files before distribution.
 
-Mac、iPhone、iPad 和 Web 顶栏采用半透明背景。画布与系统配色不同时会加强文字衬底。开启降低透明度或增强对比度后使用实色背景。Mac 仅提供一个 Apple 公证包。使用 SSH 直连时，请重新运行 `Remote.command` 部署本版脚本。
+Mac、iPhone、iPad 和 Web 顶栏采用半透明背景。画布与系统配色不同时会加强文字衬底。开启降低透明度或增强对比度后使用实色背景。Mac 画布可滑入标题栏下方。安装包改用 Apple 公证 DMG，支持自动检查、下载和退出时安装更新。使用 SSH 直连时，请重新运行 `Remote.command` 部署本版脚本。
 
 ## 4.0.0
 

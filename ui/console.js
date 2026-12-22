@@ -659,8 +659,9 @@ function paint(t) {
   visibleRunning = false;
   const c = ctx,
     d = cv.width / width;
-  c.setTransform(d, 0, 0, cv.height / height, 0, 0);
-  c.clearRect(0, 0, width, height);
+  const sy = cv.height / (height + canvasTop);
+  c.setTransform(d, 0, 0, sy, 0, canvasTop * sy);
+  c.clearRect(0, -canvasTop, width, height + canvasTop);
   hits = [];
   if (!graph) return;
   c.translate(ox, oy);
@@ -683,7 +684,7 @@ function paint(t) {
       if (
         Math.max(a.px, b.px) + ox < -pad ||
         Math.min(a.px, b.px) + ox > width + pad ||
-        Math.max(a.py, b.py) + oy < -pad ||
+        Math.max(a.py, b.py) + oy < -pad - canvasTop ||
         Math.min(a.py, b.py) + oy > height + pad
       )
         continue;
@@ -740,7 +741,7 @@ function paint(t) {
   for (const a of agents.values()) {
     if (
       Math.abs(ox + a.px - width / 2) > width / 2 + 125 ||
-      Math.abs(oy + a.py - height / 2) > height / 2 + 125
+      oy + a.py < -125 - canvasTop || oy + a.py > height + 125
     )
       continue;
     if (a.status === "运行中") visibleRunning = true;

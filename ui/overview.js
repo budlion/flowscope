@@ -244,7 +244,7 @@ function paintGroups() {
     if (
       ox + x < -210 ||
       ox + x > width + 210 ||
-      oy + y < -80 ||
+      oy + y < -80 - canvasTop ||
       oy + y > height + 70
     )
       continue;

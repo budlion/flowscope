@@ -6,6 +6,7 @@ __pycache__/
 node_modules/
 dist/
 *.zip
+*.dmg
 *.log
 *.jsonl
 .codex/*
