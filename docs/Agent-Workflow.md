@@ -26,7 +26,7 @@ If interrupted, save the last verified step, branch, base, candidate, unfinished
 | Change a task ID, MCP payload or access boundary | [Architecture review](../.agents/workflows/architecture-review.md) | Decision or return to an authorized change |
 | Integrate a branch or deliver a signed artifact | [Release](../.agents/workflows/release.md) | Only the requested stage |
 
-Quick combines triage, scope and decision for a small known change. Standard separates design, implementation and proof. Swarm divides independent work after freezing the shared contract. Research fixes a trial budget and stopping rule. A mode does not grant permission to delegate. Use sequential passes if no delegation is available. Always include the expertise required by the risk, even on Quick tasks.
+Quick combines triage, scope and decision for a small known change. Standard separates design, implementation and proof. Swarm divides independent work after freezing the shared contract. Research fixes a trial budget and stopping rule. For multiple independent tasks the lead launches parallel agents after agreeing on interfaces. Give each file one writer. For implementation use Claude Code with a unique session ID, model `claude-fable-5-2` and high effort. Follow [the project rules](../AGENTS.md#parallel-development) and verify the actual call in RelayComb. If parallelism is unavailable, disclose the limitation and continue independent work. Always include the expertise required by the risk, even on Quick tasks.
 
 ## Roles
 
@@ -55,6 +55,7 @@ Open the source checkout as the project root. [Codex project agents](https://dev
 Role sources live in .agents/roles. Edit those Markdown files and regenerate both sets of project profiles. The planner prints a proposal without sending data, writing issues or invoking models.
 
 ```sh
+python3 -I scripts/agents.py plan feature --task "Graph labels" --task "Server diagnostics"
 python3 -I scripts/agents.py plan feature --mode swarm --contract --risk collector --risk canvas --risk protocol
 python3 -I scripts/agents.py plan research --risk performance
 python3 -I scripts/agents.py check

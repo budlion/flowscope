@@ -10,9 +10,17 @@ Choose a route from the [playbook](docs/Agent-Workflow.md). Use [feature](.agent
 
 ## Organize the work
 
-Use Quick for a bounded correction, Standard for a normal feature, Swarm for independent deliverables with a shared contract, Research for a bounded experiment. Use the [lead profile](.agents/roles/lead-agent.md) and only relevant roles. Work sequentially unless delegation is authorized and available. Modes and profiles confer no authority. Never spawn a team just to fill roles. Keep the host's sandbox, budgets and stop conditions. A role may be fulfilled as a disclosed self-check.
+Use Quick for a bounded correction, Standard for a normal feature, Swarm for independent deliverables with a shared contract, Research for a bounded experiment. Use the [lead profile](.agents/roles/lead-agent.md) and only relevant roles. Keep the host's sandbox, budgets and stop conditions. A role may be fulfilled as a disclosed self-check.
 
 Assign one writer per file and one integrator for generated outputs. Give every assignment a revision, scope, exclusions, permitted paths, dependencies, acceptance IDs, budget and stop point. Return decisions, changed paths, evidence, unresolved risks and the next owner. On interruption or a changed requirement, compare the request revision, base, candidate and uncommitted changes. Invalidate superseded results. Use the [handoff form](docs/Agent-Handoff.md) for multi-step work. Keep private records outside Git.
+
+### Parallel development
+
+When the user creates multiple independent tasks, the lead starts multiple agents in parallel. Group dependent work, assign one writer per file and serialize shared contracts, generated files and deployments. Respect user overrides and host permissions. Only the lead delegates. Review each change, integrate it and rerun the combined checks.
+
+For concrete programming work run Claude Code with `--model claude-fable-5-2 --effort high`. Give each worker a fresh `--session-id` and launch it from the Codex session directory. Put relative file boundaries and acceptance criteria in the prompt. Use a direct single-line literal `claude --session-id … --model claude-fable-5-2 --effort high -p …` command with session persistence. Keep the shell job identifier for polling. Never send credentials, real transcripts or private release material. If workers or the model are unavailable, disclose the gap and continue independent work without silently switching models.
+
+Verify the Codex → Claude Code node and status in the viewer's actual data source. Distinguish a proposal, submitted command, linked child and confirmed return. The planner and viewer never start workers.
 
 ## Protect the data and the contract
 

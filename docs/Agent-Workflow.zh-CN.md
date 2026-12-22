@@ -16,7 +16,7 @@
 | [架构评审](../.agents/workflows/architecture-review.md) | 任务身份、访问权限、数据格式、跨端契约变化 | 记录决策、兼容与回退方案，按原授权继续 |
 | [集成及发布](../.agents/workflows/release.md) | 合并、打包、签名、上架 | 分别验证，只到用户要求的阶段 |
 
-快速模式 Quick 用于范围清楚的小改动。标准模式 Standard 适合一般功能。协作模式 Swarm 先约定接口，再按模块拆分。研究模式 Research 先确定试验预算和停止条件。获准并行才派发独立任务，否则按角色顺序执行并明确自检。
+快速模式 Quick 用于范围清楚的小改动。标准模式 Standard 适合一般功能。协作模式 Swarm 先约定接口，再按模块拆分。研究模式 Research 先确定试验预算和停止条件。用户创建多个独立任务时，主控约定接口后启动多个 Agent 并行开发。每个文件只交给一位写入者，依赖项和发布步骤按顺序处理。具体编程任务使用 Claude Code 的 `claude-fable-5-2` 模型和 high 强度，每次分配新的会话 ID。按[项目规则](../AGENTS.md#parallel-development)核对画布上的调用关系。若无法并行或指定模型不可用，说明原因并继续不受影响的工作。
 
 ## 十个核心角色与五个专岗
 
@@ -38,6 +38,7 @@
 
 ```sh
 python3 -I scripts/agents.py plan bugfix --mode standard --risk collector --risk canvas
+python3 -I scripts/agents.py plan feature --task "节点名称" --task "服务器诊断"
 python3 -I scripts/agents.py plan feature --mode swarm --contract --risk protocol --risk privacy
 python3 -I scripts/agents.py check
 python3 -B -m unittest discover -s tests -v
