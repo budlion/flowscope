@@ -20,6 +20,7 @@ function installConsole() {
       localStorage.setItem("flowscope.porcelain", rack ? "rack" : "flat");
     } catch {}
     applyFinish();
+    toolbar.refresh(rows.find(r => r.id === id));
     reveal(cv);
   };
   const step = (n) => {

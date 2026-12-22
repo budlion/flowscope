@@ -829,6 +829,7 @@ enum StudioMode:String {
     @Published private(set) var headline = "FlowScope"
     @Published private(set) var subtitle = "连接中"
     @Published private(set) var hasAlert = false
+    @Published private(set) var darkCanvas = false
     @Published private(set) var mode:StudioMode = .overview
     @Published private(set) var ready=false
     weak var view:WKWebView?
@@ -838,6 +839,7 @@ enum StudioMode:String {
     func detach() {
         view = nil
         ready = false
+        darkCanvas = false
     }
 
     func route(_ destination: DesktopRoute) {
@@ -894,6 +896,7 @@ enum StudioMode:String {
             if headline != title {headline=title}
             if subtitle != note {subtitle=note}
             if hasAlert != alert {hasAlert=alert}
+            if let dark = item["darkCanvas"] as? Bool, darkCanvas != dark { darkCanvas = dark }
             dispatchPending()
             return
         }
@@ -1037,6 +1040,9 @@ struct Studio:View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    private var solidBar: Bool { reduceTransparency || contrast == .increased }
     private var inspector:Bool {bridge.mode == .inspector}
     private var surface:some View {
         ZStack {
@@ -1060,16 +1066,33 @@ struct Studio:View {
         .frame(minWidth:1040,minHeight:680)
     }
     @ViewBuilder private var windowContent:some View {
-        if #available(macOS 26.0, *) {
-            // Let the system toolbar provide its own glass, contrast and appearance.
+        // Keep WebKit and its hit targets inside the safe area. Only the blurred
+        // backdrop should extend beneath the window controls and native title.
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            // The board can use a different appearance from the system title.
+            let tint = Color(nsColor: .windowBackgroundColor)
+            let matched = inspector || !bridge.ready || bridge.darkCanvas == (scheme == .dark)
+            let backdrop = LinearGradient(stops: [
+                .init(color: tint.opacity(matched ? 0.44 : 0.82), location: 0),
+                .init(color: tint.opacity(matched ? 0.30 : 0.74), location: 0.76),
+                .init(color: tint.opacity(0), location: 1)
+            ], startPoint: .top, endPoint: .bottom)
             surface
+                .backgroundExtensionEffect(isEnabled: !solidBar)
+                .toolbarBackground(solidBar ? AnyShapeStyle(tint) : AnyShapeStyle(backdrop), for: .windowToolbar)
+                .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
         } else {
-            let chrome = scheme == .dark
-                ? Color(.sRGB, red:32/255, green:35/255, blue:42/255)
-                : Color(.sRGB, red:1, green:254/255, blue:250/255)
-            surface.background(chrome.ignoresSafeArea())
-                .toolbarBackground(.hidden, for:.windowToolbar)
+            standardToolbar
         }
+        #else
+        standardToolbar
+        #endif
+    }
+    private var standardToolbar:some View {
+        surface
+            .toolbarBackground(solidBar ? .thickMaterial : .regularMaterial, for: .windowToolbar)
+            .toolbarBackground(.visible, for: .windowToolbar)
     }
     var body:some View {
         windowContent

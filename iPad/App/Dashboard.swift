@@ -9,6 +9,7 @@ private final class Station: ObservableObject {
     @Published private(set) var mode = Mode.unavailable
     @Published private(set) var connected = false
     @Published private(set) var name = ""
+    @Published private(set) var darkCanvas: Bool?
     @Published private(set) var overview = true
     @Published private(set) var alert = false
     @Published private(set) var supportsOperations = false
@@ -88,6 +89,8 @@ private final class Station: ObservableObject {
               let all = item["overview"] as? Bool, let problem = item["alert"] as? Bool else { return }
         let title = String(text.prefix(128))
         if name != title { name = title }
+        let dark = item["darkCanvas"] as? Bool
+        if darkCanvas != dark { darkCanvas = dark }
         if overview != all { overview = all }
         if alert != problem { alert = problem }
         if !connected { connected = true }
@@ -168,6 +171,7 @@ private final class Station: ObservableObject {
         following = false
         connected = false
         name = ""
+        darkCanvas = nil
         overview = true
         alert = false
         exit()
@@ -214,6 +218,9 @@ struct Dashboard: View {
     @State private var showingAlerts = false
     @StateObject private var station = Station()
     @Environment(\.scenePhase) private var phase
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         NavigationStack {
@@ -393,9 +400,19 @@ struct Dashboard: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 14).padding(.vertical, 7)
         .background {
-            LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.68), .clear],
-                           startPoint: .top, endPoint: .bottom)
-                .allowsHitTesting(false)
+            if reduceTransparency || contrast == .increased {
+                Color(uiColor: .systemBackground).ignoresSafeArea(edges: .top)
+            } else {
+                let matched = station.darkCanvas == (scheme == .dark)
+                Rectangle().fill(matched ? .thinMaterial : .thickMaterial)
+                    .mask(LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black.opacity(0.9), location: 0.72),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom))
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+            }
         }
     }
 

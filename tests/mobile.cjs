@@ -138,6 +138,24 @@ async function test() {
     await inspect(b,"tap");
     await b.tap("#barMore"); await b.tap("#toggle");
     await b.waitForSelector("#dock",{state:"hidden"});
+    // The fade belongs to the backdrop. Masking the header would clip its menu.
+    const toolbarStyle = () => b.evaluate(() => {
+      const bar = document.getElementById("toolbar");
+      const backdrop = getComputedStyle(bar,"::before");
+      return [backdrop.backdropFilter, backdrop.maskImage, backdrop.pointerEvents, getComputedStyle(bar).maskImage];
+    });
+    const frost = await toolbarStyle();
+    assert.match(frost[0], /blur\(/);
+    assert.match(frost[1], /linear-gradient/);
+    assert.deepEqual(frost.slice(2), ["none","none"]);
+    const media = await b.context().newCDPSession(b);
+    for (const [name,value] of [["prefers-reduced-transparency","reduce"],["prefers-contrast","more"]]) {
+      await media.send("Emulation.setEmulatedMedia", {features:[{name,value}]});
+      assert.deepEqual(await toolbarStyle(), ["none","none","none","none"]);
+    }
+    await media.send("Emulation.setEmulatedMedia", {features:[]});
+    await media.detach();
+    assert.deepEqual(await toolbarStyle(), frost);
     for (const [width,height] of [[320,568],[375,667],[390,844],[844,390],[768,1024],[1024,768],[1194,834]]) {
       await b.setViewportSize({width,height});
       await b.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
@@ -188,6 +206,23 @@ async function test() {
     addAgent(2);
     await b.tap(".joinBanner.show .joinClose");
     assert.equal(await b.locator(".joinBanner.show").count(),0);
+    // Changing only the canvas appearance must update the native bar immediately.
+    const native = await browser.newPage({userAgent:"FlowScopeMac"});
+    await native.addInitScript(() => {
+      window.webkit = {messageHandlers:{flowMode:{postMessage(value) {
+        if (typeof value === "object") window.barModel = value;
+      }}}};
+    });
+    await native.goto(require("node:url").pathToFileURL(resolve("Demo.html")).href);
+    await native.waitForFunction(() => window.barModel?.darkCanvas === false);
+    assert.equal(await native.locator("#toolbar").isVisible(), false);
+    for (const dark of [true,false]) {
+      assert.equal(await native.evaluate(() => {
+        document.getElementById("finish").click();
+        return window.barModel.darkCanvas;
+      }), dark);
+    }
+    await native.close();
     assert.deepEqual(errors,[]);
     console.log("Hover and touch agent tips, mobile viewports, connection, local and shared names, replay and reset OK");
   } finally {await browser.close()}

@@ -1,5 +1,5 @@
-// The Apple hosts can opt in after checking the loaded page. Only short
-// display strings leave the board. Web content never invokes native actions.
+// The Apple hosts opt in to short labels, appearance and activity state.
+// Web content never invokes native actions.
 function installToolbar() {
   const menu = $("barMenu"), more = $("barMore"), back = $("navBack");
   const title = $("projectName"), subtitle = $("barSource");
@@ -69,7 +69,8 @@ function installToolbar() {
     }
     if (subtitle.textContent !== detail) subtitle.textContent = detail;
     if (!native) return;
-    const model = {...operations.signalInfo(),title:head.slice(0,128), detail:detail.slice(0,160), overview:all, alert:$("recapOpen").classList.contains("hasAlert")};
+    const model = {...operations.signalInfo(),title:head.slice(0,128), detail:detail.slice(0,160),
+      overview:all, darkCanvas:!rack, alert:$("recapOpen").classList.contains("hasAlert")};
     const next = JSON.stringify(model);
     if (next !== lastTitle) {
       lastTitle = next;

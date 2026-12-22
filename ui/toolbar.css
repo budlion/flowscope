@@ -8,8 +8,29 @@
   --hover: #accee026;
   z-index:6; gap:12px; height:64px; padding:8px 16px;
   color:var(--ink); border:0; box-shadow:none;
-  background:linear-gradient(color-mix(in srgb,var(--wash) 60%,transparent),transparent);
+  background:transparent;
   -webkit-backdrop-filter:none; backdrop-filter:none;
+}
+/* Fade only the backdrop so the title, controls and open menu stay sharp. */
+#toolbar::before {
+  content:""; position:absolute; inset:0 0 -6px; z-index:-1; pointer-events:none;
+  background:var(--frost-solid);
+}
+@supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)) {
+  #toolbar::before {
+    background:color-mix(in srgb,var(--wash) 58%,transparent);
+    -webkit-backdrop-filter:blur(16px) saturate(145%);
+    backdrop-filter:blur(16px) saturate(145%);
+    -webkit-mask-image:linear-gradient(black 0%,#000e 68%,transparent);
+    mask-image:linear-gradient(black 0%,#000e 68%,transparent);
+  }
+}
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more), (forced-colors:active) {
+  #toolbar::before {
+    bottom:0; background:var(--frost-solid);
+    -webkit-backdrop-filter:none; backdrop-filter:none;
+    -webkit-mask-image:none; mask-image:none;
+  }
 }
 .rack #toolbar {
   --glass:linear-gradient(158deg,#ffffff9e,#f1faf52b 56%,#ffffff70);

@@ -1238,8 +1238,29 @@ main:has(#watchNotice:not([hidden])) .joinBanner.show { top:134px }
   --hover: #accee026;
   z-index:6; gap:12px; height:64px; padding:8px 16px;
   color:var(--ink); border:0; box-shadow:none;
-  background:linear-gradient(color-mix(in srgb,var(--wash) 60%,transparent),transparent);
+  background:transparent;
   -webkit-backdrop-filter:none; backdrop-filter:none;
+}
+/* Fade only the backdrop so the title, controls and open menu stay sharp. */
+#toolbar::before {
+  content:""; position:absolute; inset:0 0 -6px; z-index:-1; pointer-events:none;
+  background:var(--frost-solid);
+}
+@supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)) {
+  #toolbar::before {
+    background:color-mix(in srgb,var(--wash) 58%,transparent);
+    -webkit-backdrop-filter:blur(16px) saturate(145%);
+    backdrop-filter:blur(16px) saturate(145%);
+    -webkit-mask-image:linear-gradient(black 0%,#000e 68%,transparent);
+    mask-image:linear-gradient(black 0%,#000e 68%,transparent);
+  }
+}
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more), (forced-colors:active) {
+  #toolbar::before {
+    bottom:0; background:var(--frost-solid);
+    -webkit-backdrop-filter:none; backdrop-filter:none;
+    -webkit-mask-image:none; mask-image:none;
+  }
 }
 .rack #toolbar {
   --glass:linear-gradient(158deg,#ffffff9e,#f1faf52b 56%,#ffffff70);
@@ -2364,6 +2385,7 @@ function installConsole() {
       localStorage.setItem("flowscope.porcelain", rack ? "rack" : "flat");
     } catch {}
     applyFinish();
+    toolbar.refresh(rows.find(r => r.id === id));
     reveal(cv);
   };
   const step = (n) => {
@@ -4369,8 +4391,8 @@ function installReview() {
   };
 }
 
-  // The Apple hosts can opt in after checking the loaded page. Only short
-// display strings leave the board. Web content never invokes native actions.
+  // The Apple hosts opt in to short labels, appearance and activity state.
+// Web content never invokes native actions.
 function installToolbar() {
   const menu = $("barMenu"), more = $("barMore"), back = $("navBack");
   const title = $("projectName"), subtitle = $("barSource");
@@ -4440,7 +4462,8 @@ function installToolbar() {
     }
     if (subtitle.textContent !== detail) subtitle.textContent = detail;
     if (!native) return;
-    const model = {...operations.signalInfo(),title:head.slice(0,128), detail:detail.slice(0,160), overview:all, alert:$("recapOpen").classList.contains("hasAlert")};
+    const model = {...operations.signalInfo(),title:head.slice(0,128), detail:detail.slice(0,160),
+      overview:all, darkCanvas:!rack, alert:$("recapOpen").classList.contains("hasAlert")};
     const next = JSON.stringify(model);
     if (next !== lastTitle) {
       lastTitle = next;
