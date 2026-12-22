@@ -259,6 +259,8 @@ def decode(body, runtime):
             if 'ops' in r:
                 from fs_ops import valid
                 if not valid(r['ops']):raise ValueError('Invalid delivery evidence')
+            # The viewer derives this index from the validated graph.
+            r.pop('signals',None)
             rows.append(r)
             details[uid] = detail
         result[key] = (dev['label'], float(dev['seen']), int(dev['seq']), rows, details)
@@ -449,6 +451,7 @@ class ClientStore:
             for row in self.local.rows:
                 rows.append(dict(row, origin='local', deviceLabel='本机'))
         remote = {}
+        import monitor
         for key,(label,seen,seq,items,details) in devices.items():
             for row in items:
                 raw = row['id']
@@ -457,6 +460,7 @@ class ClientStore:
                                  deviceLabel=label or key, stale=state!='已同步' or now-seen>48,
                                  seen=seen))
                 remote[uid] = details[raw]
+                monitor.index_issues(rows[-1], remote[uid])
         self.sync = dict(mode=self.mode, state=state, devices=len(devices))
         if state=='已同步' and getattr(devices,'usage',None):
             self.sync['usage']=devices.usage

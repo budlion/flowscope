@@ -41,7 +41,7 @@ function installOperations() {
       for(const n of nodes)grouped.get(n.cluster||"")?.nodes.push(n);
       for(const e of events.slice(-1500))grouped.get(e.cluster||"")?.events.push(e);
       const present=new Set([...map.values()].map(r=>r?.id));
-      for(const row of rows.slice(0,1024))if(!present.has(row.id)&&(row.ops||row.stale))
+      for(const row of rows)if(!present.has(row.id)&&(row.signals||row.ops||row.stale))
         grouped.set("extra:"+row.id,{row,nodes:[],events:[]});
       latest=workSummary(grouped.values(),window.demo?Math.max(...rows.map(r=>Date.parse(r.last)||0)):Date.now());
       revision=key;
@@ -80,7 +80,7 @@ function installOperations() {
     for(const a of issues.slice(0,64)){
       line(a.title,a.task+" · "+a.reason,"定位 ›",()=>{
         sheet.close();
-        if(a.path&&agents.has(a.path))locate(a.path);else focus(a.id);
+        if(a.path&&agents.has(a.path))locate(a.path);else focus(a.id,a.node);
       },a.rank<2?"warn":"");
     }
     if(issues.length>64)note("优先显示前 64 条，切入单个对话查看详细信息。");
@@ -109,12 +109,10 @@ function installOperations() {
     heading("任务消费 · "+(m.costs?cost(m.cost):"暂无金额记录"));
     if(m.costs){
       const chart=make("div","opChart"), max=Math.max(...m.buckets.values(),.01);
-      const date=new Date(now);date.setHours(0,0,0,0);date.setDate(date.getDate()-period+1);
-      for(let i=0;i<period;i++){
-        const n=m.buckets.get(+date),bar=make("span");
-        bar.title=date.toLocaleDateString()+" · "+(n==null?"无记录":cost(n));
+      for(const start of m.starts){
+        const n=m.buckets.get(start),bar=make("span");
+        bar.title=new Date(start).toLocaleString()+" 起 · "+(n==null?"无记录":cost(n));
         bar.style.height=(n==null?2:Math.max(5,100*n/max))+"%";chart.append(bar);
-        date.setDate(date.getDate()+1);
       }
       content.append(chart);
       for(const [name,total] of [...m.units].sort((a,b)=>b[1]-a[1]).slice(0,8))

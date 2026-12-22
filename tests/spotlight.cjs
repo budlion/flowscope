@@ -36,6 +36,12 @@ assert.deepEqual(query(root,"duration").matches,[tool],"re-dispatch is ambiguous
 assert.deepEqual(query(root,"down",3).matches,[agent,peer],"no future callee");
 const approval=[event(0,"等待确认",root),event(1,"工具",root),event(2,"已确认",root)];
 const index=indexEvents(approval);
+const concurrent=["等待确认","等待确认","已确认","已确认"].map((k,i)=>event(i,k,root));
+const pendingIndex=indexEvents(concurrent);
+for(const end of [1,2,3,4]){
+  const graph=projectGraph([{path:root,state:"运行中"}],concurrent,false,new Set(),pendingIndex,end);
+  assert.equal(graph.visible.get(root).status,end===4?"运行中":"等待确认");
+}
 for (const end of [1,2,3]) {
   const snapshot=projectGraph([{path:root,state:"运行中"}],approval,false,new Set(),index,end);
   const pending=spotlightRoutes(snapshot.visible,index,end,root,"approval");

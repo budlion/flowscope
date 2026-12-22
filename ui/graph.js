@@ -71,8 +71,12 @@ function indexEvents(events, previous) {
       if (e.dst) g.通信.push(i);
     }
     if (e.context != null) src.usage.push(i);
-    if (["等待确认","已确认","完成","失败","中断"].includes(e.kind))
+    if (["等待确认","已确认","完成","失败","中断"].includes(e.kind)) {
+      src.pending = e.kind==="等待确认" ? (src.pending||0)+1 :
+        e.kind==="已确认" ? Math.max(0,(src.pending||0)-1) : 0;
+      (src.pendingCounts ||= []).push(src.pending);
       (src.confirmations ||= []).push(i);
+    }
     // Separate shell returns from work inside an explicitly linked session.
     // A child's own completion does not establish that its caller got a result.
     if (e.dst && (e.kind === "返回" || e.kind === "调用失败" || e.kind === "调用中断"))
@@ -125,7 +129,7 @@ function projectGraph(
     if (!g || g.全部[0] >= end) continue;
     a.usage = last(g.usage);
     a.lastKind = last(g.local)?.kind;
-    a.awaitsConfirmation = last(g.confirmations || [])?.kind === "等待确认";
+    a.awaitsConfirmation = !!g.confirmations && g.pendingCounts[before(g.confirmations,end)-1]>0;
     a.calls = before(g.工具, end);
     a.tool = active[g.工具[a.calls - 1]];
   }

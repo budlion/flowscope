@@ -38,6 +38,48 @@ class CollectorTest(unittest.TestCase):
         self.store = monitor.Store()
         self.store.scan()
 
+    def test_all_projects_keep_alerts_without_loading_more_clusters(self):
+        for i in range(5):
+            for j in range(6):
+                name = f"project{i}"
+                source = {} if not j else dict(subagent=dict(thread_spawn=dict(
+                    parent_thread_id=name,agent_path="/root/a"+str(j))))
+                key = name+(str(j) if j else "")
+                self.log.with_name("rollout-"+key+".jsonl").write_text(
+                    line("session_meta",id=key,cwd="/"+name,source=source)+
+                    line("task_started",turn_id="t",root_turn_id="t")+
+                    (line("task_failed") if j==5 else ""))
+        self.store.scan()
+        overview=json.loads(monitor.dashboard(self.store,"@all:"))
+        self.assertEqual(len(overview["clusters"]),4)
+        affected={r["id"] for r in overview["rows"] if r.get("signals")=={"失败":["/root/a5"]}}
+        self.assertEqual(len(affected),5)
+        missing=next(iter(affected-{c["id"] for c in overview["clusters"]}))
+        self.assertIn(missing,{c["id"] for c in json.loads(monitor.dashboard(self.store,"@all:"+missing))["clusters"]})
+
+    def test_parallel_approvals_wait_for_exact_call_even_after_truncation(self):
+        import fs_reporter,fs_push,fs_server
+        def reply(key):
+            answer=json.dumps([dict(questionItemId=json.dumps(["request_user_input_async",key,0]))])
+            return line("message",role="user",content=[dict(text="<send_user_message_question_reply>"+answer+"</send_user_message_question_reply>")])
+        self.append("".join(line("function_call",call_id=key,name="request_user_input_async")
+                            for key in ("private-a","private-b"))+reply("private-b")*2+reply("different")+
+                    line("function_call",name="read")*305)
+        def check(expected):
+            packet,_=fs_reporter.snapshot(self.store,"demo",None,False)
+            packet["seq"]=1
+            fs_server.validate(packet)
+            self.assertNotIn("private-",json.dumps(packet))
+            self.assertEqual(list(fs_push._issues(packet).values()),[expected])
+            self.assertEqual(bool(self.store.rows[0].get("signals")),expected)
+        check(True)
+        self.append(reply("private-a"))
+        check(False)
+        self.append(line("function_call",name="request_user_input",call_id="sync"))
+        check(True)
+        self.append(line("function_call_output",call_id="sync",output="private-details"))
+        check(False)
+
     def test_nested_threads_without_paths(self):
         for uid, parent in [('leaf','branch'),('branch','root')]:
             source = dict(subagent=dict(thread_spawn=dict(parent_thread_id=parent)))

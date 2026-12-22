@@ -501,7 +501,7 @@ enum DesktopRoute {
 private struct MenuSnapshot: Decodable {
     struct Row: Decodable {
         struct Operations: Decodable {
-            struct Build: Decodable { let ci: String? }
+            struct Build: Decodable { let ci, deployment: String? }
             let conflicts, retries: Int?
             let waiting: Bool?
             let github: Build?
@@ -510,6 +510,7 @@ private struct MenuSnapshot: Decodable {
         let active: Bool
         let stale: Bool?
         let ops: Operations?
+        let signals: [String:[String]]?
     }
     struct Node: Decodable {
         let cluster, path, state: String
@@ -551,6 +552,7 @@ private struct MenuPulse {
     }
     let rev, active, stale, running: Int
     let recent: [Entry]
+    let observed: Set<String>
     let issues: Set<String>
     let source: String?
     let usage: [MenuUsage]
@@ -565,8 +567,9 @@ private struct MenuPulse {
             if row.stale == true { stale += 1; continue }
             if row.active { active += 1 }
             if ids.contains(row.id) { current[row.id] = row }
+            if row.signals?.isEmpty == false { issues.insert(row.id) }
             if let op = row.ops, op.waiting == true || (op.conflicts ?? 0) > 0 ||
-                (op.retries ?? 0) >= 5 || op.github?.ci == "failure" {
+                (op.retries ?? 0) >= 5 || op.github?.ci == "failure" || op.github?.deployment == "failure" {
                 issues.insert(row.id)
             }
         }
@@ -588,6 +591,7 @@ private struct MenuPulse {
         self.issues = issues
         self.stale = stale
         self.recent = entries
+        self.observed = Set(snapshot.rows.lazy.filter { $0.stale != true }.map(\.id))
         self.rev = snapshot.rev
         self.source = snapshot.sync?.state
         self.usage = snapshot.sync?.usage ?? []
@@ -597,11 +601,11 @@ private struct MenuPulse {
     // A task disappearing from the top four is never evidence of completion.
     func notification(since previous: MenuPulse) -> String? {
         guard source == previous.source, source == nil || source == "已同步" else { return nil }
-        var problems = 0, done = 0
+        let problems = issues.subtracting(previous.issues).intersection(previous.observed).count
+        var done = 0
         for entry in recent {
             guard let old = previous.recent.first(where: { $0.id == entry.id }) else { continue }
-            if entry.issue && !old.issue { problems += 1 }
-            else if entry.done && old.active && !entry.issue { done += 1 }
+            if entry.done && old.active && !entry.issue { done += 1 }
         }
         var parts = [String]()
         if problems > 0 { parts.append("\(problems) 个任务需要关注") }
@@ -923,6 +927,9 @@ enum StudioMode:String {
 final class CanvasWebView: WKWebView {
     private var started = false
     private var lastInset: Int?
+    var minimumTopInset: CGFloat = 0 {
+        didSet { if minimumTopInset != oldValue { updateInset() } }
+    }
 
     // WebKit reports a zero CSS safe-area on macOS, even under a native
     // toolbar. Send the measured inset once per change, including fullscreen.
@@ -935,7 +942,7 @@ final class CanvasWebView: WKWebView {
         updateInset()
     }
     private func updateInset() {
-        let inset = Int(safeAreaInsets.top.rounded())
+        let inset = Int(max(safeAreaInsets.top, minimumTopInset).rounded())
         guard let lastInset, inset != lastInset else {return}
         self.lastInset = inset
         evaluateJavaScript("document.documentElement.style.setProperty('--mac-top','\(inset)px')")
@@ -952,6 +959,7 @@ final class CanvasWebView: WKWebView {
 }
 
 struct FlowCanvas:NSViewRepresentable {
+    let minimumTopInset: CGFloat
     let url:URL?
     let bridge:CanvasBridge
     func makeCoordinator()->CanvasBridge {bridge}
@@ -961,6 +969,7 @@ struct FlowCanvas:NSViewRepresentable {
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(bridge,name:"flowMode")
         let view=CanvasWebView(frame:.zero,configuration:config)
+        view.minimumTopInset = minimumTopInset
         view.allowsMagnification=false
         view.underPageBackgroundColor = .windowBackgroundColor
         bridge.view=view
@@ -968,7 +977,10 @@ struct FlowCanvas:NSViewRepresentable {
         view.openIfReady(url)
         return view
     }
-    func updateNSView(_ view:CanvasWebView,context:Context) { view.openIfReady(url) }
+    func updateNSView(_ view:CanvasWebView,context:Context) {
+        view.minimumTopInset = minimumTopInset
+        view.openIfReady(url)
+    }
     static func dismantleNSView(_ view:CanvasWebView, coordinator:CanvasBridge) {
         view.configuration.userContentController.removeScriptMessageHandler(forName:"flowMode")
         if coordinator.view === view {coordinator.detach()}
@@ -1056,7 +1068,41 @@ private struct ServerForm: View {
     }
 }
 
+private struct WindowModeReader: NSViewRepresentable {
+    @Binding var fullScreen: Bool
+
+    final class Reader: NSView {
+        var changed: ((Bool) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+                center.removeObserver(self, name: name, object: nil)
+                if let window {
+                    center.addObserver(self, selector: #selector(refresh), name: name, object: window)
+                }
+            }
+            // State restoration can attach the view to an already full-screen window.
+            DispatchQueue.main.async { [weak self] in self?.refresh() }
+        }
+
+        @objc private func refresh() {
+            if let window { changed?(window.styleMask.contains(.fullScreen)) }
+        }
+    }
+    func makeNSView(context: Context) -> Reader {
+        let reader = Reader()
+        reader.changed = { fullScreen = $0 }
+        return reader
+    }
+    func updateNSView(_ view: Reader, context: Context) {}
+}
+
 struct Studio:View {
+    @State private var fullScreen = false
+    private var canvasBar: Bool { fullScreen && !inspector && !solidBar }
+    private let barHeight: CGFloat = 52
     @State private var showServer = false
     @State private var startupAttempt = 0
     @ObservedObject var m: Monitor
@@ -1074,7 +1120,7 @@ struct Studio:View {
                 Dashboard(m:m)
             } else if m.collectorStarted {
                 let url = m.url.isEmpty ? nil : URL(string:m.url+(bridge.mode == .task ? "#task":""))
-                FlowCanvas(url:url,bridge:bridge).id(m.sourceGeneration)
+                FlowCanvas(minimumTopInset:canvasBar ? barHeight : 0,url:url,bridge:bridge).id(m.sourceGeneration)
                     .ignoresSafeArea(.container, edges: .top)
                     .opacity(m.url.isEmpty ? 0 : 1)
                     .accessibilityHidden(m.url.isEmpty)
@@ -1090,19 +1136,131 @@ struct Studio:View {
         }
         .frame(minWidth:1040,minHeight:680)
     }
+    @ViewBuilder private func barIcon(_ symbol: String) -> some View {
+        if canvasBar {
+            let icon = Image(systemName: symbol).font(.system(size: 15, weight: .medium))
+                .frame(width: 36, height: 36)
+                .contentShape(Circle())
+            #if compiler(>=6.2)
+            if #available(macOS 26, *) {
+                icon.glassEffect(.regular.interactive(), in: Circle())
+            } else {
+                icon.background(.thinMaterial, in: Circle())
+            }
+            #else
+            icon.background(.thinMaterial, in: Circle())
+            #endif
+        } else {
+            Image(systemName: symbol)
+        }
+    }
+
+    @ViewBuilder private var navigationButton: some View {
+        if bridge.mode == .task {
+            Button { bridge.select(.overview) } label: { barIcon("chevron.left") }
+                .accessibilityLabel("返回总览").help("返回总览")
+        } else {
+            Button { bridge.click(.task) } label: { barIcon("line.3.horizontal") }
+                .accessibilityLabel("选择对话")
+                .keyboardShortcut("k").help("搜索或选择对话 (⌘K)")
+                .disabled(!bridge.ready)
+        }
+    }
+
+    private var modePicker: some View {
+        Picker("视图",selection:Binding(get:{bridge.mode},set:bridge.select)) {
+            Text("总览").tag(StudioMode.overview)
+            Text("对话").tag(StudioMode.task)
+            Text("检查器").tag(StudioMode.inspector)
+        }
+        .pickerStyle(.segmented).labelsHidden().frame(minWidth:230)
+        .disabled(m.url.isEmpty)
+    }
+
+    private var recapButton: some View {
+        Button(action:{bridge.click(.recapOpen)}) {
+            barIcon("waveform").overlay(alignment:.topTrailing) {
+                if bridge.hasAlert {
+                    Circle().fill(.red).frame(width:6,height:6)
+                        .offset(x: canvasBar ? -3 : 4, y: canvasBar ? 3 : -2)
+                }
+            }
+        }
+        .help("任务回顾与交付核对").accessibilityLabel("任务回顾")
+        .disabled(!bridge.ready)
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            if !inspector {
+                if bridge.mode == .task {
+                    Button("选择对话",systemImage:"text.magnifyingglass"){bridge.click(.task)}
+                        .keyboardShortcut("k")
+                }
+                Button("切换活动跟随",systemImage:"location.viewfinder"){bridge.route(.follow)}
+                Button("多轨回放",systemImage:"timeline.selection"){bridge.click(.multiTrack)}
+                Button("回到主节点",systemImage:"scope"){bridge.click(.center)}
+                Button("切换画布外观",systemImage:"circle.lefthalf.filled"){bridge.click(.finish)}
+                Button("活动侧栏",systemImage:"sidebar.right"){bridge.click(.toggle)}
+                    .keyboardShortcut("i",modifiers:[.command,.option])
+                Divider()
+            }
+            Button("注意力中心",systemImage:"bell.badge"){bridge.route(.tab("attention"))}
+                .keyboardShortcut("a",modifiers:[.option,.command])
+                .disabled(m.url.isEmpty)
+            Button("设备配对与同步",systemImage:"server.rack"){showServer=true}
+                .keyboardShortcut(",",modifiers:.command)
+                .disabled(m.url.isEmpty || m.remote)
+            Button("打开 Web",systemImage:"safari"){
+                if let url=URL(string:m.url) {NSWorkspace.shared.open(url)}
+            }.disabled(m.url.isEmpty).help("在浏览器中打开")
+        } label: { barIcon("ellipsis") }
+        .menuIndicator(.hidden).help("更多操作").accessibilityLabel("更多操作")
+    }
+
+    // In full screen AppKit draws a separate opaque toolbar above the canvas,
+    // even when the window's own title bar is transparent. Reuse its controls
+    // in the content layer so the material can sample the live WebKit view.
+    private var fullScreenBar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 10) {
+                navigationButton
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(bridge.headline).font(.headline)
+                    Text(bridge.subtitle).font(.caption).foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                .truncationMode(.tail)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            modePicker.fixedSize().tint(.secondary)
+            HStack(spacing: 8) {
+                recapButton
+                moreMenu.menuStyle(.button)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .buttonStyle(.plain)
+        .controlSize(.large)
+        .padding(.horizontal, 12)
+        .frame(height: barHeight)
+    }
+
     private var windowContent:some View {
         surface
+            .background { WindowModeReader(fullScreen: $fullScreen) }
             .overlay {
                 GeometryReader { proxy in
-                    let top = proxy.safeAreaInsets.top
+                    let inset = proxy.safeAreaInsets.top
+                    let top = canvasBar ? max(inset, barHeight) : inset
                     let tint = Color(nsColor: .windowBackgroundColor)
                     let matched = inspector || !bridge.ready || bridge.darkCanvas == (scheme == .dark)
                     if top > 0 {
                         if solidBar {
-                            tint.frame(height: top).offset(y: -top)
+                            tint.frame(height: top).offset(y: -inset)
                         } else if !inspector {
-                            // Blur the live canvas only. AppKit keeps the toolbar
-                            // controls, title and window drag region above it.
+                            // Only the canvas is blurred. Both toolbar layouts
+                            // keep the controls above this noninteractive layer.
                             Rectangle().fill(.ultraThinMaterial)
                                 .overlay(tint.opacity(matched ? 0.08 : 0.66))
                                 .mask(LinearGradient(stops: [
@@ -1110,12 +1268,21 @@ struct Studio:View {
                                     .init(color: .black.opacity(matched ? 0.76 : 1), location: 0.60),
                                     .init(color: .clear, location: 1)
                                 ], startPoint: .top, endPoint: .bottom))
-                                .frame(height: top + 6).offset(y: -top)
+                                .frame(height: top + 6).offset(y: -inset)
                         }
                     }
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+            }
+            .overlay(alignment: .top) {
+                if canvasBar {
+                    VStack(spacing: 0) {
+                        fullScreenBar
+                        Spacer(minLength: 0)
+                    }
+                    .ignoresSafeArea(.container, edges: .top)
+                }
             }
             .toolbarBackground(inspector && !solidBar ? .automatic : .hidden, for: .windowToolbar)
     }
@@ -1124,63 +1291,15 @@ struct Studio:View {
             .navigationTitle(inspector ? "FlowScope" : bridge.headline)
             .navigationSubtitle(inspector ? "检查器" : bridge.subtitle)
             .animation(reduceMotion ? nil : .easeOut(duration:0.16),value:inspector)
+            .toolbar(canvasBar ? .hidden : .automatic, for: .windowToolbar)
             .toolbar {
                 if !inspector {
-                    ToolbarItem(placement:.navigation) {
-                        if bridge.mode == .task {
-                            Button("返回总览",systemImage:"chevron.left"){bridge.select(.overview)}
-                                .help("返回总览")
-                        } else {
-                            Button("选择对话",systemImage:"line.3.horizontal"){bridge.click(.task)}
-                                .keyboardShortcut("k").help("搜索或选择对话 (⌘K)")
-                                .disabled(!bridge.ready)
-                        }
-                    }
+                    ToolbarItem(placement:.navigation) { navigationButton }
                 }
-                ToolbarItem(placement:.principal) {
-                    Picker("视图",selection:Binding(get:{bridge.mode},set:bridge.select)) {
-                        Text("总览").tag(StudioMode.overview)
-                        Text("对话").tag(StudioMode.task)
-                        Text("检查器").tag(StudioMode.inspector)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(minWidth:230)
-                    .disabled(m.url.isEmpty)
-                }
+                ToolbarItem(placement:.principal) { modePicker }
                 ToolbarItemGroup(placement:.primaryAction) {
-                    if !inspector {
-                        Button(action:{bridge.click(.recapOpen)}) {
-                            Image(systemName:"waveform").overlay(alignment:.topTrailing) {
-                                if bridge.hasAlert { Circle().fill(.red).frame(width:6,height:6).offset(x:4,y:-2) }
-                            }
-                        }
-                        .help("任务回顾与交付核对").accessibilityLabel("任务回顾")
-                        .disabled(!bridge.ready)
-                    }
-                    Menu {
-                        if !inspector {
-                            if bridge.mode == .task {
-                                Button("选择对话",systemImage:"text.magnifyingglass"){bridge.click(.task)}
-                                    .keyboardShortcut("k")
-                            }
-                            Button("切换活动跟随",systemImage:"location.viewfinder"){bridge.route(.follow)}
-                            Button("多轨回放",systemImage:"timeline.selection"){bridge.click(.multiTrack)}
-                            Button("回到主节点",systemImage:"scope"){bridge.click(.center)}
-                            Button("切换画布外观",systemImage:"circle.lefthalf.filled"){bridge.click(.finish)}
-                            Button("活动侧栏",systemImage:"sidebar.right"){bridge.click(.toggle)}
-                                .keyboardShortcut("i",modifiers:[.command,.option])
-                            Divider()
-                        }
-                        Button("注意力中心",systemImage:"bell.badge"){bridge.route(.tab("attention"))}
-                            .keyboardShortcut("a",modifiers:[.option,.command])
-                            .disabled(m.url.isEmpty)
-                        Button("设备配对与同步",systemImage:"server.rack"){showServer=true}
-                            .keyboardShortcut(",",modifiers:.command)
-                            .disabled(m.url.isEmpty || m.remote)
-                        Button("打开 Web",systemImage:"safari"){
-                            if let url=URL(string:m.url) {NSWorkspace.shared.open(url)}
-                        }.disabled(m.url.isEmpty).help("在浏览器中打开")
-                    } label: { Image(systemName:"ellipsis") }
-                    .menuIndicator(.hidden).help("更多操作").accessibilityLabel("更多操作")
+                    if !inspector { recapButton }
+                    moreMenu
                 }
             }
             .sheet(isPresented:$showServer) { ServerForm(monitor:m) }

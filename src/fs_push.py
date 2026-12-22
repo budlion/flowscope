@@ -56,14 +56,16 @@ def _send(provider, token, count):
 
 def _issues(snapshot):
     """Retain only task ids and flags from the relay's already validated snapshot."""
+    import monitor
     states = {}
     for row in snapshot["rows"]:
         uid = row["id"]
         op = row.get("ops", {})
         states[uid] = bool(op.get("waiting") or op.get("conflicts") or op.get("retries", 0) >= 5 or
                            op.get("github", {}).get("ci") == "failure" or
-                           any(n["state"] in ("失败", "中断", "等待确认")
-                               for n in snapshot["details"][uid]["nodes"]))
+                           op.get("github", {}).get("deployment") == "failure" or
+                           monitor.issue_paths(snapshot["details"][uid]["nodes"],
+                                               snapshot["details"][uid]["events"]))
     return states
 
 

@@ -166,6 +166,7 @@ class Snapshot:
                 self.rows.append(dict(row, id=uid, origin="server", device=key,
                                       deviceLabel=label or key, stale=key in stale, seen=seen))
                 self.details[uid] = details[row["id"]]
+                monitor.index_issues(self.rows[-1], self.details[uid])
         self.rows.sort(key=lambda r: r["last"], reverse=True)
 
     def detail(self, uid):

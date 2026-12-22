@@ -4,7 +4,8 @@
 
 Open 协作中心 from the Web toolbar menu or press Shift+O on the canvas. The Mac menu item and the mobile toolbar also open these views.
 
-- **Attention** shows recorded requests, failures, repeated failures of the same tool by one caller, quiet branches, low balances and explicit delivery signals. Silence is a hint. Only devices and reported evidence are checked outside the loaded graph. No approval or remote execution happens here.
+- **Attention** indexes failed, interrupted and waiting nodes across all received tasks. Jump directly to issues outside the four visible groups. Requests resolve independently and their identifiers stay with the collector. Omitted or truncated nodes cannot be checked. Repeated failures and quiet branches use the loaded graph. Silence is a hint. No approval or remote execution happens here.
+- The spending chart and total use the same rolling window. The 24-hour chart uses hourly bins and longer windows use 24-hour bins. Missing working tree evidence prompts verification.
 - **Spotlight** in the node tooltip follows callers, callees, failures and unresolved or timed returns without moving the graph. The bottom tracks show a bounded window of activity, with event order as a fallback for unreliable timestamps.
 - **Insights** groups the loaded rows by last activity, category, project, tool and currency. Acceptance requires an explicit outcome. Compare a selected category only after at least two tools have three decisions each. Overlap is concurrent wall time. Quotas do not count as spending.
 - **Delivery** shows captured commit, local upstream inclusion, tests, PR, CI, release, deployment and cleanup confirmations. The same modified relative path in different worktrees indicates possible overlap. Check the actual changes locally.

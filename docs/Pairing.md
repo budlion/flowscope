@@ -1,4 +1,4 @@
-# FlowScope 4.0.1 · Device pairing
+# FlowScope 4.0.2 · Device pairing
 
 [中文](Pairing.zh-CN.md)
 

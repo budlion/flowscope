@@ -17,6 +17,23 @@ assert.equal(overlapTime(parts),10000);
 const records=Array.from({length:7},(_,i)=>({...row,active:false,runtime:i<3?"codex":"claude",
  ops:{category:"build",cost:2,currency:i===6?"CNY":"USD",outcome:i===5?"rejected":i===6?"unknown":"accepted"}}));
 const m=workInsights(records,"build",86400000,now,"USD");
+for(const days of [1,7,30]){
+  const period=days*86400000;
+  const items=[-1,0,1,period/2,period,period+1].map(age=>({...records[0],last:new Date(now-age).toISOString()}));
+  const result=workInsights(items,"",period,now,"USD");
+  assert.equal(result.cost,8);
+  assert.equal(result.starts.reduce((total,t)=>total+(result.buckets.get(t)||0),0),result.cost);
+  assert.equal(result.starts.length,days===1?24:days);
+}
+const attention=(row,nodes=[],events=[])=>workSummary([{row,nodes,events}],now).alerts;
+const ok={passed:1,total:1,github:{ci:"success"}};
+for(const [dirty,expected] of [[null,"工作树待核验"],[undefined,"工作树待核验"],[true,undefined],[false,"等待验收"]]){
+  assert.equal(attention({...row,active:false,ops:{...ok,dirty}})[0]?.title,expected);
+}
+const indexed={...row,signals:{"失败":["/root/q0"]}};
+assert.equal(attention(indexed)[0].node,"/root/q0");
+assert.equal(attention(indexed,[parts[0]]).length,1);
+assert.equal(attention(row,[root],["等待确认","等待确认","已确认"].map(kind=>({src:root.path,kind})))[0].title,"等待确认");
 assert.equal(m.cost,12);
 assert.equal(m.ranked[0].tool,"codex");
 assert.equal(m.ranked[1].decided,3);

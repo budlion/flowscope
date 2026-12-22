@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.0.2
+
+Apple version 4.0.2, build 21. Direct SSH users should run `Remote.command` again from this version.
+
+- Keep the live canvas visible beneath the Mac toolbar when entering native full screen. Use the same actions, shortcuts and view selector in both layouts. Restore the standard window toolbar on exit.
+- Keep the solid background when Reduce Transparency or Increase Contrast is enabled.
+- Index issues beyond the four visible tasks, track parallel confirmations independently, flag missing working tree evidence and align spending bars with the rolling total.
+
+待处理覆盖所有已收到任务中的异常节点。并发请求逐一确认，工作树未知时提示核验，跨午夜的消费图与合计使用同一时间窗口。
+
+修复 Mac 进入原生全屏后标题栏变成不透明底色的问题。画布可在工具栏下方连续移动，保留视图切换和快捷键。退出全屏后恢复原生窗口工具栏。启用降低透明度或增强对比度时继续使用实色背景。使用 SSH 直连时请从新版源码目录重新运行 `Remote.command`。
+
 ## 4.0.1
 
 Apple version 4.0.1, build 20. Direct SSH users should run `Remote.command` again to install the matching scripts.

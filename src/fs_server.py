@@ -391,7 +391,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(403)
             with closing(connect(self.server.database)) as db:
                 pairing=bool(db.execute("SELECT 1 FROM pairing_owner WHERE id=1").fetchone())
-            return self.reply(200,dict(product="FlowScope",version="4.0.1",pairing=pairing))
+            return self.reply(200,dict(product="FlowScope",version="4.0.2",pairing=pairing))
         if self.path not in (PATH, NAME_PATH, '/v1/continuity'):
             return self.server.web.route(self, connect, self.server.read_all)
         if "Origin" in self.headers or "Transfer-Encoding" in self.headers:

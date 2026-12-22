@@ -299,6 +299,54 @@ def cli_detail(parent, turn, nodes, events):
             events.append(dict(src=path,dst=parent,time=call['end'],kind=kind,text=label))
 
 
+def response_ids(text):
+    """Only extract the private call key, never the submitted answers."""
+    payload = text.partition('<send_user_message_question_reply>')[2].partition('</send_user_message_question_reply>')[0]
+    items = read(payload)
+    result = set()
+    for item in items if isinstance(items, list) else ():
+        if not isinstance(item, dict): continue
+        key = item.get('questionItemId')
+        parts = read(key) if isinstance(key, str) else key
+        if isinstance(parts, list) and len(parts)>1 and isinstance(parts[1], str):
+            result.add(parts[1])
+        elif isinstance(key, str) and key:
+            result.add(key)
+    return result
+
+
+def issue_paths(nodes, events=()):
+    # Old reporters only sent confirmation events. Resolve one at a time.
+    pending, signals = {}, {}
+    for e in events:
+        path, kind = e['src'], e['kind']
+        if kind=='等待确认':pending[path]=pending.get(path,0)+1
+        elif kind=='已确认':pending[path]=max(0,pending.get(path,0)-1)
+        elif kind in ('失败','中断','完成'):pending.pop(path,None)
+    for node in nodes:
+        path, state = node['path'], node['state']
+        if state=='运行中' and pending.get(path):state='等待确认'
+        if state in ('失败','中断','等待确认'):
+            signals.setdefault(state,[]).append(path)
+    return signals
+
+
+def index_issues(row, detail):
+    signals=issue_paths(detail['nodes'],detail.get('events',()))
+    if signals:row['signals']=signals
+
+
+def turn_state(turn):
+    return '等待确认' if turn['state']=='运行中' and turn.get('pending_input') else turn['state']
+
+
+def status_nodes(group):
+    for f, turn in group:
+        yield dict(path=f.pathName,state=turn_state(turn))
+        for i,call in enumerate(turn.get('cli',()),1):
+            yield dict(path=cli_path(f.pathName,call,i),state=call['state'])
+
+
 class Log:
     def __init__(self,path):
         self.path=path
@@ -334,12 +382,13 @@ class Log:
                     if b'"reasoning"' in head or b'"item_completed"' in head:
                         continue
                     if b'"function_call_output"' in head or b'"custom_tool_call_output"' in head:
-                        if not self.cli_pending:
+                        sync = (self.current or {}).get('sync_input', ())
+                        if not self.cli_pending and not sync:
                             continue
                         # Avoid parsing unrelated command output, including while
                         # another tool has an outstanding CLI call.
                         m = re.search(rb'"call_id"\s*:\s*"([a-zA-Z0-9_-]+)"', line[:512])
-                        if m and m[1].decode('ascii') not in self.cli_pending:
+                        if m and m[1].decode('ascii') not in self.cli_pending and m[1].decode('ascii') not in sync:
                             continue
                 try: self.accept(read(line))
                 except (ValueError,AttributeError,TypeError,KeyError,IndexError): continue
@@ -365,6 +414,14 @@ class Log:
             return
         if not self.id:return
         if t in ('function_call_output','custom_tool_call_output','exec_command_end'):
+            request = p.get('call_id')
+            if self.current and request in self.current.get('sync_input', ()):
+                self.current['sync_input'].discard(request)
+                if request in self.current.get('pending_input', ()):
+                    self.current['pending_input'].remove(request)
+                    self.current['last']=stamp
+                    self.current['events'].append(dict(time=stamp,kind='已确认',src=self.pathName,dst='',text='已确认'))
+                return
             cli_result(self,p.get('call_id'),stamp,p.get('output') if t!='exec_command_end' else p,
                        bool(p.get('is_error')))
             return
@@ -397,7 +454,8 @@ class Log:
             kind='工具';msg=p.get('name','')
             if msg in ('request_user_input','request_user_input_async'):
                 kind='等待确认'
-                a['pending_input']=p.get('call_id')
+                if msg=='request_user_input' and p.get('call_id'):
+                    a.setdefault('sync_input',set()).add(p['call_id'])
             raw=p.get('input') or p.get('arguments') or ''
             target=cli_request(self,a,msg,raw,p.get('call_id'),stamp)
             if target:
@@ -413,14 +471,30 @@ class Log:
             msg=kind
         elif t=='message' and p.get('role')=='user' and a.get('pending_input') and '<send_user_message_question_reply>' in body(p):
             kind='已确认';msg=kind
-            a.pop('pending_input',None)
         elif t=='message' and p.get('role')=='assistant' and body(p):
             kind='进展';msg=body(p)
         elif t in ('task_complete','turn_aborted','task_failed'):
+            a.pop('pending_input',None)
+            a.pop('sync_input',None)
             kind=a['state']={'task_complete':'完成','turn_aborted':'中断','task_failed':'失败'}[t]
             msg=kind
         elif t=='task_started':kind='启动';msg='开始执行'
         if kind:
+            if kind in ('等待确认','已确认'):
+                pending=a.setdefault('pending_input',set())
+                request=p.get('call_id') or p.get('request_id') or p.get('approval_id') or p.get('id')
+                if kind=='等待确认':
+                    request=request or ('anonymous',len(a['events']))
+                    if request in pending:return
+                    pending.add(request)
+                else:
+                    ids=response_ids(body(p)) if t=='message' else {request} if request else set()
+                    if not ids and len(pending)==1:ids=set(pending)
+                    resolved=pending.intersection(ids)
+                    if not resolved:return
+                    pending.difference_update(resolved)
+                    for _ in range(len(resolved)-1):
+                        a['events'].append(dict(time=stamp,kind=kind,src=src,dst=dest,text=kind))
             a['last']=stamp
             a['events'].append(dict(time=stamp,kind=kind,src=src,dst=dest,text=clip(msg)))
 
@@ -870,7 +944,11 @@ class Store:
             self.links=cli_sessions(self.rows,self.groups)
             for row in self.rows:
                 if row['id'] in self.links:
-                    row['count']=len(self.detail(row['id'])['nodes'])
+                    detail=self.detail(row['id'])
+                    row['count']=len(detail['nodes'])
+                    index_issues(row,detail)
+                else:
+                    index_issues(row,dict(nodes=status_nodes(self.groups[row['id']])))
                 if self.names:
                     self.names.apply(row)
                     if evidence:
@@ -886,7 +964,7 @@ class Store:
             # Reserved CLI markers can only come from recorded shell calls.
             role = '' if f.role.startswith(('cli:', 'cli-linked:')) else f.role
             if getattr(f,'harness',None) in CLI_NAMES:role='cli:'+f.harness
-            nodes.append(dict(path=f.pathName,nick=f.nick,role=role,model=a.get('model') or '',state=a['state'],last=a['last'],start=a['start'],tools=sum(e['kind']=='工具' for e in a['events'])))
+            nodes.append(dict(path=f.pathName,nick=f.nick,role=role,model=a.get('model') or '',state=turn_state(a),last=a['last'],start=a['start'],tools=sum(e['kind']=='工具' for e in a['events'])))
             events.extend(a['events'])
             if a.get('cli'):
                 cli_detail(f.pathName,a,nodes,events)
@@ -978,7 +1056,7 @@ def mcp(req,store):
     out=dict(jsonrpc='2.0',id=req['id'])
     if method=='initialize':
         v=p.get('protocolVersion')
-        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='4.0.1'),capabilities=dict(tools={},resources={}))
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='4.0.2'),capabilities=dict(tools={},resources={}))
     elif method=='tools/list':result=dict(tools=TOOLS)
     elif method=='ping':result={}
     elif method=='resources/list':result=dict(resources=[RESOURCE])
@@ -1070,7 +1148,7 @@ def lines(store,raw=False):
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v4.0.1/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v4.0.2/src/monitor.py '+mode]
 
 def run():
     import subprocess

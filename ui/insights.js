@@ -17,18 +17,22 @@ function workSummary(tasks, now) {
     for(const e of t.events) {
       let a=byPath.get(e.src);
       if(!a){a={};byPath.set(e.src,a);}
-      if(e.kind==="等待确认") a.waiting=true;
-      if(["已确认","完成","中断","失败"].includes(e.kind)) a.waiting=false;
+      if(e.kind==="等待确认") a.waiting=(a.waiting||0)+1;
+      if(e.kind==="已确认") a.waiting=Math.max(0,(a.waiting||0)-1);
+      if(["完成","中断","失败"].includes(e.kind)) a.waiting=0;
       if(e.kind==="派工" && e.dst) a.waitingFor=e.dst;
       if(e.kind==="回传" && e.dst && byPath.get(e.dst)?.waitingFor===e.src) byPath.get(e.dst).waitingFor="";
     }
     let waiting=false;
-    const streak=new Map();
+    const streak=new Map(), seen=new Set();
     for(const n of t.nodes) {
       const d=byPath.get(n.path);
       if(n.state==="运行中"||n.state==="已请求")active++;
       if(n.state==="完成"||n.state==="已返回")done++;
-      if(d?.waiting && r.active){waiting=true;add(0,"等待确认",n.nick,n.path);}
+      seen.add(n.path.slice((n.cluster||"").length));
+      if(n.state==="等待确认" || (d?.waiting && r.active && n.state==="运行中")){
+        waiting=true;add(0,"等待确认",n.nick,n.path);
+      }
       if(n.state==="失败"||n.state==="中断")add(1,n.state,n.nick,n.path);
       if(n.state==="运行中"||n.state==="已请求"){
         const lag=now-Date.parse(n.last);
@@ -41,6 +45,17 @@ function workSummary(tasks, now) {
         list.push(n);streak.set(key,list);
       }
     }
+    for(const [state,paths] of Object.entries(r.signals||{})){
+      for(const path of paths) {
+        if(seen.has(path) && state!=="等待确认")continue;
+        if(state==="等待确认"){
+          if(t.nodes.some(n=>n.path===(n.cluster||"")+path &&
+              (n.state===state||byPath.get(n.path)?.waiting)))continue;
+          waiting=true;
+        }
+        alerts.push({rank:state==="等待确认"?0:1,title:state,reason:"打开任务查看节点",id:r.id,task:r.title,node:path});
+      }
+    }
     for(const list of streak.values()){
       list.sort((a,b)=>Date.parse(b.start)-Date.parse(a.start));
       if(list.length>=5 && list.slice(0,5).every(n=>n.state==="失败"))
@@ -50,12 +65,17 @@ function workSummary(tasks, now) {
     if(evidence.conflicts>0)add(1,"工作树存在重叠改动",evidence.conflicts+" 个文件 · 未判断内容冲突");
     if(evidence.github?.ci==="failure"||evidence.github?.deployment==="failure")add(1,"交付检查失败","查看当前提交的流水线或部署");
     if(evidence.passed>0 && evidence.passed===evidence.total && evidence.github?.ci==="success" &&
-       !r.active && !evidence.dirty && !["accepted","rejected"].includes(evidence.outcome))add(3,"等待验收","已记录的测试和 CI 均通过");
+       !r.active && !["accepted","rejected"].includes(evidence.outcome)){
+      if(evidence.dirty===false)add(3,"等待验收","已记录的测试和 CI 均通过");
+      else if(evidence.dirty==null)add(2,"工作树待核验","缺少工作树状态，暂不能判断是否可验收");
+    }
   }
   return {active,done,alerts:alerts.sort((a,b)=>a.rank-b.rank)};
 }
 function workInsights(rows, kind, period, now, currency, project="") {
   const groups=new Map(), units=new Map(), buckets=new Map();
+  const step=period<=86400000?3600000:86400000;
+  const starts=Array.from({length:Math.ceil(period/step)},(_,i)=>now-period+i*step);
   let cost=0, costs=0;
   for(const r of rows){
     const e=r.ops||{}, end=Date.parse(r.last), start=Date.parse(r.start);
@@ -74,14 +94,14 @@ function workInsights(rows, kind, period, now, currency, project="") {
     }
     if(Number.isFinite(e.cost) && e.currency===currency){
       cost+=e.cost;costs++;g.cost+=e.cost;g.priced++;
-      const day=new Date(end);day.setHours(0,0,0,0);
-      buckets.set(+day,(buckets.get(+day)||0)+e.cost);
+      const bucket=starts[Math.min(starts.length-1,Math.floor((end-(now-period))/step))];
+      buckets.set(bucket,(buckets.get(bucket)||0)+e.cost);
       units.set(r.project,(units.get(r.project)||0)+e.cost);
     }
   }
   const entries=[...groups.values()].sort((a,b)=>b.all-a.all);
   const ranked=entries.filter(g=>g.decided>=3).sort((a,b)=>b.accepted/b.decided-a.accepted/a.decided || b.decided-a.decided);
-  return {entries,cost,costs,units,buckets,ranked};
+  return {entries,cost,costs,units,buckets,starts,ranked};
 }
 function overlapTime(nodes) {
   const points=[];
