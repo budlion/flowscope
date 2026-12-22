@@ -164,7 +164,7 @@ def pair_request(host,port,action,param):
         conn.close()
 
 
-def exchange(config, payload=None, etag='', *, rename=None, continuity=False):
+def exchange(config, payload=None, etag='', *, rename=None, continuity=False, history=False):
     """No redirects or proxy environment. Never give a renderer credentials."""
     u = urlsplit(validate('reporter' if payload is not None else 'reader', config)['url'])
     typ = http.client.HTTPSConnection if u.scheme == 'https' else http.client.HTTPConnection
@@ -172,7 +172,10 @@ def exchange(config, payload=None, etag='', *, rename=None, continuity=False):
     headers = {'Authorization': 'Bearer '+config['token'], 'Accept': 'application/json'}
     body = None
     path = '/v1/snapshots'
-    if continuity:
+    if history:
+        if payload is not None or rename is not None or continuity:raise ValueError('History is read only')
+        path='/v1/history'
+    elif continuity:
         if payload is not None:raise ValueError('Reporter cannot share a checkpoint')
         path='/v1/continuity'
         payload=rename

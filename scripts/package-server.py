@@ -11,7 +11,7 @@ FILES = (
     "deploy/.dockerignore", "deploy/Caddyfile", "deploy/Dockerfile", "deploy/UPGRADE.md",
     "deploy/compose.yaml", "deploy/compose.https.yaml", "deploy/hub",
     "src/fs_ops.py", "src/fs_engineering.py", "src/fs_relay.py", "src/fs_push.py", "src/fs_pair.py", "src/fs_server.py", "src/fs_sync.py", "src/fs_hosted.py",
-    "src/monitor.py", "src/fs_harness.py", "src/fs_usage.py", "src/fs_extra.py", "src/index.html",
+    "src/monitor.py", "src/fs_harness.py", "src/fs_usage.py", "src/fs_extra.py", "src/index.html", "src/fs_history.py",
 )
 
 

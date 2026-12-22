@@ -20,6 +20,7 @@ if __name__ == "__main__":
 import fs_pair
 import fs_relay
 import fs_harness
+import fs_history
 
 PORT = 8768
 MAX_BODY = 2 * 1024 * 1024
@@ -101,6 +102,8 @@ def revoke_device(root, device):
     with closing(connect(root / "server.sqlite3")) as db, db:
         db.execute(NAME_SCHEMA)  # An older relay may not have been restarted yet.
         db.execute(fs_relay.SCHEMA)
+        db.execute(fs_history.SCHEMA)
+        db.execute("DELETE FROM task_history WHERE device=?", (device,))
         db.execute("DELETE FROM checkpoints WHERE substr(task,1,?)=?", (len(device)+6, 'sync.'+device+'.'))
         if not db.execute("DELETE FROM peers WHERE device=?", (device,)).rowcount:
             raise ValueError("Unknown device")
@@ -188,7 +191,7 @@ def unique_object(pairs):
     return obj
 
 
-def publish(db, device, key, raw):
+def publish(db, device, key, raw, history_days=0):
     snapshot = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
     if not isinstance(snapshot, dict) or snapshot.get("device") != device:
         return 403, {}
@@ -209,6 +212,7 @@ def publish(db, device, key, raw):
         packet = encode(dict(snapshot, label=label, seen=int(time.time())))
         db.execute("UPDATE peers SET seq=?,digest=?,validator=?,packet=? WHERE device=?",
                    (seq, digest, sha256(packet).digest(), packet, device))
+        fs_history.record(db,snapshot,history_days)
     return 200, {"seq": seq}
 
 
@@ -280,10 +284,14 @@ def read_all(db, key, previous, *, allow_renaming=False):
 
 
 class SyncServer(ThreadingHTTPServer):
-    def __init__(self, database, port=PORT, web_origin=None, allow_renaming=False, allow_continuity=False):
+    def __init__(self, database, port=PORT, web_origin=None, allow_renaming=False, allow_continuity=False, history_days=0):
         from fs_hosted import Hosted, external_origin
         origin = external_origin(web_origin)
         self.database = database
+        if type(history_days) is not int or not 0<=history_days<=90:
+            raise ValueError('History retention must be 0 to 90 days')
+        self.history_days=history_days
+        self.next_expiry=time.monotonic()+3600
         self.allow_continuity=allow_continuity
         self.allow_renaming = allow_renaming
         self.read_all = partial(read_all, allow_renaming=allow_renaming)
@@ -293,12 +301,23 @@ class SyncServer(ThreadingHTTPServer):
             db.execute(NAME_SCHEMA)
             fs_pair.schema(db)
             db.execute(fs_relay.SCHEMA)
+            db.execute(fs_history.SCHEMA)
+            with db:fs_history.expire(db,time.time(),history_days)
         self.pairing = fs_pair.Pairing()
         self.slots = threading.BoundedSemaphore(8)
         self.lock = threading.Lock()
         self.requests = {}
         super().__init__(("127.0.0.1", port), Handler)
         self.web = Hosted(self.server_port, origin)
+
+    def service_actions(self):
+        if time.monotonic()<self.next_expiry:return
+        self.next_expiry=time.monotonic()+3600
+        try:
+            with closing(connect(self.database)) as db, db:
+                fs_history.expire(db,time.time())
+        except sqlite3.OperationalError:
+            self.next_expiry=time.monotonic()+60
 
     def active(self, sid):
         key=self.web.session(sid)
@@ -392,8 +411,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(403)
             with closing(connect(self.server.database)) as db:
                 pairing=bool(db.execute("SELECT 1 FROM pairing_owner WHERE id=1").fetchone())
-            return self.reply(200,dict(product="FlowScope",version="4.0.2",pairing=pairing))
-        if self.path not in (PATH, NAME_PATH, '/v1/continuity'):
+            return self.reply(200,dict(product="FlowScope",version="5.0.0-preview.1",pairing=pairing))
+        if self.path not in (PATH, NAME_PATH, '/v1/continuity','/v1/history'):
             return self.server.web.route(self, connect, self.server.read_all)
         if "Origin" in self.headers or "Transfer-Encoding" in self.headers:
             return self.reply(403)
@@ -404,6 +423,9 @@ class Handler(BaseHTTPRequestHandler):
         with closing(connect(self.server.database)) as db:
             key = sha256(auth[0][7:].encode()).digest()
             account = db.execute("SELECT device FROM peers WHERE key_hash=?", (key,)).fetchone()
+            if self.path=='/v1/history':
+                if writing:return self.reply(405)
+                return self.reply(*fs_history.read(self,db,key))
             if self.path=='/v1/continuity':
                 return self.reply(*fs_relay.serve(self,db,key,writing))
             if not account and self.path == PATH and not writing and fs_pair.viewer(db, key):
@@ -426,7 +448,7 @@ class Handler(BaseHTTPRequestHandler):
             error, raw = self.json_body(MAX_BODY)
             if error:
                 return self.reply(error)
-            status,result=publish(db, device, key, raw)
+            status,result=publish(db, device, key, raw, self.server.history_days)
             if status==200 and self.server.web.push.enabled:
                 self.server.web.push.updated(device,json.loads(raw),self.server.active)
             return self.reply(status,result)
@@ -450,6 +472,7 @@ def main(argv=None):
     for action in ("init", "add-device", "serve", "rotate-reader", "revoke-device"):
         sub = commands.add_parser(action)
         if action == "serve":
+            sub.add_argument("--history-days",type=int,default=0,help="Keep task metrics for 1-90 days, 0 disables history")
             sub.add_argument("--web-origin", help="HTTPS origin, requires trusted reverse proxy")
             sub.add_argument("--allow-continuity",action="store_true",help="Share explicit read markers and stars among authorized viewers")
             sub.add_argument("--allow-renaming", action="store_true",
@@ -487,7 +510,7 @@ def main(argv=None):
                                   init=args.command == "init"):
                 print("Created", path)
             return
-        with SyncServer(root / "server.sqlite3", args.port, args.web_origin, args.allow_renaming, args.allow_continuity) as server:
+        with SyncServer(root / "server.sqlite3", args.port, args.web_origin, args.allow_renaming, args.allow_continuity, args.history_days) as server:
             print(f"FlowScope Web {server.web.origin}/", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:

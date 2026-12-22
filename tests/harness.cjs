@@ -55,6 +55,15 @@ const probe=`
     assert.equal(await p.locator(".callRow").count(),1);
     await p.click(".callRow");
     assert.equal(await p.evaluate(()=>demoBoard.focus),"/root/dsh");
+    await p.evaluate(()=>window.flowOperationsOpen("history"));
+    await p.waitForSelector(".opHop");
+    assert.equal(await p.locator(".opHop").count(),2);
+    assert.match(await p.innerText(".opPath"),/Claude Code/);
+    await p.selectOption('[aria-label="复盘职责"]',"build");
+    assert.match(await p.innerText("#opContent"),/分工建议/);
+    await p.locator(".opHop").first().click();
+    await p.waitForFunction(()=>document.querySelector("#tick").value==="2");
+    await p.click("#live");
     const seek=n=>p.evaluate(i=>{demoBoard.step(i);return demoBoard.nodes},n);
     assert.equal((await seek(0)).length,1);
     assert.equal((await seek(2)).find(n=>n[2]==="claude")[1],"已请求");

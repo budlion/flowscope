@@ -75,7 +75,7 @@ class CollectorTest(unittest.TestCase):
         check(True)
         self.append(reply("private-a"))
         check(False)
-        self.append(line("function_call",name="request_user_input",call_id="sync"))
+        self.append(line("function_call",name="functions.request_user_input",call_id="sync"))
         check(True)
         self.append(line("function_call_output",call_id="sync",output="private-details"))
         check(False)

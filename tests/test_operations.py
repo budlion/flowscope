@@ -28,7 +28,7 @@ class SharedState(unittest.TestCase):
         conn=http.client.HTTPConnection(*self.server.server_address,timeout=3)
         conn.request("GET","/v1/health")
         r=conn.getresponse()
-        self.assertEqual(json.loads(r.read()),dict(product="FlowScope",version="4.0.2",pairing=True))
+        self.assertEqual(json.loads(r.read()),dict(product="FlowScope",version="5.0.0-preview.1",pairing=True))
         conn.close()
         path="/v1/continuity"
         self.assertEqual(self.call(path,None,self.reader)[0],404)
@@ -56,6 +56,58 @@ class SharedState(unittest.TestCase):
         self.assertEqual(self.call('/view/continuity',marker,Cookie=headers['Cookie'],Origin=self.origin)[0],403)
         self.assertEqual(self.call('/view/continuity',dict(id=key,forget=True),**headers)[0],200)
         self.assertEqual(fs_sync.exchange(config,continuity=True)[1]['items'],[])
+
+    def test_private_history_retention_and_access(self):
+        import time, fs_history
+        from contextlib import closing
+        from datetime import datetime, timezone
+        path='/v1/history'
+        config=dict(url=self.origin,token=self.reader)
+        packet=sample('test')
+        row=packet['rows'][0]
+        row.update(title='PRIVATE',project='PRIVATE',start=datetime.now(timezone.utc).isoformat(),
+                   last=datetime.now(timezone.utc).isoformat(),ops={'cost':3,'currency':'USD'})
+        packet['details'][row['id']]['events'][0]['text']='PRIVATE'
+        self.assertEqual(self.call('/v1/snapshots',packet,self.writer)[0],200)
+        self.assertEqual(fs_sync.exchange(config,history=True)[0],404)
+        self.server.history_days=7
+        self.assertEqual(fs_sync.exchange(config,history=True)[1]['samples'],[])
+        for token in (None,self.writer,self.owner):
+            self.assertEqual(self.call(path,None,token)[0],401)
+        for seq in [2,2,3]:
+            packet.update(seq=seq)
+            self.assertEqual(self.call('/v1/snapshots',packet,self.writer)[0],200)
+        code,info,_=fs_sync.exchange(config,history=True)
+        self.assertEqual(code,200)
+        self.assertNotIn('PRIVATE',json.dumps(info))
+        record,=info['samples']
+        self.assertEqual(record['live'],'sync.test.sample_a')
+        self.assertEqual(record['ops']['cost'],3)
+        self.assertEqual(self.call(path,{},self.reader)[0],405)
+        _,_,h=self.call('/login',urlencode({'token':self.reader}),Origin=self.origin)
+        headers={'Cookie':h['Set-Cookie'].split(';')[0],'Origin':self.origin}
+        self.assertEqual(self.call('/view/history',**headers)[0],403)
+        headers['X-FlowScope']='operations'
+        self.assertEqual(json.loads(self.call('/view/history',**headers)[1]),info)
+        packet.update(seq=4,rows=[],details={})
+        self.assertEqual(self.call('/v1/snapshots',packet,self.writer)[0],200)
+        archived,=fs_sync.exchange(config,history=True)[1]['samples']
+        self.assertIsNone(archived['live'])
+        self.assertNotIn('sample_a',json.dumps(archived))
+        with closing(fs_server.connect(self.db)) as db,db:
+            fs_history.expire(db,time.time()+8*86400)
+        self.assertEqual(fs_sync.exchange(config,history=True)[1]['samples'],[])
+        with closing(fs_server.connect(self.db)) as db,db,patch.object(fs_history,'CAP',2):
+            for i in range(3):
+                p=sample('test')
+                r=p['rows'][0]
+                uid=r['id']+str(i)
+                p['details'][uid]=p['details'].pop(r['id'])
+                r.update(id=uid,last=row['last'])
+                fs_history.record(db,p,7)
+        self.assertEqual(len(fs_sync.exchange(config,history=True)[1]['samples']),2)
+        fs_server.revoke_device(self.root,'test')
+        self.assertEqual(fs_sync.exchange(config,history=True)[1]['samples'],[])
 
     def test_data_validation(self):
         packet=sample("test")

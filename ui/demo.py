@@ -63,7 +63,7 @@ base=Path(__file__).resolve().parent.parent
 import sys
 from types import SimpleNamespace
 sys.path.insert(0,str(base/'src'))
-from monitor import dashboard
+from monitor import dashboard,index_issues
 tools = len(sys.argv)==3 and sys.argv[1]=='--tools'
 if tools:
     # A separate reproducible scenario for cross-runtime delegation.
@@ -94,12 +94,16 @@ if tools:
         node['trace']=reason
     data={'demo':dict(nodes=nodes,events=events)}
 for i,row in enumerate(rows):
+    index_issues(row,data[row['id']])
     row.setdefault('last',at(185))
     row['active']=True
     row['ops']=dict(category='test' if i else 'build',currency='USD',cost=0.42 if i else 1.28,
                     passed=47 if i else 48,total=48,commit='b30de1a52ab0' if i else '1df38f09aee0',
                     pushed=True,dirty=False,conflicts=i,github=dict(pr=24+i,ci='failure' if i else 'success',
                     deployment='pending',release=False))
+if tools:
+    rows[0]['ops'].update(agents={'1':0.2,'2':0.5,'3':0.18,'4':0.4},
+                          providers={'1':'codex','2':'claude','3':'antigravity','4':'codex'})
 mock=SimpleNamespace(rev=1,rows=rows,detail=lambda uid:data[uid])
 data["@all:"]=json.loads(dashboard(mock,"@all:"))
 payload=json.dumps(dict(rows=rows,data=data),ensure_ascii=False)
@@ -110,5 +114,12 @@ if tools:
                             ('dsh','CNY',42.65,'余额'),('antigravity','%',54,'每周')]]
     boot=boot.replace('startLocal()', 'window.demoUsage='+json.dumps(sample)+
         '.map(v=>({...v,asOf:Date.now()/1000}));primary=mountBoard("demo");primary.start()')
+examples=[dict(key=f'{i:032x}',project='e'*32,live=None,runtime='codex' if i%2 else 'claude',
+               age=i,seconds=44+i*13,active=False,failed=i in (3,9,10),waiting=False,
+               ops=dict(category='build',currency='USD',cost=round(.24+.09*i,2),
+                        outcome='rejected' if i in (3,10) else 'accepted')) for i in range(1,14)]
+boot=boot.replace('window.demo=true;', 'window.demo=true;window.demoHistory={days:30,samples:'+
+    json.dumps(examples)+'.map(x=>({...x,last:Date.parse("'+at(0)+'")-x.age*86400000,'+
+    'start:Date.parse("'+at(0)+'")-x.age*86400000-x.seconds*1000}))};')
 s=(base/'src/index.html').read_text().replace('/*BOOT*/ startLocal()',boot)
 (Path(sys.argv[2]) if tools else base/'Demo.html').write_text(s)

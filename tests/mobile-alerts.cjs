@@ -45,7 +45,7 @@ const env={
     return {ok:true,json:async()=>({shared,items})};
   }
 };
-const operations=vm.runInNewContext(["delivery","ledger","operations"].map(name=>
+const operations=vm.runInNewContext(["delivery","history","ledger","operations"].map(name=>
   readFileSync(join(__dirname,"../ui/"+name+".js"),"utf8")).join("\n")+
   "\ninstallOperations()",env);
 const nextTurn=()=>new Promise(resolve=>setImmediate(resolve));

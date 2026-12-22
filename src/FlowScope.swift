@@ -495,13 +495,23 @@ struct Dashboard:View {
 // The menu reads the same bounded overview as the canvas. Its model does not
 // decode event bodies, paths to files, prompts, or tool output.
 enum DesktopRoute {
-    case window, follow, task(String), tab(String)
+    case window, follow, task(String), notice(String,String), tab(String)
 }
 
 private struct MenuSnapshot: Decodable {
     struct Row: Decodable {
         struct Operations: Decodable {
             struct Build: Decodable { let ci, deployment: String? }
+            struct Automation: Decodable {
+                struct Checks: Decodable {
+                    let ci, tests, build, deployment: String?
+                    var failed: Bool { [ci, tests, build, deployment].contains("failure") }
+                }
+                let unmerged: Int?
+                let checks, actions: Checks?
+                var failed: Bool { (unmerged ?? 0) > 0 || checks?.failed == true || actions?.failed == true }
+            }
+            let automation: Automation?
             let conflicts, retries: Int?
             let waiting: Bool?
             let github: Build?
@@ -555,6 +565,7 @@ private struct MenuPulse {
     let rev, active, stale, running: Int
     let recent: [Entry]
     let observed: Set<String>
+    let paths: [String:Set<String>]
     let issues: Set<String>
     let source: String?
     let usage: [MenuUsage]
@@ -571,7 +582,8 @@ private struct MenuPulse {
             if ids.contains(row.id) { current[row.id] = row }
             if row.signals?.isEmpty == false { issues.insert(row.id) }
             if let op = row.ops, op.waiting == true || (op.conflicts ?? 0) > 0 ||
-                (op.retries ?? 0) >= 5 || op.github?.ci == "failure" || op.github?.deployment == "failure" {
+                (op.retries ?? 0) >= 5 || op.github?.ci == "failure" || op.github?.deployment == "failure" ||
+                op.automation?.failed == true {
                 issues.insert(row.id)
             }
         }
@@ -594,6 +606,11 @@ private struct MenuPulse {
         self.stale = stale
         self.recent = entries
         self.observed = Set(snapshot.rows.lazy.filter { $0.stale != true }.map(\.id))
+        var paths = [String:Set<String>]()
+        for row in snapshot.rows where row.stale != true {
+            if let signals = row.signals { paths[row.id] = Set(signals.values.flatMap { $0 }) }
+        }
+        self.paths = paths
         self.rev = snapshot.rev
         self.source = snapshot.sync?.state
         self.usage = snapshot.sync?.usage ?? []
@@ -601,18 +618,29 @@ private struct MenuPulse {
 
     // No first-load, reconnected, stale, newly visible or replayed alerts.
     // A task disappearing from the top four is never evidence of completion.
-    func notification(since previous: MenuPulse) -> String? {
+    func notification(since previous: MenuPulse) -> (String,DesktopRoute)? {
         guard source == previous.source, source == nil || source == "已同步" else { return nil }
-        let problems = issues.subtracting(previous.issues).intersection(previous.observed).count
+        var problems = issues.subtracting(previous.issues).intersection(previous.observed)
+        for (id,nodes) in paths where previous.observed.contains(id) {
+            if !nodes.isSubset(of: previous.paths[id] ?? []) { problems.insert(id) }
+        }
         var done = 0
         for entry in recent {
             guard let old = previous.recent.first(where: { $0.id == entry.id }) else { continue }
             if entry.done && old.active && !entry.issue { done += 1 }
         }
         var parts = [String]()
-        if problems > 0 { parts.append("\(problems) 个任务需要关注") }
+        if !problems.isEmpty { parts.append("\(problems.count) 个任务需要关注") }
         if done > 0 { parts.append("\(done) 个任务已完成") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        guard !parts.isEmpty else { return nil }
+        var route = DesktopRoute.tab("attention")
+        if problems.count == 1, done == 0, let task = problems.first {
+            let changed = (paths[task] ?? []).subtracting(previous.paths[task] ?? [])
+            if changed.count == 1, let node = changed.first, node.utf8.count <= 512 {
+                route = .notice(task,node)
+            } else { route = .task(task) }
+        }
+        return (parts.joined(separator: " · "),route)
     }
 }
 
@@ -624,6 +652,7 @@ private struct MenuPulse {
     var open: ((DesktopRoute) -> Void)?
     private var item: NSStatusItem?
     private var pulse: MenuPulse?
+    private var lastRoute: (UUID, DesktopRoute)?
     private var localUsage = [MenuUsage]()
     private var task: Task<Void,Never>?
     private var offline = false
@@ -670,6 +699,7 @@ private struct MenuPulse {
 
     func watch(_ address: String, ssh: Bool) {
         task?.cancel()
+        lastRoute = nil
         pulse = nil
         localUsage = []
         offline = false
@@ -712,11 +742,14 @@ private struct MenuPulse {
             offline = false
             if next.source != nil { localUsage = [] }
             render()
-            if alerts, let previous, let text = next.notification(since: previous) {
+            if alerts, let previous, let (text,route) = next.notification(since: previous) {
                 let note = UNMutableNotificationContent()
                 note.title = "FlowScope · 任务总览"
                 note.body = text
                 // Only aggregate counts may reach the lock screen.
+                let ref = UUID()
+                lastRoute = (ref,route)
+                note.userInfo = ["route": ref.uuidString]
                 let request = UNNotificationRequest(identifier: "FlowScope.overview", content: note, trigger: nil)
                 do { try await UNUserNotificationCenter.current().add(request) }
                 catch { permissionNote = "通知不可用，请检查系统设置。" }
@@ -724,6 +757,7 @@ private struct MenuPulse {
         } catch {
             guard !Task.isCancelled else { return }
             offline = true
+            lastRoute = nil
             pulse = nil
             localUsage = []
             render()
@@ -774,6 +808,7 @@ private struct MenuPulse {
         row("切换活动跟随", "location.viewfinder", .follow)
         row("注意力中心", "bell.badge", .tab("attention"))
         row("效能与成本", "chart.xyaxis.line", .tab("insights"))
+        row("历史与关键路径", "clock.arrow.circlepath", .tab("history"))
         row("工程交付", "shippingbox", .tab("delivery"))
         row("设备健康", "desktopcomputer", .tab("devices"))
         row("跨设备接力", "arrow.triangle.2.circlepath", .tab("continuity"))
@@ -822,7 +857,12 @@ private struct MenuPulse {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                              withCompletionHandler completionHandler: @escaping () -> Void) {
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-            Task { @MainActor [weak self] in self?.open?(.tab("attention")) }
+            let ref = response.notification.request.content.userInfo["route"] as? String
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let (key,route) = lastRoute, key.uuidString == ref { open?(route) }
+                else { open?(.tab("attention")) }
+            }
         }
         completionHandler()
     }
@@ -867,6 +907,8 @@ enum StudioMode:String {
             view.evaluateJavaScript("window.flowFollowLive?.(!window.flowIsFollowing?.())")
         case .task(let id):
             view.callAsyncJavaScript("window.flowFocusTask?.(id)", arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
+        case .notice(let id, let node):
+            view.callAsyncJavaScript("window.flowFocusNotice?.(id,node)", arguments: ["id": id, "node": node], in: nil, in: .page, completionHandler: nil)
         case .tab(let tab):
             view.callAsyncJavaScript("window.flowOperationsOpen?.(tab)", arguments: ["tab": tab], in: nil, in: .page, completionHandler: nil)
         }

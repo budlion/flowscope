@@ -1,6 +1,6 @@
 services:
   hub:
-    command: ["serve", "--web-origin", "https://${FLOW_HOST:?set FLOW_HOST in .env}"]
+    command: ["serve", "--web-origin", "https://${FLOW_HOST:?set FLOW_HOST in .env}", "--history-days", "${FLOW_HISTORY_DAYS:-0}"]
   proxy:
     image: caddy:2-alpine
     restart: unless-stopped

@@ -1,6 +1,6 @@
 function installOperations() {
   const sheet=$("operations"), content=$("opContent"), status=$("opStatus");
-  const tabs={attention:"待处理",insights:"效能",delivery:"交付",devices:"设备",continuity:"接力"};
+  const tabs={attention:"待处理",insights:"效能",history:"复盘",delivery:"交付",devices:"设备",continuity:"接力"};
   const stage={success:"通过",failure:"失败",pending:"进行中",unknown:"暂无记录"};
   let tab="attention", period=7, category="",project="",currency="USD", shared=null, loading=false;
   let request=null, route=null, revision="", marked=false, latest=null, generation=0;
@@ -138,10 +138,11 @@ function installOperations() {
   const go=r=>()=>focus(r.id);
   function renderAttention(){
     const m=metrics(), issues=m.alerts, low=budgets.low();
-    heading(issues.length+low.length ? "需要留意 · "+(issues.length+low.length):"当前没有待处理事项");
-    if(!issues.length&&!low.length)note("画布上的分支暂无异常。任务结束不代表已通过验收。");
+    const warnings=ledger.warnings(mergeHistory(rows,past)), count=issues.length+low.length+warnings.length;
+    heading(count ? "需要留意 · "+count:"当前没有待处理事项");
+    if(!count)note("画布上的分支暂无异常。任务结束不代表已通过验收。");
     for(const x of low)line(x.provider+" · 额度偏低",x.label||x.device,usageAmount(x),null,"warn");
-    ledger.warnings(rows);
+    for(const draw of warnings)draw();
     for(const a of issues.slice(0,64)){
       line(a.title,a.task+" · "+a.reason,"定位 ›",()=>{
         sheet.close();
@@ -161,7 +162,8 @@ function installOperations() {
   }
   function renderInsights(){
     const options=make("div","opOptions");
-    const projects=[...new Set(rows.map(r=>r.project).filter(Boolean))];
+    const available=mergeHistory(rows,past);
+    const projects=[...new Set(available.map(r=>r.project).filter(Boolean))];
     if(!projects.includes(project))project="";
     options.append(select("时间范围",[[1,"24 小时"],[7,"7 天"],[30,"30 天"]],period,v=>period=Number(v)),
       select("任务类型",[["","全部职责"],...Object.entries(workKinds)],category,v=>category=v),
@@ -169,7 +171,7 @@ function installOperations() {
       select("项目",[["","所有项目"],...projects.map(v=>[v,v])],project,v=>project=v));
     content.append(options);
     const now=window.demo?Math.max(...rows.map(r=>Date.parse(r.last)||0)):Date.now();
-    const m=workInsights(rows,category,period*86400000,now,currency,project);
+    const m=workInsights(available,category,period*86400000,now,currency,project);
     const cost=n=>usageAmount({unit:currency,value:n});
     heading("任务消费 · "+(m.costs?cost(m.cost):"暂无金额记录"));
     if(m.costs){
@@ -183,7 +185,8 @@ function installOperations() {
       for(const [name,total] of [...m.units].sort((a,b)=>b[1]-a[1]).slice(0,8))
         line(name||"未标注项目","按任务最后活动日归集",cost(total));
     }
-    ledger.draw(rows,now,currency,project,category);
+    ledger.draw(available,now,currency,project,category);
+    if(sourceHint)note(sourceHint);
     heading("工具表现");
     for(const g of m.entries){
       const rate=g.decided?Math.round(g.accepted/g.decided*100)+"% 通过":"未验收";
@@ -327,6 +330,120 @@ function installOperations() {
     }
     if(!shared.items.length)note("还没有共享的任务。");
   }
+  let past=null, reading=null, sourceHint="", days=7, historyProject="", historyKind="", historicalUnit="USD";
+  function clearPast(){
+    reading?.abort();reading=null;past=null;sourceHint="";
+  }
+  async function loadPast(){
+    if(window.demo){
+      past=window.demoHistory;
+      sourceHint="模拟任务 · 按最后活动时间比较相邻周期";
+      return;
+    }
+    if(reading||!syncInfo||!connected()||signal.aborted)return;
+    const ctrl=reading=new AbortController(), timeout=setTimeout(()=>ctrl.abort(),8000);
+    sourceHint="正在读取保留的指标…";
+    try{
+      const response=await fetch("history",{headers:{"X-FlowScope":"operations"},cache:"no-store",
+        redirect:"error",signal:ctrl.signal});
+      if(!response.ok)throw Error(String(response.status));
+      const result=await response.json();
+      if(reading!==ctrl||signal.aborted)return;
+      if(!Array.isArray(result.samples)||result.samples.length>4096||
+          !Number.isInteger(result.days)||result.days<1||result.days>90)throw Error();
+      past=result;
+      sourceHint="保留 "+past.days+" 天 · 每台上报机最多 512 项 · 每项只计最新记录";
+    }catch(e){
+      if(reading!==ctrl)return;
+      past=null;
+      sourceHint=e.message==="404"?"服务器未开启历史保留，当前仅比较已加载任务。":"历史暂不可用，当前仅比较已加载任务。";
+    }finally{
+      clearTimeout(timeout);
+      if(reading===ctrl){
+        reading=null;
+        if(sheet.open&&["history","insights","attention"].includes(tab)&&
+           !content.querySelector(".opBudget input:focus"))render();
+      }
+    }
+  }
+  function renderPath(){
+    const group=overview()?groups.get(currentGroup):null;
+    const r=current();
+    if(!r)return;
+    const trail=group?events.filter(e=>e.cluster===group.key):events;
+    const stats=handoffAnalysis(trail);
+    const name=path=>aliases.get(path)||"未命名节点";
+    const jump=entry=>()=>focus(r.id,taskPath(r,entry.src),Date.parse(entry.time));
+    heading("关键路径 · "+r.title);
+    if(group?.partial||r.truncated)note("当前为节选，可能缺少交接。打开完整任务可查看更多。");
+    if(stats.critical.length){
+      const first=stats.critical[0];
+      const route=make("div","opPath");
+      route.append(make("b","",name(first.a)));
+      for(const step of stats.critical.slice(0,12)){
+        const marker=button(name(step.b)+" · "+span(step.ms),jump(trail[step.i]),"opHop");
+        route.append(make("span","","→"),marker);
+      }
+      content.append(route);
+      note("以已闭合的最长交接为起点，沿明确嵌套关系展开。内层耗时包含在外层，不重复相加。");
+    }else note("还没有能唯一配对的交接和返回。");
+    const chips=make("div","opChips");
+    for(const value of [stats.closed+" 次回传","已结束的确认等待 "+span(stats.waiting),
+      stats.unresolved?stats.unresolved+" 个节点待确认":"",stats.uncertain?stats.uncertain+" 段无法判定":"",
+      stats.repeated?stats.repeated+" 次重复交接":""]){
+      if(value)chips.append(make("span","",value));
+    }
+    content.append(chips);
+    if(stats.first){
+      const {e}=stats.first;
+      line("最早异常 · "+name(e.src),[e.kind,stats.caller?"来自 "+name(stats.caller):"",fmtTime(Date.parse(e.time))].filter(Boolean).join(" · "),
+        "回放 ›",jump(e),"warn");
+      note("先核对该事件和上游交接。事件先后本身无法证明因果。");
+    }else if(r.signals?.["失败"]||r.signals?.["中断"]){
+      line("部分异常在事件窗口外","打开任务查看对应节点","定位 ›",()=>focus(r.id,(r.signals["失败"]||r.signals["中断"])[0]),"warn");
+    }
+    if(group)content.append(button("打开完整任务",go(r)));
+  }
+  function renderHistory(){
+    const data=mergeHistory(rows,past);
+    const now=window.demo?Math.max(...rows.map(r=>Date.parse(r.last)||0)):Date.now();
+    const projects=[...new Set(data.map(r=>r.project).filter(Boolean))];
+    if(!projects.includes(historyProject))historyProject="";
+    const filters=make("div","opOptions");
+    filters.append(select("对比周期",[[1,"近 24 小时"],[7,"近 7 天"],[30,"近 30 天"]],days,v=>days=Number(v)),
+      select("复盘项目",[["","所有项目"],...projects.map(x=>[x,x])],historyProject,v=>historyProject=v),
+      select("复盘职责",[["","所有职责"],...Object.entries(workKinds)],historyKind,v=>historyKind=v),
+      select("复盘币种",[["USD","美元"],["CNY","人民币"]],historicalUnit,v=>historicalUnit=v));
+    content.append(filters);
+    const {recent,prior,ranked}=compareWindows(data,now,days,historicalUnit,historyProject,historyKind);
+    const cash=value=>usageAmount({unit:historicalUnit,value});
+    const rate=g=>g.decided?Math.round(100*g.accepted/g.decided)+"%":"—";
+    const table=make("div","opCompare");
+    table.setAttribute("aria-label","相邻等长时间段对比");
+    const summary=(label,read)=>{
+      table.append(make("span","",label),make("span","",read(prior)),make("b","",read(recent)));
+    };
+    table.append(make("span","","指标"),make("span","","上期"),make("b","","本期"));
+    summary("任务",g=>g.total);
+    summary("失败或中断",g=>g.total?g.failed:"—");
+    summary("验收通过率",rate);
+    summary("耗时中位数",g=>g.median===null?"—":span(g.median));
+    summary("已记录费用",g=>g.priced?cash(g.cost):"—");
+    content.append(table);
+    note(sourceHint||"按已加载任务的最后活动时间比较相邻周期。未写入本机历史。");
+    if(past&&past.days<2*days)note("保留期限短于两个对比周期，上期数据可能不足。");
+    note("本期有 "+recent.decided+" 项已验收、"+recent.priced+" 项有同币种费用、"+recent.partial+" 项为节选或不完整。");
+    if(historyKind&&ranked.length>=2){
+      heading("分工建议 · "+workKinds[historyKind]);
+      const [a,b]=ranked;
+      note(a.rate===b.rate?"验收率并列，结合费用和耗时选择。":"按两期已验收样本，可优先考虑 "+harnessName(a.name)+"。");
+      for(const t of ranked.slice(0,5)){
+        line(harnessName(t.name)+" · "+t.accepted+"/"+t.decided+" 通过",
+          [t.price===null?"费用样本不足":"中位费用 "+cash(t.price),t.duration===null?"时长样本不足":"中位耗时 "+span(t.duration)].join(" · "),rate(t));
+      }
+    }else note("选定职责后，每种工具至少需要 3 次明确验收，满足条件的工具达到两种时提供建议。");
+    renderPath();
+  }
   function render(){
     if(!sheet.open)return;
     const scroll=content.scrollTop;
@@ -336,7 +453,7 @@ function installOperations() {
       note("回放中，返回实时后查看最新状态。");content.append(button("返回实时",()=>{seek(null);render();}));
     }else if((review.disconnected||syncInfo&&syncInfo.state!=="已同步")&&!window.demo){
       note("当前连接不可用。恢复同步后自动更新。");
-    }else ({attention:renderAttention,insights:renderInsights,devices:renderDevices,delivery:renderDelivery,continuity:renderContinuity})[tab]();
+    }else ({attention:renderAttention,insights:renderInsights,history:renderHistory,devices:renderDevices,delivery:renderDelivery,continuity:renderContinuity})[tab]();
     if(loading&&tab==="continuity")for(const b of content.querySelectorAll("button"))b.disabled=true;
     content.scrollTop=scroll;
   }
@@ -347,9 +464,11 @@ function installOperations() {
     content.scrollTop=0;
     status.textContent="";
     if(tab==="devices"||tab==="continuity")fetchState();
+    if(tab==="history"||tab==="insights"||(tab==="attention"&&ledger.configured()))loadPast();
     render();return true;
   }
   function reset(){
+    clearPast();
     generation++;request?.abort();request=null;loading=false;shared=null;route=null;revision="";latest=null;
     navigation++;previousIssues=null;noticeTarget=null;noticeScope="";
     syncStars=false;sheet.close();content.replaceChildren();status.textContent="";
@@ -359,7 +478,7 @@ function installOperations() {
   }
   $("opOpen").onclick=()=>open("attention");
   $("opClose").onclick=()=>sheet.close();
-  on(sheet,"close",()=>{if(!sheet.open)content.replaceChildren();});
+  on(sheet,"close",()=>{if(!sheet.open){clearPast();content.replaceChildren();}});
   on(window,"keydown",e=>{
     if(e.shiftKey && e.key.toLowerCase()==="o" && !e.metaKey&&!e.altKey && e.target===scope.body)open("attention");
   });

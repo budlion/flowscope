@@ -572,9 +572,10 @@ class Log:
             msg=s.split('Payload:',1)[-1].strip() or ('正文已加密 · 仅显示通信记录' if any(x.get('type')=='encrypted_content' for x in p.get('content',[])) else '日志无正文')
         elif t in ('custom_tool_call','function_call'):
             kind='工具';msg=p.get('name','')
-            if msg in ('request_user_input','request_user_input_async'):
+            request_name=msg.removeprefix('functions.')
+            if request_name in ('request_user_input','request_user_input_async'):
                 kind='等待确认'
-                if msg=='request_user_input' and p.get('call_id'):
+                if request_name=='request_user_input' and p.get('call_id'):
                     a.setdefault('sync_input',set()).add(p['call_id'])
             raw=p.get('input') or p.get('arguments') or ''
             target=cli_request(self,a,msg,raw,p.get('call_id'),stamp)
@@ -1212,7 +1213,7 @@ def mcp(req,store):
     out=dict(jsonrpc='2.0',id=req['id'])
     if method=='initialize':
         v=p.get('protocolVersion')
-        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='4.0.2'),capabilities=dict(tools={},resources={}))
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='5.0.0-preview.1'),capabilities=dict(tools={},resources={}))
     elif method=='tools/list':result=dict(tools=TOOLS)
     elif method=='ping':result={}
     elif method=='resources/list':result=dict(resources=[RESOURCE])
@@ -1304,7 +1305,7 @@ def lines(store,raw=False):
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v4.0.2/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v5.0.0-preview.1/src/monitor.py '+mode]
 
 def run():
     import subprocess
@@ -1411,22 +1412,29 @@ def run():
             # Never block unrelated snapshot polls on a network operation.
             code,_,_=fs_sync.exchange(reader,rename=dict(id=uid,name=name))
             return self.connection_reply(code if code in (200,400,401,403,404,409,429) else 502)
-        def operations(self, values=None):
+        def operations(self, values=None, history=False):
             with lock:
                 select_source()
                 source=store
                 server=isinstance(store,fs_sync.ClientStore)
                 reader=store.reader if server else None
+            if history and not server:return self.connection_reply(404)
             if not server and values is None:
                 import fs_engineering
                 info=dict(resources=fs_engineering.local_resources(),shared=False)
             elif reader:
                 try:
-                    status,info,_=fs_sync.exchange(dict(reader),rename=values,continuity=True)
+                    status,info,_=fs_sync.exchange(dict(reader),rename=values,continuity=not history,history=history)
                 except (ValueError,OSError):
                     return self.connection_reply(503)
                 if status!=200:return self.connection_reply(status if status in (400,401,403,404,409,429) else 502)
-                info={k:v for k,v in info.items() if k in ('shared','items')}
+                if history:
+                    if not isinstance(info,dict) or not isinstance(info.get('samples'),list):
+                        return self.connection_reply(502)
+                    info={k:v for k,v in info.items() if k in ('days','limitPerDevice','samples')}
+                    info['samples']=[s for s in info['samples'][:4096] if isinstance(s,dict)
+                                     and RUNTIME in ('all',s.get('runtime'))]
+                else:info={k:v for k,v in info.items() if k in ('shared','items')}
             else:return self.connection_reply(403)
             with lock:
                 select_source()
@@ -1488,6 +1496,9 @@ def run():
                     return self.connection_reply(500,error='无法写入查看配置')
             self.connection_reply(200,devices=total)
         def do_GET(self):
+            if self.valid_connection_request('history','operations'):
+                if not self.ready():return
+                return self.operations(history=True)
             if self.valid_connection_request('operations','operations'):
                 if not self.ready():return
                 return self.operations()

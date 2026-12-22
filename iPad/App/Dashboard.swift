@@ -13,6 +13,7 @@ private final class Station: ObservableObject {
     @Published private(set) var overview = true
     @Published private(set) var alert = false
     @Published private(set) var supportsOperations = false
+    @Published private(set) var supportsHistory = false
     @Published private(set) var canFollow = false
     @Published private(set) var following = false
     @Published private(set) var dimmed = false
@@ -21,7 +22,7 @@ private final class Station: ObservableObject {
     private var idle: Task<Void,Never>?
     private weak var canvas: WKWebView?
 
-    enum Operation: String { case attention, insights, delivery, devices, continuity }
+    enum Operation: String { case attention, insights, history, delivery, devices, continuity }
 
     func open(_ tab: Operation) {
         guard connected, supportsOperations else { return }
@@ -123,12 +124,14 @@ private final class Station: ObservableObject {
             guard let self, self.generation == page, error == nil, value as? Bool == true else { return }
             view.evaluateJavaScript("""
             window.flowEmbedToolbar?.();
-            [typeof window.flowOperationsOpen === 'function', typeof window.flowFollowLive === 'function']
+            [typeof window.flowOperationsOpen === 'function', typeof window.flowFollowLive === 'function',
+             !!document.querySelector('#opTabs [data-tab="history"]')]
             """) { [weak self] result, _ in
                 guard let self, self.generation == page,
-                      let flags = result as? [Bool], flags.count == 2 else { return }
+                      let flags = result as? [Bool], flags.count == 3 else { return }
                 self.supportsOperations = flags[0]
                 self.canFollow = flags[1]
+                self.supportsHistory = flags[2]
             }
             if UIDevice.current.userInterfaceIdiom == .pad { self.mode = .ready }
         }
@@ -169,6 +172,7 @@ private final class Station: ObservableObject {
         alerts.disconnect()
         canvas = nil
         supportsOperations = false
+        supportsHistory = false
         canFollow = false
         following = false
         connected = false
@@ -363,6 +367,9 @@ struct Dashboard: View {
                         Button("注意力中心", systemImage: "bell.badge") { station.open(.attention) }
                         Menu("协作与交付", systemImage: "chart.bar.xaxis") {
                             Button("效能分析", systemImage: "chart.line.uptrend.xyaxis") { station.open(.insights) }
+                            if station.supportsHistory {
+                                Button("历史与关键路径", systemImage: "clock.arrow.circlepath") { station.open(.history) }
+                            }
                             Button("交付核对", systemImage: "checklist") { station.open(.delivery) }
                             Button("设备健康", systemImage: "desktopcomputer") { station.open(.devices) }
                             Button("接力到 Mac 或其他设备", systemImage: "arrow.triangle.2.circlepath") { station.open(.continuity) }

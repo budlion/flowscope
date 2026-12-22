@@ -50,14 +50,16 @@ function installLedger({make,content,line,note,heading,select,render,go,show}) {
     try{return Number(localStorage.getItem(key))||0;}catch{return 0;}
   }
   function warnings(rows) {
+    const entries=[];
     for(const unit of ["USD","CNY"]){
       const limit=read(scopeKey(unit,"",""));
       if(!limit)continue;
-      const book=monthLedger(rows,Date.now(),unit);
+      const book=monthLedger(rows,window.demo?Math.max(...rows.map(r=>Date.parse(r.last)||0)):Date.now(),unit);
       const flag=monthlyBudgetStatus(book,limit);
-      if(flag)line("本月"+flag,"所有项目 · "+unit,usageAmount({unit,value:book.amount})+" ›",
-        ()=>{offset=0;show(unit);},"warn");
+      if(flag)entries.push(()=>line("本月"+flag,"所有项目 · "+unit,usageAmount({unit,value:book.amount})+" ›",
+        ()=>{offset=0;show(unit);},"warn"));
     }
+    return entries;
   }
   function draw(rows,now,unit,project,category) {
     const book=monthLedger(rows,now,unit,project,category,offset);
@@ -96,9 +98,9 @@ function installLedger({make,content,line,note,heading,select,render,go,show}) {
     for(const [tool,amount] of [...book.tools].sort((a,b)=>b[1]-a[1]))
       line(tool==="unassigned"?"未标明工具":harnessName(tool),"已计入任务合计",money(amount));
     for(const r of book.tasks.slice(0,5))
-      line(r.title,r.ops.partialCost?"仅部分节点有费用":r.project,money(r.ops.cost)+" ›",()=>go(r));
+      line(r.title,r.ops.partialCost?"仅部分节点有费用":r.project,money(r.ops.cost)+(r.archived?"":" ›"),r.archived?null:()=>go(r));
     note("按任务最后活动月统计可用样本。预算按筛选范围和币种保存，留空清除。原生或私密窗口可能只在本次会话有效。");
   }
-  return {draw,warnings};
+  return {draw,warnings,configured:()=>["USD","CNY"].some(u=>read(scopeKey(u,"",""))>0)};
 }
 if(typeof module!=="undefined" && module.exports)module.exports={monthLedger,monthlyBudgetStatus};

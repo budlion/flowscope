@@ -51,6 +51,12 @@ async function scenario(browser, hosted, width, height) {
       if(hosted) return route.fulfill({json:snapshot(decodeURIComponent(url.search.slice(1)))});
     }
     if(hosted && url.origin===origin && req.headers()["x-flowscope"]==="operations") {
+      if(url.pathname==="/view/history" && req.method()==="GET"){
+        return route.fulfill({json:{days:30,limitPerDevice:512,samples:[
+          {key:"a".repeat(32),project:"b".repeat(32),runtime:"claude",last:now-9*86400000,ops:{cost:4,currency:"USD"}},
+          {key:"c".repeat(32),project:"b".repeat(32),runtime:"codex",last:now,live:id,ops:{cost:99,currency:"USD"}}
+        ]}});
+      }
       if(url.pathname==="/view/operations" && req.method()==="GET"){
         reads.push(req.method());
         if(delayRead){
@@ -99,6 +105,18 @@ async function scenario(browser, hosted, width, height) {
     assert.match(await content(),hosted?/等待确认/:/失败/);
     await tab("insights");
     await fit("insights");
+    if(hosted){
+      await p.waitForFunction(()=>document.querySelector("#opContent").innerText.includes("保留 30 天"));
+      await p.fill(".opBudget input","1");
+      await click(".opBudget button");
+      assert.match(await content(),/已达预算/);
+      await tab("attention");
+      assert.match(await content(),/本月已达预算/);
+      await tab("insights");
+      await p.fill(".opBudget input","");
+      await click(".opBudget button");
+      assert.match(await content(),/未设预算/);
+    }
     const options=async (name,value)=>p.selectOption('#opContent select[aria-label="'+name+'"]',value);
     await options("时间范围","30");
     await options("任务类型","build");
@@ -114,6 +132,19 @@ async function scenario(browser, hosted, width, height) {
       assert.match(await content(),/没有匹配/);
     }
     await fit("filters");
+    await tab("history");
+    await p.waitForSelector(".opCompare");
+    if(hosted){
+      await p.waitForFunction(()=>document.querySelector("#opContent").innerText.includes("保留 30 天"));
+      const summary=await p.innerText(".opCompare");
+      assert.match(summary,/US\$4\.00/);
+      assert.match(summary,/US\$6\.00/);
+      assert(!summary.includes("99.00"));
+    }
+    assert.match(await content(),/关键路径/);
+    await fit("history");
+    if(process.env.FLOW_TEST_OUTPUT)
+      await p.screenshot({path:path.join(process.env.FLOW_TEST_OUTPUT,"history-"+hosted+"-"+width+".png")});
     await tab("delivery");
     assert.match(await content(),hosted?/12\/12/:/交付记录/);
     if(hosted){

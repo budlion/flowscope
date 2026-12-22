@@ -1,5 +1,17 @@
 # Changelog
 
+## 5.0.0-preview.1 · Unreleased
+
+Apple development build 22. The Mac stable update feed, production Web and device installations are unchanged.
+
+- Trace verified calls across harnesses. Inspect missing evidence and return status from the call inspector.
+- Separate numbered account quotas, attribute explicit span costs and compare monthly spending with a budget.
+- Match an active task to a repository and revision before importing test, build and deployment checks.
+- Route a notification to its node, hand a task to another viewer and optionally refresh a Live Activity in the background.
+- Compare adjacent periods and inspect the longest verified handoff, overlapping waits and the first observed failure. History collection defaults to off.
+
+本分支提供跨工具追踪、分账户额度、月度预算、交付证据匹配、通知定位和历史复盘。Apple 开发构建号为 22。正式版仍为 4.0.2。新增历史留存、工程证据共享、账户共享和远程推送均需主动启用。
+
 ## 4.0.2
 
 Apple version 4.0.2, build 21. Direct SSH users should run `Remote.command` again from this version.

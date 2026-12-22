@@ -1,5 +1,9 @@
 # FlowScope
 
+**5.0 开发预览** · [历史与关键路径](docs/Operations.zh-CN.md) · [跨工具追踪](docs/Harness.zh-CN.md) · [移动端通知](docs/Push.zh-CN.md)
+
+本分支的 Apple 构建版本为 5.0.0（22）。打开源码里的 `Demo.html`，进入「协作中心 → 复盘」，选择「开发」对比模拟任务。稳定版下载和自动更新保留在 4.0.2。
+
 **[4.0.2 源码](CHANGELOG.md#402)** · [配对与升级](docs/Pairing.zh-CN.md) · [下载 4.0.2](https://github.com/budlion/flowscope/releases/tag/v4.0.2) · [旧版 4.0.1](https://github.com/budlion/flowscope/releases/tag/v4.0.1)
 
 [4.0 协作中心](docs/Operations.zh-CN.md) · [移动端推送](docs/Push.zh-CN.md)

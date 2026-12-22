@@ -1,6 +1,20 @@
-# FlowScope 4.0 · Operations
+# FlowScope 5.0 development preview · Operations
 
 [中文](Operations.zh-CN.md) · [Pairing](Pairing.md) · [Push guide](Push.md)
+
+### Compare runs and inspect handoffs
+
+Open 协作中心 → 复盘. Compare adjacent 24-hour, 7-day or 30-day windows by last activity. Durations use finished tasks with valid timings. Acceptance uses explicit decisions. Recommendations require a category and two tools with at least three complete, decided, finished samples each.
+
+The path starts at the longest uniquely paired dispatch or invocation. It follows nested intervals and avoids adding parallel durations. Select a step to replay it. Confirmation waits use the union of closed intervals. Ambiguous returns, missing timestamps and truncated events limit the analysis. Use the first observed failure to investigate upstream evidence before attributing a cause.
+
+### Server history is opt-in
+
+Local comparisons use existing rows. To retain measurements after tasks roll off a remote snapshot, add `--history-days 30` to the server command or set `FLOW_HISTORY_DAYS=30` for the bundled Compose project. Choose 1–90 days. Every authorized viewer can see these measurements.
+
+- Each reporter retains up to 512 latest task summaries. They contain opaque task and project keys, times, runtime, flags, call counts, category, shared cost and explicit outcome. History excludes titles, paths, commands, transcripts and tool outputs. Live snapshot scope is unchanged.
+- Allow authenticated reads through `GET /v1/history` and `GET /view/history`. The latter requires `X-FlowScope: operations`. Preserve these paths with a custom proxy. Server mode never fills gaps from the viewer's local logs.
+- Retention runs from last activity. Expired summaries are pruned at startup, during reads and periodically. Revoking a reporter deletes its history. Zero disables recording and queries. Existing summaries keep their expiry dates and can reappear if re-enabled before expiration. Back up before upgrading.
 
 ### Preview ledger and account slots
 

@@ -335,6 +335,11 @@ class Hosted:
         with closing(connect(req.server.database)) as db:
             if write and req.path == "/login":
                 return self.login(req, db, sid)
+            if req.path == '/view/history' and not write:
+                if h.get_all('X-FlowScope',[])!=['operations']:return self.reply(req,403)
+                import fs_history
+                status,out=fs_history.read(req,db,self.session(sid))
+                return self.reply(req,status,json.dumps(out).encode())
             if (req.path == '/view/operations' and not write) or (req.path == '/view/continuity' and write):
                 if h.get_all('X-FlowScope',[])!=['operations']:
                     return self.reply(req,403)

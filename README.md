@@ -1,5 +1,9 @@
 # FlowScope
 
+**5.0 development preview** · [History and critical paths](docs/Operations.md) · [Trace evidence](docs/Harness.md) · [Mobile delivery](docs/Push.md)
+
+This branch builds Apple version 5.0.0 (22). Open the local `Demo.html`, choose **协作中心 → 复盘** and select **开发** to compare synthetic runs. The stable download and signed update feed remain on 4.0.2.
+
 [What's new in Operations](docs/Operations.md) · [Notifications and APNs](docs/Push.md)
 
 FlowScope 4.0.2 keeps the Mac toolbar translucent when switching to full screen. From 4.0.1, use **FlowScope → 检查更新…** or wait for automatic updates. For older versions, use the [Mac installer](docs/INSTALL.md#mac).
