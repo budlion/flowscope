@@ -26,7 +26,13 @@ If interrupted, save the last verified step, branch, base, candidate, unfinished
 | Change a task ID, MCP payload or access boundary | [Architecture review](../.agents/workflows/architecture-review.md) | Decision or return to an authorized change |
 | Integrate a branch or deliver a signed artifact | [Release](../.agents/workflows/release.md) | Only the requested stage |
 
-Quick combines triage, scope and decision for a small known change. Standard separates design, implementation and proof. Swarm divides independent work after freezing the shared contract. Research fixes a trial budget and stopping rule. For multiple independent tasks the lead launches parallel agents after agreeing on interfaces. Give each file one writer. For implementation use Claude Code with a unique session ID, model `claude-fable-5-2` and high effort. Follow [the project rules](../AGENTS.md#parallel-development) and verify the actual call in RelayComb. If parallelism is unavailable, disclose the limitation and continue independent work. Always include the expertise required by the risk, even on Quick tasks.
+Quick combines triage, scope and decision for a small known change. Standard separates design, implementation and proof. Swarm divides independent work after freezing the shared contract. Research fixes a trial budget and stopping rule. For multiple independent tasks the lead launches parallel agents after agreeing on interfaces. Give each file one writer. For implementation default to Claude Code with a unique session ID, model `claude-fable-5-2` and high effort. Follow [the project rules](../AGENTS.md#parallel-development) and verify the actual call in RelayComb. If parallelism is unavailable, disclose the limitation and continue independent work. Always include the expertise required by the risk, even on Quick tasks.
+
+## Three-way brainstorming and design
+
+Every brainstorm or design, even one icon or technical choice, needs real input from Codex, Claude Code and Antigravity CLI. Start from one brief and acceptance criteria. Each proposes an option. Claude Code examines feasibility and tests. Antigravity explores visual, interaction or engineering alternatives. Compare the trade-offs on the same criteria. Once all three contribute, Codex decides and records the rationale and verification in the [handoff](Agent-Handoff.md). Keep the decision pending if a response is missing. Stop at the decision for discussion-only requests.
+
+Plan these steps with `--brainstorm` or `--design`. For authorized feature and bugfix work use `--task` for regular programming and `--agy-task` for illustrations, icons or bounded development such as a frontend prototype or regression test by Antigravity (`agy`). Repeat either flag as needed, with one writer per task. Multiple independent assignments default to swarm. Discussion and write ownership are separate. The plan is a proposal. Codex runs the actual calls, verifies the replies and makes the final decision.
 
 ## Roles
 
@@ -55,6 +61,8 @@ Open the source checkout as the project root. [Codex project agents](https://dev
 Role sources live in .agents/roles. Edit those Markdown files and regenerate both sets of project profiles. The planner prints a proposal without sending data, writing issues or invoking models.
 
 ```sh
+python3 -I scripts/agents.py plan research --brainstorm
+python3 -I scripts/agents.py plan feature --design --task "Node interaction" --agy-task "Icon design"
 python3 -I scripts/agents.py plan feature --task "Graph labels" --task "Server diagnostics"
 python3 -I scripts/agents.py plan feature --mode swarm --contract --risk collector --risk canvas --risk protocol
 python3 -I scripts/agents.py plan research --risk performance

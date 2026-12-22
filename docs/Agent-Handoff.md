@@ -10,6 +10,17 @@ Use a local record for substantive work. Include only synthetic examples and pub
 - Acceptance IDs with starting state, action, observable result and one failure case
 - Budget, stop condition and escalation owner
 
+## Brainstorming and design record
+
+For each brief, keep a short local record. Use only public-safe summaries.
+
+- Brief revision, shared criteria and constraints
+- Codex option and trade-off
+- Claude Code option, feasibility and risk
+- Antigravity option, design detail and trade-off
+- Missing contributions and retry status, if any. Leave the decision pending until all three have contributed.
+- Codex final choice, disagreement, rationale, acceptance check and authorized next step
+
 ## Decision and return
 
 - Alternatives, dissent, chosen contract, rationale, backward compatibility and recovery

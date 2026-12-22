@@ -107,11 +107,19 @@ def labels(tasks):
     return found
 
 
-def plan(route, mode=None, risks=(), contract=False, tasks=()):
+def plan(route, mode=None, risks=(), contract=False, tasks=(), agy_tasks=(), design=False):
     tasks = labels(tasks)
+    agy = labels(agy_tasks)
+    if agy and route not in CODING:
+        raise ValueError("--agy-task requires feature or bugfix")
+    if set(tasks).intersection(agy):
+        raise ValueError("assign each task to only one of --task and --agy-task")
+    tasks.extend(agy)
     parallel = route in CODING and len(tasks) > 1
     mode = mode or ("swarm" if parallel else
                     {"research": "research", "bugfix": "quick"}.get(route, "standard"))
+    if agy and (mode == "research" or (parallel and mode != "swarm")):
+        raise ValueError("use --design for research and swarm for multiple --agy-task assignments")
     routes = [route]
     if contract and route in ("feature", "bugfix"):
         routes.insert(0, "architecture-review")
@@ -120,9 +128,19 @@ def plan(route, mode=None, risks=(), contract=False, tasks=()):
                   procedures=[dict(name=r, steps=stages(r)) for r in routes],
                   stop={"research": "analysis", "architecture-review": "decision",
                         "release": "authorized stage only"}.get(route, "reviewable candidate"))
+    if design:
+        # The lead collects real contributions separately from proposed implementation work.
+        result["discussion"] = dict(participants=["codex", "claude-code", "antigravity"],
+                                    decider="codex", decision="pending",
+                                    status="proposed", dispatched=False)
     if tasks:
         result["tasks"] = tasks
-    if parallel and mode == "swarm":
+    if agy:
+        assignments = [dict(WORKER, task=t) for t in tasks[:-len(agy)]]
+        assignments.extend(dict(task=t, client="antigravity", command="agy") for t in agy)
+        result["workers"] = dict(count=len(tasks), status="proposed", dispatched=False,
+                                 assignments=assignments)
+    elif parallel and mode == "swarm":
         # A proposal for the lead to act on. This planner starts nothing.
         result["workers"] = dict(WORKER, count=len(tasks), status="proposed", dispatched=False)
     return result
@@ -138,12 +156,17 @@ def main(argv=None):
     sub.add_argument("--mode", choices=MODES)
     sub.add_argument("--risk", action="append", choices=sorted(SPECIALISTS), default=[])
     sub.add_argument("--contract", action="store_true", help="Review boundaries before a change")
+    sub.add_argument("--design", "--brainstorm", action="store_true",
+                     help="Plan input from Codex, Claude Code and Antigravity before Codex decides")
     sub.add_argument("--task", action="append", default=[], metavar="LABEL",
                      help="Independent development task; repeat to propose parallel coding")
+    sub.add_argument("--agy-task", action="append", default=[], metavar="LABEL",
+                     help="Assign a proposed asset or bounded development task to Antigravity")
     args = parser.parse_args(argv)
     if args.command == "plan":
         try:
-            proposal = plan(args.route, args.mode, args.risk, args.contract, args.task)
+            proposal = plan(args.route, args.mode, args.risk, args.contract, args.task,
+                            agy_tasks=args.agy_task, design=args.design)
         except ValueError as error:
             sub.error(str(error))
         print(json.dumps(proposal, indent=2))

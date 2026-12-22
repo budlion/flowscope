@@ -16,7 +16,13 @@
 | [架构评审](../.agents/workflows/architecture-review.md) | 任务身份、访问权限、数据格式、跨端契约变化 | 记录决策、兼容与回退方案，按原授权继续 |
 | [集成及发布](../.agents/workflows/release.md) | 合并、打包、签名、上架 | 分别验证，只到用户要求的阶段 |
 
-快速模式 Quick 用于范围清楚的小改动。标准模式 Standard 适合一般功能。协作模式 Swarm 先约定接口，再按模块拆分。研究模式 Research 先确定试验预算和停止条件。用户创建多个独立任务时，主控约定接口后启动多个 Agent 并行开发。每个文件只交给一位写入者，依赖项和发布步骤按顺序处理。具体编程任务使用 Claude Code 的 `claude-fable-5-2` 模型和 high 强度，每次分配新的会话 ID。按[项目规则](../AGENTS.md#parallel-development)核对画布上的调用关系。若无法并行或指定模型不可用，说明原因并继续不受影响的工作。
+快速模式 Quick 用于范围清楚的小改动。标准模式 Standard 适合一般功能。协作模式 Swarm 先约定接口，再按模块拆分。研究模式 Research 先确定试验预算和停止条件。用户创建多个独立任务时，主控约定接口后启动多个 Agent 并行开发。每个文件只交给一位写入者，依赖项和发布步骤按顺序处理。具体编程任务默认使用 Claude Code 的 `claude-fable-5-2` 模型和 high 强度，每次分配新的会话 ID。按[项目规则](../AGENTS.md#parallel-development)核对画布上的调用关系。若无法并行或指定模型不可用，说明原因并继续不受影响的工作。
+
+## 三方脑暴与设计
+
+每次脑暴或设计都由 Codex、Claude Code 和 Antigravity CLI 三方参与，单个图标或小型技术方案同样适用。Codex 统一目标和验收条件，三方各自提案。Claude Code 重点评估可行性与测试，Antigravity 重点探索视觉、交互或替代方案。按同一标准比较分歧，三方意见齐备后由 Codex 决定最终方案，在[交接记录](Agent-Handoff.md)中记下理由、取舍和验证方法。缺少任一方的有效回复时保留待决状态。只要求讨论时，给出结论后停止。
+
+规划时使用 `--brainstorm` 或 `--design`。在获准开发的 feature 或 bugfix 中，用 `--task` 分配常规编程，用 `--agy-task` 指定由 Antigravity（`agy`）承担的配图、图标或独立研发任务，例如前端原型或回归测试。两项参数均可重复。一个任务只能分给一方，多个独立任务默认使用 swarm。三方讨论与写入文件分开安排。规划器只给出建议，调用、核对返回和最终决策由 Codex 负责。
 
 ## 十个核心角色与五个专岗
 
@@ -38,6 +44,8 @@
 
 ```sh
 python3 -I scripts/agents.py plan bugfix --mode standard --risk collector --risk canvas
+python3 -I scripts/agents.py plan research --brainstorm
+python3 -I scripts/agents.py plan feature --design --task "节点交互" --agy-task "图标设计"
 python3 -I scripts/agents.py plan feature --task "节点名称" --task "服务器诊断"
 python3 -I scripts/agents.py plan feature --mode swarm --contract --risk protocol --risk privacy
 python3 -I scripts/agents.py check

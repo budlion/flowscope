@@ -129,12 +129,59 @@ class TaskPlanTests(unittest.TestCase):
         self.assertEqual(json.loads(out)["mode"], "standard")
         self.assertNotIn("workers", json.loads(out))
 
+    def test_three_way_design_is_independent_of_writers(self):
+        for route in agents.WORKFLOWS:
+            for flag in ("--brainstorm", "--design"):
+                with self.subTest(route=route, flag=flag):
+                    code, out = run("plan", route, flag)
+                    self.assertEqual(code, 0)
+                    proposal = json.loads(out)
+                    self.assertEqual(proposal.pop("discussion"), {
+                        "participants": ["codex", "claude-code", "antigravity"],
+                        "decider": "codex", "decision": "pending",
+                        "status": "proposed", "dispatched": False})
+                    self.assertEqual(proposal, agents.plan(route))
+
+    def test_mixed_plan_assigns_claude_and_agy_workers(self):
+        code, out = run("plan", "feature", "--design", "--task", "coding",
+                        "--agy-task", "visual", "--agy-task", " visual ")
+        plan = json.loads(out)
+        workers = plan["workers"]
+        self.assertEqual((code, plan["mode"], plan["tasks"]), (0, "swarm", ["coding", "visual"]))
+        self.assertEqual(plan["discussion"]["decision"], "pending")
+        self.assertEqual((workers["status"], workers["dispatched"], workers["count"]),
+                         ("proposed", False, 2))
+        self.assertEqual(workers["assignments"], [
+            {"task": "coding", "client": "claude-code", "model": "claude-fable-5-2", "effort": "high"},
+            {"task": "visual", "client": "antigravity", "command": "agy"}])
+
+    def test_agy_only(self):
+        proposal = agents.plan("bugfix", agy_tasks="regression test")
+        self.assertEqual(proposal["mode"], "quick")
+        self.assertEqual(proposal["workers"]["assignments"], [
+            {"task": "regression test", "client": "antigravity", "command": "agy"}])
+        self.assertNotIn("discussion", proposal)
+        pair = agents.plan("feature", agy_tasks=["icon", "preview"], design=True)
+        self.assertEqual(pair["mode"], "swarm")
+        self.assertEqual([a["client"] for a in pair["workers"]["assignments"]], ["antigravity"] * 2)
+
+    def test_agy_conflicts_and_invalid_routes(self):
+        for args in (["feature", "--task", " icon "], ["bugfix", "--mode", "research"],
+                     ["feature", "--mode", "standard", "--task", "another"],
+                     ["feature", "--agy-task", " "], ["release"], ["research"], ["architecture-review"]):
+            with self.subTest(args=args), self.assertRaises(SystemExit) as caught:
+                run("plan", *args, "--agy-task", "icon")
+            self.assertEqual(caught.exception.code, 2)
+
     def test_planning_starts_nothing(self):
         blocked = AssertionError("planner must stay offline")
         with mock.patch("subprocess.Popen", side_effect=blocked), \
                 mock.patch("os.system", side_effect=blocked), \
                 mock.patch("socket.socket", side_effect=blocked):
             code, out = run("plan", "bugfix", "--task", "parser", "--task", "exporter")
+            _, mixed = run("plan", "feature", "--design", "--task", "parser", "--agy-task", "icon")
+            self.assertIs(json.loads(mixed)["discussion"]["dispatched"], False)
+            self.assertIs(json.loads(mixed)["workers"]["dispatched"], False)
         self.assertEqual(code, 0)
         workers = json.loads(out)["workers"]
         self.assertIs(workers["dispatched"], False)
