@@ -351,8 +351,19 @@ class Hosted:
                 with self.session_lock:
                     if sid not in self.sessions:return self.reply(req,401)
                     from fs_server import unique_object
-                    result=self.push.subscribe(sid,json.loads(raw.decode(),object_pairs_hook=unique_object))
-                return self.reply(req,result,b'{}')
+                    data=json.loads(raw.decode(),object_pairs_hook=unique_object)
+                    if isinstance(data,dict) and set(data)=={"reference"}:
+                        result,out=self.push.resolve(sid,data["reference"])
+                    else:
+                        result,out=self.push.subscribe(sid,data),{}
+                if result==200 and out.get("taskID"):
+                    # Do not disclose a removed reporter's old task or node.
+                    snapshot=self.load(db,key,read_all)
+                    task,node=out["taskID"],out["node"]
+                    if (not snapshot or task not in snapshot.details or
+                            (node and sum(n["path"]==node for n in snapshot.details[task]["nodes"])!=1)):
+                        return self.reply(req,404,b"{}")
+                return self.reply(req,result,json.dumps(out).encode())
             if write and req.path == "/view/task-name":
                 if h.get_all("X-FlowScope") != ["rename"]:
                     return self.reply(req, 403)

@@ -29,14 +29,16 @@ private final class Station: ObservableObject {
         canvas?.evaluateJavaScript("window.flowOperationsOpen?.('\(tab.rawValue)')")
     }
 
-    func respond(to id: String) {
+    func respond(to tap: NoticeTap) {
         guard connected, supportsOperations else { return }
-        if let task = alerts.taskForNotice(id), !task.isEmpty {
-            exit()
-            canvas?.callAsyncJavaScript("window.flowFocusTask?.(task)",
-                                        arguments: ["task":task], in: nil, in: .page) { _ in }
-        } else if alerts.subscribed || alerts.taskForNotice(id) != nil {
-            open(.attention)
+        alerts.resolve(tap) { [weak self] target in
+            guard let self, self.connected, self.supportsOperations else { return }
+            guard let target else { self.open(.attention); return }
+            self.exit()
+            self.canvas?.callAsyncJavaScript("""
+                if (typeof window.flowFocusNotice === 'function') return window.flowFocusNotice(task,node);
+                return window.flowFocusTask?.(task);
+                """, arguments: ["task":target.taskID, "node":target.node], in: nil, in: .page) { _ in }
         }
     }
 
@@ -287,9 +289,9 @@ struct Dashboard: View {
         .onDisappear { station.exit() }
         .onChange(of: station.connected) { if !station.connected { showingAlerts = false } }
         .onReceive(NotificationCenter.default.publisher(for: AlertDelegate.opened)) { notice in
-            guard let id = notice.object as? String else { return }
+            guard let tap = notice.object as? NoticeTap else { return }
             showingAlerts = false
-            station.respond(to: id)
+            station.respond(to: tap)
         }
         .sheet(isPresented: $showingAlerts) {
             if case .hosted(let host) = workspace {
@@ -363,7 +365,7 @@ struct Dashboard: View {
                             Button("效能分析", systemImage: "chart.line.uptrend.xyaxis") { station.open(.insights) }
                             Button("交付核对", systemImage: "checklist") { station.open(.delivery) }
                             Button("设备健康", systemImage: "desktopcomputer") { station.open(.devices) }
-                            Button("跨设备接力", systemImage: "arrow.triangle.2.circlepath") { station.open(.continuity) }
+                            Button("接力到 Mac 或其他设备", systemImage: "arrow.triangle.2.circlepath") { station.open(.continuity) }
                         }
                         if case .hosted = workspace {
                             Button("实时活动与通知", systemImage: "livephoto") { showingAlerts = true }

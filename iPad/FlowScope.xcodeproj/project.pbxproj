@@ -10,6 +10,7 @@
 		44358D596A623E79A78D3440 /* Server.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD9D184906C1B8DFCC78DE00 /* Server.swift */; };
 		50D16DFC85851050A9C785B9 /* ConnectionPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4045E06B2D278B7454797FE /* ConnectionPanel.swift */; };
 		59FB970F69D3332E3A7FAC19 /* FlowScopeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0707A8BDF12D66E1B58C5E5 /* FlowScopeWidget.swift */; };
+		5BA964E6BEF156713F4CA7D1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2CBAEA083CE7DBF74A30C7D8 /* PrivacyInfo.xcprivacy */; };
 		5D10A4E88A1B2F2BB5FAA0E1 /* MobileSignal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C80884ED58B03CA811B7CA8 /* MobileSignal.swift */; };
 		5D16F94B6095F09CD8548689 /* FlowActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C9A9ADF6F2840D5C691470 /* FlowActivity.swift */; };
 		984D93544F88A1DE6885E344 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EBB029C3E0C9CE61679335F8 /* Assets.xcassets */; };
@@ -54,6 +55,7 @@
 /* Begin PBXFileReference section */
 		0BCBCC2AF1DE9233227B8E34 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		2448E294B5F1A87AA3B9FB0D /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
+		2CBAEA083CE7DBF74A30C7D8 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		4CC448E28008A3DCF3B36824 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5965A4AC0E603A806B1CBD26 /* OriginRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriginRules.swift; sourceTree = "<group>"; };
 		69662F2BEB81AA883FDA736D /* MobileAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileAlerts.swift; sourceTree = "<group>"; };
@@ -108,6 +110,7 @@
 				9C80884ED58B03CA811B7CA8 /* MobileSignal.swift */,
 				5965A4AC0E603A806B1CBD26 /* OriginRules.swift */,
 				B5D5FD7DB8F77FB4182A0A9D /* Pairing.swift */,
+				2CBAEA083CE7DBF74A30C7D8 /* PrivacyInfo.xcprivacy */,
 				AD9D184906C1B8DFCC78DE00 /* Server.swift */,
 			);
 			path = App;
@@ -226,6 +229,7 @@
 			files = (
 				984D93544F88A1DE6885E344 /* Assets.xcassets in Resources */,
 				CB2A839E6490FEA188BFC53A /* Demo.html in Resources */,
+				5BA964E6BEF156713F4CA7D1 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

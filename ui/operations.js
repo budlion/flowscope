@@ -4,7 +4,7 @@ function installOperations() {
   const stage={success:"通过",failure:"失败",pending:"进行中",unknown:"暂无记录"};
   let tab="attention", period=7, category="",project="",currency="USD", shared=null, loading=false;
   let request=null, route=null, revision="", marked=false, latest=null, generation=0;
-  let syncStars=false;
+  let navigation=0, syncStars=false, noticeScope="", previousIssues=null, noticeTarget=null;
   const make=(tag,cls,text)=>{
     const n=scope.createElement(tag);
     if(cls)n.className=cls;
@@ -50,28 +50,90 @@ function installOperations() {
     }
     return latest;
   }
+  function taskPath(row,path){
+    if(!path||!row)return "";
+    // Overview node paths carry a cluster prefix which is not part of the task.
+    if(overview()){
+      const cluster=path.split("/")[0];
+      if(!cluster || groups.get(cluster)?.row?.id!==row.id)return "";
+      path=path.slice(cluster.length);
+    }
+    return /^\/root(?:\/|$)/.test(path)&&path.length<=512&&!/[\x00-\x1f\x7f]/.test(path)?path:"";
+  }
   function signalInfo(){
     const m=metrics(),active=live()&&(overview()||!current()?.stale);
+    const issues=overview()?m.alerts:m.alerts.filter(a=>a.id===id);
+    const nextScope=active?id:"";
+    if(!active || nextScope!==noticeScope){previousIssues=null;noticeTarget=null;}
+    if(active && previousIssues?.summary!==m){
+      const keys=new Set(), added=[];
+      const byID=new Map(rows.map(row=>[row.id,row]));
+      for(const issue of issues){
+        const node=issue.node?.startsWith("/root")&&issue.node.length<=512?issue.node:taskPath(byID.get(issue.id),issue.path);
+        const key=JSON.stringify([issue.id,node,issue.title]);
+        keys.add(key);
+        if(previousIssues&&!previousIssues.keys.has(key))added.push({taskID:issue.id,node});
+      }
+      // A batch with several destinations must not be attributed to the first one.
+      noticeTarget=added.length===1?added[0]:null;
+      previousIssues={keys,summary:m};
+    }
+    noticeScope=nextScope;
     return {taskID:overview()?"":id,live:active,following:!!window.flowIsFollowing?.(),
-      activeCount:m.active,completedCount:m.done,attentionCount:m.alerts.length,
-      state:!active?"paused":m.alerts.length?"attention":m.active?"active":"idle"};
+      noticeRoutes:true,noticeTarget,activeCount:m.active,completedCount:m.done,attentionCount:issues.length,
+      state:!active?"paused":issues.length?"attention":m.active?"active":"idle"};
+  }
+  function unavailable(){
+    open("attention");
+    status.textContent="通知对应的任务或节点已不可用，请查看当前待处理事项。";
+    return false;
+  }
+  async function notice(key,node=""){
+    if(typeof key!=="string"||typeof node!=="string"||!key||node.length>512)return unavailable();
+    // A resumed WebKit page may still show the pre-notification snapshot.
+    // Refresh the authenticated view before matching a node or leaving replay.
+    const prior=id, stamp=++navigation;
+    if(board.dataset.hosted){
+      if(cursor!==null)seek(null);
+      // A timer may already be fetching the live snapshot. Do not treat a
+      // skipped poll as confirmation that a newly reported node is missing.
+      for(let n=0;busy && n<40;n++){
+        await new Promise(resolve=>setTimeout(resolve,50));
+        if(signal.aborted||navigation!==stamp||id!==prior)return false;
+      }
+      if(busy)return unavailable();
+      await poll();
+      if(signal.aborted||navigation!==stamp||id!==prior)return false;
+    }
+    if(!rows.some(r=>r.id===key&&!r.stale)||review.disconnected)return unavailable();
+    return focus(key,node,-1,true);
   }
   function resume(){
     if(!route||!rev)return;
     const r=route;route=null;
-    if(!rows.some(x=>x.id===r.id))return;
-    if(id!==r.id){route=r;choose(r.id);return;}
+    if(!rows.some(x=>x.id===r.id&&(!r.notice||!x.stale))){
+      if(r.notice)unavailable();
+      return;
+    }
+    if(id!==r.id){
+      if(r.requested)return;
+      route={...r,requested:true};choose(r.id);return;
+    }
     if(r.position>=0){
       const i=events.findIndex(e=>Date.parse(e.time)===r.position && (!r.node||e.src===r.node||e.dst===r.node));
       if(i>=0)seek(i);
       else {if(cursor!==null)seek(null);open("continuity");status.textContent="记录已超出保留范围，已定位到实时任务。";return;}
     } else if(cursor!==null)seek(null);
-    if(r.node&&nodes.some(n=>n.path===r.node))locate(r.node);
+    if(r.node){
+      if(nodes.filter(n=>n.path===r.node).length===1)locate(r.node);
+      else if(r.notice)unavailable();
+      else {open("continuity");status.textContent="接力节点已不可用，已打开任务。";}
+    }
   }
-  function focus(key,node="",position=-1){
+  function focus(key,node="",position=-1,notice=false){
     if(typeof key!=="string"||!key)return false;
     sheet.close();if($("recap").open)$("recap").close();
-    route={id:key,node,position};resume();return true;
+    route={id:key,node,position,notice};resume();return true;
   }
   const go=r=>()=>focus(r.id);
   function renderAttention(){
@@ -243,8 +305,10 @@ function installOperations() {
     const r=current();
     if(r?.origin==="server"&&!r.stale){
       const saved=shared.items.find(v=>v.id===r.id);
-      const label=overview()?"交接选中任务":"交接当前进度";
-      line(r.title,source(r),label,()=>fetchState({id:r.id,node:overview()?"":(cursor!==null?events[cursor]?.src:focusId)||"",position:overview()?-1:cursor??-1,...(!overview()&&cursor!==null?{at:events[cursor]?.time}:{})}));
+      const path=taskPath(r,cursor!==null?events[cursor]?.src:focusId);
+      const label=overview()?(path?"交接选中节点":"交接选中任务"):"交接当前进度";
+      if(board.dataset.hosted)note("要在 Mac 上继续，请先点下方交接按钮，再在连接同一服务器的 Mac 上打开「跨设备接力 → 继续」。");
+      line(r.title,source(r),label,()=>fetchState({id:r.id,node:path,position:overview()?-1:cursor??-1,...(!overview()&&cursor!==null?{at:events[cursor]?.time}:{})}));
       content.append(button(saved?.watch?"取消共享关注":"共享关注",()=>fetchState({id:r.id,watch:!saved?.watch})));
     }
     content.append(button(syncStars?"停止合并到本机":"合并共享标记到本机",()=>{
@@ -287,6 +351,7 @@ function installOperations() {
   }
   function reset(){
     generation++;request?.abort();request=null;loading=false;shared=null;route=null;revision="";latest=null;
+    navigation++;previousIssues=null;noticeTarget=null;noticeScope="";
     syncStars=false;sheet.close();content.replaceChildren();status.textContent="";
   }
   for(const [k,v] of Object.entries(tabs)){
@@ -311,6 +376,7 @@ function installOperations() {
   },15000);
   window.flowOperationsOpen=open;
   window.flowFocusTask=id=>focus(id);
-  signal.addEventListener("abort",()=>{reset();delete window.flowOperationsOpen;delete window.flowFocusTask;},{once:true});
+  window.flowFocusNotice=notice;
+  signal.addEventListener("abort",()=>{reset();delete window.flowOperationsOpen;delete window.flowFocusTask;delete window.flowFocusNotice;},{once:true});
   return {refresh,reset,signalInfo};
 }

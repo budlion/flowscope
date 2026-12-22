@@ -19,14 +19,16 @@ with tempfile.TemporaryDirectory() as tmp:
                     base / "App/MobileSignal.swift", base / "Tests/WebKitSmoke.swift",
                     "-o", executable], check=True)
     reader, writer = fs_server.provision(root, "fixture", "Example", init=True)
-    with fs_server.SyncServer(root / "server.sqlite3", 0, allow_renaming=True) as relay:
+    with fs_server.SyncServer(root / "server.sqlite3", 0, allow_renaming=True, allow_continuity=True) as relay:
         worker = threading.Thread(target=relay.serve_forever, daemon=True)
         worker.start()
         try:
             row = dict(id="demo", runtime="codex", title="示例任务", project="", active=True,
-                       cwd="", start="", last="", count=1)
+                       cwd="", start="", last="", count=2)
             agent = dict(path="/root", tools=0, state="运行中", start="", last="", nick="", model="")
-            packet = dict(device="fixture", seq=1, rows=[row], details={"demo": dict(nodes=[agent], events=[])})
+            review = dict(agent, path="/root/review", nick="示例审查", state="失败")
+            packet = dict(device="fixture", seq=1, rows=[row],
+                          details={"demo": dict(nodes=[agent, review], events=[])})
             hub = http.client.HTTPConnection(*relay.server_address, timeout=3)
             hub.request("POST", "/v1/snapshots", json.dumps(packet), {
                 "Authorization": "Bearer " + json.loads(writer.read_text())["token"],

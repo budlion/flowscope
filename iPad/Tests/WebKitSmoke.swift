@@ -25,7 +25,7 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             do {
                 let probe = Probe()
                 try await probe.exercise()
-                print("WebKit demo, station controls, mobile activity data, isolated hosted sign-in, rename and logout passed")
+                print("WebKit demo, station controls, mobile notification focus, cross-session node handoff, isolated hosted sign-in, rename and logout passed")
                 exit(0)
             } catch {
                 print("WebKit check failed: \((error as NSError).code)")
@@ -48,7 +48,9 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(self, name: "flowTitle")
-        config.applicationNameForUserAgent = size.width < 500 ? "FlowScopePhone" : "FlowScopePad"
+        if size.width < 1200 {
+            config.applicationNameForUserAgent = size.width < 500 ? "FlowScopePhone" : "FlowScopePad"
+        }
         let view = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: config)
         view.navigationDelegate = self
         let prepared = try await OriginRules.Prepared(for: url)
@@ -121,8 +123,26 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         try await wait(phone, "location.pathname==='/view/' && !!document.querySelector('main[data-hosted]')", step: "authenticated view")
         try await wait(phone, "document.querySelector('#status').textContent.includes('已同步')", step: "snapshot")
         try await wait(phone, "window.flowEmbedToolbar?.() === true", step: "phone toolbar")
-        _ = try await phone.evaluateJavaScript("document.querySelector('#single').click()")
+        _ = try await phone.evaluateJavaScript("""
+            void window.flowFocusNotice('sync.fixture.demo','/root/review')
+            """)
+        try await wait(phone, "document.querySelector('#context').textContent.includes('示例审查')", step: "specific notification node")
         try await wait(phone, "document.querySelector('#heading').textContent === '示例任务' && !document.querySelector('#renameTask').hidden", step: "open task")
+        // Opening the sheet must not publish. An explicit action shares the exact node.
+        _ = try await phone.evaluateJavaScript("window.flowOperationsOpen('continuity')")
+        try await wait(phone, "!!document.querySelector('#opContent .opLine:enabled') && !document.querySelector('.opForget')", step: "handoff opt-in")
+        _ = try await phone.evaluateJavaScript("document.querySelector('#opContent .opLine').click()")
+        try await wait(phone, "!!document.querySelector('.opForget:enabled')", step: "share review node")
+        _ = try await phone.evaluateJavaScript("document.querySelector('#opClose').click()")
+        let desktop = try await view(url: server.root, size: CGSize(width: 1280, height: 820))
+        try await wait(desktop, "!!document.getElementById('token')", step: "second viewer")
+        _ = try await desktop.evaluateJavaScript("token.value='\(reader)';token.form.requestSubmit()")
+        try await wait(desktop, "document.querySelector('#status')?.textContent.includes('已同步')", step: "desktop snapshot")
+        _ = try await desktop.evaluateJavaScript("window.flowOperationsOpen('continuity')")
+        try await wait(desktop, "!!document.querySelector('.opForget:enabled')", step: "desktop marker")
+        _ = try await desktop.evaluateJavaScript("document.querySelector('.opForget').previousElementSibling.click()")
+        try await wait(desktop, "document.querySelector('#context').textContent.includes('示例审查')", step: "desktop node")
+        desktop.configuration.userContentController.removeScriptMessageHandler(forName:"flowTitle")
         _ = try await phone.evaluateJavaScript("document.querySelector('#renameTask').click()")
         try await wait(phone, "document.querySelector('#rename').open", step: "editor")
         _ = try await phone.evaluateJavaScript("document.querySelector('#newTitle').value='改名示例';document.querySelector('#renameForm').requestSubmit()")

@@ -151,7 +151,7 @@ class Push(unittest.TestCase):
         self.addCleanup(thread.join, 2)
         self.addCleanup(server.shutdown)
 
-        def post(path, body, **headers):
+        def post(path, body, *, content=False, **headers):
             con = http.client.HTTPConnection(*server.server_address, timeout=4)
             try:
                 if isinstance(body, dict):
@@ -161,7 +161,7 @@ class Push(unittest.TestCase):
                     headers["Content-Type"] = "application/x-www-form-urlencoded"
                 con.request("POST", path, body, dict(headers, Host="sync.example.org"))
                 reply = con.getresponse()
-                return reply.status, reply.headers
+                return reply.status, reply.read() if content else reply.headers
             finally:
                 con.close()
 
@@ -175,11 +175,140 @@ class Push(unittest.TestCase):
         path = "/view/push"
         self.assertEqual(post(path, SUBSCRIBE, **params)[0], 401)
         self.assertEqual(post(path, SUBSCRIBE, Cookie=cookie, Origin=origin)[0], 403)
-        self.assertEqual(post(path, SUBSCRIBE, Cookie=cookie, **params)[0], 200)
+        self.assertEqual(post(path, dict(SUBSCRIBE, routes=True), Cookie=cookie, **params)[0], 200)
         publish(snapshot(1))
         publish(snapshot(2, "失败"))
         self.wait(server.web.push)
-        send.assert_called_once_with(server.web.push._provider, TOKEN, 1)
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[:3], (server.web.push._provider, TOKEN, 1))
+        request = {"reference":send.call_args.args[3]}
+        self.assertEqual(post(path, request, **params)[0], 401)
+        status, body = post(path, request, Cookie=cookie, content=True, **params)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"taskID":"sync.demo.task","node":"/root"})
+        publish({"device":"demo","seq":3,"rows":[],"details":{}})
+        self.assertEqual(post(path, request, Cookie=cookie, content=True, **params), (404,b"{}"))
         self.assertEqual(post("/logout", "", Cookie=cookie, Origin=origin)[0], 303)
         self.assertFalse(server.web.push._subscriptions)
         self.assertEqual(post(path, SUBSCRIBE, Cookie=cookie, **params)[0], 401)
+
+    @patch.object(fs_push, "_send", return_value=b"200")
+    def test_private_notification_reference_is_bound_to_one_subscription(self, send):
+        push = self.make_push()
+        self.assertEqual(push.subscribe("a", dict(SUBSCRIBE, routes=True)), 200)
+        push.updated("demo", snapshot(1), lambda _: True)
+        item = snapshot(2, "失败")
+        item["details"]["task"]["nodes"][0]["path"] = "/root/review"
+        push.updated("demo", item, lambda _: True)
+        self.wait(push)
+        ref = send.call_args.args[3]
+        self.assertRegex(ref, r"^[a-f0-9]{32}$")
+        self.assertEqual(push.resolve("b", ref), (404, {}))
+        self.assertEqual(push.resolve("a", ref), (200, {"taskID":"sync.demo.task","node":"/root/review"}))
+        with patch.object(fs_push.time, "monotonic", return_value=10**15):
+            self.assertEqual(push.resolve("a", ref), (404, {}))
+        push.remove("a")
+        self.assertEqual(push.resolve("a", ref), (404, {}))
+
+    @patch.object(fs_push, "_send_activity", return_value=b"200")
+    @patch.object(fs_push, "_activity_auth", return_value="mock.provider.token")
+    def test_live_activity_requires_session_opt_in_and_matching_task(self, auth, send):
+        push = self.make_push()
+        action = {"activity":"ab"*32, "taskID":"sync.demo.task", "enabled":True}
+        self.assertEqual(push.subscribe("a", action), 409)
+        push.subscribe("a", SUBSCRIBE)
+        push.updated("demo", snapshot(1), lambda _: True)
+        self.wait(push)
+        send.assert_not_called()
+        for update in [dict(action, taskID="https://invalid.example"), dict(action, enabled=1),
+                       dict(action, activity=TOKEN), dict(action, activity="x"), dict(action, extra=True)]:
+            self.assertEqual(push.subscribe("a", update), 400)
+        auth.return_value = None
+        self.assertEqual(push.subscribe("a", action), 503)
+        auth.return_value = "mock.provider.token"
+        self.assertEqual(push.subscribe("a", action), 200)
+        push.updated("other", snapshot(2), lambda _: True)
+        push.updated("demo", snapshot(1), lambda _: True)
+        self.wait(push)
+        send.assert_not_called()
+        push.updated("demo", snapshot(2, "完成"), lambda _: True)
+        push.updated("demo", snapshot(3), lambda _: True)
+        self.wait(push)
+        send.assert_called_once()
+        _, token, state = send.call_args.args
+        self.assertEqual(token, action["activity"])
+        self.assertEqual(state, dict(active=0, completed=1, attention=0, observedAt=state["observedAt"]))
+        self.assertEqual(push.subscribe("a", dict(action, enabled=False)), 200)
+        self.assertIsNone(push._subscriptions["a"].activity)
+        push.subscribe("a", action)
+        push.updated("demo", snapshot(4), lambda _: False)
+        self.wait(push)
+        send.assert_called_once()
+        self.assertFalse(push._subscriptions)
+
+    def test_opaque_apns_reference_and_private_live_activity_transport(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {}, clear=True), \
+                patch.object(subprocess, "run") as run:
+            provider = ("host", "org.example.Flow", "cert", "key")
+            run.return_value = subprocess.CompletedProcess([], 0, b"200")
+            ref = "a"*32
+            fs_push._send(provider, TOKEN, 1, ref)
+            body = json.loads(json.loads(run.call_args.kwargs["input"].decode().splitlines()[1].split(" = ", 1)[1]))
+            self.assertEqual(set(body), {"aps","flowReference"})
+            self.assertEqual(body["flowReference"], ref)
+            state = dict(active=2, completed=1, attention=0, observedAt=12345)
+            run.reset_mock()
+            fs_push._send_activity(provider, TOKEN, state)
+            run.assert_not_called()
+            path = Path(directory)/"fixture"
+            os.environ["FLOWSCOPE_ACTIVITY_JWT"] = str(path)
+            path.write_text("sample.mock.token")
+            path.chmod(0o644)
+            self.assertIsNone(fs_push._activity_auth())
+            path.chmod(0o600)
+            fs_push._send_activity(provider, TOKEN, state)
+            args, opts = run.call_args
+            self.assertNotIn(TOKEN, repr(args))
+            self.assertNotIn("sample.mock.token", repr(args))
+            self.assertIn("apns-topic: org.example.Flow.push-type.liveactivity", args[0])
+            self.assertIn("apns-push-type: liveactivity", args[0])
+            cmd = opts["input"].decode().splitlines()
+            self.assertEqual(cmd[2], 'header = "authorization: bearer sample.mock.token"')
+            self.assertEqual(json.loads(json.loads(cmd[1].split(" = ",1)[1])), {"aps":{
+                "event":"update","timestamp":12345,"stale-date":12435,"content-state":state}})
+            path.write_text('sample.mock.token"\nurl = "https://invalid.example"')
+            self.assertIsNone(fs_push._activity_auth())
+
+    @patch.object(fs_push, "_send", return_value=b"200")
+    def test_second_failing_node_does_not_route_to_the_first(self, send):
+        push = self.make_push()
+        push.subscribe("a", dict(SUBSCRIBE, routes=True))
+        first = snapshot(1, "失败")
+        push.updated("demo", first, lambda _: True)
+        second = snapshot(2, "失败")
+        nodes = second["details"]["task"]["nodes"]
+        nodes.append(dict(nodes[0], path="/root/next"))
+        second["rows"][0]["count"] = 2
+        push.updated("demo", second, lambda _: True)
+        self.wait(push)
+        ref = send.call_args.args[3]
+        self.assertEqual(push.resolve("a", ref), (200, {"taskID":"sync.demo.task","node":"/root/next"}))
+        push.remove("a")
+        self.assertEqual(push.resolve("a", ref), (404, {}))
+
+    @patch.object(fs_push, "_send_activity", return_value=b"410")
+    @patch.object(fs_push, "_activity_auth", return_value="mock.provider.token")
+    def test_activity_rotation_and_expiry_preserve_banner_opt_in(self, auth, send):
+        push = self.make_push()
+        push.subscribe("a", SUBSCRIBE)
+        action = {"activity":"ac"*32, "taskID":"sync.demo.task", "enabled":True}
+        new_token = "be"*32
+        self.assertEqual(push.subscribe("a", action), 200)
+        self.assertEqual(push.subscribe("a", dict(action, activity=new_token)), 200)
+        self.assertEqual(push.subscribe("a", dict(action, enabled=False)), 200)
+        push.updated("demo", snapshot(1), lambda _: True)
+        self.wait(push)
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[1], new_token)
+        self.assertIsNone(push._subscriptions["a"].activity)
+        self.assertEqual(push._subscriptions["a"].token, TOKEN)

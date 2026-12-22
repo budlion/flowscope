@@ -70,7 +70,7 @@ class CollectorTest(unittest.TestCase):
             packet["seq"]=1
             fs_server.validate(packet)
             self.assertNotIn("private-",json.dumps(packet))
-            self.assertEqual(list(fs_push._issues(packet).values()),[expected])
+            self.assertEqual(list(map(bool,fs_push._issues(packet).values())),[expected])
             self.assertEqual(bool(self.store.rows[0].get("signals")),expected)
         check(True)
         self.append(reply("private-a"))

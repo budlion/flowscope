@@ -10,6 +10,6 @@ struct FlowActivity: ActivityAttributes {
         let active: Int
         let completed: Int
         let attention: Int
-        let observedAt: Date
+        let observedAt: TimeInterval // Unix seconds, shared with ActivityKit push payloads
     }
 }

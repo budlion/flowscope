@@ -49,6 +49,33 @@ struct MobileChecks {
         for field in ["Secure","HttpOnly","__Host-FlowScope",cookieValue] {
             precondition(request(value.replacingOccurrences(of:field,with:"")) == nil)
         }
-        print("Mobile signal filtering, notification transitions and HTTPS push request checks passed")
+        let task = "sync.fixture.task"
+        raw["noticeRoutes"] = true
+        raw["noticeTarget"] = ["taskID":task,"node":"/root/review"]
+        precondition(MobileSignal(raw)?.noticeTarget == nil) // another single task
+        raw["overview"] = true
+        precondition(MobileSignal(raw)?.noticeTarget?.node == "/root/review")
+        raw["overview"] = false
+        raw["taskID"] = task
+        precondition(MobileSignal(raw)?.noticeTarget?.taskID == task)
+        for bad in ["http://invalid.example","x/root","/root/\n","/root/" + String(repeating:"x",count:513)] {
+            precondition(NoticeTarget(["taskID":task,"node":bad]) == nil)
+        }
+        let baseRequest = request(value)!
+        let ref = String(repeating:"a",count:32)
+        let lookup = PushSubscription.lookup(baseRequest,reference:ref)!
+        precondition(lookup.url == baseRequest.url)
+        let payload = try JSONSerialization.jsonObject(with:lookup.httpBody!) as! [String:String]
+        precondition(payload == ["reference":ref])
+        for bad in ["", ref+"\n","https://invalid.example",ref+"0"] {
+            precondition(PushSubscription.lookup(baseRequest,reference:bad) == nil)
+        }
+        let activity = PushSubscription.activity(baseRequest,token:token,task:task,enabled:true)!
+        let object = try JSONSerialization.jsonObject(with:activity.httpBody!) as! [String:Any]
+        precondition(object.count == 3 && object["taskID"] as? String == task)
+        precondition(object["activity"] as? String == "00010fff")
+        precondition(PushSubscription.activity(baseRequest,token:token,task:"",enabled:true) == nil)
+        precondition(PushSubscription.activity(baseRequest,token:Data(),task:task,enabled:true) == nil)
+        print("Mobile notification targets, task filtering, reference lookup and activity requests passed")
     }
 }

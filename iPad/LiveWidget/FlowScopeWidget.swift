@@ -52,7 +52,7 @@ struct FlowScopeWidget: Widget {
     private func timestamp(_ context: ActivityViewContext<FlowActivity>) -> some View {
         HStack(spacing: 4) {
             Text(context.isStale ? "上次记录" : "更新于")
-            Text(context.state.observedAt, style: .time)
+            Text(Date(timeIntervalSince1970: context.state.observedAt), style: .time)
         }.font(.caption).foregroundStyle(.secondary).lineLimit(1)
     }
 

@@ -13,15 +13,19 @@ The universal SwiftUI client runs on iOS and iPadOS 17 or newer. It presents the
 
 Use HTTPS with a trusted certificate and configure the hub's public Web origin to match the exact address and port. Plain HTTP is restricted to numeric loopback addresses. For an SSH-only hub, establish a separate tunnel **on the phone or tablet** and connect to `127.0.0.1` on the forwarded port matching the hub's configured Web origin. A Mac's loopback tunnel is private to the Mac.
 
-### Alerts and Live Activities in 4.0
+### Alerts and Live Activities
 
 After signing in to a 4.0 hub, open **… → 注意力中心** to review issues or **协作与交付** for analysis, delivery, devices and continuity. These native controls require the upgraded dashboard. **实时活动与通知** offers separate opt-ins for this session.
 
 - **在锁屏上显示实时活动** shows counters for the current task or overview on the Lock Screen and supported Dynamic Island devices. Neither the title nor the server address appears there. Foreground dashboard events update the counters. After 90 seconds without a change the activity indicates an older snapshot. Switching tasks, entering replay and leaving the session end the activity. No background polling is performed.
-- **开启本机通知** sends a local banner when the number of items needing attention increases on the same live view. The first sample and a return from replay establish a baseline. The app limits local banners to one per minute. Tap a banner to revisit the task or attention center in that session.
-- Optional **订阅本次会话的远程推送** requires an HTTPS hub with a configured push provider. Approving this sends the APNs device token directly to the selected host using the active session. Local banners pause while subscribed. Unsubscribe from this panel or sign out. On disconnect the app attempts to unsubscribe and the subscription expires with the server session. Remote alerts do not update the Live Activity.
+- **开启本机通知** sends a local banner when the number of items needing attention increases on the same live view. The first sample and a return from replay establish a baseline. The app limits local banners to one per minute. Tap a banner to focus the new issue in that session. With a 4.4 hub, one new issue can open a specific node even from overview. Multiple destinations open the attention center.
+- Optional **订阅本次会话的远程推送** requires an HTTPS hub with a configured push provider. Approving this sends the APNs device token directly to the selected host using the active session. Local banners pause while subscribed. Unsubscribe from this panel or sign out. On disconnect the app attempts to unsubscribe and the subscription expires with the server session. Remote alerts and Live Activity updates have separate consent. On a compatible 4.4 hub, open one live task and select **显示实时活动并允许后台更新** to share an activity token with that hub. [Transport, limits and recovery](../docs/Push.md).
 
 Remote delivery is off in default builds. For a push build enable Push Notifications on the main App ID, use a compatible provisioning profile, set `FLOW_REMOTE_PUSH=YES` and match `FLOW_APS_ENVIRONMENT` to your APNs environment. This selects [Push.entitlements](Push.entitlements) for the host app only. If also using iCloud discovery, combine the two entitlements in the app target. Keep provider credentials off the devices. Test remote delivery with your signed device and provider.
+
+### Continue on a Mac
+
+Connect both devices to the same hub with `--allow-continuity` enabled. Pick a task or node, open **… → 协作与交付 → 接力到 Mac 或其他设备**, check the task name, then tap the handoff button. All authorized viewers on this hub can see the shared marker. On the Mac choose **跨设备接力 → 继续**. An overview node is saved with its task-relative path. For a replay position, hand off from inside a task. Remove the shared marker when done. This uses the hub's existing checkpoint feature and needs no iCloud account.
 
 ### Use an iPad as a live display
 
@@ -57,15 +61,19 @@ The shared document contains only the following three fields. The maximum file s
 
 远程连接使用 HTTPS，证书应受设备信任，服务器配置的 Web 来源需与访问地址和端口一致。HTTP 仅允许本机数字回环地址。若服务器仅开放 SSH，请先**在手机或平板上**建立独立的本机端口转发，填写 `127.0.0.1` 和与托管 Web 来源匹配的转发端口。Mac 上的本机隧道无法直接供手机或平板使用。
 
-### 4.0 实时活动与通知
+### 实时活动与通知
 
 登录 4.0 服务器后，点「… → 注意力中心」查看异常，「协作与交付」可进入效能、交付、设备和接力页面。在「实时活动与通知」里可按本次连接单独开启以下功能。
 
 - 「在锁屏上显示实时活动」在锁屏及支持灵动岛的设备上显示当前任务或总览的计数，隐藏任务名和服务器地址。前台画布事件负责更新。超过 90 秒无变化会标为上次记录，切换任务、进入回放或断开连接时结束。应用不在后台轮询。
-- 「开启本机通知」在同一实时视图新增需关注事项时发送横幅，每分钟至多一次。初次载入、从回放返回只建立基线。点按通知可回到本次连接的相应任务或注意力中心。
-- 「订阅本次会话的远程推送」需要已配置推送服务的 HTTPS 服务器。确认授权后，原生应用会将 APNs 设备推送令牌直接发送给当前服务器。本机通知在订阅期间暂停。可在面板里取消订阅，也可退出登录。断开时应用尝试取消订阅，订阅最迟随服务器会话失效。远程提醒不更新实时活动。
+- 「开启本机通知」在同一实时视图新增需关注事项时发送横幅，每分钟至多一次。初次载入、从回放返回只建立基线。连接 4.4 服务器时，点通知可从总览直接定位到本次连接中新增异常的节点。多个目标时打开注意力中心。
+- 「订阅本次会话的远程推送」需要已配置推送服务的 HTTPS 服务器。确认授权后，原生应用会将 APNs 设备推送令牌直接发送给当前服务器。本机通知在订阅期间暂停。可在面板里取消订阅，也可退出登录。断开时应用尝试取消订阅，订阅最迟随服务器会话失效。实时活动后台更新需另行同意。连接兼容的 4.4 服务器后，进入单个实时任务，选择「显示实时活动并允许后台更新」可向当前服务器登记活动令牌。详见[传输范围和恢复方式](../docs/Push.zh-CN.md)。
 
 默认构建关闭远程推送。要制作推送版本，请为主应用标识启用推送权限，使用匹配的签名描述文件，设置 `FLOW_REMOTE_PUSH=YES` 和与 APNs 环境一致的 `FLOW_APS_ENVIRONMENT`。只有主应用使用 [Push.entitlements](Push.entitlements)。同时启用 iCloud 自动发现时，将两组权限合并至主应用的授权文件。推送服务凭据留在服务端，使用已签名设备和实际推送服务验证投递。
+
+### 在 Mac 上继续
+
+两端连接同一台已启用 `--allow-continuity` 的服务器。选中任务或节点，点「… → 协作与交付 → 接力到 Mac 或其他设备」，核对任务名称后点交接。该服务器所有已授权查看者均可见共享标记。在 Mac 上点「跨设备接力 → 继续」。从总览交接节点时会保留任务内的路径。需要保留回放位置时，请进入单个任务再交接。用完可移除共享标记。此功能使用服务器接力记录，无需 iCloud 账户。
 
 ### 在 iPad 上常驻显示
 
@@ -82,6 +90,21 @@ The shared document contains only the following three fields. The maximum file s
 - 应用在本机保存文件书签，打开连接页或连接页回到前台时重新读取，只预填地址和端口。点「重新读取配置」可手动刷新，未保存的编辑将被替换。已连接会话不会自动切换。登录前请核实目标地址。
 - 修改地址后点「同步到已关联文件」并确认。文件如有其他设备写入的新版本，请先重新读取再核对。点「解除关联」会保留原文件。
 - 文件上限为 2 KiB，仅含版本号、地址和端口。回环地址、隧道映射、密钥、登录会话和任务数据均不共享。
+
+## TestFlight preparation / TestFlight 准备
+
+Use the local preflight on the built app. The default check expects a simulator build with remote push off. Add `--device` for a separately authorized device build using your own bundle ID, or `--push` only when checking an explicitly push-enabled build. The script inspects package structure and privacy manifest entries offline. It cannot establish signing eligibility or upload a build.
+
+对已构建的应用执行本地预检。默认检查关闭远程推送的模拟器包。获准另行制作并使用自有应用标识的真机包需加 `--device`，仅在检查已明确启用推送的构建时加 `--push`。脚本离线核对包结构和隐私清单，无法确认签名资格，也不会上传。
+
+```sh
+python3 -B iPad/Tests/preflight.py /path/to/FlowScope.app
+node tests/mobile-alerts.cjs
+```
+
+Before a TestFlight upload, the release owner should verify both targets' identifiers, signing, provisioning and matching build numbers in the archive. Review the actual operator's data handling, privacy disclosures and export questions. Test the offline demo, consent refusal, session expiry, node targeting, Mac continuation and lock screen on iPhone and iPad with synthetic data. Use an approved distribution push configuration only for a separately authorized delivery trial. A simulator pass does not verify device behavior, APNs delivery or App Store Connect acceptance.
+
+准备 TestFlight 上传前，发布负责人需在归档内核对两个目标的标识、签名、描述文件和一致的构建号，并依据实际服务的数据处理情况核对隐私披露及出口合规问题。在 iPhone、iPad 上以合成数据验证离线演示、拒绝授权、会话过期、节点定位、Mac 接力和锁屏。只有另获授权的投递试验才使用获批的分发推送配置。模拟器通过无法验证真机表现、APNs 投递或 App Store Connect 接收结果。
 
 ## Verification / 验证
 
