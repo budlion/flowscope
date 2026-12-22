@@ -8,7 +8,7 @@ const page = fs
   .replace("APPICON", () => flowscope)
   .replace("<!--REVIEW-->", () => fs.readFileSync("review.html", "utf8"))
   .replace("/*REVIEW*/", () => ["delivery.js", "review.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
-  .replace("/*OPS*/", () => fs.readFileSync("operations.js","utf8"))
+  .replace("/*OPS*/", () => ["ledger.js","operations.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
   .replace("/*RECAP*/", () => ["recap.js","insights.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
   .replace("/*JOINS*/", () => fs.readFileSync("joins.js", "utf8"))
   .replace("/*CONSOLE_CSS*/", () => ["console.css", "joins.css", "tooltip.css","review.css","delivery.css","toolbar.css","glass.css","usage.css","spotlight.css","operations.css"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))

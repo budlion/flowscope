@@ -2,6 +2,14 @@
 
 [中文](Operations.zh-CN.md) · [Pairing](Pairing.md) · [Push guide](Push.md)
 
+### Preview ledger and account slots
+
+Insights shows the current and previous two calendar months in local time. Save a budget per currency, project and category. Clear the input to remove it. Attention includes aggregate budget warnings. Each available task contributes its cumulative amount once in its last active month. A linear month-end projection needs three distinct spending days and complete samples. This is an estimate based on available tasks.
+
+An explicit hook can attach `"ownCost":0.15,"currency":"USD"` to its terminal record, excluding child calls. Only the first terminal event counts. Mixed currencies suppress automatic totals and missing prices show partial coverage. An explicit `evidence --cost` total takes priority. Allocations explain the total. Sharing costs requires `--share-operations`.
+
+Set a numeric `slot` from 1 to 32 per entry in the local `usage.json` items or codexbar arrays. Each tool keeps its latest sample per slot. Omit names and credentials. The slot can accompany shared usage with `--share-usage`. Scoped reporters exclude machine-wide imports. Older servers drop numbered balances during fallback. Upgrade the relay first.
+
 Open 协作中心 from the Web toolbar menu or press Shift+O on the canvas. The Mac menu item and the mobile toolbar also open these views.
 
 - **Attention** indexes failed, interrupted and waiting nodes across all received tasks. Jump directly to issues outside the four visible groups. Requests resolve independently and their identifiers stay with the collector. Omitted or truncated nodes cannot be checked. Repeated failures and quiet branches use the loaded graph. Silence is a hint. No approval or remote execution happens here.

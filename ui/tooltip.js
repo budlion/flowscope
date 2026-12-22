@@ -238,6 +238,11 @@ function installCallInspector() {
       filter.value === "error" ? ["失败","中断"].includes(obs.status) : true);
     shown.sort((a,b) => a.order - b.order);
     const page = shown.slice(0,limit);
+    const target = selectedPath && shown.find(item=>item.path===selectedPath);
+    if (target && !page.includes(target)) {
+      page.pop();
+      page.unshift(target);
+    }
     const key = JSON.stringify([page,items.length,shown.length,linked,pending,partial,live,filter.value,selectedPath]);
     if (key === previous) return;
     previous = key;
@@ -277,7 +282,7 @@ function installCallInspector() {
   function open(path="") {
     previous = filter.value = "";
     selectedPath = path;
-    limit = path ? nodes.length : 60;
+    limit = 60;
     sheet.showModal();
     refresh();
     list.scrollTop = 0;

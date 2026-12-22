@@ -102,7 +102,7 @@ def records(path):
 
 def project(path):
     trace=None
-    spans,ends={},{}
+    spans,ends,prices={},{},{}
     for e in records(path):
         if not trace:trace=e['trace']
         if trace!=e['trace']:continue
@@ -116,7 +116,12 @@ def project(path):
             if not isinstance(cwd,str) or len(cwd)>2048 or '\x00' in cwd:continue
             spans[key]=(provider,parent,e['time'],cwd)
         elif e.get('event') in ('end','error','cancel'):
-            ends.setdefault(key,(e['event'],e['time']))
+            if key in ends:continue
+            ends[key]=(e['event'],e['time'])
+            # The hook explicitly reports this span's own cost, excluding descendants.
+            amount=e.get('ownCost')
+            if type(amount) in (int,float) and 0<=amount<=1e8 and e.get('currency') in ('CNY','USD'):
+                prices[key]=(amount,e['currency'])
     roots=[k for k,v in spans.items() if not v[1]]
     if len(roots)!=1:return
     root=roots[0]
@@ -140,7 +145,9 @@ def project(path):
             kind={'end':'返回','error':'调用失败','cancel':'调用中断'}[reason] if parent else state
             events.append(dict(src=path,dst=parent,time=end,kind=kind,text=label))
         node=SimpleNamespace(pathName=path,nick=label,role='',harness=provider if parent else '')
-        group.append((node,dict(start=stamp,last=end or stamp,state=state,events=events)))
+        turn=dict(start=stamp,last=end or stamp,state=state,events=events)
+        if end and key in prices:turn['own_cost']=prices[key]
+        group.append((node,turn))
         for child in children.get(key,[]):
             t=spans[child][2]
             if stamp<=t and (not end or t<=end):

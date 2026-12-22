@@ -20,7 +20,14 @@ def number(n):
 def valid(data):
     if not isinstance(data,dict) or not data:return False
     for k,v in data.items():
-        if k in ('pushed','dirty','cleaned','waiting'):
+        if k=='partialCost':
+            if type(v) is not bool or 'agents' not in data:return False
+        elif k=='providers':
+            from fs_harness import NAMES
+            if (not isinstance(v,dict) or not isinstance(data.get('agents'),dict)
+                    or set(v)!=set(data['agents'])
+                    or any(not isinstance(name,str) or name not in NAMES for name in v.values())):return False
+        elif k in ('pushed','dirty','cleaned','waiting'):
             if v is not None and type(v) is not bool:return False
         elif k in ('retries','conflicts','captured','passed','total'):
             if type(v) is not int or not 0<=v<10**11:return False
@@ -49,6 +56,22 @@ def valid(data):
     if 'agents' in data and ('cost' not in data or sum(data['agents'].values())>data['cost']+.000001):return False
     return (('cost' in data)==('currency' in data) and ('passed' in data)==('total' in data)
             and data.get('passed',0)<=data.get('total',0))
+
+
+def with_costs(row, group, evidence):
+    """Use a reported total OR a sum of exclusive span prices. Never add both."""
+    if 'cost' in evidence:return evidence
+    amounts, providers, units = {},{},set()
+    for i,(node,turn) in enumerate(group,1):
+        if 'own_cost' not in turn:continue
+        value,unit=turn['own_cost']
+        units.add(unit)
+        amounts[str(i)]=value
+        providers[str(i)]=getattr(node,'harness','') or row['runtime']
+    if not amounts or len(units)!=1:return evidence
+    result=dict(evidence,cost=sum(amounts.values()),currency=units.pop(),agents=amounts,
+                providers=providers,partialCost=len(amounts)!=len(group))
+    return result if valid(result) else evidence
 
 
 def records():

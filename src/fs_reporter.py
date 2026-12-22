@@ -252,6 +252,26 @@ def snapshot(store, device, projects, include_content, summaries=False):
     return result, eligible - len(result['rows'])
 
 
+def legacy_snapshot(snapshot):
+    """Drop unsupported fields without combining accounts or counting incomplete prices as final."""
+    payload=dict(snapshot,details={uid:dict(d,nodes=[
+        {k:v for k,v in n.items() if k!='trace'} for n in d['nodes']])
+        for uid,d in snapshot['details'].items()})
+    if 'usage' in payload:
+        payload['usage']=[u for u in snapshot['usage'] if 'slot' not in u]
+    payload['rows']=[]
+    for row in snapshot['rows']:
+        item=dict(row)
+        ops=dict(item.pop('ops',{}))
+        if ops.pop('partialCost',False):
+            for k in ('currency','cost','agents'):ops.pop(k,None)
+        ops.pop('providers',None)
+        ops.pop('automation',None)
+        if ops:item['ops']=ops
+        payload['rows'].append(item)
+    return payload
+
+
 class Reporter:
     def __init__(self, config, include_content=False, projects=None, summaries=False):
         self.config = dict(config)
@@ -312,14 +332,11 @@ class Reporter:
                 if stripped:
                     # A pre-diagnostic server rejects unknown node fields. Retry
                     # without optional codes, preserving all scope and privacy settings.
-                    payload=dict(payload,details={uid:dict(d,nodes=[
-                        {k:v for k,v in n.items() if k!='trace'} for n in d['nodes']])
-                        for uid,d in payload['details'].items()})
+                    payload=legacy_snapshot(payload)
                 status, body, _etag = exchange(self.config, payload)
             except (OSError, ValueError):
                 break
-            if status==400 and not stripped and any('trace' in n for d in payload['details'].values()
-                                                     for n in d['nodes']):
+            if status==400 and not stripped and legacy_snapshot(payload)!=payload:
                 stripped=True
                 continue
             if not isinstance(body, dict) or type(body.get('seq')) is not int:
@@ -363,10 +380,13 @@ class Reporter:
                                        self.projects, self.include_content, self.summaries)
             if self.usage and len(encoded(latest))+len(encoded(self.usage))+64<MAX_BYTES:
                 latest['usage']=self.usage
-            if evidence:
+            if self.config.get('share_operations') is True:
                 left=MAX_BYTES-len(encoded(latest))-256
+                source={task_id(row['id']):row for row in self.store.rows}
                 for row in latest['rows']:
-                    ops=evidence.get(row['id'])
+                    local=source.get(row['id'])
+                    if not local:continue
+                    ops=fs_ops.with_costs(local,self.store.groups[local['id']],evidence.get(row['id'],{}))
                     if not ops:continue
                     if self.projects is not None:
                         ops={k:v for k,v in ops.items() if k!='resources'}

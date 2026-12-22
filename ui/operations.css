@@ -36,6 +36,10 @@
 .opChips,.opOptions{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
 .opChips span{font-size:12px;background:var(--opWash);border-radius:9px;padding:5px 8px}
 #operations select{padding:7px 9px;max-width:100%;text-overflow:ellipsis}
+.opBudget{display:flex;gap:7px;align-items:center;margin:8px 0}
+#operations .opBudget button{margin:0}
+.opBudget input{flex:1;min-width:0;padding:8px 10px;background:var(--opWash);color:inherit;font:inherit;border:1px solid var(--opHair);border-radius:14px}
+.opGauge{display:block;width:100%;accent-color:var(--opAccent);height:8px;margin-top:12px}
 .opChart{height:72px;display:flex;align-items:end;gap:4px;justify-content:space-evenly;background:var(--opWash);padding:12px 10px;border-radius:16px}
 .opChart span{width:min(10%,24px);border-radius:4px;background:linear-gradient(#41caad,var(--opAccent))}
 #operations .opForget{font-size:12px;opacity:.7;padding:6px 0}

@@ -297,6 +297,17 @@ def remember_call(log, call_id, pair):
         log.cli_pending[call_id]=pair
 
 
+def pending_process(log, call_id, process):
+    pair=log.cli_pending.pop(call_id)
+    if process in log.cli_sessions:
+        # Concurrent shells with the same process number cannot be polled safely.
+        previous=log.cli_sessions[process]
+        if previous:block_link(previous[1],'conflict')
+        block_link(pair[1],'conflict')
+        pair=None
+    log.cli_sessions[process]=pair
+
+
 def cli_request(log, turn, name, raw, call_id, stamp):
     if name.startswith('functions.'):
         name = name[10:]
@@ -322,12 +333,17 @@ def cli_request(log, turn, name, raw, call_id, stamp):
     command = (args.get('cmd') or args.get('command')) if isinstance(args,dict) else args
     call = cli_invocation(command) or shell_step(command)
     if call and stamp:
-        if (call['session'] or call.get('structured')) and isinstance(args,dict):
-            cwd = turn.get('cwd',getattr(log,'cwd',''))
+        if call['session'] or call.get('structured'):
+            # A native subagent may have a different cwd from the root, and
+            # Claude can change cwd between messages. Freeze the actual caller.
+            call['caller_cwd'] = getattr(log,'cwd',turn.get('cwd',''))
+        if 'caller_cwd' in call and isinstance(args,dict):
+            cwd = call['caller_cwd']
             for key in ('workdir','cwd','working_directory'):
                 folder = args.get(key)
                 if folder is not None and (not isinstance(folder,str) or not os.path.isabs(folder)
-                                           or not cwd or os.path.normpath(folder)!=os.path.normpath(cwd)):
+                                           or not isinstance(cwd,str) or not cwd
+                                           or os.path.normpath(folder)!=os.path.normpath(cwd)):
                     block_link(call,'directory')
         call['start'] = stamp
         turn.setdefault('cli', []).append(call)
@@ -357,16 +373,19 @@ def cli_result(log, call_id, stamp, result, failed=False, *, stdout=None):
         exited = re.search(r'(?m)^Process exited with code (-?\d+)',header)
         if running and not failed:
             output_session(pair[1],stdout)
-            log.cli_sessions[running[1]] = log.cli_pending.pop(call_id)
+            pending_process(log,call_id,running[1])
             return
         if exited:
             cancelled=exited[1] in ('130','-2')
             failed |= int(exited[1]) != 0
         elif result.startswith('{') and len(result) < 65536:
             result = read(result)
+            if (pair[1].get('structured') and isinstance(result,dict)
+                    and ('type' in result or 'event' in result)):
+                # Protocol fields belong to the CLI, not its shell runner.
+                result = {}
     if isinstance(result,dict):
-        if not (isinstance(stdout,str) and stdout.lstrip().startswith('{') and 'type' in result):
-            stdout=result.get('stdout') or result.get('output') or result.get('aggregated_output') or stdout
+        stdout=result.get('stdout') or result.get('output') or result.get('aggregated_output') or stdout
         meta = result.get('metadata')
         if not isinstance(meta,dict):
             meta = result
@@ -377,7 +396,7 @@ def cli_result(log, call_id, stamp, result, failed=False, *, stdout=None):
         if not failed and code is None:
             if isinstance(result.get('session_id'),(int,str)) and str(result['session_id']).isdigit():
                 output_session(pair[1],stdout)
-                log.cli_sessions[str(result['session_id'])] = log.cli_pending.pop(call_id)
+                pending_process(log,call_id,str(result['session_id']))
                 return
             if result.get('isAsync') or result.get('backgroundTaskId') or result.get('status') in ('async_launched','running'):
                 return
@@ -610,6 +629,7 @@ class ClaudeLog:
         self.path = path
         self.child = path.parent.name == 'subagents'
         self.session = path.parent.parent.name if self.child else path.stem
+        self.session_conflict = False
         self.agent = path.stem.removeprefix('agent-') if self.child else ''
         self.pos = 0
         self.inode = None
@@ -661,6 +681,8 @@ class ClaudeLog:
         if kind not in ('user', 'assistant', 'system') or not d.get('timestamp'):
             return
         stamp = d['timestamp']
+        if not self.child and d.get('sessionId') and d['sessionId'] != self.session:
+            self.session_conflict = True
         self.cwd = d.get('cwd') or self.cwd
         msg = d.get('message') or {}
         body = msg.get('content', [])
@@ -761,7 +783,8 @@ def claude_groups(files):
 
             def visit(a, path, nick, depth, role=''):
                 events = [dict(e,src=path) for e in a['events']]
-                group.append((SimpleNamespace(pathName=path, nick=nick, role=role, session=root.session),dict(a,events=events)))
+                group.append((SimpleNamespace(pathName=path, nick=nick, role=role, session=root.session,
+                                              session_conflict=root.session_conflict),dict(a,events=events)))
                 if depth >= 16:
                     return
                 for i, call in enumerate(a['calls'],1):
@@ -869,6 +892,7 @@ def instant(value):
 def cli_sessions(rows, groups, harnesses=True):
     """Index only local ID references. A child and caller must both be unique."""
     calls=[]
+    by_id={r['id']:r for r in rows}
     for uid,group in groups.items():
         for source,turn in group:
             for i,call in enumerate(turn.get('cli',()),1):
@@ -883,11 +907,16 @@ def cli_sessions(rows, groups, harnesses=True):
                     reason='interval'
                 if not reason and not call.get('session'):
                     reason='no-id'
+                if not reason:
+                    cwd=by_id[uid]['cwd']
+                    caller=call.get('caller_cwd',turn.get('cwd',getattr(source,'cwd',cwd)))
+                    if (not isinstance(caller,str) or not caller or not cwd or not os.path.isabs(cwd) or
+                            os.path.normpath(caller)!=os.path.normpath(cwd)):
+                        reason='directory'
                 call['trace']=reason or 'missing'
                 if not reason:
                     calls.append((uid,cli_path(source.pathName,call,i),call))
     if not calls:return {}
-    by_id={r['id']:r for r in rows}
     candidates={}
     for row in rows:
         root=next((f for f,_ in groups[row['id']] if f.pathName=='/root'),None)
@@ -898,37 +927,35 @@ def cli_sessions(rows, groups, harnesses=True):
     claims={}
     for uid,path,call in calls:
         cwd=by_id[uid]['cwd']
-        if not cwd or not os.path.isabs(cwd):
-            call['trace']='directory'
-            continue
         options=candidates.get((call['tool'],os.path.normpath(cwd),call['session']),())
         start=instant(call['start'])
         end=instant(call.get('end'))
         if start is None or (call.get('end') and end is None):
             call['trace']='interval'
             continue
-        # An older turn from a resumed conversation must never be attached.
-        if call['mode'] in ('resume','output') and end is None:
-            call['trace']='waiting'
-            continue
+        waiting=call['mode'] in ('resume','output') and end is None
+        if waiting:call['trace']='waiting'
         if not options:continue
-        found=[]
+        if any(getattr(f,'session_conflict',False) for row in options for f,_ in groups[row['id']]):
+            call['trace']='conflict'
+            continue
+        first=None
         for row in options:
             t=instant(row['start'])
             last=instant(row['last'])
             if (row['id']!=uid and t is not None and last is not None and
                 start<=t<=last and (end is None or last<=end) and
                 not any(a.get('estimated') for _,a in groups[row['id']])):
-                found.append(row['id'])
-        call['trace']='ambiguous' if found else 'interval'
-        # Even an ambiguous call prevents a competing owner claiming the same child.
-        for child in found:
-            claims.setdefault(child,[]).append((uid,path,call,len(found)))
+                # An ambiguous or still-open resume blocks competing claims.
+                child=row['id']
+                if first is not None:claims[first]=None
+                claims[child]=None if waiting or first is not None or child in claims else (uid,path,call)
+                first=child
+        if not waiting:call['trace']='ambiguous' if first is not None else 'interval'
     links={}
-    for child,owners in claims.items():
-        if len(owners)!=1:continue
-        uid,path,call,count=owners[0]
-        if count!=1:continue
+    for child,owner in claims.items():
+        if not owner:continue
+        uid,path,call=owner
         call['trace']='limit'  # Until the bounded expansion actually includes it.
         links.setdefault(uid,[]).append((path,child,'output' if call['mode']=='output' else 'explicit'))
     return links
@@ -1080,9 +1107,8 @@ class Store:
                     index_issues(row,dict(nodes=status_nodes(self.groups[row['id']])))
                 if self.names:
                     self.names.apply(row)
-                    if evidence:
-                        ops=evidence.get(fs_ops.task_id(row['id']))
-                        if ops:row['ops']=ops
+                    ops=fs_ops.with_costs(row,self.groups[row['id']],evidence.get(fs_ops.task_id(row['id']),{}))
+                    if ops:row['ops']=ops
             self.rows.sort(key=lambda r:r['last'],reverse=True)
     def detail(self,uid):
         data=self.direct_detail(uid)

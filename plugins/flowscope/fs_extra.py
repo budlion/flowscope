@@ -238,7 +238,7 @@ class _Log:
         event_time = monitor.instant(record.get("timestamp") or body.get("timestamp"))
         estimated = event_time is None
         if not estimated:
-            stamp = _stamp(event_time * 1000, stamp)
+            stamp = datetime.fromtimestamp(event_time,timezone.utc).isoformat(timespec="microseconds")
         if kind == "init" and isinstance(record.get("conversation_id"), str) and record["conversation_id"]:
             if body.get("conversation_id",record["conversation_id"]) != record["conversation_id"]:
                 return

@@ -221,6 +221,9 @@ def valid_usage(items):
             return False
         expected=fs_usage._item(item.get('provider'),item.get('unit'),item.get('remaining'),
             item.get('asOf'),item.get('resetAt'),item.get('label'),item['source'])
+        if 'slot' in item:
+            if not expected or type(item['slot']) is not int or not 1<=item['slot']<=32:return False
+            expected['slot']=item['slot']
         if expected!=item:return False
     return True
 

@@ -527,6 +527,7 @@ private struct MenuSnapshot: Decodable {
 private struct MenuUsage: Decodable {
     struct Local: Decodable { let items: [MenuUsage] }
     let provider, unit, label: String
+    let slot: Int?
     let remaining, asOf: Double
     let resetAt: Double?
     let deviceLabel: String?
@@ -541,7 +542,8 @@ private struct MenuUsage: Decodable {
         let amount = (tiny ? minimum : remaining).formatted(.number.precision(.fractionLength(percent ? 0...1 : 2...2)))
         let value = (tiny ? "< " : "") + (unit == "USD" ? "US$" : unit == "CNY" ? "¥" : "") + amount + (percent ? "%" : "")
         let device = deviceLabel.map { " · " + $0.prefix(12) } ?? ""
-        return "\(tool) · \(label)    \(value)\(device)"
+        let account = slot.map { " · 账户 \($0)" } ?? ""
+        return "\(tool)\(account) · \(label)    \(value)\(device)"
     }
 }
 

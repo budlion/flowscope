@@ -171,19 +171,23 @@ def _balance(config_dir, enabled):
 
 
 def read(config_dir, snapshots, *, runtime='all', accounts=True):
-    """Select the latest sample per provider. Never sum overlapping accounts."""
+    """Keep explicit numbered slots separate. Never infer identities from account data."""
     latest = {}
     now = int(time.time())
 
-    def offer(items):
+    def offer(items, slot=None):
+        if slot is not None and (type(slot) is not int or not 1<=slot<=32):
+            return
         for item in items:
             if not item or item['asOf'] > now + 300:
                 continue
             provider = item['provider']
             if runtime not in ('all',provider):continue
-            group = latest.get(provider)
+            if slot is not None:item['slot']=slot
+            key=provider,slot or 0
+            group = latest.get(key)
             if not group or group[0]['asOf'] < item['asOf']:
-                latest[provider] = [item]
+                latest[key] = [item]
             elif group[0]['asOf'] == item['asOf'] and group[0]['source'] == item['source']:
                 if not any((r['label'],r['unit']) == (item['label'],item['unit']) for r in group):
                     group.append(item)
@@ -209,13 +213,15 @@ def read(config_dir, snapshots, *, runtime='all', accounts=True):
                 usage = entry.get('usage')
                 if isinstance(usage, dict):
                     stamp = usage.get('updatedAt', entry.get('updatedAt', mtime))
-                    offer(_windows(entry.get('provider'), usage, stamp))
+                    offer(_windows(entry.get('provider'), usage, stamp),entry.get('slot'))
         manual = data.get('items')
         if isinstance(manual, list):
-            offer(_item(r.get('provider'), r.get('unit'), r.get('remaining'),
-                        r.get('asOf', mtime), r.get('resetAt'), r.get('label'), '手动')
-                  for r in manual[:128] if isinstance(r, dict))
+            for r in manual[:128]:
+                if isinstance(r,dict):
+                    offer([_item(r.get('provider'), r.get('unit'), r.get('remaining'),
+                          r.get('asOf', mtime), r.get('resetAt'), r.get('label'), '手动')],r.get('slot'))
         if runtime in ('all','dsh'):
             offer(_balance(config_dir, data.get('deepseekBalance')))
-    return {'items':[r for p in PROVIDERS for r in latest.get(p, [])
+    return {'items':[r for key in sorted(latest,key=lambda pair:(PROVIDERS.index(pair[0]),pair[1]))
+                     for r in latest[key]
                      if r.get('resetAt', now + 1) > now]}

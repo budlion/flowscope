@@ -17,7 +17,8 @@ function usageRows(items, limits, now) {
     if (!item || !Object.keys(usageDefaults).includes(item.unit)) continue;
     const {remaining,unit} = item;
     const asOf = stamp(item.asOf), reset = stamp(item.resetAt);
-    const provider = text(item.provider), label = text(item.label), device = text(item.deviceLabel);
+    const slot=Number.isInteger(item.slot)&&item.slot>=1&&item.slot<=32?item.slot:0;
+    const provider = text(item.provider), label = (slot?"账户 "+slot+" · ":"")+text(item.label), device = text(item.deviceLabel);
     const source = text(item.source);
     const valid = asOf && asOf <= now+300 && Number.isFinite(remaining) &&
       remaining >= 0 && (unit !== "%" || remaining <= 100);

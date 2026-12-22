@@ -63,6 +63,33 @@ class HarnessTests(unittest.TestCase):
         self.store.scan()
         return self.store.detail('parent_a')
 
+    def test_explicit_costs_ignore_totals_and_duplicate_ends(self):
+        import fs_ops
+        def span(n,key,kind,**fields):
+            return dict(time=stamp(n),trace='cost',span=key,event=kind,**fields)
+        self.save('harness/cost.jsonl',span(0,'p','start',runtime='codex'),
+                  span(1,'s','start',runtime='claude',parent='p'),
+                  span(2,'s','end',ownCost=4,currency='USD'),
+                  span(3,'s','end',ownCost=8,currency='USD'),
+                  span(4,'p','end',ownCost=1,totalCost=5,currency='USD'))
+        store=monitor.Store(fs_sync.LocalNames())
+        store.scan()
+        row,=store.rows
+        self.assertEqual(row['ops'],dict(agents={'1':1,'2':4},providers={'1':'codex','2':'claude'},
+                          cost=5,currency='USD',partialCost=False))
+        packet,_=fs_reporter.snapshot(store,'sample',None,False)
+        self.assertNotIn('ops',packet['rows'][0])
+        packet['rows'][0]['ops']=row['ops']
+        fs_server.validate(dict(packet,seq=1))
+        group=store.groups[row['id']]
+        self.assertEqual(fs_ops.with_costs(row,group,{'cost':7,'currency':'USD'})['cost'],7)
+        group[0][1]['own_cost']=(1,'CNY')
+        self.assertEqual(fs_ops.with_costs(row,group,{}),{})
+        group[0][1].pop('own_cost')
+        packet['rows'][0]['ops']=fs_ops.with_costs(row,group,{})
+        self.assertTrue(packet['rows'][0]['ops']['partialCost'])
+        self.assertNotIn('ops',fs_reporter.legacy_snapshot(packet)['rows'][0])
+
     def test_graft_with_explicit_evidence(self):
         data = self.chain()
         self.assertEqual([n['role'] for n in data['nodes']],['','cli-linked:claude','cli:antigravity'])

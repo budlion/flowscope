@@ -173,6 +173,50 @@ class CallTraceTests(unittest.TestCase):
                          ['no-id','conflict','no-id','conflict','conflict','directory','unsupported'])
         self.assertTrue(all(n['state']=='已请求' for n in nodes[3:]))
 
+    def test_protocol_headers_and_duplicate_process_numbers(self):
+        self.parent(command(2,'A','claude -p PRIVATE --output-format json'),
+                    result(9,'A','{"type":"result","session_id":"123"}'),
+                    command(10,'B','dsh run --json PRIVATE'),
+                    result(18,'B',output(type='session',id='PRIVATE-D')),
+                    command(20,'C','claude -p PRIVATE'),
+                    result(21,'C','Process running with session ID 120'),
+                    command(22,'D','agy -p PRIVATE'),
+                    result(23,'D','Process running with session ID 120'),
+                    event(24,'function_call',name='write_stdin',call_id='poll',
+                          arguments='{"session_id":120,"chars":""}'),
+                    result(25,'poll','Process exited with code 0'))
+        self.write('projects/demo/123.jsonl',line(3,'user','Fixture'))
+        self.write('imports/dsh/d.jsonl',dict(type='session',id='PRIVATE-D',cwd='/example'),
+                   dsh_event(12,'turn/start',turn=1),
+                   dsh_event(17,'turn/end',turn=1,reason={'kind':'completed'}))
+        self.store.scan()
+        calls=self.store.detail('parent_a')['nodes'][1:]
+        self.assertEqual([c['trace'] for c in calls],['output','output','conflict','conflict'])
+        self.assertEqual([c['state'] for c in calls],['已返回','已返回','已请求','已请求'])
+
+    def test_nonunique_children_and_runtime_filter(self):
+        self.parent(command(2,'private','claude --resume child -p PRIVATE'),
+                    result(9,'private','done'))
+        self.write('projects/demo/child.jsonl',line(3,'user','Fixture'),line(7,'user','Another'))
+        self.store.scan()
+        self.assertEqual(self.store.detail('parent_a')['nodes'][1]['trace'],'ambiguous')
+        with patch.object(monitor,'RUNTIME','codex'):
+            self.store.scan()
+            self.assertEqual(len(self.store.rows),1)
+            self.assertEqual(self.store.detail('parent_a')['nodes'][1]['trace'],'filtered')
+
+    def test_claude_identity_and_caller_directory_are_checked_separately(self):
+        self.parent(command(2,'x','claude --session-id child -p PRIVATE'),result(20,'x','done'))
+        self.write('projects/demo/child.jsonl',dict(line(3,'user','Fixture'),sessionId='different'),
+                   dict(line(4,'assistant',[dict(type='tool_use',name='Bash',id='P',
+                        input=dict(command='codex exec resume nested PRIVATE'))]),cwd='/elsewhere'),
+                   line(15,'user',[dict(type='tool_result',tool_use_id='P',content='OK')]))
+        self.write('sessions/rollout-child.jsonl',event(6,'session_meta',id='nested',cwd='/example'),
+                   event(7,'task_started',turn_id='b'),event(11,'task_complete'))
+        self.store.scan()
+        self.assertEqual(self.store.detail('parent_a')['nodes'][1]['trace'],'conflict')
+        self.assertEqual(self.store.detail('claude_child_3')['nodes'][1]['trace'],'directory')
+
     def test_legacy_400_retry_strips_diagnostics_only(self):
         self.parent(command(2,'x','agy -p PRIVATE'),result(8,'x','done'))
         config=dict(device='device')
@@ -185,3 +229,8 @@ class CallTraceTests(unittest.TestCase):
         self.assertEqual(detail['nodes'][1].pop('trace'),'filtered')
         self.assertEqual(a,b)
         self.assertNotIn('PRIVATE',json.dumps(b))
+        with patch.object(fs_reporter,'load_config',return_value=config),patch.object(fs_reporter,'exchange',
+             return_value=(200,dict(seq=2),'')) as transport:
+            self.assertTrue(reporter.tick(20))
+            self.assertEqual(transport.call_count,1)
+            self.assertEqual(transport.call_args.args[1],dict(b,seq=2))

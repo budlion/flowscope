@@ -24,6 +24,8 @@ function installOperations() {
   }
   const heading=s=>content.append(make("h3","",s));
   const note=s=>content.append(make("p","opNote",s));
+  const ledger=installLedger({make,content,line,note,heading,select,render,go:r=>focus(r.id),
+    show:unit=>{currency=unit;category=project="";open("insights");}});
   const fmtTime=ms=>new Date(ms).toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
   const span=ms=>ms>3600000?(ms/3600000).toFixed(1)+" 小时":ms>=60000?Math.round(ms/60000)+" 分钟":Math.round(ms/1000)+" 秒";
   const bytes=n=>Number.isFinite(n)?(n/1073741824).toFixed(1)+" GB":"—";
@@ -77,6 +79,7 @@ function installOperations() {
     heading(issues.length+low.length ? "需要留意 · "+(issues.length+low.length):"当前没有待处理事项");
     if(!issues.length&&!low.length)note("画布上的分支暂无异常。任务结束不代表已通过验收。");
     for(const x of low)line(x.provider+" · 额度偏低",x.label||x.device,usageAmount(x),null,"warn");
+    ledger.warnings(rows);
     for(const a of issues.slice(0,64)){
       line(a.title,a.task+" · "+a.reason,"定位 ›",()=>{
         sheet.close();
@@ -118,6 +121,7 @@ function installOperations() {
       for(const [name,total] of [...m.units].sort((a,b)=>b[1]-a[1]).slice(0,8))
         line(name||"未标注项目","按任务最后活动日归集",cost(total));
     }
+    ledger.draw(rows,now,currency,project,category);
     heading("工具表现");
     for(const g of m.entries){
       const rate=g.decided?Math.round(g.accepted/g.decided*100)+"% 通过":"未验收";

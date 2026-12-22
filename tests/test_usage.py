@@ -54,6 +54,17 @@ class Usage(unittest.TestCase):
         self.assertNotIn('HIDDEN',encoded)
         return result['items']
 
+    def test_explicit_slots_preserve_multiple_accounts(self):
+        import fs_sync
+        self.write(dict(items=[dict(provider='claude',unit='%',slot=slot,remaining=n,
+                   account='PRIVATE',asOf=NOW-n) for slot,n in [(1,3),(1,2),(2,4),(True,3),('PRIVATE',3)]]))
+        items=self.items()
+        self.assertEqual([(x['slot'],x['remaining']) for x in items],[(1,2),(2,4)])
+        self.assertTrue(fs_sync.valid_usage(items))
+        for bad in (0,33,True,'Private'):
+            self.assertFalse(fs_sync.valid_usage([dict(items[0],slot=bad)]))
+        self.assertEqual(usage.read(self.root,[],accounts=False)['items'],[])
+
     def test_latest_log_preserves_window_and_expires(self):
         limits = dict(limit_id='codex', account='PRIVATE', primary=dict(
             used_percent=37.5,window_minutes=300,resets_at=NOW+5,header='PRIVATE'),

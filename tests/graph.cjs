@@ -130,7 +130,7 @@ const {callObservation,callDescription} = new Function(
   fs.readFileSync("ui/graph.js","utf8")+";return {callObservation,callDescription}")();
 const childLink = {...cliNodes[1],trace:"output"};
 const pending = callObservation(childLink,timeline,2,false);
-assert.deepEqual({...pending,request:undefined},{request:undefined,result:undefined,
+assert.deepEqual(pending,{request:trail[1],result:undefined,
   status:"已请求",reason:"",linked:false});
 assert.equal(callDescription(pending,false).label,"已见调用");
 assert.doesNotMatch(callDescription(pending,false).detail,/结构化|ID/);
