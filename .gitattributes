@@ -2,10 +2,10 @@
 *.icns binary
 *.png binary
 src/index.html linguist-generated=true
-plugins/flowscope/index.html linguist-generated=true
-plugins/flowscope/monitor.py linguist-generated=true
-plugins/flowscope/fs_*.py linguist-generated=true
-plugins/flowscope/bridge.js linguist-generated=true
+plugins/relaycomb/index.html linguist-generated=true
+plugins/relaycomb/monitor.py linguist-generated=true
+plugins/relaycomb/fs_*.py linguist-generated=true
+plugins/relaycomb/bridge.js linguist-generated=true
 Demo.html linguist-generated=true
 ui/vendor/** linguist-vendored=true
 .codex/agents/*.toml linguist-generated=true

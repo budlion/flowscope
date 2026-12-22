@@ -1,4 +1,4 @@
-# FlowScope 5.0 · Operations
+# RelayComb 5.0 · Operations
 
 [中文](Operations.zh-CN.md) · [Pairing](Pairing.md) · [Push guide](Push.md)
 
@@ -10,10 +10,10 @@ The path starts at the longest uniquely paired dispatch or invocation. It follow
 
 ### Server history is opt-in
 
-Local comparisons use existing rows. To retain measurements after tasks roll off a remote snapshot, add `--history-days 30` to the server command or set `FLOW_HISTORY_DAYS=30` for the bundled Compose project. Choose 1–90 days. Every authorized viewer can see these measurements.
+Local comparisons use existing rows. To retain measurements after tasks roll off a remote snapshot, add `--history-days 30` to the server command or set `RELAYCOMB_HISTORY_DAYS=30` for the bundled Compose project. Choose 1–90 days. Every authorized viewer can see these measurements.
 
 - Each reporter retains up to 512 latest task summaries. They contain opaque task and project keys, times, runtime, flags, call counts, category, shared cost and explicit outcome. History excludes titles, paths, commands, transcripts and tool outputs. Live snapshot scope is unchanged.
-- Allow authenticated reads through `GET /v1/history` and `GET /view/history`. The latter requires `X-FlowScope: operations`. Preserve these paths with a custom proxy. Server mode never fills gaps from the viewer's local logs.
+- Allow authenticated reads through `GET /v1/history` and `GET /view/history`. The latter requires `X-RelayComb: operations`. Preserve these paths with a custom proxy. Server mode never fills gaps from the viewer's local logs.
 - Retention runs from last activity. Expired summaries are pruned at startup, during reads and periodically. Revoking a reporter deletes its history. Zero disables recording and queries. Existing summaries keep their expiry dates and can reappear if re-enabled before expiration. Back up before upgrading.
 
 ### Cost ledger and account slots
@@ -39,15 +39,15 @@ Open 协作中心 from the Web toolbar menu or press Shift+O on the canvas. The 
 Use a trusted working directory. Select a key by local source and start time. The following amounts and tests are examples. Include only measurements you have verified.
 
 ```sh
-./flowscope evidence --list
-./flowscope evidence --task "$TASK" --repo . --github --resources --category build --watch 120
-./flowscope evidence --task "$TASK" --tests 42/42 --cost 1.20 --currency USD --agent-cost 1=0.85 --agent-cost 2=0.35 --outcome accepted --cleaned
-./flowscope evidence --task "$TASK" --remove
+./relaycomb evidence --list
+./relaycomb evidence --task "$TASK" --repo . --github --resources --category build --watch 120
+./relaycomb evidence --task "$TASK" --tests 42/42 --cost 1.20 --currency USD --agent-cost 1=0.85 --agent-cost 2=0.35 --outcome accepted --cleaned
+./relaycomb evidence --task "$TASK" --remove
 ```
 
 Git inspection does not fetch. Only --github contacts GitHub through gh for the selected commit. Missing information remains unknown. Recapturing a changed HEAD clears prior test and acceptance results. Stop foreground refresh with Ctrl+C. Use one writer at a time. The minimum interval is 60 seconds.
 
-Categories are build, design, research, review, test, release and other. Outcomes are accepted, rejected and unknown. --waiting and --no-waiting set an explicit request. --cleaned records confirmation and deletes nothing. Cache size estimates cover ~/.cache/flowscope/build. The operator assigns agent numbers and allocations. Their sum may not exceed the task total. USD and CNY have separate totals.
+Categories are build, design, research, review, test, release and other. Outcomes are accepted, rejected and unknown. --waiting and --no-waiting set an explicit request. --cleaned records confirmation and deletes nothing. Cache size estimates cover ~/.cache/relaycomb/build. The operator assigns agent numbers and allocations. Their sum may not exceed the task total. USD and CNY have separate totals.
 
 The local evidence.json retains at most 512 records. To share matched records with all readers, explicitly add --share-operations when configuring the reporter and restart it. Repeat all desired project, privacy and other flags when reconfiguring. A project-scoped reporter omits device resources.
 
@@ -56,9 +56,9 @@ The local evidence.json retains at most 512 records. To share matched records wi
 Run this only in a trusted working directory. Automatic capture is off by default. Open **Delivery** in Operations to see the sampled HEAD and time, the match method, the source of each result and any gaps.
 
 ```sh
-./flowscope evidence --auto --repo .
-./flowscope evidence --auto --repo . --report ../checks.json --watch 120
-./flowscope evidence --auto --repo . --task "$TASK" --github --test-workflow 123 --build-workflow 456
+./relaycomb evidence --auto --repo .
+./relaycomb evidence --auto --repo . --report ../checks.json --watch 120
+./relaycomb evidence --auto --repo . --task "$TASK" --github --test-workflow 123 --build-workflow 456
 ```
 
 - Without a key, capture requires exactly one active local task whose recorded working directory matches the supplied directory. It records HEAD at that moment and makes no claim of authorship. If the task ends, changes or becomes ambiguous, watching stops. Use `--list` and specify `--task` to select a local task in the same directory, including a finished one. Watching a selected task stops if HEAD changes. Restart after checking the new revision.

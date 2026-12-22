@@ -198,7 +198,7 @@ def records():
 
 def main(argv):
     import fs_engineering as engineering
-    p=argparse.ArgumentParser(prog='flowscope evidence',description='Attach explicit evidence to a local task. Use --list for keys.')
+    p=argparse.ArgumentParser(prog='relaycomb evidence',description='Attach explicit evidence to a local task. Use --list for keys.')
     p.add_argument('--list',action='store_true',help='List local keys, sources and start times only')
     p.add_argument('--task',help='32-character local task key from --list')
     p.add_argument('--repo',type=Path,help='Explicitly trusted Git workspace to inspect')

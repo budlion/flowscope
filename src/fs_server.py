@@ -1,4 +1,4 @@
-"""FlowScope sync relay. Bind only to loopback, use SSH or a TLS reverse proxy."""
+"""RelayComb sync relay. Bind only to loopback, use SSH or a TLS reverse proxy."""
 import argparse
 import sys
 from contextlib import closing
@@ -401,7 +401,7 @@ class Handler(BaseHTTPRequestHandler):
         # Only a trusted reverse proxy may reach this loopback process. Keep
         # insecure requests away from the sign-in form and the API.
         if self.server.web.secure and self.headers.get_all("X-Forwarded-Proto", ["https"]) != ["https"]:
-            if self.command == "GET" and self.path == "/" and self.headers.get("Host") == self.server.web.host:
+            if self.command == "GET" and self.path == "/" and self.headers.get_all("Host", []) == [self.server.web.host]:
                 return self.server.web.reply(self, 308, location=self.server.web.origin + "/")
             return self.reply(403)
         if self.path.startswith(("/v1/pair/", "/pair/")):
@@ -411,7 +411,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(403)
             with closing(connect(self.server.database)) as db:
                 pairing=bool(db.execute("SELECT 1 FROM pairing_owner WHERE id=1").fetchone())
-            return self.reply(200,dict(product="FlowScope",version="5.0.0",pairing=pairing))
+            return self.reply(200,dict(product="RelayComb",version="5.0.1",pairing=pairing))
         if self.path not in (PATH, NAME_PATH, '/v1/continuity','/v1/history'):
             return self.server.web.route(self, connect, self.server.read_all)
         if "Origin" in self.headers or "Transfer-Encoding" in self.headers:
@@ -467,7 +467,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main(argv=None):
-    cli = argparse.ArgumentParser(prog="flowscope server")
+    cli = argparse.ArgumentParser(prog="relaycomb server")
     commands = cli.add_subparsers(dest="command", required=True)
     for action in ("init", "add-device", "serve", "rotate-reader", "revoke-device"):
         sub = commands.add_parser(action)
@@ -488,7 +488,7 @@ def main(argv=None):
     args = cli.parse_args(argv)
     if not 1 <= getattr(args, "port", PORT) <= 65535:
         cli.error("Port must be between 1 and 65535")
-    root = Path(os.environ.get("FLOWSCOPE_CONFIG_DIR") or Path.home() / ".config/flowscope")
+    root = Path(os.environ.get("RELAYCOMB_CONFIG_DIR") or Path.home() / ".config/relaycomb")
     try:
         if args.command == "pairing-owner":
             from fs_hosted import external_origin
@@ -511,7 +511,7 @@ def main(argv=None):
                 print("Created", path)
             return
         with SyncServer(root / "server.sqlite3", args.port, args.web_origin, args.allow_renaming, args.allow_continuity, args.history_days) as server:
-            print(f"FlowScope Web {server.web.origin}/", flush=True)
+            print(f"RelayComb Web {server.web.origin}/", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         return

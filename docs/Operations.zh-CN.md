@@ -1,4 +1,4 @@
-# FlowScope 5.0 · 协作中心
+# RelayComb 5.0 · 协作中心
 
 [English](Operations.md) · [设备配对](Pairing.zh-CN.md) · [推送](Push.zh-CN.md)
 
@@ -10,10 +10,10 @@
 
 ### 可选的服务器历史
 
-本地模式直接比较已有任务。服务端默认只保留当前快照。要在任务离开快照后继续对比，可在启动参数中加入 `--history-days 30`，或在随附 Compose 的环境中设置 `FLOW_HISTORY_DAYS=30`。可配置 1 到 90 天。启用前请确认所有获授权查看者都可查看这些指标。
+本地模式直接比较已有任务。服务端默认只保留当前快照。要在任务离开快照后继续对比，可在启动参数中加入 `--history-days 30`，或在随附 Compose 的环境中设置 `RELAYCOMB_HISTORY_DAYS=30`。可配置 1 到 90 天。启用前请确认所有获授权查看者都可查看这些指标。
 
 - 每台上报设备最多留存 512 项。每项只存最新指标，包括任务和项目的摘要标识、时间、工具、状态、调用数、角色类别、已共享的费用及验收结果。历史表不存正文、标题、目录、参数或工具输出。当前快照仍遵循原上报范围。
-- `GET /v1/history` 和 `GET /view/history` 仅允许已授权查看者读取，托管请求须带 `X-FlowScope: operations`。使用自建反向代理时保留这两条路径。查看设备不会退回本机日志补全服务器数据。
+- `GET /v1/history` 和 `GET /view/history` 仅允许已授权查看者读取，托管请求须带 `X-RelayComb: operations`。使用自建反向代理时保留这两条路径。查看设备不会退回本机日志补全服务器数据。
 - 留存从最后活动时间计算。读取时和服务运行期间定期清理，撤销上报设备时同步删除。设为 0 停止新增和查询，已有记录按原到期时间清理。重新启用前请注意未到期的数据仍在。每次更新前先备份。
 
 ## 从一个问题开始
@@ -41,24 +41,24 @@
 只在可信工作目录中显式运行。先用下列命令按来源和时间选择本机任务键。示例中的金额和测试数均为虚构数据，实际使用时只填写有依据的字段。
 
 ```sh
-./flowscope evidence --list
-./flowscope evidence --task "$TASK" --repo . --github --resources --category build --watch 120
-./flowscope evidence --task "$TASK" --tests 42/42 --cost 1.20 --currency USD --agent-cost 1=0.85 --agent-cost 2=0.35 --outcome accepted --cleaned
-./flowscope evidence --task "$TASK" --remove
+./relaycomb evidence --list
+./relaycomb evidence --task "$TASK" --repo . --github --resources --category build --watch 120
+./relaycomb evidence --task "$TASK" --tests 42/42 --cost 1.20 --currency USD --agent-cost 1=0.85 --agent-cost 2=0.35 --outcome accepted --cleaned
+./relaycomb evidence --task "$TASK" --remove
 ```
 
 - `--repo` 检查本地 Git，不主动拉取。只读比较其他工作树，无法证明同一文件必然冲突。`--github` 使用当前 gh 登录查询同一提交。缺失状态保持未知。仓库推进到新提交后重新采样会清除旧测试和验收结果。`--watch` 前台刷新，按 Ctrl+C 结束，最短周期 60 秒。避免多个采集器同时改写同一个文件。
-- `--category` 可选 build、design、research、review、test、release 或 other。`--outcome` 支持 accepted、rejected、unknown。`--waiting` 与 `--no-waiting` 显式设置待确认。`--cleaned` 记录清理完成，不会删除文件。缓存估算范围为 ~/.cache/flowscope/build。Agent 编号由记录者指定，分摊总额不得超过任务消费。任务金额按美元或人民币记录。
-- 本机配置目录中的 evidence.json 最多保留 512 个任务。只有显式配置 `./flowscope configure reporter-DEVICE.json --share-operations` 并重启上报服务，关联任务的证据才跟随快照发送给全部授权查看者。重新配置时保留此前选择的项目、摘要等选项。限定项目时不上传设备资源。不要使用真实项目测试共享范围。
+- `--category` 可选 build、design、research、review、test、release 或 other。`--outcome` 支持 accepted、rejected、unknown。`--waiting` 与 `--no-waiting` 显式设置待确认。`--cleaned` 记录清理完成，不会删除文件。缓存估算范围为 ~/.cache/relaycomb/build。Agent 编号由记录者指定，分摊总额不得超过任务消费。任务金额按美元或人民币记录。
+- 本机配置目录中的 evidence.json 最多保留 512 个任务。只有显式配置 `./relaycomb configure reporter-DEVICE.json --share-operations` 并重启上报服务，关联任务的证据才跟随快照发送给全部授权查看者。重新配置时保留此前选择的项目、摘要等选项。限定项目时不上传设备资源。不要使用真实项目测试共享范围。
 
 ## 自动关联交付证据
 
 自动采集默认关闭。只在可信工作目录运行。打开「协作中心 → 交付」，可查看采样时的 HEAD、时间、任务匹配方式、各项结果的来源和证据缺口。
 
 ```sh
-./flowscope evidence --auto --repo .
-./flowscope evidence --auto --repo . --report ../checks.json --watch 120
-./flowscope evidence --auto --repo . --task "$TASK" --github --test-workflow 123 --build-workflow 456
+./relaycomb evidence --auto --repo .
+./relaycomb evidence --auto --repo . --report ../checks.json --watch 120
+./relaycomb evidence --auto --repo . --task "$TASK" --github --test-workflow 123 --build-workflow 456
 ```
 
 - 不指定任务键时，只有工作目录与指定目录完全一致、且只有一个活跃本机任务才会采集。目录匹配只能说明采样时的 HEAD，不能证明提交由该任务产生。任务结束、切换或出现歧义时停止监听。可通过 `--list` 和 `--task` 明确选择同一目录的任务，包括已结束的任务。监听指定任务时，HEAD 变更会停止采集，复核新提交后再启动。

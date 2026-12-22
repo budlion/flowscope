@@ -1,4 +1,4 @@
-# Contributing to FlowScope
+# Contributing to RelayComb
 
 Bug reports, documentation improvements and small focused pull requests are welcome in English or Chinese. Use synthetic logs. Start with an issue for changes to session identity, remote access or the plugin protocol.
 
@@ -53,7 +53,7 @@ Build the UI first. Set `CHROMIUM` to the browser executable and make Playwright
 
 ```sh
 node tests/performance.cjs "$CHROMIUM"
-FLOW_RUNS=7 node tests/performance.cjs "$CHROMIUM" /path/to/baseline .
+RELAYCOMB_RUNS=7 node tests/performance.cjs "$CHROMIUM" /path/to/baseline .
 ```
 
 The comparison alternates the order and prints the median and maximum in milliseconds or counts. `totalMs` starts at collector launch and ends at the first canvas image draw. Browser paint timings start at navigation. The interaction probe batches 96 seek events, counts redraws for 1.25 seconds after settling, then delays a superseded task request by 400 ms. Use the counts to diagnose redundant work. The elapsed times are local observations, not frame rates or release thresholds.
@@ -64,7 +64,7 @@ Build on an Apple Silicon Mac with Xcode 16 or later and its command-line tools.
 
 ```sh
 ./build.command
-codesign --verify --strict --deep FlowScope.app
+codesign --verify --strict --deep RelayComb.app
 ```
 
 The generated bundle is ignored by Git. Use the tagged release for compiled downloads. Contributions are submitted under Apache-2.0.
@@ -83,12 +83,12 @@ export SPARKLE_DIR="$(mktemp -d)/sparkle"
 ./build.command
 ```
 
-For distribution, set `FLOWSCOPE_SIGN_IDENTITY` to the Developer ID Application identity and `FLOWSCOPE_NOTARY_PROFILE` to the notarytool keychain profile **before building**. Increment the build number on every update. Build the signing helper on the release Mac with the same Developer ID and compare its public key to `SUPublicEDKey`.
+For distribution, set `RELAYCOMB_SIGN_IDENTITY` to the Developer ID Application identity and `RELAYCOMB_NOTARY_PROFILE` to the notarytool keychain profile **before building**. Increment the build number on every update. Build the signing helper on the release Mac with the same Developer ID and compare its public key to `SUPublicEDKey`.
 
 ```sh
-export FLOWSCOPE_RELEASE_SIGNER="$SPARKLE_DIR/ReleaseSigner"
-./scripts/build-signer.sh "$FLOWSCOPE_RELEASE_SIGNER"
-"$FLOWSCOPE_RELEASE_SIGNER" public
+export RELAYCOMB_RELEASE_SIGNER="$SPARKLE_DIR/ReleaseSigner"
+./scripts/build-signer.sh "$RELAYCOMB_RELEASE_SIGNER"
+"$RELAYCOMB_RELEASE_SIGNER" public
 ```
 
 The helper owns a local, non-synchronizing Keychain item. It supplies the signing key to the pinned Sparkle tool through a private pipe. Keep the key on the release Mac. Only a new distribution with no existing users should initialize its key with `create`. Never regenerate it for routine updates. Building the app and verifying downloads require only the public key. When upgrading Sparkle, check the published archive digest and the extracted sign_update digest before changing both pins.
@@ -99,4 +99,4 @@ Submit the signed app in a temporary ZIP with notarytool and staple its accepted
 ./scripts/verify-macos-release.sh /path/to/release-directory
 ```
 
-The script checks the bundle identifier, Developer ID signature, hardened runtime, timestamp, stapled ticket and Gatekeeper assessment. You can also pass an extracted `FlowScope.app` to check only the bundle. Local ad hoc builds are expected to fail this distribution check.
+The script checks the bundle identifier, Developer ID signature, hardened runtime, timestamp, stapled ticket and Gatekeeper assessment. You can also pass an extracted `RelayComb.app` to check only the bundle. Local ad hoc builds are expected to fail this distribution check.

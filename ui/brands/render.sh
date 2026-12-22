@@ -2,7 +2,7 @@
 # Optional macOS rebuild. The Web and Mac builds use the checked-in PNGs.
 set -eu
 cd "$(dirname "$0")"
-sips -s format png -z 180 180 ../../iPad/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png --out flowscope.png
+sips -s format png -z 180 180 ../../iPad/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png --out relaycomb.png
 
 swift - <<'SWIFT'
 import AppKit

@@ -165,7 +165,7 @@ class HostedTest(unittest.TestCase):
     def test_authenticated_rename_updates_all_viewers(self):
         path = "/view/task-name"
         change = json.dumps(dict(id="sync.station.t", name="检查新布局"))
-        headers = {"X-FlowScope": "rename", "Content-Type": "application/json"}
+        headers = {"X-RelayComb": "rename", "Content-Type": "application/json"}
         cookie = self.login().split(";")[0]
         self.assertEqual(self.request(path, change, Origin=self.origin, Cookie=cookie, **headers)[0], 403)
         self.start(allow_renaming=True)

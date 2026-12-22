@@ -70,10 +70,10 @@ class SyncJourney(unittest.TestCase):
         home = self.base / machine
         return dict(PATH=os.environ.get('PATH', ''), HOME=str(home),
                     CODEX_HOME=str(home / 'codex'), CLAUDE_CONFIG_DIR=str(home / 'claude'),
-                    FLOWSCOPE_RUNTIME='all', FLOWSCOPE_CONFIG_DIR=str(home / 'config'))
+                    RELAYCOMB_RUNTIME='all', RELAYCOMB_CONFIG_DIR=str(home / 'config'))
 
     def cli(self, machine, *args, status=0, stdin=None):
-        script = SRC / ('monitor.py' if stdin is not None else 'flowscope.py')
+        script = SRC / ('monitor.py' if stdin is not None else 'relaycomb.py')
         run = subprocess.run([sys.executable, '-I', '-B', script, *args],
                              env=self.env(machine), input=stdin, capture_output=True,
                              encoding='utf-8', timeout=15)
@@ -205,7 +205,7 @@ class SyncJourney(unittest.TestCase):
             endpoint=urlsplit(p.stdout.readline().strip())
             def call(body=None,origin=None,path='connection'):
                 c=http.client.HTTPConnection(endpoint.hostname,endpoint.port,timeout=5)
-                headers={'X-FlowScope':'settings','Content-Type':'application/json'}
+                headers={'X-RelayComb':'settings','Content-Type':'application/json'}
                 if origin:headers['Origin']=origin
                 c.request('GET' if body is None else 'POST',endpoint.path+path,
                           json.dumps(body) if body is not None else None,headers)

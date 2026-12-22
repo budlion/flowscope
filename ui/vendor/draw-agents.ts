@@ -1,4 +1,4 @@
-// Modified by FlowScope: per-agent colours, tool legibility and custom label layer.
+// Modified by RelayComb: per-agent colours, tool legibility and custom label layer.
 import { Agent, NODE, ANIM } from '@/lib/agent-types'
 import { COLORS, getStateColor, contextSegments } from '@/lib/colors'
 import {

@@ -2,7 +2,7 @@
 
 [中文](Harness.zh-CN.md) · [Reporter and server](Sync.md) · [Direct SSH](REMOTE.md)
 
-Start `./flowscope web`, select a task and open **… → 跨工具追踪**. Each row shows the caller, tool, time, result and evidence for a child session. Filter for unlinked calls, missing replies, failures or interruptions. Select a row to unfold its branch and locate the invocation. Open a CLI hexagon to jump to the caller or inspect the evidence. During replay only events up to the playhead are shown.
+Start `./relaycomb web`, select a task and open **… → 跨工具追踪**. Each row shows the caller, tool, time, result and evidence for a child session. Filter for unlinked calls, missing replies, failures or interruptions. Select a row to unfold its branch and locate the invocation. Open a CLI hexagon to jump to the caller or inspect the evidence. During replay only events up to the playhead are shown.
 
 | Observation | How to interpret it |
 | --- | --- |
@@ -22,7 +22,7 @@ Start `./flowscope web`, select a task and open **… → 跨工具追踪**. Eac
 | Gemini CLI, OpenCode, Cursor, Copilot CLI, Kimi Code, Qwen Code, Pi, Aider, Cline, Goose, Amp, Droid, Hermes, OpenClaw, Windsurf | Recognized commands inside a collected session, a trace wrapper or a hook | Requests and returns. Use a wrapper or hook for standalone tasks and internal relationships |
 | In-house tools and SDKs | `custom` | Explicitly reported spans |
 
-Use `FLOWSCOPE_RUNTIME` to restrict collection to a root source. The default is `all`. Identifiers are `codex claude dsh antigravity gemini opencode cursor copilot kimi qwen pi aider cline goose amp droid hermes openclaw windsurf custom`. The viewer filters by the root of a task. Calls to other tools can appear inside it.
+Use `RELAYCOMB_RUNTIME` to restrict collection to a root source. The default is `all`. Identifiers are `codex claude dsh antigravity gemini opencode cursor copilot kimi qwen pi aider cline goose amp droid hermes openclaw windsurf custom`. The viewer filters by the root of a task. Calls to other tools can appear inside it.
 
 For example, Codex may launch `claude --session-id <UUID> -p ...` and Claude Code may then launch `agy -p ...`. Expansion requires an explicit reference, the same absolute working directory, a compatible time interval and exactly one caller and child. Resumes and references derived from output require a closed interval. See the [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference). A time coincidence or a name in a prompt is insufficient. Dynamic commands, pipelines and aliases can be missed. The child remains independently accessible and owns its own accounting.
 
@@ -34,13 +34,13 @@ A solid request goes from the caller to the tool. A reply goes back. The graph d
 
 ## Logs and imports
 
-The configuration directory defaults to `~/.config/flowscope`. Change it with `FLOWSCOPE_CONFIG_DIR`. Existing Codex and Claude Code paths are unchanged. DSH reads `$DSH_HOME/sessions/<project>/<session>/session[.vN].jsonl[.zstd]`. The default root is `~/.dsh`. Set `DSH_HOME` explicitly when overriding a Codex, Claude or FlowScope home. Uncompressed DSH exports are also accepted in `imports/dsh/*.jsonl` under the configuration directory.
+The configuration directory defaults to `~/.config/relaycomb`. Change it with `RELAYCOMB_CONFIG_DIR`. Existing Codex and Claude Code paths are unchanged. DSH reads `$DSH_HOME/sessions/<project>/<session>/session[.vN].jsonl[.zstd]`. The default root is `~/.dsh`. Set `DSH_HOME` explicitly when overriding a Codex, Claude or RelayComb home. Uncompressed DSH exports are also accepted in `imports/dsh/*.jsonl` under the configuration directory.
 
 This command runs a configured Antigravity CLI. The stream may contain private content, so keep the original files private. For a demonstration without model calls, use the offline fixture.
 
 ```sh
 umask 077
-dir="${FLOWSCOPE_CONFIG_DIR:-$HOME/.config/flowscope}/imports/antigravity"
+dir="${RELAYCOMB_CONFIG_DIR:-$HOME/.config/relaycomb}/imports/antigravity"
 mkdir -p "$dir"
 agy -p "Summarize the current task" --output-format stream-json > "$dir/run-$(date +%s)-$$.jsonl"
 ```
@@ -50,14 +50,14 @@ agy -p "Summarize the current task" --output-format stream-json > "$dir/run-$(da
 Wrap each command you want to observe. The wrapper runs only the command you provide, preserving stdin, stdout, stderr and exit codes. It records identifiers, parent references, the working directory, source, timestamps and outcome locally. Arguments, prompts and output stay out of trace files.
 
 ```sh
-./flowscope trace opencode -- opencode run "Review the tests"
-./flowscope trace custom -- ./my-agent
+./relaycomb trace opencode -- opencode run "Review the tests"
+./relaycomb trace custom -- ./my-agent
 ```
 
-Wrap downstream calls too, or propagate `FLOWSCOPE_TRACE_ID` and `FLOWSCOPE_PARENT_ID` in hooks. Native logs and explicit traces are separate sources and may both produce tasks. This local check uses example provider labels and runs only Python.
+Wrap downstream calls too, or propagate `RELAYCOMB_TRACE_ID` and `RELAYCOMB_PARENT_ID` in hooks. Native logs and explicit traces are separate sources and may both produce tasks. This local check uses example provider labels and runs only Python.
 
 ```sh
-./flowscope trace codex -- ./flowscope trace claude -- python3 -c 'print("ok")'
+./relaycomb trace codex -- ./relaycomb trace claude -- python3 -c 'print("ok")'
 ```
 
 SDKs can append one UTF-8 JSON object per complete line in a `.jsonl` file under `harness/` in the configuration directory. Use one file per trace and one root with an empty parent. IDs can contain 1–96 ASCII letters, digits, periods, underscores or hyphens. Give each child a distinct span, the same trace and a parent span. Provide an offset or Z in timestamps. End events reuse the span and trace with an event of `end`, `error` or `cancel`.
@@ -75,9 +75,9 @@ The reader checks the 256 most recently updated files. Each can be up to 2 MiB, 
 
 Open **… → 账户余额与额度** or **回顾 → 额度**. The original implementation takes inspiration from [Codenotch](https://github.com/vinzdg/codenotch). In-app notifications appear at or below 20%, US$5 or CNY 30 by default. Thresholds are local to the viewer origin when storage is available and may reset in ephemeral WebViews or when the port changes. Samples at least 15 minutes old, past their reset time or invalid cannot trigger alerts. Context usage is tracked separately.
 
-- When Codex provides `token_count.rate_limits`, FlowScope reads it. Missing limits remain unavailable.
-- Put a [CodexBar CLI](https://github.com/steipete/CodexBar/blob/main/docs/cli.md) `usage --format json` array or a document like the example below into `usage.json` in the configuration directory. Exports can contain private account fields. Restrict read access to your user and refresh exports regularly. FlowScope does not launch another quota utility.
-- To request a [DeepSeek account balance](https://api-docs.deepseek.com/api/get-user-balance/), set `deepseekBalance` to `true` and supply `FLOWSCOPE_DEEPSEEK_API_KEY` privately to the local viewer or foreground reporting process. Successful lookups are cached for five minutes. The service installer does not persist keys. Keep credentials out of the JSON document, repository and reporter configuration.
+- When Codex provides `token_count.rate_limits`, RelayComb reads it. Missing limits remain unavailable.
+- Put a [CodexBar CLI](https://github.com/steipete/CodexBar/blob/main/docs/cli.md) `usage --format json` array or a document like the example below into `usage.json` in the configuration directory. Exports can contain private account fields. Restrict read access to your user and refresh exports regularly. RelayComb does not launch another quota utility.
+- To request a [DeepSeek account balance](https://api-docs.deepseek.com/api/get-user-balance/), set `deepseekBalance` to `true` and supply `RELAYCOMB_DEEPSEEK_API_KEY` privately to the local viewer or foreground reporting process. Successful lookups are cached for five minutes. The service installer does not persist keys. Keep credentials out of the JSON document, repository and reporter configuration.
 
 ```json
 {"items":[{"provider":"claude","unit":"%","remaining":18,"label":"每周"},{"provider":"dsh","unit":"CNY","remaining":42.65}],"deepseekBalance":false}
@@ -96,9 +96,9 @@ Upgrade the server and viewers before the reporter. The optional `trace` field o
 Configuration replaces earlier options. Stop the service and repeat all desired project, endpoint and summary options when changing it. This example enables both options for **all projects**. If an old service points at a different source tree, reinstall its definition from a persistent new location as described in the [service guide](Service.md).
 
 ```sh
-./flowscope service stop
-./flowscope configure /secure/reporter-device.json --summaries --harnesses --share-usage
-./flowscope service start
+./relaycomb service stop
+./relaycomb configure /secure/reporter-device.json --summaries --harnesses --share-usage
+./relaycomb service start
 ```
 
 To disable sharing, omit the corresponding flags when reconfiguring, restart and wait for the new snapshot. Keep reporter, viewer and operator secrets separate.

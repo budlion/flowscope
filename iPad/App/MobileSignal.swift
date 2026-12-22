@@ -80,14 +80,14 @@ enum PushSubscription {
                         routes: Bool = false) -> URLRequest? {
         guard server.root.scheme == "https", (1...256).contains(token.count),
               let cookie = cookies.first(where: {
-                  $0.name == "__Host-FlowScope" && $0.isHTTPOnly && $0.isSecure &&
+                  $0.name == "__Host-RelayComb" && $0.isHTTPOnly && $0.isSecure &&
                   $0.domain == server.host && $0.path == "/" &&
                   Vault.valid($0.value) && ($0.expiresDate ?? .distantFuture) > Date()
               }) else { return nil }
         var request = URLRequest(url: server.root.appendingPathComponent("view/push"), timeoutInterval: 10)
         request.httpMethod = "POST"
         request.setValue(server.origin, forHTTPHeaderField: "Origin")
-        request.setValue("push", forHTTPHeaderField: "X-FlowScope")
+        request.setValue("push", forHTTPHeaderField: "X-RelayComb")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("\(cookie.name)=\(cookie.value)", forHTTPHeaderField: "Cookie")
         let hex = token.map { String(format:"%02x", $0) }.joined()

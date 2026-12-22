@@ -28,7 +28,7 @@ class SharedState(unittest.TestCase):
         conn=http.client.HTTPConnection(*self.server.server_address,timeout=3)
         conn.request("GET","/v1/health")
         r=conn.getresponse()
-        self.assertEqual(json.loads(r.read()),dict(product="FlowScope",version="5.0.0",pairing=True))
+        self.assertEqual(json.loads(r.read()),dict(product="RelayComb",version="5.0.1",pairing=True))
         conn.close()
         path="/v1/continuity"
         self.assertEqual(self.call(path,None,self.reader)[0],404)
@@ -51,7 +51,7 @@ class SharedState(unittest.TestCase):
         self.assertTrue(info['items'][0]['watch'])
         self.assertGreater(info['items'][0]['position'],1_000_000)
         _,_,h=self.call("/login",urlencode({"token":self.reader}),Origin=self.origin)
-        headers={'Cookie':h['Set-Cookie'].split(';')[0],'Origin':self.origin,'X-FlowScope':'operations'}
+        headers={'Cookie':h['Set-Cookie'].split(';')[0],'Origin':self.origin,'X-RelayComb':'operations'}
         self.assertEqual(json.loads(self.call('/view/operations',**headers)[1]),info)
         self.assertEqual(self.call('/view/continuity',marker,Cookie=headers['Cookie'],Origin=self.origin)[0],403)
         self.assertEqual(self.call('/view/continuity',dict(id=key,forget=True),**headers)[0],200)
@@ -87,7 +87,7 @@ class SharedState(unittest.TestCase):
         _,_,h=self.call('/login',urlencode({'token':self.reader}),Origin=self.origin)
         headers={'Cookie':h['Set-Cookie'].split(';')[0],'Origin':self.origin}
         self.assertEqual(self.call('/view/history',**headers)[0],403)
-        headers['X-FlowScope']='operations'
+        headers['X-RelayComb']='operations'
         self.assertEqual(json.loads(self.call('/view/history',**headers)[1]),info)
         packet.update(seq=4,rows=[],details={})
         self.assertEqual(self.call('/v1/snapshots',packet,self.writer)[0],200)
@@ -124,7 +124,7 @@ class SharedState(unittest.TestCase):
 
 class Workspace(unittest.TestCase):
     def test_explicit_git_capture_and_evidence(self):
-        with tempfile.TemporaryDirectory() as td,patch.dict(os.environ,FLOWSCOPE_CONFIG_DIR=td):
+        with tempfile.TemporaryDirectory() as td,patch.dict(os.environ,RELAYCOMB_CONFIG_DIR=td):
             repo=Path(td)/"git"
             repo.mkdir()
             def git(*args):

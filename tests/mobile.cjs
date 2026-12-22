@@ -6,10 +6,10 @@ const { once } = require("node:events");
 const { join, resolve } = require("node:path");
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
-const root = fs.mkdtempSync(join(require("node:os").tmpdir(), "flow-view-"));
-const env = (side) => ({...process.env, HOME:root, FLOWSCOPE_RUNTIME:"all", FLOWSCOPE_SSH:"",
-  FLOWSCOPE_CONFIG_DIR:join(root,side), CODEX_HOME:join(root,"logs"), CLAUDE_CONFIG_DIR:join(root,"unused")});
-const run = (side,...args) => execFileSync("python3",["-I","-B","src/flowscope.py",...args],{env:env(side),stdio:"pipe"});
+const root = fs.mkdtempSync(join(require("node:os").tmpdir(), "relaycomb-view-"));
+const env = (side) => ({...process.env, HOME:root, RELAYCOMB_RUNTIME:"all", RELAYCOMB_SSH:"",
+  RELAYCOMB_CONFIG_DIR:join(root,side), CODEX_HOME:join(root,"logs"), CLAUDE_CONFIG_DIR:join(root,"unused")});
+const run = (side,...args) => execFileSync("python3",["-I","-B","src/relaycomb.py",...args],{env:env(side),stdio:"pipe"});
 const processes = [];
 async function start(side, script, ...args) {
   const p = spawn("python3",["-I","-B",script,...args], {env:env(side)});
@@ -32,9 +32,9 @@ async function test() {
   const port = execFileSync("python3",["-c","import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"]).toString().trim();
   run("hub","server","init","--device","demo","--port",port);
   run("hub","server","pairing-owner","--web-origin","https://example.invalid");
-  const dir=env("hub").FLOWSCOPE_CONFIG_DIR;
+  const dir=env("hub").RELAYCOMB_CONFIG_DIR;
   const owner=JSON.parse(fs.readFileSync(join(dir,fs.readdirSync(dir).find(n=>n.startsWith("owner-"))))).managementKey;
-  const origin = await start("hub","src/flowscope.py","server","serve","--port",port,"--allow-renaming");
+  const origin = await start("hub","src/relaycomb.py","server","serve","--port",port,"--allow-renaming");
   run("writer","configure",join(root,"hub","reporter-demo.json"),"--url",origin);
   run("writer","report","--once");
   const local = await start("viewer","src/monitor.py","--native");
@@ -172,8 +172,8 @@ async function test() {
         return errors;
       });
       assert.deepEqual(issues,[],width+"px "+issues);
-      if (process.env.FLOW_TEST_OUTPUT && [390,768].includes(width))
-        await b.screenshot({path:join(process.env.FLOW_TEST_OUTPUT,width+".png")});
+      if (process.env.RELAYCOMB_TEST_OUTPUT && [390,768].includes(width))
+        await b.screenshot({path:join(process.env.RELAYCOMB_TEST_OUTPUT,width+".png")});
     }
     await b.setViewportSize({width:390,height:844});
     await b.tap("#task"); await b.tap("#tasks .pencil"); await b.fill("#newTitle","跨设备同步");
@@ -199,15 +199,15 @@ async function test() {
     await b.waitForSelector(".joinBanner.show");
     assert.match(await b.innerText(".joinWho"),/通用执行/);
     assert.match(await b.innerText("#start"),/历史回放/);
-    if (process.env.FLOW_TEST_OUTPUT)
-      await b.screenshot({path:join(process.env.FLOW_TEST_OUTPUT,"join.png")});
+    if (process.env.RELAYCOMB_TEST_OUTPUT)
+      await b.screenshot({path:join(process.env.RELAYCOMB_TEST_OUTPUT,"join.png")});
     await b.tap(".joinOpen");
     await b.waitForFunction(()=>document.querySelector("#start").textContent.includes("当前进度"));
     addAgent(2);
     await b.tap(".joinBanner.show .joinClose");
     assert.equal(await b.locator(".joinBanner.show").count(),0);
     // Changing only the canvas appearance must update the native bar immediately.
-    const native = await browser.newPage({userAgent:"FlowScopeMac"});
+    const native = await browser.newPage({userAgent:"RelayCombMac"});
     await native.addInitScript(() => {
       window.webkit = {messageHandlers:{flowMode:{postMessage(value) {
         if (typeof value === "object") window.barModel = value;

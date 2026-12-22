@@ -2,10 +2,10 @@
 // paths, server addresses or credentials in these preferences.
 function installReview() {
   const sheet = $("recap"), body = $("recapBody"), range = $("recapRange");
-  const nativePad = navigator.userAgent.includes("FlowScopePad");
+  const nativePad = /RelayCombPad/.test(navigator.userAgent);
   board.classList.toggle("pad-station", nativePad);
-  const privateHost = macHost || /FlowScope(Pad|Phone)/.test(navigator.userAgent);
-  const scopeKey = "flowscope.review.1." + (window.demo ? "demo" : "viewer");
+  const privateHost = macHost || /RelayComb(Pad|Phone)/.test(navigator.userAgent);
+  const scopeKey = "relaycomb.review.1." + (window.demo ? "demo" : "viewer");
   let sessionOnly = privateHost || window !== parent;
   const memory = new Map();
   function load(field) {

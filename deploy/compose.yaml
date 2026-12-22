@@ -1,9 +1,9 @@
-name: flowscope
+name: relaycomb
 services:
   hub:
-    image: flowscope-hub:5.0.0
+    image: relaycomb-hub:5.0.1
     build: .
-    command: ["serve", "--history-days", "${FLOW_HISTORY_DAYS:-0}"]
+    command: ["serve", "--history-days", "${RELAYCOMB_HISTORY_DAYS:-0}"]
     restart: unless-stopped
     network_mode: host
     read_only: true

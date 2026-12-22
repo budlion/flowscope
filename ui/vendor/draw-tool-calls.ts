@@ -1,4 +1,4 @@
-// Modified by FlowScope: per-agent colours, tool legibility and custom label layer.
+// Modified by RelayComb: per-agent colours, tool legibility and custom label layer.
 import { ToolCallNode } from '@/lib/agent-types'
 import { COLORS, withAlpha } from '@/lib/colors'
 import { TOOL_MAX_CARD_W, TOOL_DRAW } from '@/lib/canvas-constants'

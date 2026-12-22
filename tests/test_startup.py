@@ -70,7 +70,7 @@ class Startup(unittest.TestCase):
                 dict(url='http://127.0.0.1:1', token='x'*43)))
         env = dict(PATH=os.environ.get('PATH', ''), HOME=tmp.name,
                    CODEX_HOME=tmp.name, CLAUDE_CONFIG_DIR=tmp.name,
-                   FLOWSCOPE_CONFIG_DIR=tmp.name)
+                   RELAYCOMB_CONFIG_DIR=tmp.name)
         p = subprocess.Popen([sys.executable, '-I', '-B', '-c', RUN, str(SRC), mode],
                              cwd=tmp.name, env=env, stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -104,7 +104,7 @@ class Startup(unittest.TestCase):
             self.assertIn(b'<main', page.read())
         first = self.request('?%40first%3A')
         # Even a rejected settings write must wait for the same index barrier.
-        post = self.request('connection', '{}', **{'X-FlowScope': 'settings',
+        post = self.request('connection', '{}', **{'X-RelayComb': 'settings',
                                                     'Content-Type': 'application/json'})
         self.assertFalse(select.select([first.sock, post.sock], [], [], .08)[0])
         (self.path / 'resume').touch()

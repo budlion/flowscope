@@ -1,11 +1,11 @@
 const fs = require("fs");
 process.chdir(__dirname);
-const {codex, claude, flowscope} = require("./brands/build.cjs");
+const {codex, claude, relaycomb} = require("./brands/build.cjs");
 const page = fs
   .readFileSync("page.html", "utf8")
   .replace("<!--BRAND_LICENSE-->", () => "<!-- Lobe Icons\n" + fs.readFileSync("brands/LICENSE", "utf8") + "\n-->")
   .replace("/*BRANDS*/", () => "const brands = " + JSON.stringify({codex,claude}) + ";")
-  .replace("APPICON", () => flowscope)
+  .replace("APPICON", () => relaycomb)
   .replace("<!--REVIEW-->", () => fs.readFileSync("review.html", "utf8"))
   .replace("/*REVIEW*/", () => ["delivery.js", "review.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
   .replace("/*OPS*/", () => ["ledger.js","operations.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
@@ -22,4 +22,5 @@ const page = fs
   .replace("/*FLOW*/", () => ["spotlight.js","flow.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n"));
 fs.writeFileSync("../src/index.html", page);
 for (const f of ["monitor.py", "fs_sync.py", "fs_harness.py", "fs_extra.py", "fs_usage.py", "fs_engineering.py", "fs_ops.py", "index.html", "bridge.js"])
-  fs.copyFileSync("../src/" + f, "../plugins/flowscope/" + f);
+  fs.copyFileSync("../src/" + f, "../plugins/relaycomb/" + f);
+fs.copyFileSync("NOTICE.txt", "../plugins/relaycomb/legal/NOTICE.txt");

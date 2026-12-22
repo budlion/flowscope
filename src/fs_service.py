@@ -1,4 +1,4 @@
-"""Manage one per-user FlowScope reporter. No shells or secrets in job definitions."""
+"""Manage one per-user RelayComb reporter. No shells or secrets in job definitions."""
 import argparse
 from datetime import datetime, timezone
 import json
@@ -11,32 +11,32 @@ import subprocess
 import sys
 import tempfile
 
-LABEL = 'local.flowscope.reporter'
-UNIT = 'flowscope-reporter.service'
-MARK = 'Managed by FlowScope reporter'
+LABEL = 'local.relaycomb.reporter'
+UNIT = 'relaycomb-reporter.service'
+MARK = 'Managed by RelayComb reporter'
 ACTIONS = ('install', 'start', 'stop', 'restart', 'enable', 'disable', 'status', 'uninstall')
 
 
 def command():
-    entry = Path(__file__).resolve().with_name('flowscope.py')
+    entry = Path(__file__).resolve().with_name('relaycomb.py')
     return [os.path.abspath(sys.executable), '-I', '-B', str(entry), 'report']
 
 
 def environment():
     from fs_sync import config_dir
     # Pin the paths used at install time, not unrelated shell environment variables.
-    env = {'FLOWSCOPE_CONFIG_DIR': str(config_dir().resolve())}
+    env = {'RELAYCOMB_CONFIG_DIR': str(config_dir().resolve())}
     for name, default in [('CODEX_HOME', '.codex'), ('CLAUDE_CONFIG_DIR', '.claude')]:
         source = os.environ.get(name) or Path.home() / default
         env[name] = os.path.abspath(source)
-    env['FLOWSCOPE_RUNTIME'] = os.environ.get('FLOWSCOPE_RUNTIME', 'all').lower()
+    env['RELAYCOMB_RUNTIME'] = os.environ.get('RELAYCOMB_RUNTIME', 'all').lower()
     from fs_harness import NAMES
     if os.environ.get('DSH_HOME'):
         env['DSH_HOME']=os.path.abspath(os.environ['DSH_HOME'])
-    elif not any(os.getenv(k) for k in ('CODEX_HOME','CLAUDE_CONFIG_DIR','FLOWSCOPE_CONFIG_DIR')):
+    elif not any(os.getenv(k) for k in ('CODEX_HOME','CLAUDE_CONFIG_DIR','RELAYCOMB_CONFIG_DIR')):
         env['DSH_HOME']=str(Path.home()/'.dsh')
-    if env['FLOWSCOPE_RUNTIME'] not in ('all', *NAMES):
-        raise ValueError('Invalid FLOWSCOPE_RUNTIME')
+    if env['RELAYCOMB_RUNTIME'] not in ('all', *NAMES):
+        raise ValueError('Invalid RELAYCOMB_RUNTIME')
     return env
 
 
@@ -57,7 +57,7 @@ def unit_definition(env):
     arguments = ' '.join(quote(arg.replace('$', '$$')) for arg in command())
     return f"""# {MARK}
 [Unit]
-Description=FlowScope reporter
+Description=RelayComb reporter
 StartLimitIntervalSec=300
 StartLimitBurst=4
 
@@ -178,7 +178,7 @@ class Manager:
         domain = f'gui/{os.getuid()}'
         service = f'{domain}/{LABEL}'
         library = Path.home() / 'Library'
-        staged = library / 'Application Support/FlowScope/Service' / (LABEL + '.plist')
+        staged = library / 'Application Support/RelayComb/Service' / (LABEL + '.plist')
         login = library / 'LaunchAgents' / staged.name
         installed = self.dry or managed(staged)
         enabled = not self.dry and managed(login)
@@ -222,7 +222,7 @@ class Manager:
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(prog='flowscope service',
+    parser = argparse.ArgumentParser(prog='relaycomb service',
         description='Manage the reporter in the current user session. start runs now, enable runs at login.')
     parser.add_argument('action', choices=ACTIONS)
     parser.add_argument('--now', action='store_true', help='Also start on enable or stop on disable')
@@ -244,5 +244,5 @@ def main(argv):
         if args.action == 'status':
             report_status()
         else:
-            print(f'FlowScope service {args.action}: OK')
+            print(f'RelayComb service {args.action}: OK')
     return 0

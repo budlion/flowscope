@@ -1,4 +1,4 @@
-"""Opt-in FlowScope reporter. Only the latest bounded snapshot is queued."""
+"""Opt-in RelayComb reporter. Only the latest bounded snapshot is queued."""
 
 import argparse
 import fcntl
@@ -412,7 +412,7 @@ class Reporter:
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(prog="flowscope report")
+    parser = argparse.ArgumentParser(prog="relaycomb report")
     parser.add_argument('--once', action='store_true', help="send one snapshot and exit")
     parser.add_argument('--project', action='append', help="exact absolute working directory (repeatable)")
     content_mode = parser.add_mutually_exclusive_group()

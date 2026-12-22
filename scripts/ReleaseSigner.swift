@@ -12,7 +12,7 @@ func fail(_ reason: String) -> Never {
 let args = Array(CommandLine.arguments.dropFirst())
 let query: [String: Any] = [
     kSecClass as String: kSecClassGenericPassword,
-    kSecAttrService as String: "local.flowscope.studio.release-signing",
+    kSecAttrService as String: "app.relaycomb.macos.release-signing",
     kSecAttrAccount as String: "stable-ed25519-v1",
     kSecAttrSynchronizable as String: false
 ]
@@ -21,7 +21,7 @@ func signingKey() throws -> Curve25519.Signing.PrivateKey {
     var request = query
     if args == ["create"] {
         let key = Curve25519.Signing.PrivateKey()
-        request[kSecAttrLabel as String] = "FlowScope • Stable release signing"
+        request[kSecAttrLabel as String] = "RelayComb • Stable release signing"
         request[kSecValueData as String] = key.rawRepresentation
         let status = SecItemAdd(request as CFDictionary, nil)
         guard status == errSecSuccess else {fail("Key creation failed (\(status)). No key replaced.")}
@@ -42,8 +42,8 @@ if args == ["create"] || args == ["public"] {
 // Only use the verified Sparkle 2.11.0 binary. Limit input to the Mac disk
 // image or update feed and never expose key material via argv, files or stdout.
 guard args.count >= 3, let file = args.last, file == "appcast.xml" ||
-    file.range(of: #"^FlowScope-[0-9]+\.[0-9]+\.[0-9]+-macos-arm64-notarized\.dmg$"#,
-               options: .regularExpression) != nil else {fail("Expected a FlowScope release file")}
+    file.range(of: #"^RelayComb-[0-9]+\.[0-9]+\.[0-9]+-macos-arm64-notarized\.dmg$"#,
+               options: .regularExpression) != nil else {fail("Expected a RelayComb release file")}
 let binary = try Data(contentsOf: URL(fileURLWithPath: args[0]))
 let digest = SHA256.hash(data: binary).map { String(format: "%02x", $0) }.joined()
 guard digest == "43c249771bafc3aa581228abae00731a012d324691b8292860896635050be76b" else {

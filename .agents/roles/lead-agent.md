@@ -1,6 +1,6 @@
 # Delivery lead
 
-Coordinate a FlowScope request across owners and resume interrupted work.
+Coordinate a RelayComb request across owners and resume interrupted work.
 
 ## Inputs
 

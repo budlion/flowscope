@@ -14,13 +14,13 @@ _LIMIT = 8_000_000
 
 
 def _sources(runtime):
-    config = Path(os.getenv("FLOWSCOPE_CONFIG_DIR") or Path.home()/".config/flowscope")
+    config = Path(os.getenv("RELAYCOMB_CONFIG_DIR") or Path.home()/".config/relaycomb")
     if runtime in ("all", "dsh"):
         # An isolated test or alternate collector home must not silently pull
         # in the signed-in user's default DSH sessions.
         home = os.getenv("DSH_HOME")
         if not home and not any(os.getenv(k) for k in
-                                ("CODEX_HOME", "CLAUDE_CONFIG_DIR", "FLOWSCOPE_CONFIG_DIR")):
+                                ("CODEX_HOME", "CLAUDE_CONFIG_DIR", "RELAYCOMB_CONFIG_DIR")):
             home = Path.home()/".dsh"
         if home and not (Path(home)/'sessions').is_symlink():
             latest = {}

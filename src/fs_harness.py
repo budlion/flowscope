@@ -36,7 +36,7 @@ def valid_trace(node):
 
 
 def directory():
-    return Path(os.environ.get('FLOWSCOPE_CONFIG_DIR') or Path.home()/'.config/flowscope')/'harness'
+    return Path(os.environ.get('RELAYCOMB_CONFIG_DIR') or Path.home()/'.config/relaycomb')/'harness'
 
 
 def token(value):
@@ -55,15 +55,15 @@ def append(record):
 
 def main(args):
     import secrets, subprocess
-    parser=argparse.ArgumentParser(prog='flowscope trace',description='Wrap an explicit command. No arguments or output are recorded.')
+    parser=argparse.ArgumentParser(prog='relaycomb trace',description='Wrap an explicit command. No arguments or output are recorded.')
     parser.add_argument('runtime',choices=list(NAMES))
     parser.add_argument('command',nargs=argparse.REMAINDER)
     opts=parser.parse_args(args)
     cmd=opts.command
     if cmd[:1]==['--']:cmd=cmd[1:]
     if not cmd:parser.error('Expected a command after --')
-    trace=os.getenv('FLOWSCOPE_TRACE_ID')
-    parent=os.getenv('FLOWSCOPE_PARENT_ID')
+    trace=os.getenv('RELAYCOMB_TRACE_ID')
+    parent=os.getenv('RELAYCOMB_PARENT_ID')
     if not token(trace) or not token(parent):
         trace,parent=secrets.token_hex(16),''
     span=secrets.token_hex(12)
@@ -71,8 +71,8 @@ def main(args):
     append(dict(attrs,event='start',parent=parent,runtime=opts.runtime,cwd=os.getcwd()))
     result='error'
     try:
-        env=dict(os.environ,FLOWSCOPE_TRACE_ID=trace,FLOWSCOPE_PARENT_ID=span)
-        env.pop('FLOWSCOPE_DEEPSEEK_API_KEY',None)
+        env=dict(os.environ,RELAYCOMB_TRACE_ID=trace,RELAYCOMB_PARENT_ID=span)
+        env.pop('RELAYCOMB_DEEPSEEK_API_KEY',None)
         status=subprocess.call(cmd,env=env)
         result='end' if status==0 else 'cancel' if status<0 or status==130 else 'error'
         return status if status>=0 else 128-status

@@ -1,0 +1,9 @@
+# 部署 RelayComb 5.0.1
+
+[English](Migration.md)
+
+1. **服务端。** 如已有部署，在原目录执行 `sudo sh hub backup`，记录镜像、代理和启动参数。按服务端压缩包内的 UPGRADE.md 操作。保留数据目录、授权记录和可选功能的开关。只运行一个服务，无需重发管理或查看凭据。用 `--web-origin https://sync.example.org` 设置唯一的 HTTPS 域名。让可信代理转发原始 Host 和 HTTPS 协议信息。先检查证书以及 `/v1/health` 返回的 RelayComb 产品名，再连接设备。
+2. **上报端。** 先关闭原上报服务和自动启动。备份完整配置，将其放入仅本用户可访问的 `~/.config/relaycomb`，或设置 `RELAYCOMB_CONFIG_DIR`。保留设备 ID、本地上报地址和隧道。核对 HTTPS 查看地址，产品环境变量统一使用 `RELAYCOMB_*`。执行 `./relaycomb service enable --now` 和 `./relaycomb service status`，确认同一设备只有一份持续更新的快照。按需重装命令行入口、SSH 脚本和 MCP 插件。
+3. **查看端。** 使用新地址登录。退出原应用，首次手动安装 Mac 公证版 DMG。Mac 应用使用独立标识 `app.relaycomb.macos` 和更新签名，后续可在 RelayComb 内自动更新。iPhone 和 iPad 使用 `app.relaycomb`。请重新配对或导入已获授权的文件。管理凭据只保存在本机，确认管理权限可用后再停用原应用。模拟器压缩包仅供模拟器使用。
+
+保留原应用、配置、镜像和数据库备份。回退时先停用新服务，再恢复原配置和代理。保留最新撤权记录，重新核对设备权限。

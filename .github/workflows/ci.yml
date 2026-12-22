@@ -34,18 +34,18 @@ jobs:
       - run: node tests/graph.cjs && node tests/joins.cjs && node tests/recap.cjs && node tests/delivery.cjs && node tests/usage.cjs && node tests/spotlight.cjs && node tests/insights.cjs
       - run: node ui/build.cjs && python3 -B ui/demo.py
       - run: python3 -B ui/demo.py --tools "$RUNNER_TEMP/Harness.html" && test -s "$RUNNER_TEMP/Harness.html"
-      - run: git diff --exit-code -- src/index.html plugins/flowscope Demo.html
+      - run: git diff --exit-code -- src/index.html plugins/relaycomb Demo.html
       - name: Check the packaged Linux server
         run: |
           python3 -B scripts/package-server.py "$RUNNER_TEMP/hub.tar.gz"
           tar -xzf "$RUNNER_TEMP/hub.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/FlowScope-Server"
+          cd "$RUNNER_TEMP/RelayComb-Server"
           sh -n hub
           docker compose config --quiet
-          FLOW_HOST=sync.example.org docker compose -f compose.yaml -f compose.https.yaml config --quiet
-          docker build -t flowscope-hub:ci .
-          docker run --rm --network none flowscope-hub:ci serve --history-days 7 --help
-          export FLOWSCOPE_CONFIG_DIR="$RUNNER_TEMP/example"
+          RELAYCOMB_HOST=sync.example.org docker compose -f compose.yaml -f compose.https.yaml config --quiet
+          docker build -t relaycomb-hub:ci .
+          docker run --rm --network none relaycomb-hub:ci serve --history-days 7 --help
+          export RELAYCOMB_CONFIG_DIR="$RUNNER_TEMP/example"
           python3 -I -B src/fs_server.py init --device example
           python3 -I -B src/fs_server.py pairing-owner --web-origin https://sync.example.org
           python3 -I -B src/fs_server.py serve --help
@@ -56,15 +56,15 @@ jobs:
         with:
           persist-credentials: false
       - run: ./build.command
-      - run: codesign --verify --strict --deep FlowScope.app
+      - run: codesign --verify --strict --deep RelayComb.app
       - name: Build with the release updater
         run: |
           swiftc -typecheck scripts/ReleaseSigner.swift
           ./scripts/get-sparkle.sh "$RUNNER_TEMP/sparkle"
           SPARKLE_DIR="$RUNNER_TEMP/sparkle" ./build.command
-          otool -L FlowScope.app/Contents/MacOS/FlowScope | grep -F '@rpath/Sparkle.framework/'
+          otool -L RelayComb.app/Contents/MacOS/RelayComb | grep -F '@rpath/Sparkle.framework/'
       - run: ./iPad/Tests/check.sh
-      - run: xcodebuild -project iPad/FlowScope.xcodeproj -scheme FlowScope -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
+      - run: xcodebuild -project iPad/RelayComb.xcodeproj -scheme RelayComb -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
   agent-workflow:
     runs-on: ubuntu-latest
     steps:

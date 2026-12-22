@@ -209,7 +209,7 @@ function installOperations() {
     const index=items.findIndex(r=>r.id===selected?.id);
     if(index>0)items.unshift(...items.splice(index,1));
     heading("交付记录 · "+items.length);
-    if(!items.length)note("尚未关联工程证据。可在开发机运行 ./flowscope evidence --list 选择任务。工程数据默认不共享。");
+    if(!items.length)note("尚未关联工程证据。可在开发机运行 ./relaycomb evidence --list 选择任务。工程数据默认不共享。");
     for(const r of items.slice(0,48)){
       const o=r.ops,g=o.github||{},a=o.automation;
       const time=a?.at??o.captured;
@@ -244,7 +244,7 @@ function installOperations() {
       }
     }
     if(items.length>48)note("仅列出前 48 项。打开任务后可优先查看它的交付记录。");
-    note("在可信目录运行 ./flowscope evidence --auto --repo . 可匹配唯一活跃任务。加 --report 文件读取 CI 报告，或加 --github 查询远端。");
+    note("在可信目录运行 ./relaycomb evidence --auto --repo . 可匹配唯一活跃任务。加 --report 文件读取 CI 报告，或加 --github 查询远端。");
     note("目录匹配只记录采样时的 HEAD。上游状态来自本地跟踪分支。产物数量不代表通过验证，验收与清理需明确记录。");
   }
   function renderDevices(){
@@ -279,7 +279,7 @@ function installOperations() {
     const controller=request=new AbortController(), timer=setTimeout(()=>controller.abort(),8000);
     try{
       const response=await fetch(payload?"continuity":"operations",{method:payload?"POST":"GET",
-        headers:{"X-FlowScope":"operations","Content-Type":"application/json"},body:payload?JSON.stringify(payload):undefined,
+        headers:{"X-RelayComb":"operations","Content-Type":"application/json"},body:payload?JSON.stringify(payload):undefined,
         cache:"no-store",redirect:"error",signal:controller.signal});
       if(!response.ok)throw Error(String(response.status));
       const data=await response.json();
@@ -344,7 +344,7 @@ function installOperations() {
     const ctrl=reading=new AbortController(), timeout=setTimeout(()=>ctrl.abort(),8000);
     sourceHint="正在读取保留的指标…";
     try{
-      const response=await fetch("history",{headers:{"X-FlowScope":"operations"},cache:"no-store",
+      const response=await fetch("history",{headers:{"X-RelayComb":"operations"},cache:"no-store",
         redirect:"error",signal:ctrl.signal});
       if(!response.ok)throw Error(String(response.status));
       const result=await response.json();

@@ -1,8 +1,8 @@
-# FlowScope 多 Agent 开发手册
+# RelayComb 多 Agent 开发手册
 
 [英文规范](Agent-Workflow.md) · [交接模板](Agent-Handoff.md) · [开发入口](../AGENTS.md)
 
-本手册用于开发 FlowScope。安装后的监控器仍然只读。打开源码仓库后，Codex 和 Claude Code 可以读取各自的项目角色配置。角色不会自动创建进程、注册全局工具或授予权限。
+本手册用于开发 RelayComb。安装后的监控器仍然只读。打开源码仓库后，Codex 和 Claude Code 可以读取各自的项目角色配置。角色不会自动创建进程、注册全局工具或授予权限。
 
 ## 从一句话开始
 
@@ -24,11 +24,11 @@
 
 | 专岗 | 调用名 | 重点 |
 | --- | --- | --- |
-| 日志采集 | flowscope-collector-specialist | Codex 和 Claude Code 的父子归属、增量写入和异步回传 |
-| 可视化 | flowscope-visualization-specialist | 瓷白和夜色视图、节点命中、固定尺寸、平移与回放一致性 |
-| 协议集成 | flowscope-protocol-specialist | MCP 工具、嵌入界面、SSH 与客户端兼容 |
-| 隐私安全 | flowscope-security-compliance | 日志最小化、访问边界、安装与发布风险 |
-| 性能 | flowscope-performance-engineer | 首次索引、增量延迟、内存、空闲重绘 |
+| 日志采集 | relaycomb-collector-specialist | Codex 和 Claude Code 的父子归属、增量写入和异步回传 |
+| 可视化 | relaycomb-visualization-specialist | 瓷白和夜色视图、节点命中、固定尺寸、平移与回放一致性 |
+| 协议集成 | relaycomb-protocol-specialist | MCP 工具、嵌入界面、SSH 与客户端兼容 |
+| 隐私安全 | relaycomb-security-compliance | 日志最小化、访问边界、安装与发布风险 |
+| 性能 | relaycomb-performance-engineer | 首次索引、增量延迟、内存、空闲重绘 |
 
 [完整角色目录](Agent-Workflow.md#roles)列出 15 份角色职责。只选任务需要的角色。同一文件在同一阶段只有一个写入者。共享契约变化时暂停依赖工作，先调整任务版本，再决定哪些检查需要重做。
 

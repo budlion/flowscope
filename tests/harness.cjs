@@ -25,7 +25,7 @@ const probe=`
     assert.equal(await p.locator("#runtime option").count(),21);
     await p.waitForTimeout(640);
     const snap=async name=>{
-      if(process.env.FLOW_TEST_OUTPUT)await p.screenshot({path:join(process.env.FLOW_TEST_OUTPUT,name+width+".png"),scale:"css"});
+      if(process.env.RELAYCOMB_TEST_OUTPUT)await p.screenshot({path:join(process.env.RELAYCOMB_TEST_OUTPUT,name+width+".png"),scale:"css"});
     };
     assert.ok(await p.evaluate(()=>document.querySelector("#usageNotice").getBoundingClientRect().top>=document.querySelector("#signals").getBoundingClientRect().bottom));
     await snap("graph");

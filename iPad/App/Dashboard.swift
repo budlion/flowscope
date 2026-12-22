@@ -331,7 +331,7 @@ struct Dashboard: View {
 
             Button { station.click(.task) } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(station.connected ? station.name : "FlowScope")
+                    Text(station.connected ? station.name : "RelayComb")
                         .font(.headline).truncationMode(.tail)
                     Text(endpoint).font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
                 }
@@ -450,7 +450,7 @@ private struct HostedView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.applicationNameForUserAgent = UIDevice.current.userInterfaceIdiom == .pad
-            ? "FlowScopePad" : "FlowScopePhone"
+            ? "RelayCombPad" : "RelayCombPhone"
         // Even older relays can offer a detached window. Keep this client single-window.
         config.userContentController.addUserScript(WKUserScript(
             source: "document.getElementById('pop')?.setAttribute('hidden', '');",

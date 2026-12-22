@@ -28,7 +28,7 @@ struct MobileChecks {
         let host = Server(address: "test.example.org",port: "8443")!
         let token = Data([0,1,15,255])
         let cookieValue = String(repeating:"a",count:43)
-        let value = "__Host-FlowScope=\(cookieValue); Path=/; Secure; HttpOnly"
+        let value = "__Host-RelayComb=\(cookieValue); Path=/; Secure; HttpOnly"
         func request(_ cookie: String, server: Server = host, enabled: Bool = true) -> URLRequest? {
             let cookies = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie":cookie], for:host.root)
             return PushSubscription.request(server:server,cookies:cookies,token:token,enabled:enabled)
@@ -37,8 +37,8 @@ struct MobileChecks {
             let result = request(value,enabled:enabled)!
             precondition(result.url?.absoluteString == "https://test.example.org:8443/view/push")
             precondition(result.httpMethod == "POST")
-            precondition(result.value(forHTTPHeaderField:"X-FlowScope") == "push")
-            precondition(result.value(forHTTPHeaderField:"Cookie") == "__Host-FlowScope=\(cookieValue)")
+            precondition(result.value(forHTTPHeaderField:"X-RelayComb") == "push")
+            precondition(result.value(forHTTPHeaderField:"Cookie") == "__Host-RelayComb=\(cookieValue)")
             precondition(result.value(forHTTPHeaderField:"Origin") == host.origin)
             let body = try JSONSerialization.jsonObject(with:result.httpBody!) as! [String:Any]
             precondition(body.count == 2 && body["token"] as? String == "00010fff")
@@ -46,7 +46,7 @@ struct MobileChecks {
         }
         precondition(request(value,server:Server(address:"other.example.org",port:"8443")!) == nil)
         precondition(request(value,server:Server(address:"127.0.0.1",port:"8768")!) == nil)
-        for field in ["Secure","HttpOnly","__Host-FlowScope",cookieValue] {
+        for field in ["Secure","HttpOnly","__Host-RelayComb",cookieValue] {
             precondition(request(value.replacingOccurrences(of:field,with:"")) == nil)
         }
         let task = "sync.fixture.task"

@@ -16,5 +16,5 @@ function icon(name) {
 module.exports = {
   codex: icon("codex"),
   claude: icon("claude"),
-  flowscope: uri("flowscope.png", "png"),
+  relaycomb: uri("relaycomb.png", "png"),
 };

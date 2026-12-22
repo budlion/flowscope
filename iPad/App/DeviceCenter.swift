@@ -155,7 +155,7 @@ struct DeviceCenter: View {
                         .background(.white,in:.rect(cornerRadius:18))
                 }
                 Text(code.prefix(4)+" "+code.suffix(4)).font(.title.bold().monospacedDigit())
-                Text("用 FlowScope 扫码，或在新设备上输入配对码。")
+                Text("用 RelayComb 扫码，或在新设备上输入配对码。")
                     .font(.callout).multilineTextAlignment(.center)
             } else {
                 Image(systemName:"checkmark.shield").font(.largeTitle).foregroundStyle(.tint)

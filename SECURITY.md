@@ -1,17 +1,17 @@
 # Security and privacy
 
-Report suspected vulnerabilities privately via [GitHub private vulnerability reporting](https://github.com/budlion/flowscope/security/advisories/new). Please include the version, affected surface, a minimal synthetic example and the expected behaviour. Never submit real session logs, bearer tokens, local access URLs or private keys.
+Report suspected vulnerabilities privately via [GitHub private vulnerability reporting](https://github.com/budlion/relaycomb/security/advisories/new). Please include the version, affected surface, a minimal synthetic example and the expected behaviour. Never submit real session logs, bearer tokens, local access URLs or private keys.
 
 The current 2.x release line receives fixes. There is no guaranteed response time.
 
 ## Access boundaries
 
-- By default the collector reads local Codex sessions and Claude Code project transcripts. Set FLOWSCOPE_RUNTIME to codex or claude to restrict collection at startup. It does not change the session logs. The optional installers write plugin configuration or copy scripts to the chosen SSH host.
+- By default the collector reads local Codex sessions and Claude Code project transcripts. Set RELAYCOMB_RUNTIME to codex or claude to restrict collection at startup. It does not change the session logs. The optional installers write plugin configuration or copy scripts to the chosen SSH host.
 - The local Web viewer binds to loopback with an unpredictable URL path. Treat the address as a secret. Do not forward it through a shared proxy.
 - A trusted viewer or MCP client can retrieve data across projects. Display filters are not authorization boundaries. Use dedicated CODEX_HOME and CLAUDE_CONFIG_DIR directories for isolation. Optional Install-Claude.command registers a Claude-only server at user scope.
 - The parser excludes raw reasoning and tool-output records. It clips text and masks some common secret formats. These precautions cannot remove every secret, filename or personal detail. Logs are untrusted text and may contain misleading instructions.
 - SSH mode brings remote session data to the local viewer. MCP hosts may process data outside your device according to their own settings.
-- Choose the [notarized Mac download](docs/INSTALL.md#mac) and verify its matching `.dmg.sha256` file. The enclosed app uses Developer ID signing and includes an Apple notarization ticket. The Mac release checks GitHub for signed updates by default. Sparkle verifies the signed feed and the image before extraction. Disable checks under **FlowScope → 自动更新**. Updates do not include task data or server credentials. Local source builds use ad hoc signing by default.
+- Choose the [notarized Mac download](docs/INSTALL.md#mac) and verify its matching `.dmg.sha256` file. The enclosed app uses Developer ID signing and includes an Apple notarization ticket. The Mac release checks GitHub for signed updates by default. Sparkle verifies the signed feed and the image before extraction. Disable checks under **RelayComb → 自动更新**. Updates do not include task data or server credentials. Local source builds use ad hoc signing by default.
 - The iPhone and iPad app loads the hosted dashboard in a nonpersistent WebKit session. It can optionally remember the server address and port. Sign out on the hosted page to invalidate the session before you disconnect. Check the address before entering a reader key. Use HTTPS or a loopback tunnel on that same device. The simulator archive cannot run on physical devices.
 
 ## Local review preferences

@@ -6,23 +6,23 @@ if [[ "$(uname -m)" != arm64 || "$(sw_vers -productVersion | cut -d. -f1)" -lt 1
   echo "需要 Apple Silicon 和 macOS 14+，其他机器可运行 Web.command。";exit 1
 fi
 python3 -I -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' || { echo "请安装 Python 3.10 或更新版本。";exit 1; }
-if [[ ! -d FlowScope.app ]]; then ./build.command;fi
-codesign --verify --deep --strict FlowScope.app
+if [[ ! -d RelayComb.app ]]; then ./build.command;fi
+codesign --verify --deep --strict RelayComb.app
 apps="$HOME/Applications"
-dest="$apps/FlowScope.app"
+dest="$apps/RelayComb.app"
 mkdir -p "$apps"
-stage="$(mktemp -d "$apps/.FlowScope-install.XXXXXXXX")"
-ditto FlowScope.app "$stage/FlowScope.app"
-codesign --verify --deep --strict "$stage/FlowScope.app"
+stage="$(mktemp -d "$apps/.RelayComb-install.XXXXXXXX")"
+ditto RelayComb.app "$stage/RelayComb.app"
+codesign --verify --deep --strict "$stage/RelayComb.app"
 backup=""
 if [[ -e "$dest" || -L "$dest" ]]; then
-  [[ ! -L "$dest" && "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$dest/Contents/Info.plist")" == local.flowscope.studio ]] || { echo "目标已存在，请检查目标应用。";exit 1; }
-  backup="$apps/FlowScope-backup-$(date +%Y%m%d-%H%M%S).app"
+  [[ ! -L "$dest" && "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$dest/Contents/Info.plist")" == app.relaycomb.macos ]] || { echo "目标已存在，请检查目标应用。";exit 1; }
+  backup="$apps/RelayComb-backup-$(date +%Y%m%d-%H%M%S).app"
   [[ ! -e "$backup" ]] || exit 1
   mv "$dest" "$backup"
   echo "已保留旧版 $backup"
 fi
-if ! mv "$stage/FlowScope.app" "$dest"; then
+if ! mv "$stage/RelayComb.app" "$dest"; then
   if [[ -n "$backup" ]]; then mv "$backup" "$dest";fi
   exit 1
 fi

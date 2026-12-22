@@ -29,7 +29,7 @@ case "${1:-}" in
         ;;
     backup)
         install -d -m 0700 backups
-        target="backups/flow-$(date -u +%Y%m%dT%H%M%SZ).sqlite3"
+        target="backups/relaycomb-$(date -u +%Y%m%dT%H%M%SZ).sqlite3"
         [ ! -e "$target" ] || exit 1
         compose exec -T hub python3 -I -B -c '
 import sqlite3, sys

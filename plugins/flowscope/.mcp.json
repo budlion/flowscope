@@ -1,1 +1,0 @@
-{"mcpServers":{"flowscope":{"command":"python3","args":["-I","-B","plugins/cache/flowscope-local/flowscope/5.0.0/monitor.py","--stdio"]}}}

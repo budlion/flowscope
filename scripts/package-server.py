@@ -5,6 +5,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
+    "docs/Migration.md", "docs/Migration.zh-CN.md",
     "LICENSE", "NOTICE", "SECURITY.md", "docs/Pairing.md", "docs/Pairing.zh-CN.md",
     "docs/Harness.md", "docs/Harness.zh-CN.md", "docs/Sync.md", "docs/Sync.zh-CN.md",
     "docs/Service.md", "docs/REMOTE.md", "docs/Push.md", "docs/Push.zh-CN.md", "docs/Operations.md", "docs/Operations.zh-CN.md",
@@ -29,7 +30,7 @@ def package(target):
                 raise ValueError("Invalid server input " + item)
             name = item if item.startswith("src/") else path.name
             with path.open("rb") as stream:
-                info = tarfile.TarInfo("FlowScope-Server/" + name)
+                info = tarfile.TarInfo("RelayComb-Server/" + name)
                 info.size = path.stat().st_size
                 info.mode = 0o755 if name == "hub" else 0o644
                 archive.addfile(info, stream)

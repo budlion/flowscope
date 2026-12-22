@@ -34,3 +34,8 @@ DerivedData/
 *.xcuserstate
 
 owner-*.json
+*.p8
+*.p12
+*.ipa
+*.mobileprovision
+*.xcarchive/

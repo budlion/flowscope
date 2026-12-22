@@ -28,7 +28,7 @@ for url in ["http://sync.example.org/", "https://sync.example.org:8443/",
     precondition(!hosted.permits(URL(string: url)!))
 }
 precondition(!Workspace.demo.permits(server.root))
-print("FlowScope iOS endpoint and navigation checks passed")
+print("RelayComb iOS endpoint and navigation checks passed")
 
 let profile = CloudProfile(host: "Sync.Example.org", port: 443)!
 precondition(String(decoding: profile.data, as: UTF8.self) == #"{"version":1,"host":"sync.example.org","port":443}"#)
@@ -58,7 +58,7 @@ for malformed in [
 }
 precondition(CloudProfile(data: profile.data + Data(repeating: 32, count: 2048 - profile.data.count)) == profile)
 precondition(CloudProfile(data: profile.data + Data(repeating: 32, count: 2049 - profile.data.count)) == nil)
-print("FlowScope shared profile validation passed")
+print("RelayComb shared profile validation passed")
 
 // A disposable directory exercises coordinated updates and stale-write rejection
 // without touching an account, a real bookmark or an iCloud container.
@@ -66,7 +66,7 @@ func verifyLinkedFile() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let file = folder.appendingPathComponent("FlowScope.json")
+    let file = folder.appendingPathComponent("RelayComb.json")
     try profile.data.write(to: file)
     let linked = try LinkedProfile.open(file)
     let reopened = try LinkedProfile.reload(linked.bookmark)
@@ -92,7 +92,7 @@ func verifyLinkedFile() throws {
 }
 do {
     try verifyLinkedFile()
-    print("FlowScope shared file reload and conflict checks passed")
+    print("RelayComb shared file reload and conflict checks passed")
 } catch {
     print("Shared file check failed. Verify access to the temporary folder and file coordination service.")
     exit(1)
@@ -164,7 +164,7 @@ func probeFixture(_ status: Int, _ body: String, _ claim: Int? = nil, _ reply: S
     precondition(sent == (claim == nil ? 1 : 2))
     return result
 }
-let health = #"{"product":"FlowScope","version":"5.0.0","pairing":true}"#
+let health = #"{"product":"RelayComb","version":"5.0.1","pairing":true}"#
 let working = await probeFixture(200,health,400)
 precondition(working.count == 3 && working.allSatisfy { $0.outcome == .passed })
 let oldRelay = await probeFixture(404,"",400)

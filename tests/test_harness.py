@@ -29,8 +29,8 @@ class HarnessTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         for mock in (patch.multiple(monitor, HOME=self.root, CLAUDE_HOME=self.root, RUNTIME='all'),
-                     patch.dict(os.environ, dict(FLOWSCOPE_CONFIG_DIR=temp.name, DSH_HOME=temp.name,
-                                                 FLOWSCOPE_TRACE_ID='', FLOWSCOPE_PARENT_ID=''))):
+                     patch.dict(os.environ, dict(RELAYCOMB_CONFIG_DIR=temp.name, DSH_HOME=temp.name,
+                                                 RELAYCOMB_TRACE_ID='', RELAYCOMB_PARENT_ID=''))):
             mock.start()
             self.addCleanup(mock.stop)
         self.store = monitor.Store()
@@ -132,11 +132,11 @@ class HarnessTests(unittest.TestCase):
         self.assertNotIn('PRIVATE',json.dumps(packet))
 
     def test_nested_trace_and_mcp(self):
-        base = [sys.executable, '-I', '-B', str(Path(fs_sync.__file__).with_name('flowscope.py')), 'trace']
+        base = [sys.executable, '-I', '-B', str(Path(fs_sync.__file__).with_name('relaycomb.py')), 'trace']
         cmd = base+['opencode','--']+base+['dsh','--',sys.executable,'-I','-c',
-            'import os,sys;assert "FLOWSCOPE_DEEPSEEK_API_KEY" not in os.environ;print("PRIVATE_TEXT");sys.exit(7)']
+            'import os,sys;assert "RELAYCOMB_DEEPSEEK_API_KEY" not in os.environ;print("PRIVATE_TEXT");sys.exit(7)']
         run = subprocess.run(cmd,cwd=self.root,capture_output=True,timeout=10,
-                             env=dict(os.environ,FLOWSCOPE_DEEPSEEK_API_KEY='PRIVATE_KEY'))
+                             env=dict(os.environ,RELAYCOMB_DEEPSEEK_API_KEY='PRIVATE_KEY'))
         self.assertEqual(run.returncode,7,run.stderr)
         self.assertIn(b'PRIVATE_TEXT',run.stdout)
         files = list(fs_harness.directory().glob('*.jsonl'))

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>FlowScope</string>
+	<string>RelayComb</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -20,10 +20,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>FlowCloudDiscovery</key>
-	<string>$(FLOW_CLOUD_DISCOVERY)</string>
-	<key>FlowRemotePush</key>
-	<string>$(FLOW_REMOTE_PUSH)</string>
+	<key>RelayCombCloudDiscovery</key>
+	<string>$(RELAYCOMB_CLOUD_DISCOVERY)</string>
+	<key>RelayCombRemotePush</key>
+	<string>$(RELAYCOMB_REMOTE_PUSH)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -32,9 +32,9 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>扫描管理设备显示的 FlowScope 临时配对二维码。</string>
+	<string>扫描管理设备显示的 RelayComb 临时配对二维码。</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>连接你指定的局域网 FlowScope 服务器，查看已上报的任务。</string>
+	<string>连接你指定的局域网 RelayComb 服务器，查看已上报的任务。</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.0.1
+
+RelayComb uses a new app identity on both platforms. Apple build 23. Upgrade the hub first, then reporters and viewers. Review [migration and rollback](docs/Migration.md) before switching origins. Keep your existing database and credentials. Run `Remote.command` again for direct SSH.
+
+RelayComb 在两个平台启用全新的应用标识。Apple 构建号为 23。请按[迁移与回退说明](docs/Migration.zh-CN.md)先更新服务端，再更新上报端和查看端。保留数据库和凭据，SSH 直连用户重新运行 `Remote.command`。
+
 ## 5.0.0
 
 Apple build 22. Use the signed Mac update or install the notarized DMG. Back up the hub before upgrading. Run `Remote.command` again for direct SSH.
@@ -82,7 +88,7 @@ This stable release includes the features from 3.0 Preview 1. Existing preview d
 - Show Codex and Claude icons, function-based agent names and in-app join alerts with live navigation.
 - Add opt-in `--summaries` to share local action and topic labels without verbatim text, commands or tool output.
 - Connect from iPhone and iPad using the SwiftUI app or a mobile browser. The app includes the offline demo and uses the hosted Web dashboard for live updates and replay.
-- Verify and save a server host, port and reader key from Mac (`⌘,`), local Web or `./flowscope client server --host … --port … --reader …`.
+- Verify and save a server host, port and reader key from Mac (`⌘,`), local Web or `./relaycomb client server --host … --port … --reader …`.
 - View only reported snapshots on a computer with `reporter.json`. A server outage never switches that viewer to local logs. Hybrid mode remains available on a separate viewer.
 - Give tasks stable names before upload without using prompts or paths in metadata mode. Select up to 128 tasks per metadata snapshot across projects and runtimes. Content sharing stays opt-in and capped at 20 recent tasks. The 2 MiB cap still applies.
 - Edit or reset local names without touching the logs. Start the server with `--allow-renaming` to let all readers edit shared names that persist across subsequent reports.

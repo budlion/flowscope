@@ -5,13 +5,13 @@ const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const assert = require("node:assert/strict");
-const home = fs.mkdtempSync(path.join(os.tmpdir(), "flow-perf-"));
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "relaycomb-perf-"));
 const dirs = process.argv.slice(3);
 if (!dirs.length) dirs.push(process.cwd());
-const runs = +(process.env.FLOW_RUNS || 5);
+const runs = +(process.env.RELAYCOMB_RUNS || 5);
 const env = {...process.env, HOME:home, CODEX_HOME:path.join(home,"codex"),
-  CLAUDE_CONFIG_DIR:path.join(home,"claude"), FLOWSCOPE_CONFIG_DIR:path.join(home,"conf"),
-  FLOWSCOPE_SSH:"", FLOWSCOPE_RUNTIME:"all"};
+  CLAUDE_CONFIG_DIR:path.join(home,"claude"), RELAYCOMB_CONFIG_DIR:path.join(home,"conf"),
+  RELAYCOMB_SSH:"", RELAYCOMB_RUNTIME:"all"};
 const dir = path.join(env.CODEX_HOME, "sessions");
 function samples() {
   fs.mkdirSync(dir,{recursive:true});
@@ -161,7 +161,7 @@ async function trial(browser, root, check) {
     for(let r=0;r<runs;r++) {
       const order=[...dirs.keys()]; if(r%2) order.reverse();
       for(const i of order) {
-        const sample=await trial(browser,dirs[i],i===dirs.length-1 && !process.env.FLOW_BASELINE);
+        const sample=await trial(browser,dirs[i],i===dirs.length-1 && !process.env.RELAYCOMB_BASELINE);
         groups[i].push(sample);
         console.log("sample",i,JSON.stringify(sample));
       }

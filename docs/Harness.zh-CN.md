@@ -2,7 +2,7 @@
 
 [English](Harness.md) · [同步与上报](Sync.zh-CN.md) · [SSH](REMOTE.md)
 
-在源码目录运行 `./flowscope web`，选中任务，打开「… → 跨工具追踪」。每行对应一次调用，显示调用方、工具、时间、返回状态和关联证据。可筛选未关联子会话、未见返回、失败或中断。点一行可展开分支并定位该节点。点画布里的 CLI 节点，可以跳到调用方或查看证据。回放时只显示到当前进度为止的事件。
+在源码目录运行 `./relaycomb web`，选中任务，打开「… → 跨工具追踪」。每行对应一次调用，显示调用方、工具、时间、返回状态和关联证据。可筛选未关联子会话、未见返回、失败或中断。点一行可展开分支并定位该节点。点画布里的 CLI 节点，可以跳到调用方或查看证据。回放时只显示到当前进度为止的事件。
 
 | 画面提示 | 如何判断 |
 | --- | --- |
@@ -22,7 +22,7 @@
 | Gemini CLI、OpenCode、Cursor、Copilot CLI、Kimi Code、Qwen Code、Pi、Aider、Cline、Goose、Amp、Droid、Hermes、OpenClaw、Windsurf | 已记录的受支持 CLI 命令，或下方的 trace 和 Hook | 调用和返回。要作为独立任务或呈现内部层级，请接入 trace 或 Hook |
 | 团队工具及 SDK | `custom` | 显式报告的调用链 |
 
-来源标识为 `codex claude dsh antigravity gemini opencode cursor copilot kimi qwen pi aider cline goose amp droid hermes openclaw windsurf custom`。默认来源为 `all`，可设置 `FLOWSCOPE_RUNTIME` 限定采集。任务列表按根来源筛选。其他工具仍可作为该任务的被调用方出现。
+来源标识为 `codex claude dsh antigravity gemini opencode cursor copilot kimi qwen pi aider cline goose amp droid hermes openclaw windsurf custom`。默认来源为 `all`，可设置 `RELAYCOMB_RUNTIME` 限定采集。任务列表按根来源筛选。其他工具仍可作为该任务的被调用方出现。
 
 **关联依据**　例如，Codex 发起 `claude --session-id <UUID> -p ...`，Claude Code 再发起 `agy -p ...`。展开需要明确的会话 ID、相同的绝对工作目录、可验证的时间范围，且调用方与子会话都必须唯一。恢复会话或从返回值提取标识时还需已结束的调用区间。参考 [Claude Code 参数](https://code.claude.com/docs/en/cli-reference)。复杂管道、动态命令和别名可能无法识别。不会根据时间相近或提示词里的工具名猜测关系。子会话可独立查看，费用仍归原任务。
 
@@ -34,32 +34,32 @@
 
 ## 日志与导入
 
-配置目录默认是 `~/.config/flowscope`，可用 `FLOWSCOPE_CONFIG_DIR` 指定。Codex 与 Claude Code 原有路径不变。DSH 使用 `$DSH_HOME/sessions/<project>/<session>/session[.vN].jsonl[.zstd]`，默认根目录为 `~/.dsh`。如果设置了独立的 Codex、Claude 或 FlowScope 目录，还要显式设置 `DSH_HOME` 才会读取本机 DSH。也可把未压缩的 DSH 导出放在配置目录的 `imports/dsh/*.jsonl`。
+配置目录默认是 `~/.config/relaycomb`，可用 `RELAYCOMB_CONFIG_DIR` 指定。Codex 与 Claude Code 原有路径不变。DSH 使用 `$DSH_HOME/sessions/<project>/<session>/session[.vN].jsonl[.zstd]`，默认根目录为 `~/.dsh`。如果设置了独立的 Codex、Claude 或 RelayComb 目录，还要显式设置 `DSH_HOME` 才会读取本机 DSH。也可把未压缩的 DSH 导出放在配置目录的 `imports/dsh/*.jsonl`。
 
 以下命令会实际运行一次已配置的 Antigravity CLI。它的原始输出可能包含正文，请将文件留在本机私有目录。仅为演示时直接打开离线示例即可。
 
 ```sh
 umask 077
-dir="${FLOWSCOPE_CONFIG_DIR:-$HOME/.config/flowscope}/imports/antigravity"
+dir="${RELAYCOMB_CONFIG_DIR:-$HOME/.config/relaycomb}/imports/antigravity"
 mkdir -p "$dir"
 agy -p "Summarize the current task" --output-format stream-json > "$dir/run-$(date +%s)-$$.jsonl"
 ```
 
 ## 命令包装与 Hook
 
-`./flowscope trace` 只运行你明确传入的命令，保留标准输入、输出、错误流和退出码。它会把随机追踪标识、父子关系、工作目录、来源、开始和结束时间及结果写入本机。命令行参数、提示词和工具输出均不写入追踪文件。以下例子需要相应工具已安装。
+`./relaycomb trace` 只运行你明确传入的命令，保留标准输入、输出、错误流和退出码。它会把随机追踪标识、父子关系、工作目录、来源、开始和结束时间及结果写入本机。命令行参数、提示词和工具输出均不写入追踪文件。以下例子需要相应工具已安装。
 
 ```sh
-./flowscope trace opencode -- opencode run "Review the tests"
-./flowscope trace custom -- ./my-agent
+./relaycomb trace opencode -- opencode run "Review the tests"
+./relaycomb trace custom -- ./my-agent
 ```
 
-如需完整嵌套，请在每层都使用包装命令，或让 Hook 传递 `FLOWSCOPE_TRACE_ID` 和 `FLOWSCOPE_PARENT_ID`。默认会话和追踪是两种独立来源，可能同时出现在列表里。未接入的下游进程不会自动出现。
+如需完整嵌套，请在每层都使用包装命令，或让 Hook 传递 `RELAYCOMB_TRACE_ID` 和 `RELAYCOMB_PARENT_ID`。默认会话和追踪是两种独立来源，可能同时出现在列表里。未接入的下游进程不会自动出现。
 
 无需模型账户也能测试。下面用两个 Python 进程模拟嵌套，工具名只是示例标签。
 
 ```sh
-./flowscope trace codex -- ./flowscope trace claude -- python3 -c 'print("ok")'
+./relaycomb trace codex -- ./relaycomb trace claude -- python3 -c 'print("ok")'
 ```
 
 SDK 可在配置目录 `harness/` 下按每条链一个 `.jsonl` 文件追加。每行一个 UTF-8 JSON 对象，换行后才生效。标识只用字母、数字、下划线、点和短横线，最多 96 个字符。根节点的 `parent` 为空。子节点使用同一个 `trace`、不同的 `span`，并指向父节点。结束事件复用标识，结果可为 `end`、`error` 或 `cancel`。时间必须带时区。下例是合成数据。
@@ -78,8 +78,8 @@ SDK 可在配置目录 `harness/` 下按每条链一个 `.jsonl` 文件追加。
 在「…」里打开「账户余额与额度」，或在「回顾」选择「额度」。借鉴 [Codenotch](https://github.com/vinzdg/codenotch) 的多账户提醒思路，独立实现。默认在剩余不高于 20%、5 美元或 30 人民币时提醒。提醒发生在应用内，阈值保存在当前页面来源的浏览器存储中，临时 WebView 或端口变化时可能重置。超过 15 分钟、到达重置时间或无效的数据不触发提醒。上下文占用和账户剩余额度分开显示。
 
 - Codex 会话记录包含 `token_count.rate_limits` 时自动读取。没有额度数据就显示缺失。
-- 配置目录中的 `usage.json` 可存放 [CodexBar CLI](https://github.com/steipete/CodexBar/blob/main/docs/cli.md) 的 `usage --format json` 导出数组，或下方格式。导出文件可能含账户信息，应限制为本人可读。FlowScope 不会自行启动其他额度工具。导入文件需要定期更新。
-- 需要 [DeepSeek API 余额](https://api-docs.deepseek.com/api/get-user-balance/) 时，将 `deepseekBalance` 设为 `true`，并通过安全的环境变量注入方式只给运行中的本地查看进程或前台上报进程提供 `FLOWSCOPE_DEEPSEEK_API_KEY`。成功查询后缓存 5 分钟。服务安装脚本不会保存这个密钥。不要将密钥写入 JSON、仓库或上报配置。
+- 配置目录中的 `usage.json` 可存放 [CodexBar CLI](https://github.com/steipete/CodexBar/blob/main/docs/cli.md) 的 `usage --format json` 导出数组，或下方格式。导出文件可能含账户信息，应限制为本人可读。RelayComb 不会自行启动其他额度工具。导入文件需要定期更新。
+- 需要 [DeepSeek API 余额](https://api-docs.deepseek.com/api/get-user-balance/) 时，将 `deepseekBalance` 设为 `true`，并通过安全的环境变量注入方式只给运行中的本地查看进程或前台上报进程提供 `RELAYCOMB_DEEPSEEK_API_KEY`。成功查询后缓存 5 分钟。服务安装脚本不会保存这个密钥。不要将密钥写入 JSON、仓库或上报配置。
 
 ```json
 {"items":[{"provider":"claude","unit":"%","remaining":18,"label":"每周"},{"provider":"dsh","unit":"CNY","remaining":42.65}],"deepseekBalance":false}
@@ -98,9 +98,9 @@ SDK 可在配置目录 `harness/` 下按每条链一个 `.jsonl` 文件追加。
 重新配置会替换原有选项。先停服务，保留原本所需的 `--project`、`--url` 和摘要选项。下例仅在确实准备为全部项目启用两项共享时使用。已有服务如果指向旧源码路径，需要从稳定的新版路径重新安装服务定义，参见[服务管理](Service.md)。
 
 ```sh
-./flowscope service stop
-./flowscope configure /secure/reporter-device.json --summaries --harnesses --share-usage
-./flowscope service start
+./relaycomb service stop
+./relaycomb configure /secure/reporter-device.json --summaries --harnesses --share-usage
+./relaycomb service start
 ```
 
 关闭时重新配置并省略对应开关，重启并等待新快照生效。请保管上报、查看和管理凭据。

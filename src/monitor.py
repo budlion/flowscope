@@ -103,7 +103,7 @@ def cli_invocation(command, depth=0):
     if depth > 2:
         return None
     if isinstance(command, str):
-        if (len(command) > 65536 or ('flowscope' not in command and not any(x in command for x in _CLI_BIN))
+        if (len(command) > 65536 or ('relaycomb' not in command and not any(x in command for x in _CLI_BIN))
                 or '\n' in command.strip() or '\x00' in command):
             return None
         import shlex
@@ -137,7 +137,7 @@ def cli_invocation(command, depth=0):
             if inner and detached:
                 block_link(inner, 'directory')
             return inner
-        if exe=='flowscope' and argv[i:i+1]==['trace']:
+        if exe=='relaycomb' and argv[i:i+1]==['trace']:
             wrapper=argv[i+1:i+3]
             if len(wrapper)!=2 or wrapper[0] not in CLI_NAMES or wrapper[1]!='--' or len(argv)<=i+3:
                 return None
@@ -316,7 +316,7 @@ def cli_request(log, turn, name, raw, call_id, stamp):
             return None
     elif name not in _SHELL_TOOLS:
         return None
-    elif name!='exec' and isinstance(raw,str) and (len(raw)>262144 or ('flowscope' not in raw and not any(x in raw for x in _CLI_BIN))):
+    elif name!='exec' and isinstance(raw,str) and (len(raw)>262144 or ('relaycomb' not in raw and not any(x in raw for x in _CLI_BIN))):
         return None
     if name=='exec' and isinstance(raw,str):
         wrapped=bridge_command(raw)
@@ -620,7 +620,7 @@ class Log:
             a['events'].append(dict(time=stamp,kind=kind,src=src,dst=dest,text=clip(msg)))
 
 CLAUDE_HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home()/".claude")
-RUNTIME = os.environ.get("FLOWSCOPE_RUNTIME", "all").lower()
+RUNTIME = os.environ.get("RELAYCOMB_RUNTIME", "all").lower()
 
 
 class ClaudeLog:
@@ -1192,9 +1192,9 @@ def dashboard(store,uid):
                            clusters=clusters,sync=getattr(store,'sync',None)),ensure_ascii=False).encode()
 
 
-URI='ui://flowscope/dashboard.html'
+URI='ui://relaycomb/dashboard.html'
 MIME='text/html;profile=mcp-app'
-RESOURCE=dict(uri=URI,name='FlowScope',mimeType=MIME)
+RESOURCE=dict(uri=URI,name='RelayComb',mimeType=MIME)
 def widget():
     page=Path(__file__).with_name('index.html').read_text()
     bridge=Path(__file__).with_name('bridge.js').read_text()
@@ -1213,7 +1213,7 @@ def mcp(req,store):
     out=dict(jsonrpc='2.0',id=req['id'])
     if method=='initialize':
         v=p.get('protocolVersion')
-        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='FlowScope',version='5.0.0'),capabilities=dict(tools={},resources={}))
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='RelayComb',version='5.0.1'),capabilities=dict(tools={},resources={}))
     elif method=='tools/list':result=dict(tools=TOOLS)
     elif method=='ping':result={}
     elif method=='resources/list':result=dict(resources=[RESOURCE])
@@ -1232,7 +1232,7 @@ def mcp(req,store):
         if name=='flow_data':
             uid=args.get('task_id','')
             meta['snapshot']=dict(unchanged=True) if args.get('revision')==store.rev else json.loads(dashboard(store,uid))
-            text='FlowScope dashboard'
+            text='RelayComb dashboard'
         elif name=='list_flows':
             text=json.dumps([{k:r[k] for k in ('id','start','count','runtime','deviceLabel','stale') if k in r} for r in rows[:30]])
         else:
@@ -1249,7 +1249,7 @@ def mcp(req,store):
                 return role or ('主控' if n['path']=='/root' else '子 Agent')
             calls=sum((n.get('role') or '').startswith(('cli:','cli-linked:')) for n in data['nodes'])
             counts=str(len(data['nodes'])-calls)+' Agent'+(' · '+str(calls)+' CLI' if calls else '')
-            text='FlowScope · '+source+' · '+counts+' · '+str(sum(bool(e['dst']) for e in data['events']))+' 条通信\n'+'\n'.join(n['path']+' · '+n['state']+' · '+label(n) for n in data['nodes'])
+            text='RelayComb · '+source+' · '+counts+' · '+str(sum(bool(e['dst']) for e in data['events']))+' 条通信\n'+'\n'.join(n['path']+' · '+n['state']+' · '+label(n) for n in data['nodes'])
             if not data['nodes']:text='没有匹配任务。可指定 project=all。'
         result=dict(content=[dict(type='text',text=text)],_meta=meta)
     else:return dict(out,error=dict(code=-32601,message='Unsupported method or resource'))
@@ -1305,7 +1305,7 @@ def lines(store,raw=False):
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B FlowScope-v5.0.0/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B RelayComb-v5.0.1/src/monitor.py '+mode]
 
 def run():
     import subprocess
@@ -1314,15 +1314,15 @@ def run():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import fs_sync
     config=fs_sync.config_dir()/'ssh-host'
-    hostalias=os.environ.get('FLOWSCOPE_SSH','') or (config.read_text().strip() if config.exists() else '')
+    hostalias=os.environ.get('RELAYCOMB_SSH','') or (config.read_text().strip() if config.exists() else '')
     # The Swift client restores its own Keychain entry via a private pipe.
     # CLI, Web and MCP keep their existing credential files and source selection.
     native=None
-    if '--native-reader' in sys.argv and '--native' in sys.argv and not os.getenv('FLOWSCOPE_SSH'):
+    if '--native-reader' in sys.argv and '--native' in sys.argv and not os.getenv('RELAYCOMB_SSH'):
         native=json.loads(sys.stdin.buffer.readline(4096))
         hostalias=''
     settings={'mode':'server'} if native is not None else fs_sync.client_settings()
-    if settings and (fs_sync.reporter_here() or not os.environ.get('FLOWSCOPE_SSH')):
+    if settings and (fs_sync.reporter_here() or not os.environ.get('RELAYCOMB_SSH')):
         if settings['mode']!='ssh':hostalias=''
         elif not hostalias:raise ValueError('Choose a host with Remote.command')
     def create_store():
@@ -1378,7 +1378,7 @@ def run():
         def valid_connection_request(self, path='connection', action='settings'):
             return (not remote and self.path == base+path and
                     self.headers.get_all('Host') == [host] and
-                    self.headers.get_all('X-FlowScope') == [action] and
+                    self.headers.get_all('X-RelayComb') == [action] and
                     self.headers.get('Sec-Fetch-Site','none') in ('none','same-origin') and
                     self.headers.get('Origin','http://'+host) == 'http://'+host)
         def connection_reply(self, code, **obj):
@@ -1396,7 +1396,7 @@ def run():
             uid=values['id']
             name=fs_sync.task_name(values['name'])
             with lock:
-                if self.headers.get_all('X-FlowScope-View') != [view]:
+                if self.headers.get_all('X-RelayComb-View') != [view]:
                     return self.connection_reply(409)
                 row=next((r for r in store.rows if r['id']==uid),None)
                 if not row or not row.get('canRename'):

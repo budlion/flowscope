@@ -5,14 +5,14 @@ import WebKit
 
 @MainActor
 final class AlertDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
-    static let opened = Notification.Name("FlowScope.openAttention")
+    static let opened = Notification.Name("RelayComb.openAttention")
     private static var pending: ((Data?) -> Void)?
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey:Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         // A relaunched app has no previous ephemeral viewer session.
-        for activity in Activity<FlowActivity>.activities {
+        for activity in Activity<RelayCombActivity>.activities {
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
         }
         return true
@@ -72,7 +72,7 @@ final class MobileAlerts: ObservableObject {
     @Published private(set) var subscribed = false
     @Published private(set) var changing = false
     @Published var feedback = ""
-    private var activity: Activity<FlowActivity>?
+    private var activity: Activity<RelayCombActivity>?
     private var listener: Task<Void,Never>?
     private var update: Task<Void,Never>?
     private var generation = 0
@@ -89,7 +89,7 @@ final class MobileAlerts: ObservableObject {
     private var host: Server?
 
     var supportsPush: Bool {
-        Bundle.main.object(forInfoDictionaryKey: "FlowRemotePush") as? String == "YES" &&
+        Bundle.main.object(forInfoDictionaryKey: "RelayCombRemotePush") as? String == "YES" &&
             host?.root.scheme == "https"
     }
 
@@ -109,7 +109,7 @@ final class MobileAlerts: ObservableObject {
             lastNotice = Date()
             noticeTarget = next.noticeTarget
             let content = UNMutableNotificationContent()
-            content.title = "FlowScope"
+            content.title = "RelayComb"
             content.body = "有 \(next.attention) 项动态需要关注。点按查看。"
             let request = UNNotificationRequest(identifier: noticeID, content: content, trigger: nil)
             UNUserNotificationCenter.current().add(request) { _ in }
@@ -148,9 +148,9 @@ final class MobileAlerts: ObservableObject {
         }
     }
 
-    private func content(_ value: MobileSignal) -> ActivityContent<FlowActivity.ContentState> {
+    private func content(_ value: MobileSignal) -> ActivityContent<RelayCombActivity.ContentState> {
         let now = Date()
-        let info = FlowActivity.ContentState(active: value.active, completed: value.completed,
+        let info = RelayCombActivity.ContentState(active: value.active, completed: value.completed,
                                             attention: value.attention, observedAt: now.timeIntervalSince1970)
         return ActivityContent(state: info, staleDate: now.addingTimeInterval(90))
     }
@@ -169,7 +169,7 @@ final class MobileAlerts: ObservableObject {
             return
         }
         do {
-            let current = try Activity.request(attributes: FlowActivity(overview: signal.overview),
+            let current = try Activity.request(attributes: RelayCombActivity(overview: signal.overview),
                                                content: content(signal), pushType: remote ? .token : nil)
             activity = current
             presenting = true
@@ -188,7 +188,7 @@ final class MobileAlerts: ObservableObject {
         } catch { feedback = "无法开始实时活动，请确认设备与签名配置后重试。" }
     }
 
-    private func stream(_ current: Activity<FlowActivity>, task: String, base: URLRequest) {
+    private func stream(_ current: Activity<RelayCombActivity>, task: String, base: URLRequest) {
         feedback = "正在请求后台更新…"
         tokenTimeout = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(20)) } catch { return }
@@ -278,7 +278,7 @@ final class MobileAlerts: ObservableObject {
                 let granted = try await UNUserNotificationCenter.current()
                     .requestAuthorization(options: [.alert])
                 guard generation == stamp else { return }
-                guard granted else { throw PairFailure("请在系统设置中允许 FlowScope 发送通知。") }
+                guard granted else { throw PairFailure("请在系统设置中允许 RelayComb 发送通知。") }
                 if !remote { notices = true; return }
                 guard let token = await AlertDelegate.register() else {
                     throw PairFailure("未取得 Apple 推送授权，请检查网络和应用签名。")

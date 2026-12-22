@@ -6,18 +6,18 @@
 
 ## 配置私有服务器
 
-1. 使用支持 HTTPS 域名的新版 FlowScope 服务端。运行环境需包含支持 HTTP/2 的 `/usr/bin/curl` 和有效的 CA 证书。
+1. 使用支持 HTTPS 域名的新版 RelayComb 服务端。运行环境需包含支持 HTTP/2 的 `/usr/bin/curl` 和有效的 CA 证书。
 2. 为主应用申请 [Apple 推送服务证书](https://developer.apple.com/documentation/usernotifications/establishing-a-certificate-based-connection-to-apns)。将 PEM 格式的证书及配套私钥放在 Git 仓库和网站目录之外，使用只读挂载。后台服务需要读取无口令的私钥。仅授予服务账号读取权限，文件权限设置为 0400 或 0600。配套容器内的服务账号 UID 为 10001。
 3. 按示例设置服务进程的环境变量并重启。路径须为运行环境内可见的绝对路径。主题填写签名后的主应用 Bundle ID。
 
 ```sh
-FLOWSCOPE_APNS_ENV=sandbox
-FLOWSCOPE_APNS_TOPIC=org.example.FlowScope
-FLOWSCOPE_APNS_CERT=/run/flowscope/apns/certificate.pem
-FLOWSCOPE_APNS_KEY=/run/flowscope/apns/private-key.pem
+RELAYCOMB_APNS_ENV=sandbox
+RELAYCOMB_APNS_TOPIC=org.example.RelayComb
+RELAYCOMB_APNS_CERT=/run/relaycomb/apns/certificate.pem
+RELAYCOMB_APNS_KEY=/run/relaycomb/apns/private-key.pem
 ```
 
-4. 为主应用启用 Push Notifications 并使用匹配的描述文件签名，设置 `FLOW_REMOTE_PUSH=YES`。开发版应用使用 `FLOW_APS_ENVIRONMENT=development`，服务端使用 `sandbox`。生产环境两端都使用 `production`。将签名版本安装到测试设备上。
+4. 为主应用启用 Push Notifications 并使用匹配的描述文件签名，设置 `RELAYCOMB_REMOTE_PUSH=YES`。开发版应用使用 `RELAYCOMB_APS_ENVIRONMENT=development`，服务端使用 `sandbox`。生产环境两端都使用 `production`。将签名版本安装到测试设备上。
 5. 通过 HTTPS 登录，在移动端的通知设置中订阅本次远程通知。原生客户端会将推送令牌直接发送给服务器。订阅时出现 503 表示推送服务不可用。订阅成功仅代表服务器已登记，实际投递请在真机上按 [Apple APNs 流程](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns) 验证。
 
 ## 验证与边界
@@ -32,7 +32,7 @@ FLOWSCOPE_APNS_KEY=/run/flowscope/apns/private-key.pem
 
 ### 可选的后台实时活动
 
-后台更新需要针对单个实时任务另行同意。先配置普通推送。要增加这一项，在服务器设置 `FLOWSCOPE_ACTIVITY_JWT`，指向由运维人员轮换的短期 APNs 提供商令牌文件。使用仓库外的绝对路径，限制为服务账户可读（0400 或 0600），文件仅写令牌，不加前缀。服务发送时读取令牌，不生成或保存签名密钥。缺少配置或配置无效时仍可在前台更新。运维人员需负责轮换并验证 `<主应用 ID>.push-type.liveactivity` 主题。
+后台更新需要针对单个实时任务另行同意。先配置普通推送。要增加这一项，在服务器设置 `RELAYCOMB_ACTIVITY_JWT`，指向由运维人员轮换的短期 APNs 提供商令牌文件。使用仓库外的绝对路径，限制为服务账户可读（0400 或 0600），文件仅写令牌，不加前缀。服务发送时读取令牌，不生成或保存签名密钥。缺少配置或配置无效时仍可在前台更新。运维人员需负责轮换并验证 `<主应用 ID>.push-type.liveactivity` 主题。
 
 在「实时活动与通知」订阅远程通知，进入一个任务，点「显示实时活动并允许后台更新」并确认。应用将独立的实时活动令牌与任务编号发给当前服务器。Apple 收到活动令牌、主题、计数和时间。服务器仅在该任务有新上报时采样，每分钟最多一次。后台需关注数包括上报的异常节点数，任务级工程异常另计一项。前台还可能显示超时未更新等分析结果。超过 90 秒标为上次记录。应用不会后台轮询或自动开启实时活动。
 
@@ -42,4 +42,4 @@ FLOWSCOPE_APNS_KEY=/run/flowscope/apns/private-key.pem
 
 订阅仅保存在服务端内存中，随当前查看会话失效，最长 30 分钟。发送前会复核会话及查看权限。每个订阅每分钟最多尝试一次通知和一次另行允许的活动更新，过期排队请求直接丢弃。推送采用即时失效设置，避免在 APNs 长期排队，实际到达时间和投递结果由系统决定。推送失败不影响采集。退出登录、取消订阅、撤销授权或重启服务后将停止后续推送，已在传输中的通知仍可能到达。删除上述四个环境变量并重启可关闭推送服务。
 
-使用自带 Dockerfile 时，只有需要推送的镜像才在构建时加入 --build-arg FLOW_PUSH=1。普通镜像不安装 curl。
+使用自带 Dockerfile 时，只有需要推送的镜像才在构建时加入 --build-arg RELAYCOMB_PUSH=1。普通镜像不安装 curl。

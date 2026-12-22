@@ -1,18 +1,18 @@
-# FlowScope 多设备同步与本机直读
+# RelayComb 多设备同步与本机直读
 
 [跨工具追踪、额外来源和额度共享](Harness.zh-CN.md)
 
-**5.0.0**可以[独立配对](Pairing.zh-CN.md)每个新查看设备，省去传递共享查看文件的步骤。旧查看文件保留原权限，配对设备只能读取全部已上报项目，即使启用 `--allow-renaming` 也不能改名。使用反向代理时，在现有托管页面路由外转发 `/v1/pair/*` 和 `/pair/*` 的 POST 请求，保留原始 Host、Origin 和 X-FlowScope 请求头。管理端和服务器需使用同一 HTTPS 地址。
+**5.0.1**可以[独立配对](Pairing.zh-CN.md)每个新查看设备，省去传递共享查看文件的步骤。旧查看文件保留原权限，配对设备只能读取全部已上报项目，即使启用 `--allow-renaming` 也不能改名。使用反向代理时，在现有托管页面路由外转发 `/v1/pair/*` 和 `/pair/*` 的 POST 请求，保留原始 Host、Origin 和 X-RelayComb 请求头。管理端和服务器需使用同一 HTTPS 地址。
 
 [English](Sync.md) · [上报服务](Service.md) · [单机 SSH 直读](REMOTE.md)
 
-**只看本机**时，在未配置上报的电脑运行 `./flowscope client local` 和 `./flowscope web`，直接读取当前用户可访问的 Codex 和 Claude Code 日志。无需同步凭据或后台服务。
+**只看本机**时，在未配置上报的电脑运行 `./relaycomb client local` 和 `./relaycomb web`，直接读取当前用户可访问的 Codex 和 Claude Code 日志。无需同步凭据或后台服务。
 
 **上报和查看在同一台电脑**时，只要配置目录里有 `reporter.json`，Mac、本地 Web 和 Codex 插件就强制使用**服务器模式**。这些入口只显示通过上报端获取的数据。查看端仍需单独配置 `reader.json`。服务器不可用时不会切回本机日志。仅停止上报服务不会改变该行为。
 
 **浏览器、iPhone 和 iPad** 可以直接登录托管页面或通过 [iOS 应用](../iPad/README.md)连接服务器，都只显示已上报的快照。另一台未配置上报的电脑可以通过 `hybrid` 合并自己的本机任务。
 
-**从另一台电脑看**时，把上报服务装在实际执行任务、保存日志的机器上。控制 Codex 的设备与执行任务的设备可能不同。FlowScope 按日志来源显示，不根据登录账号猜测设备。
+**从另一台电脑看**时，把上报服务装在实际执行任务、保存日志的机器上。控制 Codex 的设备与执行任务的设备可能不同。RelayComb 按日志来源显示，不根据登录账号猜测设备。
 
 ```mermaid
 flowchart LR
@@ -34,19 +34,19 @@ flowchart LR
 
 ## 连接服务器、上报端和查看端
 
-执行机、服务器与需要本机直读的查看端使用同一份源码和 Python 3.10+，在各自源码目录执行命令。仅用浏览器登录的查看端可以跳过安装。默认配置目录为 `~/.config/flowscope`。以下示例用 `laptop` 代表执行机，`flowhub` 代表已验证主机密钥的 SSH 别名。示例用的项目目录、别名和域名都需替换。
+执行机、服务器与需要本机直读的查看端使用同一份源码和 Python 3.10+，在各自源码目录执行命令。仅用浏览器登录的查看端可以跳过安装。默认配置目录为 `~/.config/relaycomb`。以下示例用 `laptop` 代表执行机，`flowhub` 代表已验证主机密钥的 SSH 别名。示例用的项目目录、别名和域名都需替换。
 
 ### 1. 在服务器创建权限并启动
 
 ```sh
-export FLOWSCOPE_CONFIG_DIR="$HOME/.config/flowscope-hub"
-./flowscope server init --device laptop --label "开发机"
-./flowscope server serve --port 8768
+export RELAYCOMB_CONFIG_DIR="$HOME/.config/relaycomb-hub"
+./relaycomb server init --device laptop --label "开发机"
+./relaycomb server serve --port 8768
 ```
 
 `init` 只运行一次，创建 `server.sqlite3`、`reporter-laptop.json` 和 `reader.json`。单独设置服务器目录可避免与同机查看端的 `reader.json` 冲突。今后管理服务器的终端都要使用相同目录。`serve` 在前台监听 `127.0.0.1:8768`，保持进程运行。`service` 系列命令只管理上报进程。
 
-通过受保护的渠道将 `reporter-laptop.json` 只交给该执行机，将 `reader.json` 只交给可信查看端。下文假定文件暂存在各自的 `$HOME/.config/flowscope-import` 目录，文件权限为 `0600`。不要放进源码库或发送到聊天。上报凭据仅可写入对应设备，查看凭据能读取全部已上报设备和项目。若需不同的查看范围，请分设服务器和凭据。
+通过受保护的渠道将 `reporter-laptop.json` 只交给该执行机，将 `reader.json` 只交给可信查看端。下文假定文件暂存在各自的 `$HOME/.config/relaycomb-import` 目录，文件权限为 `0600`。不要放进源码库或发送到聊天。上报凭据仅可写入对应设备，查看凭据能读取全部已上报设备和项目。若需不同的查看范围，请分设服务器和凭据。
 
 ### 2. 让执行机和查看端都能访问服务器
 
@@ -63,21 +63,21 @@ ssh -N -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes -L 127.0.0.1:876
 ### 3. 在执行机配置上报
 
 ```sh
-./flowscope configure "$HOME/.config/flowscope-import/reporter-laptop.json" --project "$HOME/Projects/example"
-./flowscope report --once
-./flowscope service enable --now
-./flowscope service status
+./relaycomb configure "$HOME/.config/relaycomb-import/reporter-laptop.json" --project "$HOME/Projects/example"
+./relaycomb report --once
+./relaycomb service enable --now
+./relaycomb service status
 ```
 
 `report --once` 会实际发送一次快照。确认成功后可用 `service start` 仅启动本次，或用 `service enable --now` 立即启动并启用用户会话自启。`enable` 单独使用只改变自启设置。详见[上报服务说明](Service.md)。
 
 - `--project` 精确匹配日志中的工作目录，可重复指定。省略时纳入所有可读取的项目。修改配置前先停服务，再次配置时要重新列出全部选项。
 - 默认只上报元数据。上报端在发送前按运行时、开始时间和短标识生成任务名，名称不含提示词或路径。时间、状态、节点关系、计数和代号仍可能用于关联活动。只有明确接受共享原任务标题和事件正文时才使用 `--include-content`。基础遮盖不能清除所有秘密。
-- 在每台新增执行机上重复配置前，先在服务器执行 `./flowscope server add-device --device studio --label "工作站"`，分发对应的 `reporter-studio.json`。不同执行机不能共用同一个上报身份。
+- 在每台新增执行机上重复配置前，先在服务器执行 `./relaycomb server add-device --device studio --label "工作站"`，分发对应的 `reporter-studio.json`。不同执行机不能共用同一个上报身份。
 
 #### 共享短摘要
 
-先停止上报服务。执行 `./flowscope configure "$HOME/.config/flowscope-import/reporter-laptop.json" --summaries`，保留原来的项目和地址参数，再执行 `./flowscope service start`。重新配置时省略 `--summaries` 可恢复默认元数据模式。也支持前台 `report --once --summaries`。摘要与 `--include-content` 互斥。
+先停止上报服务。执行 `./relaycomb configure "$HOME/.config/relaycomb-import/reporter-laptop.json" --summaries`，保留原来的项目和地址参数，再执行 `./relaycomb service start`。重新配置时省略 `--summaries` 可恢复默认元数据模式。也支持前台 `report --once --summaries`。摘要与 `--include-content` 互斥。
 
 上报端从任务标题、进展与通信中匹配固定词表，最多提取一个动作和两个主题。摘要可能不完全准确，所有查看者都能看到这些工作主题。未匹配的正文会省略，摘要不会包含原文片段、命令、工具参数和输出。Agent 名称优先匹配声明的角色，再匹配节点自身的任务标识。只发送预设职能名称，同名成员按启动顺序编号。无法确定职责时显示「通用执行」。
 
@@ -85,11 +85,11 @@ ssh -N -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes -L 127.0.0.1:876
 
 ### 4A. 使用托管 Web、iPhone 或 iPad
 
-在服务器本机或已完成上述转发的查看端打开 [FlowScope 登录页](http://127.0.0.1:8768/)。使用准确的主机与端口。点击「选择 reader.json」并选择服务器签发的查看文件，或在密码框中输入文件里的 `token`。凭据通过同源表单提交，不要拼在 URL 中。上报凭据不能登录。`/view/` 只读取服务器数据库，不扫描服务器或浏览器所在设备的会话目录。
+在服务器本机或已完成上述转发的查看端打开 [RelayComb 登录页](http://127.0.0.1:8768/)。使用准确的主机与端口。点击「选择 reader.json」并选择服务器签发的查看文件，或在密码框中输入文件里的 `token`。凭据通过同源表单提交，不要拼在 URL 中。上报凭据不能登录。`/view/` 只读取服务器数据库，不扫描服务器或浏览器所在设备的会话目录。
 
 - 登录会话在内存中保存 30 分钟，最多 32 个，超出时淘汰最早的会话。点击工具栏退出按钮注销。服务器重启或轮换查看密钥后需要重新登录。
-- 若通过 HTTPS 访问网页，在服务器用 `./flowscope server serve --web-origin https://sync.example.org` 启动，用实际浏览器源替换示例域名，不加结尾斜线。该选项将网页限制为一个 HTTPS 源，API 仍在回环地址接收请求。
-- 反代需额外转发 `GET /apple-touch-icon.png`、`GET /`、`GET /view/`（保留查询字符串）、`POST /login` 和 `POST /logout`。若开启共享改名，还需转发 `POST /view/task-name` 并保留 `X-FlowScope`。保留原始 `Host`、`Origin`、Cookie 和安全响应头。使用独立的 HTTPS 域名，不记录请求正文、Cookie、敏感查询参数。
+- 若通过 HTTPS 访问网页，在服务器用 `./relaycomb server serve --web-origin https://sync.example.org` 启动，用实际浏览器源替换示例域名，不加结尾斜线。该选项将网页限制为一个 HTTPS 源，API 仍在回环地址接收请求。
+- 反代需额外转发 `GET /apple-touch-icon.png`、`GET /`、`GET /view/`（保留查询字符串）、`POST /login` 和 `POST /logout`。若开启共享改名，还需转发 `POST /view/task-name` 并保留 `X-RelayComb`。保留原始 `Host`、`Origin`、Cookie 和安全响应头。使用独立的 HTTPS 域名，不记录请求正文、Cookie、敏感查询参数。
 - 在 iPhone 和 iPad 上填写 HTTPS 域名和端口，轻点「连接服务器」后在托管页面登录。如果使用私有回环服务，先在手机或平板上单独建立 SSH 本地转发，再填写 `127.0.0.1` 和端口 `8768`。Mac 上的回环隧道只能在那台 Mac 上使用。
 - 移动端「记住服务器地址和端口」只保存连接地址与端口。断开连接前请在托管页面先退出登录，结束服务端会话。还没有服务器时，可以点「查看离线演示」体验操作。
 
@@ -100,20 +100,20 @@ ssh -N -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes -L 127.0.0.1:876
 使用 HTTPS 时，也可在命令行完成相同配置。若使用上文的 SSH 隧道，将地址和端口换成 `--host 127.0.0.1 --port 8768`。
 
 ```sh
-./flowscope client server --host sync.example.org --port 443 --reader "$HOME/.config/flowscope-import/reader.json"
-./flowscope client status
-./flowscope web
+./relaycomb client server --host sync.example.org --port 443 --reader "$HOME/.config/relaycomb-import/reader.json"
+./relaycomb client status
+./relaycomb web
 ```
 
 如果已有独立维护的本机隧道，可在配置目录放置 `tunnel.json`。例如 `{"host":"sync.example.org","port":8768,"local_port":8768}` 只会把**完全匹配**的域名与端口映射到本机回环端口。需要另行建立并维护 SSH 隧道。
 
-设置变更后，重启其他已打开的查看端和使用本地插件的 Codex。未配置 `reporter.json` 的电脑导入查看密钥后，可以用 `./flowscope client hybrid` 合并本机日志，或用 `./flowscope client local` 只看本机。给 `client hybrid` 增加 `--this-device laptop` 会切换到服务器模式。不同设备即便任务标识相同也各自保留。
+设置变更后，重启其他已打开的查看端和使用本地插件的 Codex。未配置 `reporter.json` 的电脑导入查看密钥后，可以用 `./relaycomb client hybrid` 合并本机日志，或用 `./relaycomb client local` 只看本机。给 `client hybrid` 增加 `--this-device laptop` 会切换到服务器模式。不同设备即便任务标识相同也各自保留。
 
 ### 4C. 修改任务名
 
 打开对话选择器（Mac 按 **⌘K**），点任务旁的铅笔，或在单个对话中点标题旁的铅笔，输入不超过 64 个字符的名称。点「恢复默认」可撤销命名。本机任务的别名保存在配置目录中的 `task-names.json`，不会改写原始日志。
 
-远端名称默认只读。管理员可用 `./flowscope server serve --allow-renaming` 启动服务，并保留原有的 `--web-origin` 和端口选项。开启后，**持有原共享查看密钥的人**都可以用 Mac、Web、iPhone 或 iPad 修改或恢复共享名称。服务器将别名与快照分开保存，后续上报不会覆盖手动名称。请使用适合所有查看者看到的名称。MCP 工具保持只读。
+远端名称默认只读。管理员可用 `./relaycomb server serve --allow-renaming` 启动服务，并保留原有的 `--web-origin` 和端口选项。开启后，**持有原共享查看密钥的人**都可以用 Mac、Web、iPhone 或 iPad 修改或恢复共享名称。服务器将别名与快照分开保存，后续上报不会覆盖手动名称。请使用适合所有查看者看到的名称。MCP 工具保持只读。
 
 若看不到铅笔，请确认该任务仍在最近一次快照中、服务端已开启改名，并刷新页面。服务器为每台设备最多保留 512 个名称，优先保留最新快照中的任务名。关闭改名权限后，已保存的名称仍会显示。撤销设备时会一并删除该设备的名称和快照。
 
@@ -134,7 +134,7 @@ ssh -N -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes -L 127.0.0.1:876
 ## 备份、撤销与退出
 
 - 备份前停止服务器，确保没有管理命令在写入，再将 `server.sqlite3` 和需要保留的凭据分开安全备份。数据库保存凭据摘要、快照和共享名称，不提供内容加密。旧备份可能含已撤销的授权，恢复时先隔离访问，复核权限并重新撤销或轮换，再开放连接。
-- 在执行机运行 `./flowscope service disable --now` 可停止上报并取消自启。服务器仍保留最后一份快照。要同时撤销设备权限并移除该快照，在服务器运行 `./flowscope server revoke-device --device laptop`。导出的旧文件会保留但已失效。重新使用同一 ID 前需移走旧导出文件。
-- 在服务器运行 `./flowscope server rotate-reader` 使旧查看密钥失效。把命令输出路径中的新文件分发给所有获准查看端，重新运行 `client server` 或 `client hybrid` 并指定 `--reader`。撤销不回收外部副本、离线缓存或备份。
-- 要在上报机恢复本地查看，先执行 `./flowscope service disable --now`，再把 `reporter.json` 移到配置目录以外的安全位置。运行 `./flowscope client local` 并重启查看端。若计划恢复上报，妥善保留状态文件。
-- 未配置上报的电脑可用 `Remote.command` 设置单台 SSH 直读主机，用 `./flowscope client ssh` 重新选中已保存的主机。在这类电脑上，非空的 `FLOWSCOPE_SSH` 可覆盖已保存的查看模式。同步用的 SSH 端口转发不需要这个变量。
+- 在执行机运行 `./relaycomb service disable --now` 可停止上报并取消自启。服务器仍保留最后一份快照。要同时撤销设备权限并移除该快照，在服务器运行 `./relaycomb server revoke-device --device laptop`。导出的旧文件会保留但已失效。重新使用同一 ID 前需移走旧导出文件。
+- 在服务器运行 `./relaycomb server rotate-reader` 使旧查看密钥失效。把命令输出路径中的新文件分发给所有获准查看端，重新运行 `client server` 或 `client hybrid` 并指定 `--reader`。撤销不回收外部副本、离线缓存或备份。
+- 要在上报机恢复本地查看，先执行 `./relaycomb service disable --now`，再把 `reporter.json` 移到配置目录以外的安全位置。运行 `./relaycomb client local` 并重启查看端。若计划恢复上报，妥善保留状态文件。
+- 未配置上报的电脑可用 `Remote.command` 设置单台 SSH 直读主机，用 `./relaycomb client ssh` 重新选中已保存的主机。在这类电脑上，非空的 `RELAYCOMB_SSH` 可覆盖已保存的查看模式。同步用的 SSH 端口转发不需要这个变量。

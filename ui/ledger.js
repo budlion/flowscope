@@ -44,7 +44,7 @@ function monthlyBudgetStatus(ledger,limit) {
 function installLedger({make,content,line,note,heading,select,render,go,show}) {
   let offset=0;
   const cache=new Map();
-  const scopeKey=(unit,project,category)=>"flowscope.budget.1."+deliveryKey([!!window.demo,unit,project,category]);
+  const scopeKey=(unit,project,category)=>"relaycomb.budget.1."+deliveryKey([!!window.demo,unit,project,category]);
   function read(key){
     if(cache.has(key))return cache.get(key);
     try{return Number(localStorage.getItem(key))||0;}catch{return 0;}

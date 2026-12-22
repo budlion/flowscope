@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FlowScope · 协作画布</title>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RelayComb · 协作画布</title>
 <!-- Lobe Icons
 MIT License
 
@@ -1820,7 +1820,7 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
 </section>
 <header id="toolbar">
   <button id="navBack" type="button" aria-label="选择任务"></button>
-  <button id="task" type="button" title="选择任务"><b id="projectName">FlowScope</b><span id="barSource"></span></button>
+  <button id="task" type="button" title="选择任务"><b id="projectName">RelayComb</b><span id="barSource"></span></button>
   <span class="space"></span><div class="stats" id="stats"></div><span class="badge" id="status">连接中</span>
   <div id="modes" role="group" aria-label="视图"><button id="swarm" title="在一张画布中查看多个对话">总览</button><button id="single" title="查看选中的对话">对话</button></div>
   <div id="barActions">
@@ -2668,7 +2668,7 @@ let energySaving = false;
 const reduced = {get matches() {return energySaving || motionPreference.matches;}};
 let rack = true;
 try {
-  rack = localStorage.getItem("flowscope.porcelain") !== "flat";
+  rack = localStorage.getItem("relaycomb.porcelain") !== "flat";
 } catch {}
 
 function applyFinish() {
@@ -2682,7 +2682,7 @@ function installConsole() {
   $("finish").onclick = () => {
     rack = !rack;
     try {
-      localStorage.setItem("flowscope.porcelain", rack ? "rack" : "flat");
+      localStorage.setItem("relaycomb.porcelain", rack ? "rack" : "flat");
     } catch {}
     applyFinish();
     toolbar.refresh(rows.find(r => r.id === id));
@@ -4311,10 +4311,10 @@ function renderDelivery(container, task, controls) {
 // paths, server addresses or credentials in these preferences.
 function installReview() {
   const sheet = $("recap"), body = $("recapBody"), range = $("recapRange");
-  const nativePad = navigator.userAgent.includes("FlowScopePad");
+  const nativePad = /RelayCombPad/.test(navigator.userAgent);
   board.classList.toggle("pad-station", nativePad);
-  const privateHost = macHost || /FlowScope(Pad|Phone)/.test(navigator.userAgent);
-  const scopeKey = "flowscope.review.1." + (window.demo ? "demo" : "viewer");
+  const privateHost = macHost || /RelayComb(Pad|Phone)/.test(navigator.userAgent);
+  const scopeKey = "relaycomb.review.1." + (window.demo ? "demo" : "viewer");
   let sessionOnly = privateHost || window !== parent;
   const memory = new Map();
   function load(field) {
@@ -4891,7 +4891,7 @@ function installToolbar() {
       (mobile || window.webkit?.messageHandlers?.flowMode)?.postMessage(model);
     }
   }
-  if (mobile && /FlowScope(Pad|Phone)/.test(navigator.userAgent)) {
+  if (mobile && /RelayComb(Pad|Phone)/.test(navigator.userAgent)) {
     window.flowEmbedToolbar = () => {
       native = true;
       board.classList.add("nativeToolbar");
@@ -4944,7 +4944,7 @@ function usageAmount({value,unit}) {
 }
 
 function installUsage() {
-  const storage = "flowscope.usage.limits.v1";
+  const storage = "relaycomb.usage.limits.v1";
   let limits = usageLimits();
   try { limits = usageLimits(JSON.parse(localStorage.getItem(storage))); } catch {}
   const make = (tag, cls, text) => {
@@ -5090,7 +5090,7 @@ function installUsage() {
     const request = pending = new AbortController();
     const timeout = setTimeout(()=>request.abort(),9000);
     try {
-      const response = await fetch("usage",{headers:{"X-FlowScope":"usage"},
+      const response = await fetch("usage",{headers:{"X-RelayComb":"usage"},
         signal:request.signal,cache:"no-store",redirect:"error"});
       if (!response.ok) throw Error();
       const data = await response.json();
@@ -5195,7 +5195,7 @@ function monthlyBudgetStatus(ledger,limit) {
 function installLedger({make,content,line,note,heading,select,render,go,show}) {
   let offset=0;
   const cache=new Map();
-  const scopeKey=(unit,project,category)=>"flowscope.budget.1."+deliveryKey([!!window.demo,unit,project,category]);
+  const scopeKey=(unit,project,category)=>"relaycomb.budget.1."+deliveryKey([!!window.demo,unit,project,category]);
   function read(key){
     if(cache.has(key))return cache.get(key);
     try{return Number(localStorage.getItem(key))||0;}catch{return 0;}
@@ -5467,7 +5467,7 @@ function installOperations() {
     const index=items.findIndex(r=>r.id===selected?.id);
     if(index>0)items.unshift(...items.splice(index,1));
     heading("交付记录 · "+items.length);
-    if(!items.length)note("尚未关联工程证据。可在开发机运行 ./flowscope evidence --list 选择任务。工程数据默认不共享。");
+    if(!items.length)note("尚未关联工程证据。可在开发机运行 ./relaycomb evidence --list 选择任务。工程数据默认不共享。");
     for(const r of items.slice(0,48)){
       const o=r.ops,g=o.github||{},a=o.automation;
       const time=a?.at??o.captured;
@@ -5502,7 +5502,7 @@ function installOperations() {
       }
     }
     if(items.length>48)note("仅列出前 48 项。打开任务后可优先查看它的交付记录。");
-    note("在可信目录运行 ./flowscope evidence --auto --repo . 可匹配唯一活跃任务。加 --report 文件读取 CI 报告，或加 --github 查询远端。");
+    note("在可信目录运行 ./relaycomb evidence --auto --repo . 可匹配唯一活跃任务。加 --report 文件读取 CI 报告，或加 --github 查询远端。");
     note("目录匹配只记录采样时的 HEAD。上游状态来自本地跟踪分支。产物数量不代表通过验证，验收与清理需明确记录。");
   }
   function renderDevices(){
@@ -5537,7 +5537,7 @@ function installOperations() {
     const controller=request=new AbortController(), timer=setTimeout(()=>controller.abort(),8000);
     try{
       const response=await fetch(payload?"continuity":"operations",{method:payload?"POST":"GET",
-        headers:{"X-FlowScope":"operations","Content-Type":"application/json"},body:payload?JSON.stringify(payload):undefined,
+        headers:{"X-RelayComb":"operations","Content-Type":"application/json"},body:payload?JSON.stringify(payload):undefined,
         cache:"no-store",redirect:"error",signal:controller.signal});
       if(!response.ok)throw Error(String(response.status));
       const data=await response.json();
@@ -5602,7 +5602,7 @@ function installOperations() {
     const ctrl=reading=new AbortController(), timeout=setTimeout(()=>ctrl.abort(),8000);
     sourceHint="正在读取保留的指标…";
     try{
-      const response=await fetch("history",{headers:{"X-FlowScope":"operations"},cache:"no-store",
+      const response=await fetch("history",{headers:{"X-RelayComb":"operations"},cache:"no-store",
         redirect:"error",signal:ctrl.signal});
       if(!response.ok)throw Error(String(response.status));
       const result=await response.json();
@@ -6466,8 +6466,8 @@ async function saveTitle(reset) {
   fields.forEach((el) => el.disabled = true);
   renameResult.classList.remove("invalid");
   renameResult.textContent = "正在保存…";
-  const headers = {"Content-Type":"application/json", "X-FlowScope":"rename"};
-  if (board.dataset.view) headers["X-FlowScope-View"] = board.dataset.view;
+  const headers = {"Content-Type":"application/json", "X-RelayComb":"rename"};
+  if (board.dataset.view) headers["X-RelayComb-View"] = board.dataset.view;
   try {
     const res = await fetch("task-name", {
       method:"POST", headers, signal, redirect:"error",
@@ -7338,12 +7338,12 @@ if (window.demo) {
   $("source").textContent = "模拟数据";
   $("pop").hidden = true;
 }
-const macHost = navigator.userAgent.includes("FlowScopeMac");
+const macHost = /RelayCombMac/.test(navigator.userAgent);
 if (macHost) {
   document.documentElement.classList.add("mac-host");
   board.querySelector(".actions").prepend($("status"));
 }
-if (window !== parent || macHost || /FlowScope(Pad|Phone)/.test(navigator.userAgent)) $("pop").hidden = true;
+if (window !== parent || macHost || /RelayComb(Pad|Phone)/.test(navigator.userAgent)) $("pop").hidden = true;
 
 $("center").onclick = () => homeView();
 const cv = $("space");
@@ -7545,20 +7545,20 @@ function startLocal() {
     (!location.hash &&
       (document.querySelector("main").dataset.hosted ||
         window.demo ||
-        navigator.userAgent.includes("FlowScopeMac")));
+        /RelayCombMac/.test(navigator.userAgent)));
   primary = mountBoard(all ? "@all:" : "");
   primary.start();
 }
 /*BOOT*/ startLocal();
 
 // Only a loopback viewer can configure its reader. Hosted pages and MCP cannot configure the reader.
-if (document.querySelector("main[data-settings]") && !navigator.userAgent.includes("FlowScopeMac")) {
+if (document.querySelector("main[data-settings]") && !/RelayCombMac/.test(navigator.userAgent)) {
   const byId = (name) => document.getElementById(name);
   const dialog = byId("connection"), form = byId("connectionForm"),
     host = byId("serverHost"), port = byId("serverPort"), key = byId("serverKey"),
     note = byId("connectionResult"), file = byId("serverFile");
   const pin = byId("pairPin"), more = byId("serverAdvanced");
-  const headers = { "X-FlowScope": "settings", "Content-Type": "application/json" };
+  const headers = { "X-RelayComb": "settings", "Content-Type": "application/json" };
   let config, busy = false;
   function message(text, failed = false) {
     note.classList.toggle("invalid", failed);

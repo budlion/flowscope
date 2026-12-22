@@ -1,4 +1,4 @@
-// Modified by FlowScope: per-agent colours, tool legibility and custom label layer.
+// Modified by RelayComb: per-agent colours, tool legibility and custom label layer.
 // ─── Model context sizes ────────────────────────────────────────────────────
 
 /** Context window size by model family. Patterns are checked in order;

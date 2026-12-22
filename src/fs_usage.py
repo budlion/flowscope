@@ -148,7 +148,7 @@ _cache = {}
 def _balance(config_dir, enabled):
     if enabled is not True:
         return ()
-    key = os.environ.get('FLOWSCOPE_DEEPSEEK_API_KEY', '')
+    key = os.environ.get('RELAYCOMB_DEEPSEEK_API_KEY', '')
     if not re.fullmatch(r'[A-Za-z0-9_.-]{1,512}', key):
         return ()
     identity = hash((str(config_dir), key))

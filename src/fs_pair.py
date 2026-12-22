@@ -167,7 +167,7 @@ def handle(req, connect, unique):
     owner = None
     if web:
         if (action not in ("claim","redeem") or h.get_all("Origin",[]) != [site.origin] or
-                h.get_all("X-FlowScope",[]) != ["pair"] or
+                h.get_all("X-RelayComb",[]) != ["pair"] or
                 h.get("Sec-Fetch-Site","none") not in ("same-origin","none")):
             return req.reply(403)
     elif "Origin" in h:

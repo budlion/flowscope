@@ -1,1 +1,1 @@
-{"name":"flowscope-local","interface":{"displayName":"FlowScope"},"plugins":[{"name":"flowscope","source":{"source":"local","path":"./plugins/flowscope"},"policy":{"installation":"AVAILABLE","authentication":"ON_INSTALL"},"category":"Productivity"}]}
+{"name":"relaycomb-local","interface":{"displayName":"RelayComb"},"plugins":[{"name":"relaycomb","source":{"source":"local","path":"./plugins/relaycomb"},"policy":{"installation":"AVAILABLE","authentication":"ON_INSTALL"},"category":"Productivity"}]}

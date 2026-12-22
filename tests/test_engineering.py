@@ -38,7 +38,7 @@ class DeliveryCapture(unittest.TestCase):
         self.args = ["--auto", "--repo", str(self.repo)]
         for context in (
             patch.dict(os.environ, CODEX_HOME=str(self.logs.parent), CLAUDE_CONFIG_DIR=str(self.root/"claude"),
-                       FLOWSCOPE_CONFIG_DIR=str(self.root/"config"), DSH_HOME=str(self.root/"dsh")),
+                       RELAYCOMB_CONFIG_DIR=str(self.root/"config"), DSH_HOME=str(self.root/"dsh")),
             patch.multiple(monitor, HOME=self.logs.parent, CLAUDE_HOME=self.root/"claude", RUNTIME="all"),
             patch.object(engineering, "_gh_json", side_effect=AssertionError("unexpected network")),
             redirect_stdout(StringIO()), redirect_stderr(StringIO())

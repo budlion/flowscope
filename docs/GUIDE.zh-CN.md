@@ -1,4 +1,4 @@
-# FlowScope 5.0
+# RelayComb 5.0
 
 [多工具协作与余额提醒接入指南](Harness.zh-CN.md)
 
@@ -40,7 +40,7 @@ Mac 版使用原生工具栏和「总览 / 对话 / 检查器」分段控件。�
 
 ## 设备接入
 
-未配置同步时，默认只读本机 Codex 和 Claude Code 日志。需要跨设备时，使用[同步与托管 Web 部署指南](Sync.zh-CN.md)和[用户级上报服务](Service.md)。执行机可用 `./flowscope service start` 立即启动已配置的上报器，使用 `./flowscope service enable --now` 同时启用登录自启。仅查看本机时不用配置服务器。服务器网页只显示已上报的任务。Mac 按 `⌘,` 或在本地 Web 点「服务器连接」，填写域名或 IP 和端口，导入 `reader.json`，点击「测试连接」和「连接并保存」。同一台电脑配置了 `reporter.json` 时，查看端只使用服务器快照，断网不会回退到本机日志。仅独立查看机可用混合模式合并本机日志。
+未配置同步时，默认只读本机 Codex 和 Claude Code 日志。需要跨设备时，使用[同步与托管 Web 部署指南](Sync.zh-CN.md)和[用户级上报服务](Service.md)。执行机可用 `./relaycomb service start` 立即启动已配置的上报器，使用 `./relaycomb service enable --now` 同时启用登录自启。仅查看本机时不用配置服务器。服务器网页只显示已上报的任务。Mac 按 `⌘,` 或在本地 Web 点「服务器连接」，填写域名或 IP 和端口，导入 `reader.json`，点击「测试连接」和「连接并保存」。同一台电脑配置了 `reporter.json` 时，查看端只使用服务器快照，断网不会回退到本机日志。仅独立查看机可用混合模式合并本机日志。
 
 ## 任务名称
 
@@ -52,10 +52,10 @@ Mac 版使用原生工具栏和「总览 / 对话 / 检查器」分段控件。�
 
 ## 选择入口
 
-- **Mac 原生**　双击 FlowScope.app。Apple Silicon、macOS 14 或更新版本，采用 SwiftUI 原生窗口、WebKit 协作画布、SwiftUI 原生检查器和本机 Python 3。工具栏可切换总览、对话和检查器。检查器有独立的任务选择。开发构建在本机临时签名，未经 Apple 公证。原生窗口右上角的指南针按钮打开同一采集器的 Web 视图，关闭窗口会结束该服务。
+- **Mac 原生**　双击 RelayComb.app。Apple Silicon、macOS 14 或更新版本，采用 SwiftUI 原生窗口、WebKit 协作画布、SwiftUI 原生检查器和本机 Python 3。工具栏可切换总览、对话和检查器。检查器有独立的任务选择。开发构建在本机临时签名，未经 Apple 公证。原生窗口右上角的指南针按钮打开同一采集器的 Web 视图，关闭窗口会结束该服务。
 - **iPhone 和 iPad**　打开 [iOS 应用](../iPad/README.md)，可先试用离线演示。查看实时数据时，填写 HTTPS 域名和端口，点击「连接服务器」，用查看密钥登录。若通过 SSH 隧道访问，需要在手机或平板上单独建立本地转发。移动浏览器也能直接登录托管页面。
 - **Web**　双击 Web.command，或在项目目录执行 `python3 -I -B src/monitor.py`。保留终端窗口，按 Control-C 退出。访问地址带随机路径，只在本机有效，不要分享。蜂窝节点保持默认大小。可拖拽、滚轮或触控板平移，按住 Shift 滚轮横移。
-- **Codex 插件**　保留完整目录，双击 Install-Plugin.command。它会把当前文件夹添加到 Codex 本地插件市场并安装 flowscope@flowscope-local，需要已安装 Codex CLI 和 Python 3。重新打开 Codex，在新对话输入「使用 FlowScope 查看最新任务的协作图」。支持 MCP Apps 的宿主可显示交互图，其他宿主可读取任务摘要，完整交互界面可用 Web.command 打开。插件使用当前 Codex CLI 的本地市场缓存路径，不要修改市场名、插件名和版本号。卸载可运行 `codex plugin remove flowscope@flowscope-local`。
+- **Codex 插件**　保留完整目录，双击 Install-Plugin.command。它会把当前文件夹添加到 Codex 本地插件市场并安装 relaycomb@relaycomb-local，需要已安装 Codex CLI 和 Python 3。重新打开 Codex，在新对话输入「使用 RelayComb 查看最新任务的协作图」。支持 MCP Apps 的宿主可显示交互图，其他宿主可读取任务摘要，完整交互界面可用 Web.command 打开。插件使用当前 Codex CLI 的本地市场缓存路径，不要修改市场名、插件名和版本号。卸载可运行 `codex plugin remove relaycomb@relaycomb-local`。
 - **构建**　安装 Xcode 命令行工具后运行 build.command。采集器和 Web 无需 npm 和 pip。修改 ui/page.html、ui/flow.js、src/monitor.py 或 src/bridge.js 后在根目录运行以下命令重新打包界面、演示和原生版，再更新插件。构建界面需要 Node，运行发行版不需要。
 
 ```sh
@@ -64,7 +64,7 @@ python3 ui/demo.py
 ./build.command
 ```
 
-如旧版市场仍指向 1.0 目录，先用 codex plugin remove flowscope@flowscope-local 和 codex plugin marketplace remove flowscope-local 移除旧注册，再安装新版本。
+如旧版市场仍指向 1.0 目录，先用 codex plugin remove relaycomb@relaycomb-local 和 codex plugin marketplace remove relaycomb-local 移除旧注册，再安装新版本。
 
 ## 阅读协作图
 
@@ -81,22 +81,22 @@ python3 ui/demo.py
 
 ## SSH 远程直读
 
-**在这台 Mac 上看。** 另一台设备通过 Codex Remote 控制这台 Mac 时，只要任务在这台 Mac 上执行，且当前用户能读取相应会话日志，本机 FlowScope 就能像查看本地任务一样显示 Agent。日志不一定包含控制端的设备身份。
+**在这台 Mac 上看。** 另一台设备通过 Codex Remote 控制这台 Mac 时，只要任务在这台 Mac 上执行，且当前用户能读取相应会话日志，本机 RelayComb 就能像查看本地任务一样显示 Agent。日志不一定包含控制端的设备身份。
 
-**在另一台电脑上看。** 在查看端解压源码包，运行 Remote.command 指向执行任务的 Mac。需要在查看端的 Codex 中看图时，再用 Install-Plugin.command 安装插件并重启 Codex。仅登录同一账号不会为 FlowScope 选择远程数据源。SSH 直读模式每次选择一台主机，切换前请确认查看端有权读取该来源的会话。
+**在另一台电脑上看。** 在查看端解压源码包，运行 Remote.command 指向执行任务的 Mac。需要在查看端的 Codex 中看图时，再用 Install-Plugin.command 安装插件并重启 Codex。仅登录同一账号不会为 RelayComb 选择远程数据源。SSH 直读模式每次选择一台主机，切换前请确认查看端有权读取该来源的会话。
 
 未配置上报的查看机可以使用 SSH 直读。Mac、本地 Web、Codex 插件三种入口共享 SSH 选择，如使用过旧版，请重新运行 Remote.command 部署新版。使用远端用户的 ~/.codex/sessions 和 session_index.jsonl。需要远端 Python 3、SSH 公钥登录和已经核实过的主机密钥。可先在终端验证 ssh 别名。远端机器须能直接读取对应 Codex 日志，不会自动获取托管云环境的会话。
 
-1. 运行 Remote.command，输入已配置的 SSH 别名或 user@host。脚本将采集和界面文件复制到远端 ~/FlowScope-v5.0.0/src，不上传本地日志，不覆盖内容不同的文件。
-2. 重启应用、Web 服务或 Codex。采集器经 SSH 标准输入输出传输数据，不开放公网端口。配置保存在 ~/.config/flowscope/ssh-host。Mac 应用若无法使用 SSH 密钥，请检查 SSH Agent 和 ~/.ssh/config。
-3. 再运行 Remote.command 并直接回车，重启后恢复本地。远端脚本保留。只想临时连接已部署的主机，可运行 `FLOWSCOPE_SSH=myhost python3 -I -B src/monitor.py`。
+1. 运行 Remote.command，输入已配置的 SSH 别名或 user@host。脚本将采集和界面文件复制到远端 ~/RelayComb-v5.0.1/src，不上传本地日志，不覆盖内容不同的文件。
+2. 重启应用、Web 服务或 Codex。采集器经 SSH 标准输入输出传输数据，不开放公网端口。配置保存在 ~/.config/relaycomb/ssh-host。Mac 应用若无法使用 SSH 密钥，请检查 SSH Agent 和 ~/.ssh/config。
+3. 再运行 Remote.command 并直接回车，重启后恢复本地。远端脚本保留。只想临时连接已部署的主机，可运行 `RELAYCOMB_SSH=myhost python3 -I -B src/monitor.py`。
 
 ### 可选的远程 MCP HTTP 接口
 
-已有 SSH 模式时无需启动。若客户端要求 Streamable HTTP，可在远端设置一个独立的高强度随机环境变量 FLOWSCOPE_TOKEN（至少 32 个字符），在远端运行 `python3 -I -B ~/FlowScope-v5.0.0/src/remote_mcp.py`。服务只监听 127.0.0.1:8767，客户端通过 `ssh -N -L 127.0.0.1:8767:127.0.0.1:8767 myhost` 转发。在客户端设置同一环境变量后运行以下命令。不要将令牌写入共享代码或聊天记录。
+已有 SSH 模式时无需启动。若客户端要求 Streamable HTTP，可在远端设置一个独立的高强度随机环境变量 RELAYCOMB_TOKEN（至少 32 个字符），在远端运行 `python3 -I -B ~/RelayComb-v5.0.1/src/remote_mcp.py`。服务只监听 127.0.0.1:8767，客户端通过 `ssh -N -L 127.0.0.1:8767:127.0.0.1:8767 myhost` 转发。在客户端设置同一环境变量后运行以下命令。不要将令牌写入共享代码或聊天记录。
 
 ```sh
-codex mcp add flowscope-http --url http://127.0.0.1:8767/mcp --bearer-token-env-var FLOWSCOPE_TOKEN
+codex mcp add relaycomb-http --url http://127.0.0.1:8767/mcp --bearer-token-env-var RELAYCOMB_TOKEN
 ```
 
 只选一个 MCP 入口即可。HTTP 方案面向可建立隧道的客户端，不包含公网托管、OAuth 或 ChatGPT 目录发布。
@@ -107,7 +107,7 @@ codex mcp add flowscope-http --url http://127.0.0.1:8767/mcp --bearer-token-env-
 
 ```sh
 node tests/performance.cjs "$CHROMIUM"
-FLOW_RUNS=7 node tests/performance.cjs "$CHROMIUM" /path/to/baseline .
+RELAYCOMB_RUNS=7 node tests/performance.cjs "$CHROMIUM" /path/to/baseline .
 ```
 
 结果依次列出中位数和最大值。`totalMs` 从启动采集进程计到画布第一次绘制图像，不含浏览器进程启动时间。浏览器绘制指标从页面导航开始计时。交互测试会连续定位 96 次，统计暂停稳定后 1.25 秒内的重绘次数，再将旧请求延迟 400 毫秒并切换任务。这些耗时受本机负载影响，无法据此推算设备帧率。

@@ -3,9 +3,9 @@ import sys, os, threading, secrets, json
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from monitor import Store,ProtocolReader
-key=os.environ.get('FLOWSCOPE_TOKEN','')
-if len(key)<32:sys.exit('Set FLOWSCOPE_TOKEN to at least 32 random characters')
-port=int(os.environ.get('FLOWSCOPE_PORT','8767'))
+key=os.environ.get('RELAYCOMB_TOKEN','')
+if len(key)<32:sys.exit('Set RELAYCOMB_TOKEN to at least 32 random characters')
+port=int(os.environ.get('RELAYCOMB_PORT','8767'))
 lock=threading.Lock()
 reader=ProtocolReader(Store())
 class Handler(BaseHTTPRequestHandler):

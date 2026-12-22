@@ -34,10 +34,10 @@ class ServiceTests(unittest.TestCase):
             mock.patch.dict(os.environ, {
                 'HOME': str(self.home),
                 'XDG_CONFIG_HOME': str(self.home / 'user-config'),
-                'FLOWSCOPE_CONFIG_DIR': str(self.cfg),
+                'RELAYCOMB_CONFIG_DIR': str(self.cfg),
                 'CODEX_HOME': str(self.home / 'codex'),
                 'CLAUDE_CONFIG_DIR': str(self.home / 'claude'),
-                'FLOWSCOPE_TOKEN': 'private-data'
+                'RELAYCOMB_TOKEN': 'private-data'
             }, clear=True),
             mock.patch.dict(sys.modules, {'fs_sync': self.sync}),
             mock.patch.object(subprocess, 'run', self.run),
@@ -82,7 +82,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(args[1:3], ['-I', '-B'])
         self.assertEqual(args[-1], 'report')
         self.assertNotIn('private-data', str(data))
-        self.assertEqual(data['EnvironmentVariables']['FLOWSCOPE_CONFIG_DIR'], str(self.cfg.resolve()))
+        self.assertEqual(data['EnvironmentVariables']['RELAYCOMB_CONFIG_DIR'], str(self.cfg.resolve()))
         self.assertEqual(staged.stat().st_mode & 0o777, 0o600)
         self.call('darwin', 'start')
         self.assertEqual(self.commands[-1][1], 'kickstart')

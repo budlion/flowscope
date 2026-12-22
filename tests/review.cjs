@@ -84,7 +84,7 @@ async function exercise(browser) {
     assert.doesNotMatch(stored,/\/root|音频预览|接口联调|agent-|Test ·|执行工具/);
     await p.close();
   }
-  const p=await open(1024,720,{userAgent:"FlowScopePad"});
+  const p=await open(1024,720,{userAgent:"RelayCombPad"});
   await p.click("#recapOpen");
   assert.equal(await p.isVisible("#stationStart"),false);
   await p.evaluate(()=>window.flowStation(true));

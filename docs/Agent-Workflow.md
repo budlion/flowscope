@@ -1,4 +1,4 @@
-# FlowScope agent playbook
+# RelayComb agent playbook
 
 [中文手册](Agent-Workflow.zh-CN.md) · [Operating instructions](../AGENTS.md) · [Assignment and handoff](Agent-Handoff.md) · [Contributing](../CONTRIBUTING.md)
 
@@ -50,7 +50,7 @@ Quick combines triage, scope and decision for a small known change. Standard sep
 
 ## Project profiles
 
-Open the source checkout as the project root. [Codex project agents](https://developers.openai.com/codex/subagents/) and [Claude Code project agents](https://code.claude.com/docs/en/sub-agents) share the names flowscope-<role>. For instance, ask the host to use flowscope-collector-specialist to inspect an async fixture and flowscope-qa-engineer to reproduce the issue. Limit writable paths in the assignment. Runtime access depends on the host. Codex inherits parent permissions. Read-only duties are instructions, not a new sandbox. Selected Claude profiles additionally restrict their tools. No global registration or background execution is needed.
+Open the source checkout as the project root. [Codex project agents](https://developers.openai.com/codex/subagents/) and [Claude Code project agents](https://code.claude.com/docs/en/sub-agents) share the names relaycomb-<role>. For instance, ask the host to use relaycomb-collector-specialist to inspect an async fixture and relaycomb-qa-engineer to reproduce the issue. Limit writable paths in the assignment. Runtime access depends on the host. Codex inherits parent permissions. Read-only duties are instructions, not a new sandbox. Selected Claude profiles additionally restrict their tools. No global registration or background execution is needed.
 
 Role sources live in .agents/roles. Edit those Markdown files and regenerate both sets of project profiles. The planner prints a proposal without sending data, writing issues or invoking models.
 
@@ -67,7 +67,7 @@ python3 -I scripts/agents.py sync
 | --- | --- | --- |
 | Collection | Collector and engineer, src/monitor.py | Synthetic partial line, rotation, malformed input, concurrent task, missing return, source filtering |
 | Graph | Visualization, ui/flow.js, ui/console.js, ui/console.css and ui/page.html | Both themes, keyboard replay, reduced motion, 1/4/10 nodes, narrow viewport, no future data |
-| Mac | Engineer, src/FlowScope.swift, src/Info.plist and build.command | SwiftUI source filter, WebKit connection, correct closing behaviour and bundle verification |
+| Mac | Engineer, src/RelayComb.swift, src/Info.plist and build.command | SwiftUI source filter, WebKit connection, correct closing behaviour and bundle verification |
 | MCP and SSH | Protocol and security, src/bridge.js, src/remote_mcp.py, src/monitor.py and launchers | Isolated initialization, invalid token, blocked origin, loopback, SSH trust, real host versus simulation |
 | Generated outputs | One integration owner | Rebuild via [CONTRIBUTING](../CONTRIBUTING.md) and check git diff for plugin copies, Demo.html and src/index.html |
 | Workflow only | Lead, role sources, routes, templates and generator | Profile sync check, route tests, matching names, no permissions or runtime changes |

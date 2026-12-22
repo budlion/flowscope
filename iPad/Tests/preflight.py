@@ -17,7 +17,7 @@ def verify(app, *, device=False, push=False):
         with path.open("rb") as stream:
             return plistlib.load(stream)
 
-    extension = app / "PlugIns" / "FlowScopeActivity.appex"
+    extension = app / "PlugIns" / "RelayCombActivity.appex"
     host, widget = plist(app / "Info.plist"), plist(extension / "Info.plist")
     privacy = plist(app / "PrivacyInfo.xcprivacy")
     identifier = host["CFBundleIdentifier"]
@@ -32,11 +32,11 @@ def verify(app, *, device=False, push=False):
                 f"Check app and extension {key}")
     require(widget["CFBundleIdentifier"] == identifier + ".activity", "Extension identifier mismatch")
     if device:
-        require(identifier != "local.flowscope.studio.ios", "Choose an app identifier you control")
+        require(not identifier.startswith("local."), "Choose an app identifier you control")
     require(widget["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.widgetkit-extension",
             "Expected WidgetKit extension")
     require(host.get("NSSupportsLiveActivities") is True, "Live Activity support missing")
-    require(host.get("FlowRemotePush") == ("YES" if push else "NO"), "Unexpected remote push setting")
+    require(host.get("RelayCombRemotePush") == ("YES" if push else "NO"), "Unexpected remote push setting")
     require(host.get("NSCameraUsageDescription") and host.get("NSLocalNetworkUsageDescription"),
             "Missing camera or local network purpose")
     require(not host.get("NSAppTransportSecurity", {}).get("NSAllowsArbitraryLoads"), "Unexpected ATS exception")
@@ -53,7 +53,7 @@ def verify(app, *, device=False, push=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app", type=Path, help="Path to a built FlowScope.app")
+    parser.add_argument("app", type=Path, help="Path to a built RelayComb.app")
     parser.add_argument("--device", action="store_true", help="Expect an iPhoneOS build with a custom ID")
     parser.add_argument("--push", action="store_true", help="Expect an explicitly push-enabled build")
     args = parser.parse_args()

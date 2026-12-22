@@ -23,10 +23,10 @@ LIFETIME = 1800
 MAX_SESSIONS = 32
 LOGIN = """<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FlowScope · 登录</title>
+<title>RelayComb · 登录</title>
 <link rel="icon" href="/apple-touch-icon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-title" content="FlowScope">
+<meta name="apple-mobile-web-app-title" content="RelayComb">
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;color:#223e37;
@@ -53,7 +53,7 @@ main{background:linear-gradient(135deg,#223840,#192a32);border-color:#50625d;box
 button,input{background:#192e35;border-color:#475b60}p{color:#b3c6c1}svg{color:#76d2ba}#notice{color:#ffac91}}
 </style>
 <main><header><svg viewBox="0 0 32 32" stroke="currentColor" stroke-width="1.7" fill="none">
-<path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg>FlowScope</header>
+<path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg>RelayComb</header>
 <h1>查看多设备协作</h1><p>输入管理设备显示的配对码，核对数字后确认。浏览器会话有效期 30 分钟。</p>
 <form id="pair" autocomplete="off">
 <label>配对码<input id="pin" required inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{8}" placeholder="8 位数字"></label>
@@ -73,7 +73,7 @@ const pair = document.getElementById('pair'), note = document.getElementById('pa
 if(document.getElementById('notice').textContent) document.querySelector('details').open = true;
 async function post(action, data) {
   const r = await fetch('/pair/'+action,{method:'POST',redirect:'error',cache:'no-store',
-    headers:{'Content-Type':'application/json','X-FlowScope':'pair'},body:JSON.stringify(data)});
+    headers:{'Content-Type':'application/json','X-RelayComb':'pair'},body:JSON.stringify(data)});
   if (!r.ok) throw Error(r.status === 429 ? '尝试过多，请稍后再试。' :
     r.status === 410 ? '配对码已失效，请重新获取。' : '无法配对，请检查服务器或使用原有查看密钥。');
   return r;
@@ -193,7 +193,7 @@ class Hosted:
         self.origin = origin or f"http://127.0.0.1:{port}"
         self.host = urlsplit(self.origin).netloc
         self.secure = bool(origin)
-        self.cookie = "__Host-FlowScope" if origin else f"FlowScope{port}"
+        self.cookie = "__Host-RelayComb" if origin else f"RelayComb{port}"
         self.sessions = {}
         self.push = fs_push.Notifications()
         self.session_lock = threading.Lock()
@@ -336,17 +336,17 @@ class Hosted:
             if write and req.path == "/login":
                 return self.login(req, db, sid)
             if req.path == '/view/history' and not write:
-                if h.get_all('X-FlowScope',[])!=['operations']:return self.reply(req,403)
+                if h.get_all('X-RelayComb',[])!=['operations']:return self.reply(req,403)
                 import fs_history
                 status,out=fs_history.read(req,db,self.session(sid))
                 return self.reply(req,status,json.dumps(out).encode())
             if (req.path == '/view/operations' and not write) or (req.path == '/view/continuity' and write):
-                if h.get_all('X-FlowScope',[])!=['operations']:
+                if h.get_all('X-RelayComb',[])!=['operations']:
                     return self.reply(req,403)
                 status,out=fs_relay.serve(req,db,self.session(sid),write)
                 return self.reply(req,status,json.dumps(out).encode())
             if write and req.path=='/view/push':
-                if not self.secure or h.get_all('X-FlowScope',[])!=['push']:
+                if not self.secure or h.get_all('X-RelayComb',[])!=['push']:
                     return self.reply(req,403)
                 key=self.session(sid)
                 if not key or not fs_pair.reader(db,key):return self.reply(req,401)
@@ -370,7 +370,7 @@ class Hosted:
                         return self.reply(req,404,b"{}")
                 return self.reply(req,result,json.dumps(out).encode())
             if write and req.path == "/view/task-name":
-                if h.get_all("X-FlowScope") != ["rename"]:
+                if h.get_all("X-RelayComb") != ["rename"]:
                     return self.reply(req, 403)
                 return self.reply(req, req.rename(db, self.session(sid)), b"{}")
             path, query, uid = req.path.partition("?")

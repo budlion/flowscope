@@ -52,8 +52,8 @@ class Push(unittest.TestCase):
             cert.touch()
             key.touch()
             key.chmod(0o644)
-            os.environ.update(FLOWSCOPE_APNS_CERT=str(cert), FLOWSCOPE_APNS_KEY=str(key),
-                              FLOWSCOPE_APNS_ENV="sandbox", FLOWSCOPE_APNS_TOPIC="org.example.Fixture")
+            os.environ.update(RELAYCOMB_APNS_CERT=str(cert), RELAYCOMB_APNS_KEY=str(key),
+                              RELAYCOMB_APNS_ENV="sandbox", RELAYCOMB_APNS_TOPIC="org.example.Fixture")
             self.assertIsNone(fs_push._provider())
             key.chmod(0o600)
             run.return_value = subprocess.CompletedProcess([], 0, b"Features: HTTP1")
@@ -61,9 +61,9 @@ class Push(unittest.TestCase):
             run.return_value = subprocess.CompletedProcess([], 0, b"Features: HTTP2")
             provider = fs_push._provider()
             self.assertEqual(provider[0], "api.sandbox.push.apple.com")
-            os.environ["FLOWSCOPE_APNS_ENV"] = "production"
+            os.environ["RELAYCOMB_APNS_ENV"] = "production"
             self.assertEqual(fs_push._provider()[0], "api.push.apple.com")
-            os.environ["FLOWSCOPE_APNS_TOPIC"] = "abc\nxyz"
+            os.environ["RELAYCOMB_APNS_TOPIC"] = "abc\nxyz"
             self.assertIsNone(fs_push._provider())
             run.return_value = subprocess.CompletedProcess([], 0, b"200")
             self.assertEqual(fs_push._send(provider, TOKEN, 3), b"200")
@@ -77,7 +77,7 @@ class Push(unittest.TestCase):
             self.assertEqual(url, f'url = "https://api.sandbox.push.apple.com/3/device/{TOKEN}"')
             content = json.loads(json.loads(data.split(" = ", 1)[1]))
             self.assertEqual(content, {"aps": {"alert": {
-                "title": "FlowScope", "body": "有 3 个任务需要关注。点按查看。"}}})
+                "title": "RelayComb", "body": "有 3 个任务需要关注。点按查看。"}}})
 
     def test_invalid_body_and_session_scoping(self):
         service = self.make_push()
@@ -171,7 +171,7 @@ class Push(unittest.TestCase):
         status, headers = post("/login", urlencode({"token":reader}), Origin=origin)
         self.assertEqual(status, 303)
         cookie = headers["Set-Cookie"].split(";")[0]
-        params = {"X-FlowScope": "push", "Origin": origin}
+        params = {"X-RelayComb": "push", "Origin": origin}
         path = "/view/push"
         self.assertEqual(post(path, SUBSCRIBE, **params)[0], 401)
         self.assertEqual(post(path, SUBSCRIBE, Cookie=cookie, Origin=origin)[0], 403)
@@ -261,7 +261,7 @@ class Push(unittest.TestCase):
             fs_push._send_activity(provider, TOKEN, state)
             run.assert_not_called()
             path = Path(directory)/"fixture"
-            os.environ["FLOWSCOPE_ACTIVITY_JWT"] = str(path)
+            os.environ["RELAYCOMB_ACTIVITY_JWT"] = str(path)
             path.write_text("sample.mock.token")
             path.chmod(0o644)
             self.assertIsNone(fs_push._activity_auth())

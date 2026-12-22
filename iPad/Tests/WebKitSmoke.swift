@@ -49,7 +49,7 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(self, name: "flowTitle")
         if size.width < 1200 {
-            config.applicationNameForUserAgent = size.width < 500 ? "FlowScopePhone" : "FlowScopePad"
+            config.applicationNameForUserAgent = size.width < 500 ? "RelayCombPhone" : "RelayCombPad"
         }
         let view = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: config)
         view.navigationDelegate = self

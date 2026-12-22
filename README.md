@@ -1,4 +1,4 @@
-# FlowScope
+# RelayComb
 
 **5.0** · [History and critical paths](docs/Operations.md) · [Trace evidence](docs/Harness.md) · [Mobile delivery](docs/Push.md)
 
@@ -6,37 +6,37 @@ Open `Demo.html`, choose **协作中心 → 复盘** and select **开发** to co
 
 [What's new in Operations](docs/Operations.md) · [Notifications and APNs](docs/Push.md)
 
-On Mac 4.0.1 or later, use **FlowScope → 检查更新…** or wait for automatic updates. For older versions, use the [Mac installer](docs/INSTALL.md#mac).
+Switching to RelayComb requires a one-time [manual Mac install](docs/INSTALL.md#mac). Read the [migration guide](docs/Migration.md) before moving your hub or pairing new devices.
 
 Open the Operations sheet from the toolbar menu or press Shift+O. Trace a branch with Spotlight, scrub across tracks, review attention signals, compare measured outcomes and resume tasks on another viewer. The Mac menu bar, iPhone Live Activities and iPad follow controls keep a task in view. Sharing engineering evidence and sending notifications require explicit opt-in.
 
-**[5.0.0 source](CHANGELOG.md#500)** · [Pair a viewer](docs/Pairing.md) · [Download 5.0.0](https://github.com/budlion/flowscope/releases/tag/v5.0.0) · [Previous release 4.0.2](https://github.com/budlion/flowscope/releases/tag/v4.0.2)
+**[5.0.1 source](CHANGELOG.md#501)** · [Pair a viewer](docs/Pairing.md) · [Download 5.0.1](https://github.com/budlion/relaycomb/releases/tag/v5.0.1) · [Previous release 5.0.0](https://github.com/budlion/relaycomb/releases/tag/v5.0.0)
 
-[![CI](https://github.com/budlion/flowscope/actions/workflows/ci.yml/badge.svg)](https://github.com/budlion/flowscope/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/budlion/flowscope)](https://github.com/budlion/flowscope/releases/tag/v5.0.0)
+[![CI](https://github.com/budlion/relaycomb/actions/workflows/ci.yml/badge.svg)](https://github.com/budlion/relaycomb/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/budlion/relaycomb)](https://github.com/budlion/relaycomb/releases/tag/v5.0.1)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 **Follow a task across agents and tools. See who called whom, what returned and what is still waiting.**
 
-[FlowScope 3.1](docs/Harness.md) adds a cross-tool graph, explicit tracing for 19 named runtimes and custom agents, and opt-in balance alerts. The guide distinguishes native logs, imported streams and instrumented calls. [Download a cross-tool replay](https://github.com/budlion/flowscope/releases/download/v5.0.0/Harness.html) and open it offline.
+[RelayComb 3.1](docs/Harness.md) adds a cross-tool graph, explicit tracing for 19 named runtimes and custom agents, and opt-in balance alerts. The guide distinguishes native logs, imported streams and instrumented calls. [Download a cross-tool replay](https://github.com/budlion/relaycomb/releases/download/v5.0.1/Harness.html) and open it offline.
 
-[中文说明](README.zh-CN.md) · [Download](https://github.com/budlion/flowscope/releases/tag/v5.0.0) · [How it works](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
+[中文说明](README.zh-CN.md) · [Download](https://github.com/budlion/relaycomb/releases/tag/v5.0.1) · [How it works](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
-FlowScope turns Codex and Claude Code sessions into a live graph. Read local logs or connect to your private server from Mac, iPhone, iPad or a browser. Select a node to see its activity, follow an arrow to inspect a message, or scrub through the task to revisit a handoff. The current interface is in Simplified Chinese.
+RelayComb turns Codex and Claude Code sessions into a live graph. Read local logs or connect to your private server from Mac, iPhone, iPad or a browser. Select a node to see its activity, follow an arrow to inspect a message, or scrub through the task to revisit a handoff. The current interface is in Simplified Chinese.
 
-![FlowScope showing a three-level team of eight agents exchanging messages during a simulated search feature rollout](Motion.gif)
+![RelayComb showing a three-level team of eight agents exchanging messages during a simulated search feature rollout](Motion.gif)
 
 *The preview and offline demo use synthetic data. Local project filters use working directories. The default server view uses aliases.*
 
 ## Try it in a minute
 
-**No logs needed.** Download [Demo.html](https://github.com/budlion/flowscope/releases/download/v5.0.0/Demo.html) and open it in a modern browser. Press Space for replay, drag to pan or scroll vertically and horizontally. Hold Shift while scrolling to pan sideways. The canvas only pans. Each view uses a fixed cell size.
+**No logs needed.** Download [Demo.html](https://github.com/budlion/relaycomb/releases/download/v5.0.1/Demo.html) and open it in a modern browser. Press Space for replay, drag to pan or scroll vertically and horizontally. Hold Shift while scrolling to pan sideways. The canvas only pans. Each view uses a fixed cell size.
 
 **For your own sessions**, use a machine running Codex or Claude Code with Python 3.10 or newer. The web viewer uses the Python standard library and ships with a prebuilt UI.
 
 ```sh
-git clone --branch v5.0.0 https://github.com/budlion/flowscope.git
-cd flowscope
+git clone --branch v5.0.1 https://github.com/budlion/relaycomb.git
+cd relaycomb
 python3 -I -B src/monitor.py
 ```
 
@@ -62,13 +62,13 @@ Each state has a distinct symbol. Only the three bars inside a running agent’s
 
 [Set up private sync and hosted Web](docs/Sync.md) · [Manage the reporter](docs/Service.md) · [iPhone and iPad setup](iPad/README.md)
 
-1. On the computer running Codex or Claude Code, configure the reporter and run `./flowscope service enable --now`. This starts reporting and enables startup at login. The default snapshot omits prompts and working directory paths.
-2. On Mac, press `⌘,` or choose **… → 设备配对与同步** in the local Web toolbar. Check the address and connect. Enter a pairing code or import an existing reader in Advanced. A computer with `reporter.json` shows only server snapshots, even during an outage. A separate viewer can combine local and remote tasks with `./flowscope client hybrid`.
+1. On the computer running Codex or Claude Code, configure the reporter and run `./relaycomb service enable --now`. This starts reporting and enables startup at login. The default snapshot omits prompts and working directory paths.
+2. On Mac, press `⌘,` or choose **… → 设备配对与同步** in the local Web toolbar. Check the address and connect. Enter a pairing code or import an existing reader in Advanced. A computer with `reporter.json` shows only server snapshots, even during an outage. A separate viewer can combine local and remote tasks with `./relaycomb client hybrid`.
 3. On iPhone and iPad, try the built-in offline demo or connect to the hosted Web dashboard for live updates and replay. Use HTTPS or an SSH tunnel running on the phone or tablet. The app reads no local session logs. For touch access without the app, open the hosted page in a mobile browser.
 
 ### Name a task
 
-**Share a connection.** In server settings on Mac, iPhone or iPad, save `FlowScope.json` to iCloud Drive and link the same file from each device. It carries the HTTPS host and port only. Import the reader credential separately. Confirm updates to the linked file when the address changes.
+**Share a connection.** In server settings on Mac, iPhone or iPad, save `RelayComb.json` to iCloud Drive and link the same file from each device. It carries the HTTPS host and port only. Import the reader credential separately. Confirm updates to the linked file when the address changes.
 
 **Follow new agents.** Runtime icons distinguish Codex and Claude. The reporter assigns each agent a function-based name, such as code review or mobile development. Tap a join notification to locate that agent in the live graph. Historical replay never triggers a join.
 
@@ -78,22 +78,22 @@ The reporter names each task before uploading metadata. For example, `Codex · 0
 
 ## Local install
 
-[Mac, iPhone, iPad and Claude Code setup](docs/INSTALL.md) · [Download source](https://github.com/budlion/flowscope/releases/download/v5.0.0/FlowScope-5.0.0-source.zip) · [中文安装指南](INSTALL.zh-CN.md)
+[Mac, iPhone, iPad and Claude Code setup](docs/INSTALL.md) · [Download source](https://github.com/budlion/relaycomb/releases/download/v5.0.1/RelayComb-5.0.1-source.zip) · [中文安装指南](INSTALL.zh-CN.md)
 
-Quit the previous version, open the [notarized Mac disk image](https://github.com/budlion/flowscope/releases/download/v5.0.0/FlowScope-5.0.0-macos-arm64-notarized.dmg) and drag **FlowScope.app** to Applications or replace your copy in `~/Applications`. Open the app. Select Claude Code or Codex in the task chooser. Both sources are detected by default. No hooks, API keys or MCP registration are needed to view local logs. Use `FLOWSCOPE_RUNTIME=claude` or `FLOWSCOPE_RUNTIME=codex` for a single-source collector.
+Quit the previous version, open the [notarized Mac disk image](https://github.com/budlion/relaycomb/releases/download/v5.0.1/RelayComb-5.0.1-macos-arm64-notarized.dmg) and drag **RelayComb.app** to Applications or replace your copy in `~/Applications`. Open the app. Select Claude Code or Codex in the task chooser. Both sources are detected by default. No hooks, API keys or MCP registration are needed to view local logs. Use `RELAYCOMB_RUNTIME=claude` or `RELAYCOMB_RUNTIME=codex` for a single-source collector.
 
 ## Pick a way to run
 
 | Surface | Start here | What to expect |
 | --- | --- | --- |
 | Web | Run the command above or double-click `Web.command` on macOS | Canvas, per-agent activity, tool groups, event replay, detachable windows |
-| Mac | [Download the notarized arm64 build](https://github.com/budlion/flowscope/releases/download/v5.0.0/FlowScope-5.0.0-macos-arm64-notarized.dmg) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
-| iPhone and iPad | [Build for your device](iPad/README.md) or download the [arm64 simulator build](https://github.com/budlion/flowscope/releases/download/v5.0.0/FlowScope-5.0.0-ios-simulator-arm64.zip) | iOS or iPadOS 17+, SwiftUI connection screen, hosted WebKit dashboard and offline demo. Physical devices require signing in Xcode |
+| Mac | [Download the notarized arm64 build](https://github.com/budlion/relaycomb/releases/download/v5.0.1/RelayComb-5.0.1-macos-arm64-notarized.dmg) | Apple Silicon, macOS 14+, Python 3.10+. SwiftUI window, WebKit canvas and a native SwiftUI inspector |
+| iPhone and iPad | [Build for your device](iPad/README.md) or download the [arm64 simulator build](https://github.com/budlion/relaycomb/releases/download/v5.0.1/RelayComb-5.0.1-ios-simulator-arm64.zip) | iOS or iPadOS 17+, SwiftUI connection screen, hosted WebKit dashboard and offline demo. Physical devices require signing in Xcode |
 | Claude Code | Optional Install-Claude.command after Mac installation | Local stdio MCP, user scope, Claude logs only |
 | Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
 | Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |
 
-The Mac download contains a Developer ID signed app with a stapled Apple notarization ticket. [Download its SHA-256 checksum](https://github.com/budlion/flowscope/releases/download/v5.0.0/FlowScope-5.0.0-macos-arm64-notarized.dmg.sha256). [Source builds](CONTRIBUTING.md) use an ad hoc signature by default.
+The Mac download contains a Developer ID signed app with a stapled Apple notarization ticket. [Download its SHA-256 checksum](https://github.com/budlion/relaycomb/releases/download/v5.0.1/RelayComb-5.0.1-macos-arm64-notarized.dmg.sha256). [Source builds](CONTRIBUTING.md) use an ad hoc signature by default.
 
 ## Canvas and playback
 
@@ -127,8 +127,8 @@ Keyboard shortcuts work when the canvas page has focus. Click an empty part of t
 
 In local mode the collector reads `sessions/**/rollout-*.jsonl` and `session_index.jsonl` under the Codex home directory, plus transcripts and subagent metadata in the Claude Code projects directory under `CLAUDE_CONFIG_DIR` (default `~/.claude`). It does not change those logs. Project filters affect display only. Anyone with access to the viewer or its MCP tools may see session titles, paths, progress text and messages. Do not share the live URL. See [security and privacy](SECURITY.md).
 
-Log formats vary. Encrypted messages can show a sender, recipient and timestamp without a readable body. Missing records can leave gaps. FlowScope cannot automatically access hosted Codex tasks.
+Log formats vary. Encrypted messages can show a sender, recipient and timestamp without a readable body. Missing records can leave gaps. RelayComb cannot automatically access hosted Codex tasks.
 
 ## Credits and license
 
-FlowScope is an independent derivative of the canvas in [DFearing/multi-agent-flow](https://github.com/DFearing/multi-agent-flow), based on [Simon Patole’s Agent Flow](https://github.com/patoles/agent-flow). See the [source map and modifications](docs/UPSTREAM.md), [NOTICE](NOTICE) and [Apache 2.0 license](LICENSE). FlowScope is not an official OpenAI product.
+RelayComb is an independent derivative of the canvas in [DFearing/multi-agent-flow](https://github.com/DFearing/multi-agent-flow), based on [Simon Patole’s Agent Flow](https://github.com/patoles/agent-flow). See the [source map and modifications](docs/UPSTREAM.md), [NOTICE](NOTICE) and [Apache 2.0 license](LICENSE). RelayComb is not an official OpenAI product.

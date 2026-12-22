@@ -83,7 +83,7 @@ struct CloudControls: View {
         .onChange(of: phase) { if phase == .active { reload() } }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { select($0) }
         .fileExporter(isPresented: $exporting, document: document, contentType: .json,
-                      defaultFilename: "FlowScope.json") { select($0, exported: true) }
+                      defaultFilename: "RelayComb.json") { select($0, exported: true) }
         .alert("更新已关联的云盘文件？", isPresented: $confirming, presenting: proposed) { value in
             Button("取消", role: .cancel) {}
             Button("更新文件") {
@@ -159,7 +159,7 @@ struct CloudControls: View {
                         requiresReload = true
                         report("文件版本已变化。请先重新读取配置，或在「文件」中解决冲突。", failed: true)
                     case .invalid:
-                        report("配置无效。请选择只含版本、HTTPS 地址和端口的 FlowScope.json。", failed: true)
+                        report("配置无效。请选择只含版本、HTTPS 地址和端口的 RelayComb.json。", failed: true)
                     }
                 } else {
                     report(op == .export ? "已保存，请使用「关联云盘配置」选择刚才的文件。" :

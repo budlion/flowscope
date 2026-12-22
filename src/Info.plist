@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>FlowScope</string>
-<key>CFBundleIconFile</key><string>FlowScope</string>
-<key>CFBundleIdentifier</key><string>local.flowscope.studio</string>
-<key>CFBundleName</key><string>FlowScope</string>
-<key>CFBundleVersion</key><string>22</string>
-<key>CFBundleShortVersionString</key><string>5.0.0</string>
+<key>CFBundleExecutable</key><string>RelayComb</string>
+<key>CFBundleIconFile</key><string>RelayComb</string>
+<key>CFBundleIdentifier</key><string>app.relaycomb.macos</string>
+<key>CFBundleName</key><string>RelayComb</string>
+<key>CFBundleVersion</key><string>23</string>
+<key>CFBundleShortVersionString</key><string>5.0.1</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
-<key>SUFeedURL</key><string>https://github.com/budlion/flowscope/releases/latest/download/appcast.xml</string>
-<key>SUPublicEDKey</key><string>nldRtFfnToAfqQoxAAGXfue4X5eS0iGmVOW1kd8logo=</string>
+<key>SUFeedURL</key><string>https://github.com/budlion/relaycomb/releases/latest/download/appcast.xml</string>
+<key>SUPublicEDKey</key><string>Q0fHjMDJzQIrvrE1U4y7DrXyEqbr+++CeBvbJ+3N8p0=</string>
 <key>SURequireSignedFeed</key><true/>
 <key>SURequireFeedBundleIdentifier</key><true/>
 <key>SUVerifyUpdateBeforeExtraction</key><true/>

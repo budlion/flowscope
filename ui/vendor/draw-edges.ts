@@ -1,4 +1,4 @@
-// Modified by FlowScope: per-agent colours, tool legibility and custom label layer.
+// Modified by RelayComb: per-agent colours, tool legibility and custom label layer.
 import { Agent, ToolCallNode, Particle, Edge, BEAM, ANIM } from '@/lib/agent-types'
 import { COLORS } from '@/lib/colors'
 import { alphaHex } from '@/lib/utils'

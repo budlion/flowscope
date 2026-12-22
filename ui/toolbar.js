@@ -77,7 +77,7 @@ function installToolbar() {
       (mobile || window.webkit?.messageHandlers?.flowMode)?.postMessage(model);
     }
   }
-  if (mobile && /FlowScope(Pad|Phone)/.test(navigator.userAgent)) {
+  if (mobile && /RelayComb(Pad|Phone)/.test(navigator.userAgent)) {
     window.flowEmbedToolbar = () => {
       native = true;
       board.classList.add("nativeToolbar");

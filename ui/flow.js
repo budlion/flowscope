@@ -309,8 +309,8 @@ async function saveTitle(reset) {
   fields.forEach((el) => el.disabled = true);
   renameResult.classList.remove("invalid");
   renameResult.textContent = "正在保存…";
-  const headers = {"Content-Type":"application/json", "X-FlowScope":"rename"};
-  if (board.dataset.view) headers["X-FlowScope-View"] = board.dataset.view;
+  const headers = {"Content-Type":"application/json", "X-RelayComb":"rename"};
+  if (board.dataset.view) headers["X-RelayComb-View"] = board.dataset.view;
   try {
     const res = await fetch("task-name", {
       method:"POST", headers, signal, redirect:"error",
@@ -1181,12 +1181,12 @@ if (window.demo) {
   $("source").textContent = "模拟数据";
   $("pop").hidden = true;
 }
-const macHost = navigator.userAgent.includes("FlowScopeMac");
+const macHost = /RelayCombMac/.test(navigator.userAgent);
 if (macHost) {
   document.documentElement.classList.add("mac-host");
   board.querySelector(".actions").prepend($("status"));
 }
-if (window !== parent || macHost || /FlowScope(Pad|Phone)/.test(navigator.userAgent)) $("pop").hidden = true;
+if (window !== parent || macHost || /RelayComb(Pad|Phone)/.test(navigator.userAgent)) $("pop").hidden = true;
 
 $("center").onclick = () => homeView();
 const cv = $("space");

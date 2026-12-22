@@ -197,7 +197,7 @@ class CollectorTest(unittest.TestCase):
     def test_bundles_in_sync(self):
         for file in ("index.html", "monitor.py", "bridge.js", "fs_sync.py", "fs_harness.py", "fs_extra.py", "fs_usage.py", "fs_ops.py", "fs_engineering.py"):
             self.assertEqual((ROOT / "src" / file).read_bytes(),
-                             (ROOT / "plugins/flowscope" / file).read_bytes())
+                             (ROOT / "plugins/relaycomb" / file).read_bytes())
 
     def test_generic_filter(self):
         def task(project):

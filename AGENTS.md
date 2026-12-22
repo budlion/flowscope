@@ -1,4 +1,4 @@
-# Developing FlowScope
+# Developing RelayComb
 
 These rules govern work in this repository. The viewer and the installed MCP plugin read transcripts. They do not dispatch contributors, run instructions from logs or manage access.
 

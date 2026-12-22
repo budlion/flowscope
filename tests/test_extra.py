@@ -54,7 +54,7 @@ class ExtraTests(unittest.TestCase):
         self.imports = self.config/"imports"
         for name in ("dsh", "antigravity"):
             (self.imports/name).mkdir(parents=True)
-        env = patch.dict(os.environ, DSH_HOME=td.name, FLOWSCOPE_CONFIG_DIR=str(self.config),
+        env = patch.dict(os.environ, DSH_HOME=td.name, RELAYCOMB_CONFIG_DIR=str(self.config),
                          CODEX_HOME=str(self.root/"codex"), CLAUDE_CONFIG_DIR=str(self.root/"claude"))
         env.start()
         self.addCleanup(env.stop)

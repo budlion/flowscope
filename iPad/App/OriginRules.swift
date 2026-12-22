@@ -38,7 +38,7 @@ enum OriginRules {
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: scratch) }
         guard let store = WKContentRuleListStore(url: scratch),
-              let list = try await store.compileContentRuleList(forIdentifier: "FlowScope",
+              let list = try await store.compileContentRuleList(forIdentifier: "RelayComb",
                                                                 encodedContentRuleList: encoded) else {
             throw URLError(.cannotCreateFile)
         }

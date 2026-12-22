@@ -32,7 +32,7 @@ class CallTraceTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         for ctx in (patch.multiple(monitor, HOME=self.root, CLAUDE_HOME=self.root, RUNTIME='all'),
-                    patch.dict(os.environ, dict(FLOWSCOPE_CONFIG_DIR=temp.name,
+                    patch.dict(os.environ, dict(RELAYCOMB_CONFIG_DIR=temp.name,
                                                 DSH_HOME=temp.name))):
             ctx.start()
             self.addCleanup(ctx.stop)

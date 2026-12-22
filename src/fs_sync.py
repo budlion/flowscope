@@ -1,4 +1,4 @@
-"""FlowScope sync client. No I/O on import. A local viewer needs no credentials."""
+"""RelayComb sync client. No I/O on import. A local viewer needs no credentials."""
 import hashlib
 import http.client
 import json
@@ -17,7 +17,7 @@ MODES = ('local', 'server', 'hybrid','ssh')
 
 
 def config_dir():
-    return Path(os.environ.get('FLOWSCOPE_CONFIG_DIR') or Path.home()/'.config/flowscope')
+    return Path(os.environ.get('RELAYCOMB_CONFIG_DIR') or Path.home()/'.config/relaycomb')
 
 
 def task_id(uid):
@@ -136,7 +136,7 @@ def pair_request(host,port,action,param):
     """A local Web or CLI pairing exchange. Never include the saved reader."""
     u=urlsplit(endpoint(host,port))
     if action=='claim' and isinstance(param,str) and re.fullmatch('[0-9]{8}',param):
-        data={'code':param,'name':'FlowScope · Desktop'}
+        data={'code':param,'name':'RelayComb · Desktop'}
     elif action=='redeem' and isinstance(param,str) and re.fullmatch('[A-Za-z0-9_-]{43}',param):
         data={'ticket':param}
     else:

@@ -5,20 +5,20 @@ function startLocal() {
     (!location.hash &&
       (document.querySelector("main").dataset.hosted ||
         window.demo ||
-        navigator.userAgent.includes("FlowScopeMac")));
+        /RelayCombMac/.test(navigator.userAgent)));
   primary = mountBoard(all ? "@all:" : "");
   primary.start();
 }
 /*BOOT*/ startLocal();
 
 // Only a loopback viewer can configure its reader. Hosted pages and MCP cannot configure the reader.
-if (document.querySelector("main[data-settings]") && !navigator.userAgent.includes("FlowScopeMac")) {
+if (document.querySelector("main[data-settings]") && !/RelayCombMac/.test(navigator.userAgent)) {
   const byId = (name) => document.getElementById(name);
   const dialog = byId("connection"), form = byId("connectionForm"),
     host = byId("serverHost"), port = byId("serverPort"), key = byId("serverKey"),
     note = byId("connectionResult"), file = byId("serverFile");
   const pin = byId("pairPin"), more = byId("serverAdvanced");
-  const headers = { "X-FlowScope": "settings", "Content-Type": "application/json" };
+  const headers = { "X-RelayComb": "settings", "Content-Type": "application/json" };
   let config, busy = false;
   function message(text, failed = false) {
     note.classList.toggle("invalid", failed);

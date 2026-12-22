@@ -63,7 +63,7 @@ class PairingJourney(unittest.TestCase):
             con.close()
 
     def pair(self, action, data=None, status=200, *, web=False):
-        headers={"Origin":self.origin, "X-FlowScope":"pair"} if web else {}
+        headers={"Origin":self.origin, "X-RelayComb":"pair"} if web else {}
         auth = None if action in ("claim","redeem") else self.owner
         result, raw, h = self.call(("/pair/" if web else "/v1/pair/")+action, data or {}, auth, **headers)
         self.assertEqual(result,status,(action, raw))
@@ -159,18 +159,18 @@ class PairingJourney(unittest.TestCase):
         old.write_text(before)
         process = subprocess.Popen([sys.executable,"-I","-B",str(Path(relay.__file__).with_name("monitor.py")),
                                     "--native","--native-reader"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,
-                                   env=dict(PATH=os.environ["PATH"],HOME=str(tmp),FLOWSCOPE_CONFIG_DIR=str(tmp)))
+                                   env=dict(PATH=os.environ["PATH"],HOME=str(tmp),RELAYCOMB_CONFIG_DIR=str(tmp)))
         try:
             process.stdin.write((json.dumps(dict(url=self.origin,token=self.reader))+chr(10)).encode())
             process.stdin.flush()
             info=urlsplit(process.stdout.readline().decode().strip())
             local=http.client.HTTPConnection(info.hostname,info.port,timeout=4)
-            local.request("GET",info.path+"connection",headers={"X-FlowScope":"settings"})
+            local.request("GET",info.path+"connection",headers={"X-RelayComb":"settings"})
             result=local.getresponse().read()
             self.assertNotIn(self.reader.encode(),result)
             self.assertEqual(json.loads(result)["port"],self.server.server_port)
             local.request("POST",info.path+"connection",json.dumps(dict(host="127.0.0.1",port=self.server.server_port,
-                token=self.reader,save=True,sessionOnly=True)),headers={"X-FlowScope":"settings","Content-Type":"application/json"})
+                token=self.reader,save=True,sessionOnly=True)),headers={"X-RelayComb":"settings","Content-Type":"application/json"})
             response=local.getresponse()
             self.assertEqual(json.loads(response.read()),dict(devices=0))
             local.close()
@@ -182,7 +182,7 @@ class PairingJourney(unittest.TestCase):
             process.stdout.close()
 
     def test_local_viewer_and_cli_pairing(self):
-        with patch.dict(os.environ,dict(FLOWSCOPE_CONFIG_DIR=str(self.root/"client"))):
+        with patch.dict(os.environ,dict(RELAYCOMB_CONFIG_DIR=str(self.root/"client"))):
             code=self.pair("create")["code"]
             addr=("127.0.0.1",self.server.server_port)
             result=fs_sync.pair_request(*addr,"claim",code)

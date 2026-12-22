@@ -17,12 +17,12 @@ _COOLDOWN = 60
 
 def _provider():
     """Opt in with a certificate, private key, exact app topic and APS environment."""
-    host = _HOSTS.get(os.getenv("FLOWSCOPE_APNS_ENV"))
-    topic = os.getenv("FLOWSCOPE_APNS_TOPIC", "")
+    host = _HOSTS.get(os.getenv("RELAYCOMB_APNS_ENV"))
+    topic = os.getenv("RELAYCOMB_APNS_TOPIC", "")
     if not host or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,254}", topic):
         return None
-    cert = Path(os.getenv("FLOWSCOPE_APNS_CERT", ""))
-    key = Path(os.getenv("FLOWSCOPE_APNS_KEY", ""))
+    cert = Path(os.getenv("RELAYCOMB_APNS_CERT", ""))
+    key = Path(os.getenv("RELAYCOMB_APNS_KEY", ""))
     try:
         if not all(p.is_absolute() and p.is_file() and os.access(p, os.R_OK) for p in (cert, key)):
             return None
@@ -49,7 +49,7 @@ def _deliver(provider, token, body, *, bearer=None):
         topic += ".push-type.liveactivity"
         kind = "liveactivity"
     else:
-        auth = ["--cert", cert, "--key", key, "-H", "apns-collapse-id: flowscope-attention"]
+        auth = ["--cert", cert, "--key", key, "-H", "apns-collapse-id: relaycomb-attention"]
         kind = "alert"
     result = subprocess.run(
         [_CURL, "-q", "--silent", "--http2", "--tlsv1.2", "--proto", "=https",
@@ -63,7 +63,7 @@ def _deliver(provider, token, body, *, bearer=None):
 
 
 def _send(provider, token, count, reference=None):
-    alert = {"title": "FlowScope", "body": f"有 {count} 个任务需要关注。点按查看。"}
+    alert = {"title": "RelayComb", "body": f"有 {count} 个任务需要关注。点按查看。"}
     body = {"aps": {"alert": alert}}
     if reference:
         body["flowReference"] = reference
@@ -72,7 +72,7 @@ def _send(provider, token, count, reference=None):
 
 def _activity_auth():
     """An operator-managed, rotating provider token. Never read a signing key."""
-    path = os.getenv("FLOWSCOPE_ACTIVITY_JWT", "")
+    path = os.getenv("RELAYCOMB_ACTIVITY_JWT", "")
     if not os.path.isabs(path):
         return None
     try:
@@ -272,7 +272,7 @@ class Notifications:
                 self._pending[sid, True] = (activity, counters, now, active)
                 activity.due = now + _COOLDOWN
             if self._pending and self._worker is None:
-                self._worker = threading.Thread(target=self._drain, name="FlowScope-APNs", daemon=True)
+                self._worker = threading.Thread(target=self._drain, name="RelayComb-APNs", daemon=True)
                 try:
                     self._worker.start()
                 except RuntimeError:

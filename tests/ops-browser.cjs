@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const read = file => fs.readFileSync(path.join(__dirname,"..",file),"utf8");
-const origin = "https://flowscope.invalid";
+const origin = "https://relaycomb.invalid";
 const id = "sync.fixture.example0";
 const now = Date.now()-3000;
 const stamp = offset => new Date(now + offset).toISOString();
@@ -50,7 +50,7 @@ async function scenario(browser, hosted, width, height) {
       if(!url.search) return route.fulfill({contentType:"text/html;charset=utf-8",body:home});
       if(hosted) return route.fulfill({json:snapshot(decodeURIComponent(url.search.slice(1)))});
     }
-    if(hosted && url.origin===origin && req.headers()["x-flowscope"]==="operations") {
+    if(hosted && url.origin===origin && req.headers()["x-relaycomb"]==="operations") {
       if(url.pathname==="/view/history" && req.method()==="GET"){
         return route.fulfill({json:{days:30,limitPerDevice:512,samples:[
           {key:"a".repeat(32),project:"b".repeat(32),runtime:"claude",last:now-9*86400000,ops:{cost:4,currency:"USD"}},
@@ -143,8 +143,8 @@ async function scenario(browser, hosted, width, height) {
     }
     assert.match(await content(),/关键路径/);
     await fit("history");
-    if(process.env.FLOW_TEST_OUTPUT)
-      await p.screenshot({path:path.join(process.env.FLOW_TEST_OUTPUT,"history-"+hosted+"-"+width+".png")});
+    if(process.env.RELAYCOMB_TEST_OUTPUT)
+      await p.screenshot({path:path.join(process.env.RELAYCOMB_TEST_OUTPUT,"history-"+hosted+"-"+width+".png")});
     await tab("delivery");
     assert.match(await content(),hosted?/12\/12/:/交付记录/);
     if(hosted){

@@ -309,13 +309,13 @@ def _available_memory() -> int | None:
 
 
 def _cache_bytes(home: Path | None) -> int | None:
-    """Disk usage under ~/.cache/flowscope/build, never following symlinks.
+    """Disk usage under ~/.cache/relaycomb/build, never following symlinks.
 
     Returns a lower bound if the entry limit is hit; None if absent/untrusted.
     """
     if home is None:
         return None
-    base = home / ".cache" / "flowscope" / "build"
+    base = home / ".cache" / "relaycomb" / "build"
     if any(d.is_symlink() for d in (base,base.parent,base.parent.parent)) or not base.is_dir():
         return None
     stack, total, visited, links = [str(base)], 0, 0, set()

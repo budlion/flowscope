@@ -2,7 +2,7 @@
     admin off
 }
 
-{$FLOW_HOST} {
+{$RELAYCOMB_HOST} {
     request_body {
         max_size 2097152
     }

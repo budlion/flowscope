@@ -146,7 +146,7 @@ class Usage(unittest.TestCase):
     def test_explicit_opt_in_fixed_destination_no_redirect(self):
         self.write(dict(deepseekBalance=True,apiKey='PRIVATE'))
         self.assertEqual(self.items(),[])
-        os.environ['FLOWSCOPE_DEEPSEEK_API_KEY']='PRIVATE'
+        os.environ['RELAYCOMB_DEEPSEEK_API_KEY']='PRIVATE'
         self.write(dict(deepseekBalance='true'))
         self.assertEqual(self.items(),[])
         self.https.assert_not_called()
@@ -161,7 +161,7 @@ class Usage(unittest.TestCase):
 
     def test_balance_cache_backoff_and_credential_change(self):
         self.write(dict(deepseekBalance=True))
-        os.environ['FLOWSCOPE_DEEPSEEK_API_KEY']='PRIVATE'
+        os.environ['RELAYCOMB_DEEPSEEK_API_KEY']='PRIVATE'
         initial = self.items()
         self.assertEqual([(x['unit'],x['remaining']) for x in initial],[('CNY',7.2),('USD',0)])
         self.assertEqual(self.items(),initial)
@@ -174,7 +174,7 @@ class Usage(unittest.TestCase):
         self.age = 901
         self.assertEqual(self.items(),[])
         self.response.status = 200
-        os.environ['FLOWSCOPE_DEEPSEEK_API_KEY']='PRIVATE2'
+        os.environ['RELAYCOMB_DEEPSEEK_API_KEY']='PRIVATE2'
         self.assertEqual(self.items()[0]['asOf'],NOW+901)
         self.age += 301
         self.response.status = 401
@@ -184,7 +184,7 @@ class Usage(unittest.TestCase):
     def test_network_failure_keeps_local_data(self):
         self.write(dict(deepseekBalance=True,items=[
             dict(provider='cursor',unit='%',remaining=72)]))
-        os.environ['FLOWSCOPE_DEEPSEEK_API_KEY']='PRIVATE'
+        os.environ['RELAYCOMB_DEEPSEEK_API_KEY']='PRIVATE'
         self.conn.getresponse.side_effect = TimeoutError('PRIVATE')
         self.assertEqual(self.items()[0]['remaining'],72)
         self.conn.close.assert_called_once()

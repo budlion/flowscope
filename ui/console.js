@@ -3,7 +3,7 @@ let energySaving = false;
 const reduced = {get matches() {return energySaving || motionPreference.matches;}};
 let rack = true;
 try {
-  rack = localStorage.getItem("flowscope.porcelain") !== "flat";
+  rack = localStorage.getItem("relaycomb.porcelain") !== "flat";
 } catch {}
 
 function applyFinish() {
@@ -17,7 +17,7 @@ function installConsole() {
   $("finish").onclick = () => {
     rack = !rack;
     try {
-      localStorage.setItem("flowscope.porcelain", rack ? "rack" : "flat");
+      localStorage.setItem("relaycomb.porcelain", rack ? "rack" : "flat");
     } catch {}
     applyFinish();
     toolbar.refresh(rows.find(r => r.id === id));

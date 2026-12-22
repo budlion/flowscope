@@ -1,4 +1,4 @@
-# FlowScope 上报服务 / Reporter service
+# RelayComb 上报服务 / Reporter service
 
 [额外来源与额度共享](Harness.zh-CN.md) · [Additional sources and quota sharing](Harness.md)
 
@@ -6,18 +6,18 @@
 
 ## 使用方法
 
-尚未配置上报时，可以用 `./flowscope client local` 和 `./flowscope web` 只看本机。配置目录中有 `reporter.json` 时，Mac、本地 Web 和 Codex 插件只从服务器读取已上报的数据，还需配置 `reader.json`。暂停或卸载服务会保留配置。要恢复本机直读，请参考[同步指南](Sync.zh-CN.md)。
+尚未配置上报时，可以用 `./relaycomb client local` 和 `./relaycomb web` 只看本机。配置目录中有 `reporter.json` 时，Mac、本地 Web 和 Codex 插件只从服务器读取已上报的数据，还需配置 `reader.json`。暂停或卸载服务会保留配置。要恢复本机直读，请参考[同步指南](Sync.zh-CN.md)。
 
 在这台设备的日志所属账户下操作。把源码包放在长期保留且后台进程有权读取的目录中。使用服务器为这台设备单独签发的 `reporter-laptop.json`，其中 `laptop` 为示例设备 ID。配置中的回环地址要求本机运行服务器或已建立隧道。跨设备直连时，在配置命令后加 `--url https://sync.example.org`，换成你的 HTTPS 服务地址。
 
 ```sh
-./flowscope configure reporter-laptop.json
-./flowscope service enable --now --dry-run
-./flowscope service enable --now
-./flowscope service status
+./relaycomb configure reporter-laptop.json
+./relaycomb service enable --now --dry-run
+./relaycomb service enable --now
+./relaycomb service status
 ```
 
-`configure` 保存配置，默认上报全部可读取项目的元数据。上报前按运行时、开始时间和短标识为任务命名，不读取本地别名作为上报名称。每次快照优先覆盖不同运行时和工作目录，最多 128 个任务、2 MiB。启用正文时只选最近 20 个任务。需要限制范围时加 `--project` 和项目的绝对工作目录，可重复指定。需要传送任务标题及事件文本时才显式加 `--include-content`。重新配置时应重新列出所有需要的范围和选项。更换配置前先执行 `./flowscope service stop`，确认后再执行 `./flowscope service start`。每个账户仅管理一个上报服务。
+`configure` 保存配置，默认上报全部可读取项目的元数据。上报前按运行时、开始时间和短标识为任务命名，不读取本地别名作为上报名称。每次快照优先覆盖不同运行时和工作目录，最多 128 个任务、2 MiB。启用正文时只选最近 20 个任务。需要限制范围时加 `--project` 和项目的绝对工作目录，可重复指定。需要传送任务标题及事件文本时才显式加 `--include-content`。重新配置时应重新列出所有需要的范围和选项。更换配置前先执行 `./relaycomb service stop`，确认后再执行 `./relaycomb service start`。每个账户仅管理一个上报服务。
 
 | 命令后缀 | 行为 |
 | --- | --- |
@@ -28,21 +28,21 @@
 | `status` | 显示用户服务状态和最近保存在本地的上报结果 |
 | `uninstall` | 停止、取消自启并移除服务定义。保留凭据、待传快照和服务器数据 |
 
-所有命令均支持 `--dry-run`。预览假定进程未加载，只打印计划，跳过文件写入、凭据验证和系统调用。请用实际 `status` 核对服务状态。上报状态字段包括最近一次成功时间 `last_success`（UTC）、当前序号 `seq`、待传快照 `pending` 和因容量限制未进入快照的任务数 `omitted`。这些字段是上次保存的结果，进程停止后也会保留。网络中断时以最新快照替换旧的待传快照，恢复后继续上报。需要前台诊断时，先停止服务，再运行 `./flowscope report --once`，这会实际发送一次快照。
+所有命令均支持 `--dry-run`。预览假定进程未加载，只打印计划，跳过文件写入、凭据验证和系统调用。请用实际 `status` 核对服务状态。上报状态字段包括最近一次成功时间 `last_success`（UTC）、当前序号 `seq`、待传快照 `pending` 和因容量限制未进入快照的任务数 `omitted`。这些字段是上次保存的结果，进程停止后也会保留。网络中断时以最新快照替换旧的待传快照，恢复后继续上报。需要前台诊断时，先停止服务，再运行 `./relaycomb report --once`，这会实际发送一次快照。
 
-- macOS 使用当前图形登录会话的 LaunchAgent。启用自启后，定义保存在 `~/Library/LaunchAgents/local.flowscope.reporter.plist`。若系统限制后台活动，请检查登录项和后台活动设置。退出登录会结束此用户会话。
-- Linux 使用 `systemctl --user` 和 `flowscope-reporter.service`，要求运行中的用户级 systemd 管理器。服务随用户管理器启动。FlowScope 不修改系统级开机策略。
-- 系统服务记录 Python、入口文件、配置和两种日志目录的绝对路径及 `FLOWSCOPE_RUNTIME`。使用自定义环境时，每次管理服务请保留相同设置。移动源码包或切换 Python 后，在新位置执行 `./flowscope service restart`。请将配置和状态文件保存在当前账户的私有目录中。
+- macOS 使用当前图形登录会话的 LaunchAgent。启用自启后，定义保存在 `~/Library/LaunchAgents/local.relaycomb.reporter.plist`。若系统限制后台活动，请检查登录项和后台活动设置。退出登录会结束此用户会话。
+- Linux 使用 `systemctl --user` 和 `relaycomb-reporter.service`，要求运行中的用户级 systemd 管理器。服务随用户管理器启动。RelayComb 不修改系统级开机策略。
+- 系统服务记录 Python、入口文件、配置和两种日志目录的绝对路径及 `RELAYCOMB_RUNTIME`。使用自定义环境时，每次管理服务请保留相同设置。移动源码包或切换 Python 后，在新位置执行 `./relaycomb service restart`。请将配置和状态文件保存在当前账户的私有目录中。
 
 ## Usage
 
-Without a reporter configuration, view local logs with `./flowscope client local` and `./flowscope web`. When `reporter.json` exists, Mac, local Web and the Codex plugin use only server snapshots and need `reader.json`. Stopping or uninstalling the service leaves this setting intact. See [source selection and recovery](Sync.md).
+Without a reporter configuration, view local logs with `./relaycomb client local` and `./relaycomb web`. When `reporter.json` exists, Mac, local Web and the Codex plugin use only server snapshots and need `reader.json`. Stopping or uninstalling the service leaves this setting intact. See [source selection and recovery](Sync.md).
 
 For publishing, run the four commands above under the account that owns the logs. Keep the source tree in a stable location readable by the user service. Import the device-specific file issued by your server. A loopback URL needs a local server or tunnel. For direct access, append `--url https://sync.example.org` to the configure command, substituting your HTTPS origin.
 
 The default is metadata from all readable projects. The reporter generates names before upload using the runtime, start time and a short identifier. Local aliases stay on the viewing computer. Snapshots prioritize coverage across runtimes and working directories, up to 128 tasks and 2 MiB. Content mode selects the latest 20 tasks. Repeat `--project` with exact working directories to restrict collection for upload. Only add `--include-content` when titles and event text may be shared. Stop before reconfiguring, specify all desired options again, then start. One reporter service is managed per user.
 
-| Command after `./flowscope service` | Effect |
+| Command after `./relaycomb service` | Effect |
 | --- | --- |
 | `install` | Write or update the definition and preserve the login preference |
 | `start` / `stop` | Run or stop now and preserve the login preference. Start installs automatically |
@@ -51,8 +51,8 @@ The default is metadata from all readable projects. The reporter generates names
 | `status` | Inspect the service and the last saved upload result |
 | `uninstall` | Stop, disable and remove service definitions. Keep credentials, pending data and server records |
 
-Add `--dry-run` to preview the plan assuming an unloaded service, without validating credentials, writing files or calling a service manager. Check actual status separately. The saved sequence, pending flag, omitted task count and UTC time of the last successful upload survive a stop. A network outage retains only the latest bounded snapshot. For troubleshooting, stop the service first and use `./flowscope report --once` to send one real snapshot.
+Add `--dry-run` to preview the plan assuming an unloaded service, without validating credentials, writing files or calling a service manager. Check actual status separately. The saved sequence, pending flag, omitted task count and UTC time of the last successful upload survive a stop. A network outage retains only the latest bounded snapshot. For troubleshooting, stop the service first and use `./relaycomb report --once` to send one real snapshot.
 
-macOS uses a [per-user LaunchAgent](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) in the GUI login session. Check login items and background activity approval if necessary. Linux requires a running [systemd user manager](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html) and uses `flowscope-reporter.service`. FlowScope leaves system startup policies unchanged.
+macOS uses a [per-user LaunchAgent](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) in the GUI login session. Check login items and background activity approval if necessary. Linux requires a running [systemd user manager](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html) and uses `relaycomb-reporter.service`. RelayComb leaves system startup policies unchanged.
 
-The definition captures the Python executable, script path, configuration and log directories, and `FLOWSCOPE_RUNTIME`. Keep custom environment settings consistent across invocations. After moving the source or changing Python, run `./flowscope service restart` from the new location. Keep credentials and saved state private to the account.
+The definition captures the Python executable, script path, configuration and log directories, and `RELAYCOMB_RUNTIME`. Keep custom environment settings consistent across invocations. After moving the source or changing Python, run `./relaycomb service restart` from the new location. Keep credentials and saved state private to the account.

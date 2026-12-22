@@ -5,7 +5,7 @@ about: Report a reproducible issue with synthetic data / 使用模拟数据复�
 
 ## Environment / 环境
 
-FlowScope version, OS, Python, Codex, surface (Mac, Web, MCP, SSH)
+RelayComb version, OS, Python, Codex, surface (Mac, Web, MCP, SSH)
 
 ## Steps / 复现步骤
 

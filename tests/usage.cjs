@@ -82,7 +82,7 @@ async function checkUI(executablePath) {
     assert.deepEqual(await page.evaluate(()=>pulls),[]);
     await send(null);
     await page.waitForFunction(()=>pulls.length===1);
-    assert.deepEqual(await page.evaluate(()=>pulls[0]),["usage",{"X-FlowScope":"usage"}]);
+    assert.deepEqual(await page.evaluate(()=>pulls[0]),["usage",{"X-RelayComb":"usage"}]);
     await send(snapshot);
     await page.evaluate(()=>{finishPull();document.getElementById("recap").showModal()});
     await page.click("#usageRecap");

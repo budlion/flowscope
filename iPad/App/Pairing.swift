@@ -15,12 +15,12 @@ extension Server {
     }
 
     func invitation(_ code: String) -> String {
-        "flowscope://pair?host=\(host)&port=\(port)&code=\(code)"
+        "relaycomb://pair?host=\(host)&port=\(port)&code=\(code)"
     }
 
     static func parseInvitation(_ text: String) -> (Server,String)? {
         guard text.utf8.count < 512, let parts = URLComponents(string:text),
-              parts.scheme == "flowscope", parts.host == "pair",
+              parts.scheme == "relaycomb", parts.host == "pair",
               let fields = parts.queryItems, fields.count == 3,
               let host = fields[0].value, let port = fields[1].value, let code = fields[2].value,
               let server = Server(address:host,port:port), server.cloud != nil,
@@ -46,14 +46,14 @@ struct PairFailure: LocalizedError {
 enum Vault {
     static let scope: String = {
         #if os(macOS)
-        return ProcessInfo.processInfo.environment["FLOWSCOPE_CONFIG_DIR"] ?? "default"
+        return ProcessInfo.processInfo.environment["RELAYCOMB_CONFIG_DIR"] ?? "default"
         #else
         return "default"
         #endif
     }()
     static func localViewer(_ server: Server) -> String? {
         #if os(macOS)
-        let base=ProcessInfo.processInfo.environment["FLOWSCOPE_CONFIG_DIR"] ?? NSHomeDirectory()+"/.config/flowscope"
+        let base=ProcessInfo.processInfo.environment["RELAYCOMB_CONFIG_DIR"] ?? NSHomeDirectory()+"/.config/relaycomb"
         let file=URL(fileURLWithPath:base).appendingPathComponent("reader.json")
         guard let json=try? Vault.file(file),let url=json["url"] as? String,
               let token=json["token"] as? String,valid(token),
@@ -66,14 +66,14 @@ enum Vault {
         return nil
         #endif
     }
-    static var activeKey: String { "FlowScope.active." + scope }
+    static var activeKey: String { "RelayComb.active." + scope }
     static func valid(_ key: String) -> Bool {
         key.range(of: #"^[A-Za-z0-9_-]{43}\z"#, options: .regularExpression) != nil
     }
     static func query(_ server: Server, _ owner: Bool) -> [String:Any] {
         var q: [String:Any] = [
             kSecClass as String:kSecClassGenericPassword,
-            kSecAttrService as String:"local.flowscope." + (owner ? "operator." : "viewer.") + scope,
+            kSecAttrService as String:"app.relaycomb." + (owner ? "operator." : "viewer.") + scope,
             kSecAttrAccount as String:server.origin,
             kSecAttrSynchronizable as String:false
         ]
@@ -208,13 +208,13 @@ enum PairAPI {
 
 enum CloudDiscovery {
     // A production build supplies the same signed KVS entitlement on both platforms.
-    static let field = "FlowScope.profile.v1"
+    static let field = "RelayComb.profile.v1"
     static var enabled: Bool {
         #if os(macOS)
         guard let task=SecTaskCreateFromSelf(nil) else {return false}
         return SecTaskCopyValueForEntitlement(task,"com.apple.developer.ubiquity-kvstore-identifier" as CFString,nil) != nil
         #else
-        return Bundle.main.object(forInfoDictionaryKey:"FlowCloudDiscovery") as? String == "YES"
+        return Bundle.main.object(forInfoDictionaryKey:"RelayCombCloudDiscovery") as? String == "YES"
         #endif
     }
     static func fetch() -> CloudProfile? {
@@ -287,11 +287,11 @@ enum ConnectionCheck {
             switch http.statusCode {
             case 200:
                 guard let health = try? JSONDecoder().decode(Health.self, from: data),
-                      health.product == "FlowScope",
+                      health.product == "RelayComb",
                       health.version.range(of: #"^[0-9][A-Za-z0-9.+-]{0,30}\z"#, options: .regularExpression) != nil else {
-                    return steps + [Step("服务版本", "无法识别 FlowScope 响应，请核对地址。", .failed)]
+                    return steps + [Step("服务版本", "无法识别 RelayComb 响应，请核对地址。", .failed)]
                 }
-                steps.append(Step("服务版本", "FlowScope " + health.version, .passed))
+                steps.append(Step("服务版本", "RelayComb " + health.version, .passed))
                 if !health.pairing {
                     return steps + [Step("设备配对", "服务端未启用配对。", .failed)]
                 }

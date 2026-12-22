@@ -40,7 +40,7 @@ function usageAmount({value,unit}) {
 }
 
 function installUsage() {
-  const storage = "flowscope.usage.limits.v1";
+  const storage = "relaycomb.usage.limits.v1";
   let limits = usageLimits();
   try { limits = usageLimits(JSON.parse(localStorage.getItem(storage))); } catch {}
   const make = (tag, cls, text) => {
@@ -186,7 +186,7 @@ function installUsage() {
     const request = pending = new AbortController();
     const timeout = setTimeout(()=>request.abort(),9000);
     try {
-      const response = await fetch("usage",{headers:{"X-FlowScope":"usage"},
+      const response = await fetch("usage",{headers:{"X-RelayComb":"usage"},
         signal:request.signal,cache:"no-store",redirect:"error"});
       if (!response.ok) throw Error();
       const data = await response.json();

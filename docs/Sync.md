@@ -2,17 +2,17 @@
 
 [Cross-tool tracing, additional sources and quota sharing](Harness.md)
 
-**Device pairing.** Use [device pairing](Pairing.md) to give each new viewer independent read-only access. It replaces the viewer file step for that device. Existing shared readers retain their previous permissions. A paired viewer cannot rename tasks even with `--allow-renaming`. For pairing behind a proxy, forward POST requests to `/v1/pair/*` and `/pair/*` in addition to the existing hosted routes. Preserve the original Host, Origin and X-FlowScope headers. Keep the same public HTTPS origin on the server and management device.
+**Device pairing.** Use [device pairing](Pairing.md) to give each new viewer independent read-only access. It replaces the viewer file step for that device. Existing shared readers retain their previous permissions. A paired viewer cannot rename tasks even with `--allow-renaming`. For pairing behind a proxy, forward POST requests to `/v1/pair/*` and `/pair/*` in addition to the existing hosted routes. Preserve the original Host, Origin and X-RelayComb headers. Keep the same public HTTPS origin on the server and management device.
 
 [中文](Sync.zh-CN.md) · [Reporter service](Service.md) · [Direct SSH](REMOTE.md)
 
-**Local only.** Without a reporter configuration, run `./flowscope client local` and `./flowscope web` to read the current user's Codex and Claude Code logs. This needs no sync credentials or running service.
+**Local only.** Without a reporter configuration, run `./relaycomb client local` and `./relaycomb web` to read the current user's Codex and Claude Code logs. This needs no sync credentials or running service.
 
 **One computer does both jobs.** With `reporter.json` in the configuration directory, the Mac, local Web and Codex viewers use **server mode**. The reporter reads the logs for these viewers. Configure the viewer separately with `reader.json`, even on the same computer. If the server is unavailable, the viewer never falls back to local sessions. Stopping the service leaves this rule in place.
 
 **Browser, iPhone and iPad.** Open the hosted page or connect the [iOS app](../iPad/README.md) to the server. Both show only reported snapshots. A separate computer without a reporter can use `hybrid` to include its own local tasks.
 
-For **another computer**, run the reporter where the task executes and writes its logs. A device controlling Codex may differ from the execution host. FlowScope identifies the reporting source independently of account sign-in.
+For **another computer**, run the reporter where the task executes and writes its logs. A device controlling Codex may differ from the execution host. RelayComb identifies the reporting source independently of account sign-in.
 
 ```mermaid
 flowchart LR
@@ -34,19 +34,19 @@ flowchart LR
 
 ## Connect a server, reporters and viewers
 
-Use the same source tree and Python 3.10+ on the server, execution hosts and any local viewer. Browser-only viewers can skip installation. Run commands in the source directory. The default configuration directory is `~/.config/flowscope`. Substitute your own project directory, hostname, and verified SSH alias for the examples below.
+Use the same source tree and Python 3.10+ on the server, execution hosts and any local viewer. Browser-only viewers can skip installation. Run commands in the source directory. The default configuration directory is `~/.config/relaycomb`. Substitute your own project directory, hostname, and verified SSH alias for the examples below.
 
 ### 1. Create the server and credentials
 
 ```sh
-export FLOWSCOPE_CONFIG_DIR="$HOME/.config/flowscope-hub"
-./flowscope server init --device laptop --label "Development"
-./flowscope server serve --port 8768
+export RELAYCOMB_CONFIG_DIR="$HOME/.config/relaycomb-hub"
+./relaycomb server init --device laptop --label "Development"
+./relaycomb server serve --port 8768
 ```
 
 Run `init` once. It creates `server.sqlite3`, `reporter-laptop.json` and `reader.json`. The example uses a dedicated server directory to avoid a collision with a viewer's `reader.json` on the same computer. Use that directory for future administration shells too. Keep `serve` running in the foreground on `127.0.0.1:8768`. The `service` command manages the reporter only.
 
-Use a protected channel to transfer `reporter-laptop.json` only to this execution host and `reader.json` only to trusted viewers. The commands below assume a private staging directory `$HOME/.config/flowscope-import` and file mode `0600`. Keep the files out of repositories and chats. Each reporter has write access to its device only. A reader sees **all** submitted projects and devices on the server. Separate servers and credentials are needed for separate trust groups.
+Use a protected channel to transfer `reporter-laptop.json` only to this execution host and `reader.json` only to trusted viewers. The commands below assume a private staging directory `$HOME/.config/relaycomb-import` and file mode `0600`. Keep the files out of repositories and chats. Each reporter has write access to its device only. A reader sees **all** submitted projects and devices on the server. Separate servers and credentials are needed for separate trust groups.
 
 ### 2. Connect both the execution host and the viewer
 
@@ -63,21 +63,21 @@ For HTTPS, append `--url https://sync.example.org` to `configure`. Use the match
 ### 3. Start reporting on the execution host
 
 ```sh
-./flowscope configure "$HOME/.config/flowscope-import/reporter-laptop.json" --project "$HOME/Projects/example"
-./flowscope report --once
-./flowscope service enable --now
-./flowscope service status
+./relaycomb configure "$HOME/.config/relaycomb-import/reporter-laptop.json" --project "$HOME/Projects/example"
+./relaycomb report --once
+./relaycomb service enable --now
+./relaycomb service status
 ```
 
 `report --once` actually uploads a snapshot. After a successful upload, use `service start` to run now or `service enable --now` to run now and automatically in future user sessions. `enable` on its own only changes automatic startup. See [service management](Service.md).
 
 - Repeat `--project` to match exact working directories in the logs. Omitting this option includes all readable projects. Stop the service before reconfiguring and repeat all desired options.
 - Before sending metadata, the reporter names each task from its runtime, start time and a short identifier. Names omit prompts and paths. Timing, status, graph relationships, counts and pseudonymous IDs may still correlate activity. Use `--include-content` only when original task titles and event text may be shared. Basic masking cannot remove every secret.
-- For another device, run `./flowscope server add-device --device studio --label "Workstation"` on the server, transfer `reporter-studio.json` and repeat this setup. Give each execution host a different identity.
+- For another device, run `./relaycomb server add-device --device studio --label "Workstation"` on the server, transfer `reporter-studio.json` and repeat this setup. Give each execution host a different identity.
 
 #### Share short summaries
 
-Stop the reporter before reconfiguring it. Run `./flowscope configure "$HOME/.config/flowscope-import/reporter-laptop.json" --summaries`, repeating any project and URL options, then `./flowscope service start`. Omit `--summaries` when reconfiguring to return to metadata. A foreground `report --once --summaries` also supports this mode. It is mutually exclusive with `--include-content`.
+Stop the reporter before reconfiguring it. Run `./relaycomb configure "$HOME/.config/relaycomb-import/reporter-laptop.json" --summaries`, repeating any project and URL options, then `./relaycomb service start`. Omit `--summaries` when reconfiguring to return to metadata. A foreground `report --once --summaries` also supports this mode. It is mutually exclusive with `--include-content`.
 
 The local rules map task titles, progress and communication to at most one action and two topics. These labels are approximate. They may reveal what people are working on and are visible to every reader. Unknown text is omitted. The wire format carries no quotes, tool arguments, command or tool output in this mode. Agent names use a fixed list of functions based on role and agent label. Within each task, repeats receive numbers in start order. Unknown roles use 通用执行. The same agent in another task can have another name.
 
@@ -85,11 +85,11 @@ For Mac and iOS, use the iCloud Drive menu in the connection settings to save or
 
 ### 4A. Use the hosted Web viewer, iPhone or iPad
 
-On the server or through the tunnel above, open the [FlowScope login page](http://127.0.0.1:8768/) using the exact host and port shown. Choose the issued `reader.json` file or enter its `token` in the password field. Credentials are submitted using a same-origin form. Keep them out of URLs. Reporter credentials cannot sign in. The `/view/` page reads the server database only. It never scans logs on the server or browser device.
+On the server or through the tunnel above, open the [RelayComb login page](http://127.0.0.1:8768/) using the exact host and port shown. Choose the issued `reader.json` file or enter its `token` in the password field. Credentials are submitted using a same-origin form. Keep them out of URLs. Reporter credentials cannot sign in. The `/view/` page reads the server database only. It never scans logs on the server or browser device.
 
 - Server sessions live in memory for 30 minutes. The server keeps up to 32 sessions, evicting the oldest first. Use the sign-out button in the toolbar. Restarting the server or rotating the reader key requires a fresh sign-in.
-- To publish the viewer behind HTTPS, start the server using `./flowscope server serve --web-origin https://sync.example.org`, substituting your browser origin without a trailing slash. This limits Web access to one HTTPS origin. The API continues listening on loopback.
-- Also proxy `GET /apple-touch-icon.png`, `GET /`, `GET /view/` including its query string, `POST /login` and `POST /logout`. With shared names enabled, also proxy `POST /view/task-name` and preserve `X-FlowScope`. Keep the original `Host`, `Origin`, cookies and security response headers. Use a dedicated HTTPS host and exclude bodies, cookies and sensitive query strings from logs.
+- To publish the viewer behind HTTPS, start the server using `./relaycomb server serve --web-origin https://sync.example.org`, substituting your browser origin without a trailing slash. This limits Web access to one HTTPS origin. The API continues listening on loopback.
+- Also proxy `GET /apple-touch-icon.png`, `GET /`, `GET /view/` including its query string, `POST /login` and `POST /logout`. With shared names enabled, also proxy `POST /view/task-name` and preserve `X-RelayComb`. Keep the original `Host`, `Origin`, cookies and security response headers. Use a dedicated HTTPS host and exclude bodies, cookies and sensitive query strings from logs.
 - On iPhone and iPad, enter the HTTPS host and port, tap **连接服务器** and sign in on the hosted page. For a private loopback server, first establish a separate SSH forward on the mobile device itself. Use `127.0.0.1` and port `8768` on that device. A Mac's loopback tunnel is accessible only on that Mac.
 - The mobile app's **记住服务器地址和端口** saves the destination only. Sign out on the hosted page to end the server session before disconnecting. With **查看离线演示**, you can try the controls without a server.
 
@@ -100,20 +100,20 @@ Open **服务器连接** with `⌘,` on Mac or the server button in the local We
 You can also verify and save an HTTPS connection from the command line. For the SSH example, substitute `--host 127.0.0.1 --port 8768`.
 
 ```sh
-./flowscope client server --host sync.example.org --port 443 --reader "$HOME/.config/flowscope-import/reader.json"
-./flowscope client status
-./flowscope web
+./relaycomb client server --host sync.example.org --port 443 --reader "$HOME/.config/relaycomb-import/reader.json"
+./relaycomb client status
+./relaycomb web
 ```
 
 For a managed local tunnel, the viewer can read `tunnel.json` in the configuration directory. A record such as `{"host":"sync.example.org","port":8768,"local_port":8768}` maps **only** that host and port to the specified local loopback port. Create and maintain the actual SSH tunnel separately.
 
-Restart other open viewers and the Codex host after a settings change. The local plugin uses the saved source. On a computer without `reporter.json` use `./flowscope client hybrid` after importing the reader to add local logs, or `./flowscope client local` to show only local logs. Passing `--this-device laptop` to `client hybrid` selects server mode. Tasks with matching identifiers on distinct devices remain separate.
+Restart other open viewers and the Codex host after a settings change. The local plugin uses the saved source. On a computer without `reporter.json` use `./relaycomb client hybrid` after importing the reader to add local logs, or `./relaycomb client local` to show only local logs. Passing `--this-device laptop` to `client hybrid` selects server mode. Tasks with matching identifiers on distinct devices remain separate.
 
 ### 4C. Name a task
 
 Open the task chooser (**⌘K** on Mac) and select the pencil next to the task, or use the pencil next to a single task title. Enter up to 64 characters. **恢复默认** restores the original display name. Local aliases stay in `task-names.json` in your configuration directory. Editing a name never changes the original logs.
 
-Remote names are read-only by default. To enable changes, start the server with `./flowscope server serve --allow-renaming`, retaining any existing `--web-origin` and port options. This lets **all readers** change or reset a shared name from Mac, Web, iPhone or iPad. The server stores the name separately from the snapshot, so the next report keeps the edit. Use names safe to share with everyone on that server. The MCP tools remain read-only.
+Remote names are read-only by default. To enable changes, start the server with `./relaycomb server serve --allow-renaming`, retaining any existing `--web-origin` and port options. This lets **all readers** change or reset a shared name from Mac, Web, iPhone or iPad. The server stores the name separately from the snapshot, so the next report keeps the edit. Use names safe to share with everyone on that server. The MCP tools remain read-only.
 
 If a task has no pencil, verify it is still in the latest snapshot, the server allows editing and the viewer has refreshed. The server keeps up to 512 names per device, prioritizing tasks in the latest snapshot. Disabling edits keeps saved names visible. Revoking a device removes its names and snapshot.
 
@@ -134,7 +134,7 @@ Run a test task with a child agent in the selected directory on the execution ho
 ## Backup and revocation
 
 - Stop the server and administrative writes before backing up `server.sqlite3`. Protect credential exports separately. The database stores key digests, unencrypted snapshots and any shared names. Old backups may restore revoked permissions. Isolate a restored server and reapply revocations or rotations before reconnecting clients.
-- `./flowscope service disable --now` stops reporting and automatic startup. The server retains the last snapshot. Run `./flowscope server revoke-device --device laptop` on the server to invalidate that credential and remove its snapshot. Old export files remain invalid. Move the previous export aside before reusing the device ID.
-- Run `./flowscope server rotate-reader` to invalidate the old reader. Redistribute the newly printed file to authorized viewers and repeat `client server` or `client hybrid` with `--reader`. Revocation cannot recall offline caches, backups or external copies.
-- To return a reporter to local viewing, disable reporting with `./flowscope service disable --now`. Move `reporter.json` to secure storage outside the configuration directory. Run `./flowscope client local` and restart the viewers. Keep the state files private if you plan to resume reporting.
-- On a computer without a reporter, direct SSH is a separate mode. Use `Remote.command` to configure a host and `./flowscope client ssh` to reselect it. A nonempty `FLOWSCOPE_SSH` can override the saved mode on such a computer. The sync tunnel needs no such variable.
+- `./relaycomb service disable --now` stops reporting and automatic startup. The server retains the last snapshot. Run `./relaycomb server revoke-device --device laptop` on the server to invalidate that credential and remove its snapshot. Old export files remain invalid. Move the previous export aside before reusing the device ID.
+- Run `./relaycomb server rotate-reader` to invalidate the old reader. Redistribute the newly printed file to authorized viewers and repeat `client server` or `client hybrid` with `--reader`. Revocation cannot recall offline caches, backups or external copies.
+- To return a reporter to local viewing, disable reporting with `./relaycomb service disable --now`. Move `reporter.json` to secure storage outside the configuration directory. Run `./relaycomb client local` and restart the viewers. Keep the state files private if you plan to resume reporting.
+- On a computer without a reporter, direct SSH is a separate mode. Use `Remote.command` to configure a host and `./relaycomb client ssh` to reselect it. A nonempty `RELAYCOMB_SSH` can override the saved mode on such a computer. The sync tunnel needs no such variable.
