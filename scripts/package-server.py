@@ -16,6 +16,12 @@ FILES = (
 
 
 def package(target):
+    # A module present in the tarball may still be dropped by Docker's allowlist.
+    required = {name for name in FILES if name.startswith('src/')}
+    included = {line[1:] for line in (ROOT/'deploy/.dockerignore').read_text().splitlines()
+                if line.startswith('!src/') and line!='!src/'}
+    if required != included:
+        raise ValueError('Server package and Docker context differ: ' + ', '.join(sorted(required ^ included)))
     with tarfile.open(target, "x:gz") as archive:
         for item in FILES:
             path = ROOT / item

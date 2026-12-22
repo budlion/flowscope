@@ -43,6 +43,8 @@ jobs:
           sh -n hub
           docker compose config --quiet
           FLOW_HOST=sync.example.org docker compose -f compose.yaml -f compose.https.yaml config --quiet
+          docker build -t flowscope-hub:ci .
+          docker run --rm --network none flowscope-hub:ci serve --history-days 7 --help
           export FLOWSCOPE_CONFIG_DIR="$RUNNER_TEMP/example"
           python3 -I -B src/fs_server.py init --device example
           python3 -I -B src/fs_server.py pairing-owner --web-origin https://sync.example.org
