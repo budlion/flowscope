@@ -32,6 +32,7 @@ Run these commands from the repository root. The browser checks use Playwright a
 ```sh
 python3 -B ui/demo.py --tools /tmp/Harness.html
 node tests/usage.cjs "$CHROME"
+node tests/activity-tip.cjs "$CHROME"
 node tests/harness.cjs "$CHROME" /tmp/Harness.html
 ```
 

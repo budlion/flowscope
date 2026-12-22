@@ -62,6 +62,14 @@ function workText(event) {
       text === "日志无正文" || text.startsWith("正文已加密") || text.endsWith(" · 已省略原文")) return "";
   return text.replace(/^摘要 · /, "").replace(/\s+/g," ");
 }
+// Only the five conversational event types can carry dialogue. Status-only
+// replies, shell output and privacy markers must never become speech bubbles.
+function conversationText(e) {
+  if (!["任务", "派工", "进展", "消息", "回传"].includes(e.kind)) return "";
+  const line = workText(e);
+  if (!line || line === "回复已生成" || /^子任务(完成|失败|中断)$/.test(line)) return "";
+  return line;
+}
 function indexEvents(events, previous) {
   const paths = previous?.paths ?? new Map(),
     pairs = previous?.pairs ?? new Map();
@@ -80,6 +88,10 @@ function indexEvents(events, previous) {
       if (e.dst) g.通信.push(i);
     }
     if (e.context != null) src.usage.push(i);
+    if ((e.kind === "消息" || e.kind === "回传") && conversationText(e)) {
+      (src.messages ||= []).push(i);
+      if (e.dst && e.dst !== e.src) (group(e.dst).messages ||= []).push(i);
+    }
     if (["等待确认","已确认","完成","失败","中断"].includes(e.kind)) {
       src.pending = e.kind==="等待确认" ? (src.pending||0)+1 :
         e.kind==="已确认" ? Math.max(0,(src.pending||0)-1) : 0;

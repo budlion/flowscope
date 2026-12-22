@@ -943,6 +943,42 @@ header #swarm {
 }
 
 #space:focus-visible { outline:2px solid var(--mint); outline-offset:-2px }
+#activityTip {
+  position:absolute; top:0; left:0; z-index:4;
+  pointer-events:none; user-select:none;
+  width:min(264px,calc(100% - 24px)); padding:10px 13px 12px;
+  border:1px solid var(--frost-edge); border-radius:17px;
+  color:#f2f7ff; --ink:#8be2cc;
+  font:14px/20px -apple-system,BlinkMacSystemFont,sans-serif;
+}
+.rack #activityTip { color:#183830; --ink:#096c5c }
+.activityHead {
+  display:flex; align-items:center; gap:6px;
+  font-size:12px; line-height:17px; white-space:nowrap;
+}
+.activityHead svg { flex:none; width:16px; height:16px; fill:none; stroke:var(--ink); stroke-width:1.65; stroke-linecap:round }
+.activityHead b { color:var(--ink); font-weight:650; font-size:13px; overflow:hidden; text-overflow:ellipsis }
+.activityHead span, .activityHead time { opacity:.74 }
+.activityHead time { margin-left:auto; color:inherit; opacity:.85; font-variant-numeric:tabular-nums; font-size:12px }
+#activityText {
+  margin-top:5px; overflow-wrap:anywhere; text-wrap:balance;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden;
+}
+@media (max-width:540px), (max-height:520px) {
+  #activityTip { padding-block:8px 9px; font-size:13px; line-height:19px }
+  #activityText { -webkit-line-clamp:2 }
+}
+#activityTip::after {
+  content:""; position:absolute; width:12px; height:12px;
+  background:var(--frost-solid);
+  border:solid var(--frost-edge); border-width:0 1px 1px 0;
+  border-bottom-right-radius:4px;
+  clip-path:polygon(0 100%,100% 0,100% 100%);
+}
+#activityTip[data-edge="above"]::after { bottom:-7px; left:calc(var(--tail) - 7px); transform:rotate(45deg) }
+#activityTip[data-edge="below"]::after { top:-7px; left:calc(var(--tail) - 7px); transform:rotate(225deg) }
+#activityTip[data-edge="right"]::after { left:-7px; top:calc(var(--tail) - 7px); transform:rotate(135deg) }
+#activityTip[data-edge="left"]::after { right:-7px; top:calc(var(--tail) - 7px); transform:rotate(-45deg) }
 #agentTip {
   position:absolute;
   z-index:6;
@@ -982,8 +1018,8 @@ header #swarm {
 #tipTask { font-weight:550; margin-top:5px }
 #tipAssignment, #tipProgress { margin-top:7px; text-wrap:pretty; user-select:text }
 #tipAssignment:empty, #tipProgress:empty { display:none }
-#tipEvent { text-wrap:pretty; margin-top:7px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
-#tipEvent:empty { display:none }
+#tipEvent, #tipMessage { text-wrap:pretty; margin-top:7px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
+#tipEvent:empty, #tipMessage:empty { display:none }
 .tipActions { margin-top:12px }
 #agentTip .tipActions button { min-height:34px; padding:0 9px; flex:1; background:#8e9fba26; color:inherit; border-radius:12px; font-weight:550; white-space:nowrap }
 #agentTip .tipActions #tipInspect { background:linear-gradient(#187c6b,#117361); color:white; flex:1.55 }
@@ -1428,7 +1464,7 @@ body.rack {
   --frost-shadow:#183a3817;
   --frost-line:#1e403919;
 }
-:root body :is(#recap,#chooser,#dock,#agentTip,#barMenu,dialog.settings) {
+:root body :is(#recap,#chooser,#dock,#agentTip,#activityTip,#barMenu,dialog.settings) {
   --pane:var(--frost-reading);
   --depth:0 14px 34px var(--frost-shadow),0 3px 8px var(--frost-shadow);
 }
@@ -1437,7 +1473,7 @@ body #clusterTabs button:not(.chosen) {
   --pane:var(--frost-control);
   --depth:0 4px 15px var(--frost-shadow);
 }
-:root body :is(#recap,#chooser,#dock,#agentTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
+:root body :is(#recap,#chooser,#dock,#agentTip,#activityTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
 body #clusterTabs button:not(.chosen) {
   border-color:var(--frost-edge);
   background:var(--frost-glint),var(--pane);
@@ -1452,7 +1488,7 @@ body #clusterTabs button:not(.chosen) {
   body #toolbar :is(#navBack,#barActions,#modes) { background:var(--frost-solid) }
 }
 @media (prefers-reduced-transparency:reduce), (forced-colors:active) {
-  :root body :is(#recap,#chooser,#dock,#agentTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
+  :root body :is(#recap,#chooser,#dock,#agentTip,#activityTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
   body #clusterTabs button:not(.chosen), body #toolbar :is(#navBack,#barActions,#modes) {
     background:var(--frost-solid);
     -webkit-backdrop-filter:none;
@@ -1809,12 +1845,19 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
 
 </style>
 <main><canvas id="space" tabindex="0" aria-label="协作画布。拖动平移，按回车查看已定位的节点。" aria-haspopup="dialog" aria-controls="agentTip"></canvas>
+<div id="activityTip" aria-hidden="true" hidden>
+  <div class="activityHead">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3h8a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4h-4l-4.5 3v-3A4 4 0 0 1 2 11V7a4 4 0 0 1 4-4Z"/><path d="M6.6 9h.1m3.2 0h.1m3.2 0h.1" stroke-width="2.2"/></svg>
+    <b id="activityName"></b><span id="activityKind"></span><time id="activityTime"></time>
+  </div>
+  <div id="activityText" dir="auto"></div>
+</div>
 <section id="agentTip" role="dialog" aria-labelledby="tipName" hidden>
   <div class="tipHead"><span id="tipIcon"></span><b id="tipName"></b><span id="tipState"></span>
     <button type="button" id="tipClose" aria-label="关闭提示" data-icon="M5 5l10 10M15 5 5 15"></button>
   </div>
   <div id="tipTask"></div><div id="tipMeta"></div>
-  <div id="tipAssignment"></div><div id="tipProgress"></div><div id="tipEvent"></div>
+  <div id="tipAssignment"></div><div id="tipProgress"></div><div id="tipMessage"></div><div id="tipEvent"></div>
   <div class="tipActions">
     <button type="button" id="tipLocate">定位</button>
     <button type="button" id="tipFold">折叠</button>
@@ -1978,6 +2021,14 @@ function workText(event) {
       text === "日志无正文" || text.startsWith("正文已加密") || text.endsWith(" · 已省略原文")) return "";
   return text.replace(/^摘要 · /, "").replace(/\s+/g," ");
 }
+// Only the five conversational event types can carry dialogue. Status-only
+// replies, shell output and privacy markers must never become speech bubbles.
+function conversationText(e) {
+  if (!["任务", "派工", "进展", "消息", "回传"].includes(e.kind)) return "";
+  const line = workText(e);
+  if (!line || line === "回复已生成" || /^子任务(完成|失败|中断)$/.test(line)) return "";
+  return line;
+}
 function indexEvents(events, previous) {
   const paths = previous?.paths ?? new Map(),
     pairs = previous?.pairs ?? new Map();
@@ -1996,6 +2047,10 @@ function indexEvents(events, previous) {
       if (e.dst) g.通信.push(i);
     }
     if (e.context != null) src.usage.push(i);
+    if ((e.kind === "消息" || e.kind === "回传") && conversationText(e)) {
+      (src.messages ||= []).push(i);
+      if (e.dst && e.dst !== e.src) (group(e.dst).messages ||= []).push(i);
+    }
     if (["等待确认","已确认","完成","失败","中断"].includes(e.kind)) {
       src.pending = e.kind==="等待确认" ? (src.pending||0)+1 :
         e.kind==="已确认" ? Math.max(0,(src.pending||0)-1) : 0;
@@ -2748,9 +2803,10 @@ let motion = 0,
   folded = new Set(),
   lastDemo = -2000,
   demoIndex = 0;
-function animateEvents(batch) {
-  if (reduced.matches) return;
+function animateEvents(batch, since) {
   const burst = batch.slice(-48);
+  activityTip.offer(burst, since);
+  if (reduced.matches) return;
   burst.forEach((e, i) =>
     packets.push({ e, start: motion + i * Math.min(75, 450 / burst.length) }),
   );
@@ -3454,6 +3510,7 @@ function paint(t) {
     c.globalAlpha = 1;
   }
   tips.place();
+  activityTip.place();
 }
 
   // A single coordinate system and playback clock. Paths are scoped to a task on the collector.
@@ -3918,7 +3975,162 @@ signal.addEventListener("abort", () => {
   joinLive?.remove();
 }, { once: true });
 
-  // A single non-modal popover. Keep only a path so replay and new snapshots
+  // A passive caption for the current speaker. Use the same event burst as the
+// canvas, but wait for paint so newly created cells have real coordinates.
+function installActivityTip() {
+  const el = $("activityTip"), bodyText = $("activityText");
+  let current, pending, idleTimer, wakeTimer, transition, blurred = false;
+  function clear() {
+    if (!current && !pending) return;
+    clearTimeout(idleTimer);
+    clearTimeout(wakeTimer);
+    current = pending = wakeTimer = null;
+    transition?.cancel();
+    transition = null;
+    el.hidden = true;
+    for (const id of ["activityName","activityKind","activityTime","activityText"]) $(id).textContent = "";
+  }
+  function blocked() {
+    return blurred || document.hidden || drag || scrubbing || pendingSeek !== null ||
+      review.station || !$("agentTip").hidden || !$("chooser").hidden || !$("barMenu").hidden ||
+      (!$("dock").hidden && small()) || scope.querySelector("dialog[open]");
+  }
+  function offer(batch, since) {
+    if (blocked()) return clear();
+    // Coalesce fast replay into one replaceable slot, never a display queue.
+    const floor = since ? Date.parse(since) : null;
+    const lines = batch.filter(e => (floor === null || Date.parse(e.time) >= floor) && conversationText(e));
+    if (!lines.length) return;
+    pending = lines;
+    const delay = current ? current.shown + 560 - performance.now() : 0;
+    if (delay > 0 && !wakeTimer)
+      wakeTimer = setTimeout(() => { wakeTimer = null; invalidate(); }, delay);
+  }
+  function hide() {
+    if (reduced.matches || !el.animate) return clear();
+    clearTimeout(idleTimer);
+    current.leaving = true;
+    transition = el.animate([{opacity:1,translate:"0 0"}, {opacity:0,translate:current.offset}],
+      {duration:145, easing:"ease-in"});
+    const exit = transition;
+    exit.onfinish = exit.oncancel = () => {
+      if (transition !== exit) return;
+      const next = pending;
+      clear();
+      pending = next;
+      if (next) invalidate();
+    };
+  }
+  function measure() {
+    const rect = board.getBoundingClientRect();
+    const obstacles = board.querySelectorAll(
+      "#toolbar,#title,#dock,footer,.actions,#now,#clusterTabs,#spotTray,#watchNotice,.joinBanner.show");
+    const avoid = [];
+    for (const node of obstacles) {
+      const box = node.getBoundingClientRect();
+      if (box.width && box.height && getComputedStyle(node).visibility !== "hidden")
+        avoid.push({left:box.left-rect.left, top:box.top-rect.top,
+          right:box.right-rect.left, bottom:box.bottom-rect.top});
+    }
+    return {w:el.offsetWidth, h:el.offsetHeight, avoid};
+  }
+  const speaker = e => e.kind === "派工" ? e.dst : e.src;
+  function available(a) {
+    if (!a) return false;
+    const row = overview() ? groups.get(a.cluster)?.row : rows.find(r => r.id === id);
+    return row && (cursor !== null || (!row.stale &&
+      (row.origin !== "server" || !syncInfo || syncInfo.state === "已同步")));
+  }
+  function present(e) {
+    const path = speaker(e);
+    const a = agents.get(path), group = groups.get(a.cluster);
+    const same = current?.path === path;
+    clearTimeout(idleTimer);
+    transition?.cancel();
+    transition = null;
+    $("activityName").textContent = (group ? group.letter + " · " : "") + name(path);
+    $("activityKind").textContent = (e.kind === "派工" ? "收到派工" : e.kind) +
+      (e.text.trim().startsWith("摘要 · ") ? "摘要" : "");
+    $("activityTime").textContent = clock(e.time);
+    bodyText.textContent = conversationText(e).slice(0, 240);
+    el.hidden = false;
+    current = {path, edge:same ? current.edge : null, shown:performance.now(), ...measure()};
+    if (!position(a)) return clear();
+    if (same) reveal(bodyText, 3);
+    else if (!reduced.matches && el.animate)
+      transition = el.animate([{opacity:0,translate:current.offset}, {opacity:1,translate:"0 0"}],
+        {duration:205, easing:"cubic-bezier(.2,.7,.25,1)"});
+    idleTimer = setTimeout(hide, 3400);
+  }
+  function position(a) {
+    const {w,h,avoid} = current, x = ox + a.px, y = oy + a.py;
+    if (x === current.x && y === current.y) return true;
+    if (x < 0 || x > width || y < 0 || y > height ||
+        avoid.some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) return false;
+    const midX = Math.max(12,Math.min(x - w/2, width - w - 12));
+    const midY = Math.max(12,Math.min(y - h/2, height - h - 12));
+    const dx = overview() ? 55 : 83, dy = overview() ? 62 : 94;
+    const slots = [
+      [midX, y-dy-h, "above", "0 5px"], [midX, y+dy, "below", "0 -5px"],
+      [x+dx, midY, "right", "-5px 0"], [x-dx-w, midY, "left", "5px 0"],
+    ];
+    // Keep the chosen edge through motion. Only score neighbours when picking
+    // a new edge; use the existing hit boxes, never measure DOM in the loop.
+    let best, score = Infinity;
+    if (current.edge) slots.sort((a,b) => (b[2] === current.edge) - (a[2] === current.edge));
+    for (const slot of slots) {
+      const [l,t,edge] = slot;
+      if (l < 10 || t < (board.classList.contains("nativeToolbar") ? 62 : 10) ||
+          l+w > width-10 || t+h > height-10 ||
+          avoid.some(r => l < r.right+6 && l+w > r.left-6 && t < r.bottom+6 && t+h > r.top-6)) continue;
+      if (edge === current.edge) { best = slot; break; }
+      let area = 0;
+      for (const cell of hits) {
+        if (!cell.hex || cell.path === a.path) continue;
+        const cx = ox+cell.x, cy = oy+cell.y, rx = cell.w*.42, ry = cell.h*.3;
+        area += Math.max(0,Math.min(cx+rx,l+w)-Math.max(cx-rx,l)) *
+                Math.max(0,Math.min(cy+ry,t+h)-Math.max(cy-ry,t));
+      }
+      if (area < score) { best = slot; score = area; }
+      if (!score) break;
+    }
+    if (!best) return false;
+    const [l,t,edge,offset] = best;
+    const vertical = edge === "above" || edge === "below";
+    const tail = Math.max(20,Math.min(vertical ? x-l : y-t,(vertical ? w : h)-20));
+    el.style.transform = "translate3d(" + Math.round(l) + "px," + Math.round(t) + "px,0)";
+    el.style.setProperty("--tail", Math.round(tail)+"px");
+    el.dataset.edge = edge;
+    Object.assign(current,{x,y,edge,offset});
+    return true;
+  }
+  function place() {
+    if (!current && !pending) return;
+    if (pending && !wakeTimer && !current?.leaving) {
+      if (blocked()) return clear();
+      const next = pending.findLast(e => available(agents.get(speaker(e))));
+      if (next && current && current.path !== speaker(next) && !reduced.matches && el.animate)
+        return hide();
+      if (next) present(next);
+      pending = null;
+    }
+    if (current) {
+      const a = agents.get(current.path);
+      if (!a || review.station || !position(a)) clear();
+    }
+  }
+  function refresh() {
+    if (current && (!available(agents.get(current.path)) || blocked())) clear();
+  }
+  on(scope, "pointerdown", clear, {capture:true});
+  on(scope, "visibilitychange", clear);
+  on(window, "blur", () => { blurred = true; clear(); });
+  on(window, "focus", () => { blurred = false; });
+  signal.addEventListener("abort", clear, {once:true});
+  return {offer, place, clear, refresh};
+}
+
+// A single non-modal popover. Keep only a path so replay and new snapshots
 // cannot leave an obsolete node or event bound to the buttons.
 function installTips(canvas) {
   const tip = $("agentTip");
@@ -3938,9 +4150,11 @@ function installTips(canvas) {
     close();
     inspector.open(target);
   };
-  let path = "", pendingPath = "", timer, pinned = false;
+  let path = "", pendingPath = "", timer, pinned = false, exit;
   let metrics = null;
   function cancel() {
+    exit?.cancel();
+    exit = null;
     clearTimeout(timer);
     pendingPath = "";
     timer = null;
@@ -3952,8 +4166,17 @@ function installTips(canvas) {
     path = hover = "";
     pinned = false;
     tip.hidden = true;
+    $("tipMessage").textContent = "";
     metrics = null;
     invalidate();
+  }
+  function dismiss() {
+    if (!path || reduced.matches || !tip.animate) return close();
+    if (exit) return;
+    exit = tip.animate([{opacity:1,translate:"0 0"}, {opacity:0,translate:"0 4px"}],
+      {duration:145,easing:"ease-in"});
+    const animation = exit;
+    animation.onfinish = animation.oncancel = () => { if (exit === animation) close(); };
   }
   function place() {
     if (!path || !metrics) return;
@@ -3979,14 +4202,20 @@ function installTips(canvas) {
   }
   function refresh() {
     inspector.refresh();
+    activityTip.refresh();
     if (!path) return;
     const a = agents.get(path);
     if (!a || scrubbing) return close();
     const group = groups.get(a.cluster);
     const row = group?.row || rows.find((r) => r.id === id);
     if (!row) return close();
-    const indices = historyIndex.paths.get(path)?.全部 || [];
+    const lane = historyIndex.paths.get(path);
+    const indices = lane?.全部 || [];
     const e = events[indices[before(indices, endIndex) - 1]];
+    const messages = lane?.messages || [];
+    const message = events[messages[before(messages, endIndex) - 1]];
+    const direction = item => !item.dst || item.src === item.dst ? "" :
+      item.src === path ? "发给 " + name(item.dst) : "来自 " + name(item.src);
     const usage = a.usage?.limit
       ? "上下文\u00a0" + Math.min(100, Math.round(100 * a.usage.context / a.usage.limit)) + "%" : "";
     const runtime = a.runtime || row.runtime;
@@ -4005,10 +4234,12 @@ function installTips(canvas) {
         a.omitted ? "未提取到可共享的摘要" :
         a.metadataOnly && !a.cli ? "仅同步元数据，未共享正文" : "",
       tipProgress: a.progress && a.progress !== a.assignment ? "进展 · " + a.progress : "",
+      tipMessage: message && message !== e && !a.metadataOnly
+        ? [clock(message.time), message.kind, direction(message), message.text].filter(Boolean).join(" · ") : "",
       tipEvent: e && e.text !== "正文未同步" &&
         !(a.progress && (e.kind === "进展" || e.kind === "任务")) &&
         !(a.assignment && e.kind === "派工" && e.dst === path)
-        ? [clock(e.time), invocationLabel(e) || e.kind,
+        ? [clock(e.time), invocationLabel(e) || e.kind, invocationLabel(e) ? "" : direction(e),
         invocationLabel(e) ? activity(e) : hiddenTool(e) ? "已隐藏详情" : e.text !== e.kind ? e.text : ""].filter(Boolean).join(" · ") : "",
       tipFold: a.hidden ? "展开" : "折叠",
     };
@@ -4018,7 +4249,7 @@ function installTips(canvas) {
       const el = $(id);
       if (el.textContent !== value) {
         el.textContent = value;
-        if (metrics && ["tipEvent","tipState","tipAssignment","tipProgress"].includes(id)) reveal(el, 3);
+        if (metrics && ["tipEvent","tipMessage","tipState","tipAssignment","tipProgress"].includes(id)) reveal(el, 3);
       }
     }
     $("tipState").style.setProperty("--state", stateColors[a.status] || "#889293");
@@ -4036,6 +4267,7 @@ function installTips(canvas) {
   function show(next, pin = true) {
     cancel();
     if (!agents.has(next)) return close();
+    activityTip.clear();
     const changed = next !== path;
     if (changed) metrics = null;
     path = hover = next;
@@ -4051,7 +4283,7 @@ function installTips(canvas) {
     cancel();
     pendingPath = next;
     // Grace period for moving across the small gap into the popover.
-    timer = setTimeout(() => next ? show(next, false) : close(), next ? 170 : 260);
+    timer = setTimeout(() => next ? show(next, false) : dismiss(), next ? 170 : 220);
   }
   on(tip, "pointerenter", cancel);
   on(tip, "pointerleave", (e) => {
@@ -4093,7 +4325,7 @@ function installTips(canvas) {
     spotlight.show(target);
   };
   $("tipLocate").after(beam);
-  $("tipClose").onclick = close;
+  $("tipClose").onclick = dismiss;
   $("tipLocate").onclick = () => {
     const target = path;
     close();
@@ -4112,7 +4344,7 @@ function installTips(canvas) {
     close();
     if (agents.has(target)) foldBranch(target);
   };
-  return { show, close, preview, refresh, place };
+  return { show, close, dismiss, preview, refresh, place };
 }
 
 function installCallInspector() {
@@ -6355,6 +6587,7 @@ function centerOn(path) {
   invalidate();
 }
 function panTo(x, y) {
+  activityTip.clear();
   tips.close();
   ox += x - dx;
   oy += y - dy;
@@ -6431,6 +6664,7 @@ function stepGlide(ts) {
 }
 let pixelRatio = 1, canvasTop = 0;
 function resize() {
+  activityTip.clear();
   tips.close();
   glideState = null;
   width = board.clientWidth;
@@ -6670,6 +6904,7 @@ on(tasks,"click",e=>{
 for (let key of ["machine", "runtime", "multi", "project", "search"])
   $(key).oninput = () => list();
 function choose(v) {
+  activityTip.clear();
   review.reset();
   if (v === id && rev) {
     $("chooser").hidden = true;
@@ -6746,7 +6981,10 @@ function acceptSnapshot(d) {
       events = next;
     }
   } else {
-    if (rev) animateEvents(arrivals(events, next));
+    // A correction may remove previously shared text. Never replay a backfill
+    // as current speech, or retain a caption from the discarded snapshot.
+    activityTip.clear();
+    if (rev) animateEvents(arrivals(events, next), events.at(-1)?.time);
     events = next;
   }
   rows = d.rows;
@@ -6767,6 +7005,7 @@ async function poll() {
     const r = first ? await localRead("@first:") : await /*READ*/ localRead(key);
     if (activeRead?.signal.aborted || signal.aborted) return;
     if (board.dataset.hosted && [401, 403].includes(r.status)) {
+      activityTip.clear();
       operations.reset();
       spotlight.reset();
       budgets.update({state:"查看权限失效"});
@@ -6854,7 +7093,10 @@ async function poll() {
     }
     const entering = !rev && key;
     acceptSnapshot(d);
-    if (sourceRestricted) refreshPickers();
+    if (sourceRestricted) {
+      activityTip.clear();
+      refreshPickers();
+    }
     if (entering) {
       reveal(cv);
       reveal($("title"));
@@ -6889,6 +7131,7 @@ async function poll() {
     spotlight.live();
   } catch (err) {
     if (signal.aborted || activeRead?.signal.aborted || key !== id) return;
+    activityTip.clear();
     review.connection(false);
     resetJoins();
     $("status").textContent = "连接中断";
@@ -7293,6 +7536,7 @@ function seek(v) {
     pending = null;
   }
   cursor = v;
+  activityTip.clear();
   playing = false;
   scrubbing = v !== null;
   selected = null;
@@ -7306,6 +7550,7 @@ $("play").onclick = () => {
   review.endTrace();
   if (!events.length) return;
   if (!playing && (cursor === null || cursor >= events.length - 1)) {
+    activityTip.clear();
     cursor = 0;
     packets = [];
     animateEvents([events[0]]);
@@ -7393,6 +7638,7 @@ if (window !== parent || macHost || /RelayComb(Pad|Phone)/.test(navigator.userAg
 
 $("center").onclick = () => homeView();
 const cv = $("space");
+const activityTip = installActivityTip();
 const tips = installTips(cv);
 const review = installReview();
 const toolbar = installToolbar();
@@ -7515,8 +7761,10 @@ on(window, "keydown", (e) => {
   if (e.key === "Escape" && !scope.querySelector("dialog[open]")) {
     if (review.escape()) return;
     const hadTip = !$("agentTip").hidden;
-    tips.close();
-    if (hadTip || spotlight.escape()) return;
+    const hadActivity = !$("activityTip").hidden;
+    activityTip.clear();
+    tips.dismiss();
+    if (hadTip || hadActivity || spotlight.escape()) return;
     $("chooser").hidden = true;
     focusId = "";
     selected = null;

@@ -19,7 +19,7 @@ body.rack {
   --frost-shadow:#183a3817;
   --frost-line:#1e403919;
 }
-:root body :is(#recap,#chooser,#dock,#agentTip,#barMenu,dialog.settings) {
+:root body :is(#recap,#chooser,#dock,#agentTip,#activityTip,#barMenu,dialog.settings) {
   --pane:var(--frost-reading);
   --depth:0 14px 34px var(--frost-shadow),0 3px 8px var(--frost-shadow);
 }
@@ -28,7 +28,7 @@ body #clusterTabs button:not(.chosen) {
   --pane:var(--frost-control);
   --depth:0 4px 15px var(--frost-shadow);
 }
-:root body :is(#recap,#chooser,#dock,#agentTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
+:root body :is(#recap,#chooser,#dock,#agentTip,#activityTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
 body #clusterTabs button:not(.chosen) {
   border-color:var(--frost-edge);
   background:var(--frost-glint),var(--pane);
@@ -43,7 +43,7 @@ body #clusterTabs button:not(.chosen) {
   body #toolbar :is(#navBack,#barActions,#modes) { background:var(--frost-solid) }
 }
 @media (prefers-reduced-transparency:reduce), (forced-colors:active) {
-  :root body :is(#recap,#chooser,#dock,#agentTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
+  :root body :is(#recap,#chooser,#dock,#agentTip,#activityTip,#barMenu,dialog.settings,#traceBar,#watchNotice,#stationTop,#stationFoot,.joinBanner,#now,footer,.actions),
   body #clusterTabs button:not(.chosen), body #toolbar :is(#navBack,#barActions,#modes) {
     background:var(--frost-solid);
     -webkit-backdrop-filter:none;

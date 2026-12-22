@@ -1,4 +1,40 @@
 #space:focus-visible { outline:2px solid var(--mint); outline-offset:-2px }
+#activityTip {
+  position:absolute; top:0; left:0; z-index:4;
+  pointer-events:none; user-select:none;
+  width:min(264px,calc(100% - 24px)); padding:10px 13px 12px;
+  border:1px solid var(--frost-edge); border-radius:17px;
+  color:#f2f7ff; --ink:#8be2cc;
+  font:14px/20px -apple-system,BlinkMacSystemFont,sans-serif;
+}
+.rack #activityTip { color:#183830; --ink:#096c5c }
+.activityHead {
+  display:flex; align-items:center; gap:6px;
+  font-size:12px; line-height:17px; white-space:nowrap;
+}
+.activityHead svg { flex:none; width:16px; height:16px; fill:none; stroke:var(--ink); stroke-width:1.65; stroke-linecap:round }
+.activityHead b { color:var(--ink); font-weight:650; font-size:13px; overflow:hidden; text-overflow:ellipsis }
+.activityHead span, .activityHead time { opacity:.74 }
+.activityHead time { margin-left:auto; color:inherit; opacity:.85; font-variant-numeric:tabular-nums; font-size:12px }
+#activityText {
+  margin-top:5px; overflow-wrap:anywhere; text-wrap:balance;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden;
+}
+@media (max-width:540px), (max-height:520px) {
+  #activityTip { padding-block:8px 9px; font-size:13px; line-height:19px }
+  #activityText { -webkit-line-clamp:2 }
+}
+#activityTip::after {
+  content:""; position:absolute; width:12px; height:12px;
+  background:var(--frost-solid);
+  border:solid var(--frost-edge); border-width:0 1px 1px 0;
+  border-bottom-right-radius:4px;
+  clip-path:polygon(0 100%,100% 0,100% 100%);
+}
+#activityTip[data-edge="above"]::after { bottom:-7px; left:calc(var(--tail) - 7px); transform:rotate(45deg) }
+#activityTip[data-edge="below"]::after { top:-7px; left:calc(var(--tail) - 7px); transform:rotate(225deg) }
+#activityTip[data-edge="right"]::after { left:-7px; top:calc(var(--tail) - 7px); transform:rotate(135deg) }
+#activityTip[data-edge="left"]::after { right:-7px; top:calc(var(--tail) - 7px); transform:rotate(-45deg) }
 #agentTip {
   position:absolute;
   z-index:6;
@@ -38,8 +74,8 @@
 #tipTask { font-weight:550; margin-top:5px }
 #tipAssignment, #tipProgress { margin-top:7px; text-wrap:pretty; user-select:text }
 #tipAssignment:empty, #tipProgress:empty { display:none }
-#tipEvent { text-wrap:pretty; margin-top:7px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
-#tipEvent:empty { display:none }
+#tipEvent, #tipMessage { text-wrap:pretty; margin-top:7px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
+#tipEvent:empty, #tipMessage:empty { display:none }
 .tipActions { margin-top:12px }
 #agentTip .tipActions button { min-height:34px; padding:0 9px; flex:1; background:#8e9fba26; color:inherit; border-radius:12px; font-weight:550; white-space:nowrap }
 #agentTip .tipActions #tipInspect { background:linear-gradient(#187c6b,#117361); color:white; flex:1.55 }

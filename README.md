@@ -56,6 +56,8 @@ The Mac app, hosted viewer and offline demo open in **总览**. The task view is
 
 The overview uses compact cells (86 × 100 CSS pixels). Task view keeps the larger 142 × 164 cells. Cells show the latest readable progress or assignment when available. Hover or tap a cell to see the full name, role, state, assignment and progress as of the playback position. Use the popover to locate the agent, collapse or expand its branch, or open **查看详情**. Press Escape or tap the background to dismiss it. With the canvas focused, Enter opens the selected agent or group root.
 
+In live view and replay, a brief bubble shows new dialogue beside the speaker. Assignments appear beside the recipient. The bubble fades after about three seconds. Hover or tap the cell to revisit the latest exchange. Fast replay combines rapid updates. Shared summaries are labeled **摘要**. Tool output and withheld content never appear in automatic previews. These previews stay off in wallboard mode.
+
 Each state has a distinct symbol. Only the three bars inside a running agent’s badge move. Changing lines fade in place. Scrubbing and Reduce Motion use immediate updates. The Mac app has a native toolbar, a SwiftUI inspector, ⌘K for task selection and ⌥⌘I for activity.
 
 ## Connect other devices

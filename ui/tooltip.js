@@ -1,3 +1,158 @@
+// A passive caption for the current speaker. Use the same event burst as the
+// canvas, but wait for paint so newly created cells have real coordinates.
+function installActivityTip() {
+  const el = $("activityTip"), bodyText = $("activityText");
+  let current, pending, idleTimer, wakeTimer, transition, blurred = false;
+  function clear() {
+    if (!current && !pending) return;
+    clearTimeout(idleTimer);
+    clearTimeout(wakeTimer);
+    current = pending = wakeTimer = null;
+    transition?.cancel();
+    transition = null;
+    el.hidden = true;
+    for (const id of ["activityName","activityKind","activityTime","activityText"]) $(id).textContent = "";
+  }
+  function blocked() {
+    return blurred || document.hidden || drag || scrubbing || pendingSeek !== null ||
+      review.station || !$("agentTip").hidden || !$("chooser").hidden || !$("barMenu").hidden ||
+      (!$("dock").hidden && small()) || scope.querySelector("dialog[open]");
+  }
+  function offer(batch, since) {
+    if (blocked()) return clear();
+    // Coalesce fast replay into one replaceable slot, never a display queue.
+    const floor = since ? Date.parse(since) : null;
+    const lines = batch.filter(e => (floor === null || Date.parse(e.time) >= floor) && conversationText(e));
+    if (!lines.length) return;
+    pending = lines;
+    const delay = current ? current.shown + 560 - performance.now() : 0;
+    if (delay > 0 && !wakeTimer)
+      wakeTimer = setTimeout(() => { wakeTimer = null; invalidate(); }, delay);
+  }
+  function hide() {
+    if (reduced.matches || !el.animate) return clear();
+    clearTimeout(idleTimer);
+    current.leaving = true;
+    transition = el.animate([{opacity:1,translate:"0 0"}, {opacity:0,translate:current.offset}],
+      {duration:145, easing:"ease-in"});
+    const exit = transition;
+    exit.onfinish = exit.oncancel = () => {
+      if (transition !== exit) return;
+      const next = pending;
+      clear();
+      pending = next;
+      if (next) invalidate();
+    };
+  }
+  function measure() {
+    const rect = board.getBoundingClientRect();
+    const obstacles = board.querySelectorAll(
+      "#toolbar,#title,#dock,footer,.actions,#now,#clusterTabs,#spotTray,#watchNotice,.joinBanner.show");
+    const avoid = [];
+    for (const node of obstacles) {
+      const box = node.getBoundingClientRect();
+      if (box.width && box.height && getComputedStyle(node).visibility !== "hidden")
+        avoid.push({left:box.left-rect.left, top:box.top-rect.top,
+          right:box.right-rect.left, bottom:box.bottom-rect.top});
+    }
+    return {w:el.offsetWidth, h:el.offsetHeight, avoid};
+  }
+  const speaker = e => e.kind === "派工" ? e.dst : e.src;
+  function available(a) {
+    if (!a) return false;
+    const row = overview() ? groups.get(a.cluster)?.row : rows.find(r => r.id === id);
+    return row && (cursor !== null || (!row.stale &&
+      (row.origin !== "server" || !syncInfo || syncInfo.state === "已同步")));
+  }
+  function present(e) {
+    const path = speaker(e);
+    const a = agents.get(path), group = groups.get(a.cluster);
+    const same = current?.path === path;
+    clearTimeout(idleTimer);
+    transition?.cancel();
+    transition = null;
+    $("activityName").textContent = (group ? group.letter + " · " : "") + name(path);
+    $("activityKind").textContent = (e.kind === "派工" ? "收到派工" : e.kind) +
+      (e.text.trim().startsWith("摘要 · ") ? "摘要" : "");
+    $("activityTime").textContent = clock(e.time);
+    bodyText.textContent = conversationText(e).slice(0, 240);
+    el.hidden = false;
+    current = {path, edge:same ? current.edge : null, shown:performance.now(), ...measure()};
+    if (!position(a)) return clear();
+    if (same) reveal(bodyText, 3);
+    else if (!reduced.matches && el.animate)
+      transition = el.animate([{opacity:0,translate:current.offset}, {opacity:1,translate:"0 0"}],
+        {duration:205, easing:"cubic-bezier(.2,.7,.25,1)"});
+    idleTimer = setTimeout(hide, 3400);
+  }
+  function position(a) {
+    const {w,h,avoid} = current, x = ox + a.px, y = oy + a.py;
+    if (x === current.x && y === current.y) return true;
+    if (x < 0 || x > width || y < 0 || y > height ||
+        avoid.some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) return false;
+    const midX = Math.max(12,Math.min(x - w/2, width - w - 12));
+    const midY = Math.max(12,Math.min(y - h/2, height - h - 12));
+    const dx = overview() ? 55 : 83, dy = overview() ? 62 : 94;
+    const slots = [
+      [midX, y-dy-h, "above", "0 5px"], [midX, y+dy, "below", "0 -5px"],
+      [x+dx, midY, "right", "-5px 0"], [x-dx-w, midY, "left", "5px 0"],
+    ];
+    // Keep the chosen edge through motion. Only score neighbours when picking
+    // a new edge; use the existing hit boxes, never measure DOM in the loop.
+    let best, score = Infinity;
+    if (current.edge) slots.sort((a,b) => (b[2] === current.edge) - (a[2] === current.edge));
+    for (const slot of slots) {
+      const [l,t,edge] = slot;
+      if (l < 10 || t < (board.classList.contains("nativeToolbar") ? 62 : 10) ||
+          l+w > width-10 || t+h > height-10 ||
+          avoid.some(r => l < r.right+6 && l+w > r.left-6 && t < r.bottom+6 && t+h > r.top-6)) continue;
+      if (edge === current.edge) { best = slot; break; }
+      let area = 0;
+      for (const cell of hits) {
+        if (!cell.hex || cell.path === a.path) continue;
+        const cx = ox+cell.x, cy = oy+cell.y, rx = cell.w*.42, ry = cell.h*.3;
+        area += Math.max(0,Math.min(cx+rx,l+w)-Math.max(cx-rx,l)) *
+                Math.max(0,Math.min(cy+ry,t+h)-Math.max(cy-ry,t));
+      }
+      if (area < score) { best = slot; score = area; }
+      if (!score) break;
+    }
+    if (!best) return false;
+    const [l,t,edge,offset] = best;
+    const vertical = edge === "above" || edge === "below";
+    const tail = Math.max(20,Math.min(vertical ? x-l : y-t,(vertical ? w : h)-20));
+    el.style.transform = "translate3d(" + Math.round(l) + "px," + Math.round(t) + "px,0)";
+    el.style.setProperty("--tail", Math.round(tail)+"px");
+    el.dataset.edge = edge;
+    Object.assign(current,{x,y,edge,offset});
+    return true;
+  }
+  function place() {
+    if (!current && !pending) return;
+    if (pending && !wakeTimer && !current?.leaving) {
+      if (blocked()) return clear();
+      const next = pending.findLast(e => available(agents.get(speaker(e))));
+      if (next && current && current.path !== speaker(next) && !reduced.matches && el.animate)
+        return hide();
+      if (next) present(next);
+      pending = null;
+    }
+    if (current) {
+      const a = agents.get(current.path);
+      if (!a || review.station || !position(a)) clear();
+    }
+  }
+  function refresh() {
+    if (current && (!available(agents.get(current.path)) || blocked())) clear();
+  }
+  on(scope, "pointerdown", clear, {capture:true});
+  on(scope, "visibilitychange", clear);
+  on(window, "blur", () => { blurred = true; clear(); });
+  on(window, "focus", () => { blurred = false; });
+  signal.addEventListener("abort", clear, {once:true});
+  return {offer, place, clear, refresh};
+}
+
 // A single non-modal popover. Keep only a path so replay and new snapshots
 // cannot leave an obsolete node or event bound to the buttons.
 function installTips(canvas) {
@@ -18,9 +173,11 @@ function installTips(canvas) {
     close();
     inspector.open(target);
   };
-  let path = "", pendingPath = "", timer, pinned = false;
+  let path = "", pendingPath = "", timer, pinned = false, exit;
   let metrics = null;
   function cancel() {
+    exit?.cancel();
+    exit = null;
     clearTimeout(timer);
     pendingPath = "";
     timer = null;
@@ -32,8 +189,17 @@ function installTips(canvas) {
     path = hover = "";
     pinned = false;
     tip.hidden = true;
+    $("tipMessage").textContent = "";
     metrics = null;
     invalidate();
+  }
+  function dismiss() {
+    if (!path || reduced.matches || !tip.animate) return close();
+    if (exit) return;
+    exit = tip.animate([{opacity:1,translate:"0 0"}, {opacity:0,translate:"0 4px"}],
+      {duration:145,easing:"ease-in"});
+    const animation = exit;
+    animation.onfinish = animation.oncancel = () => { if (exit === animation) close(); };
   }
   function place() {
     if (!path || !metrics) return;
@@ -59,14 +225,20 @@ function installTips(canvas) {
   }
   function refresh() {
     inspector.refresh();
+    activityTip.refresh();
     if (!path) return;
     const a = agents.get(path);
     if (!a || scrubbing) return close();
     const group = groups.get(a.cluster);
     const row = group?.row || rows.find((r) => r.id === id);
     if (!row) return close();
-    const indices = historyIndex.paths.get(path)?.全部 || [];
+    const lane = historyIndex.paths.get(path);
+    const indices = lane?.全部 || [];
     const e = events[indices[before(indices, endIndex) - 1]];
+    const messages = lane?.messages || [];
+    const message = events[messages[before(messages, endIndex) - 1]];
+    const direction = item => !item.dst || item.src === item.dst ? "" :
+      item.src === path ? "发给 " + name(item.dst) : "来自 " + name(item.src);
     const usage = a.usage?.limit
       ? "上下文\u00a0" + Math.min(100, Math.round(100 * a.usage.context / a.usage.limit)) + "%" : "";
     const runtime = a.runtime || row.runtime;
@@ -85,10 +257,12 @@ function installTips(canvas) {
         a.omitted ? "未提取到可共享的摘要" :
         a.metadataOnly && !a.cli ? "仅同步元数据，未共享正文" : "",
       tipProgress: a.progress && a.progress !== a.assignment ? "进展 · " + a.progress : "",
+      tipMessage: message && message !== e && !a.metadataOnly
+        ? [clock(message.time), message.kind, direction(message), message.text].filter(Boolean).join(" · ") : "",
       tipEvent: e && e.text !== "正文未同步" &&
         !(a.progress && (e.kind === "进展" || e.kind === "任务")) &&
         !(a.assignment && e.kind === "派工" && e.dst === path)
-        ? [clock(e.time), invocationLabel(e) || e.kind,
+        ? [clock(e.time), invocationLabel(e) || e.kind, invocationLabel(e) ? "" : direction(e),
         invocationLabel(e) ? activity(e) : hiddenTool(e) ? "已隐藏详情" : e.text !== e.kind ? e.text : ""].filter(Boolean).join(" · ") : "",
       tipFold: a.hidden ? "展开" : "折叠",
     };
@@ -98,7 +272,7 @@ function installTips(canvas) {
       const el = $(id);
       if (el.textContent !== value) {
         el.textContent = value;
-        if (metrics && ["tipEvent","tipState","tipAssignment","tipProgress"].includes(id)) reveal(el, 3);
+        if (metrics && ["tipEvent","tipMessage","tipState","tipAssignment","tipProgress"].includes(id)) reveal(el, 3);
       }
     }
     $("tipState").style.setProperty("--state", stateColors[a.status] || "#889293");
@@ -116,6 +290,7 @@ function installTips(canvas) {
   function show(next, pin = true) {
     cancel();
     if (!agents.has(next)) return close();
+    activityTip.clear();
     const changed = next !== path;
     if (changed) metrics = null;
     path = hover = next;
@@ -131,7 +306,7 @@ function installTips(canvas) {
     cancel();
     pendingPath = next;
     // Grace period for moving across the small gap into the popover.
-    timer = setTimeout(() => next ? show(next, false) : close(), next ? 170 : 260);
+    timer = setTimeout(() => next ? show(next, false) : dismiss(), next ? 170 : 220);
   }
   on(tip, "pointerenter", cancel);
   on(tip, "pointerleave", (e) => {
@@ -173,7 +348,7 @@ function installTips(canvas) {
     spotlight.show(target);
   };
   $("tipLocate").after(beam);
-  $("tipClose").onclick = close;
+  $("tipClose").onclick = dismiss;
   $("tipLocate").onclick = () => {
     const target = path;
     close();
@@ -192,7 +367,7 @@ function installTips(canvas) {
     close();
     if (agents.has(target)) foldBranch(target);
   };
-  return { show, close, preview, refresh, place };
+  return { show, close, dismiss, preview, refresh, place };
 }
 
 function installCallInspector() {

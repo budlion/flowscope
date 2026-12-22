@@ -54,9 +54,10 @@ let motion = 0,
   folded = new Set(),
   lastDemo = -2000,
   demoIndex = 0;
-function animateEvents(batch) {
-  if (reduced.matches) return;
+function animateEvents(batch, since) {
   const burst = batch.slice(-48);
+  activityTip.offer(burst, since);
+  if (reduced.matches) return;
   burst.forEach((e, i) =>
     packets.push({ e, start: motion + i * Math.min(75, 450 / burst.length) }),
   );
@@ -760,4 +761,5 @@ function paint(t) {
     c.globalAlpha = 1;
   }
   tips.place();
+  activityTip.place();
 }

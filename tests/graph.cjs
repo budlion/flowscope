@@ -1,8 +1,8 @@
 const assert = require("node:assert/strict"),
   fs = require("node:fs");
-const { projectGraph, arrivals, indexEvents, cliRole, countNodes, harnessName, runtimeMark } = new Function(
+const { projectGraph, arrivals, indexEvents, cliRole, countNodes, harnessName, runtimeMark, conversationText } = new Function(
   fs.readFileSync("ui/graph.js", "utf8") +
-    ";return {projectGraph,arrivals,indexEvents,cliRole,countNodes,harnessName,runtimeMark}",
+    ";return {projectGraph,arrivals,indexEvents,cliRole,countNodes,harnessName,runtimeMark,conversationText}",
 )();
 const nodes = [{ path: "/root" }];
 for (let i = 0; i < 10; i++) {
@@ -27,6 +27,18 @@ assert.equal(
 );
 assert.ok(graph.bypass);
 const branch = nodes[1].path;
+{
+  for (const [kind,text] of [
+    ["工具","Read · secret.txt"],["返回","command output"],["完成","finished"],
+    ["任务","正文未同步"],["进展","回复已生成"],["派工","委派子任务"],["回传","子任务完成"],
+    ["消息","正文已加密 · 仅显示通信记录"],["消息","日志无正文"],["消息","消息 · 已省略原文"]
+  ]) assert.equal(conversationText({kind,text}),"");
+  assert.equal(conversationText({kind:"进展",text:"摘要 · 核验 · 键盘导航"}),"核验 · 键盘导航");
+  const chat = [{...msg,text:"检查搜索框"}, {...msg,kind:"工具",text:"Test",dst:""},
+    {...msg,kind:"回传",text:"子任务完成"}, {...msg,kind:"回传",text:"键盘导航正常"}];
+  const index = indexEvents(chat,indexEvents(chat.slice(0,2)));
+  for (const key of [a,b]) assert.deepEqual(index.paths.get(key).messages,[0,3]);
+}
 {
   const stream = [
     {time:"1",kind:"派工",src:"/root",dst:branch,text:"摘要 · 核验 · 访问控制"},

@@ -152,6 +152,7 @@ function centerOn(path) {
   invalidate();
 }
 function panTo(x, y) {
+  activityTip.clear();
   tips.close();
   ox += x - dx;
   oy += y - dy;
@@ -228,6 +229,7 @@ function stepGlide(ts) {
 }
 let pixelRatio = 1, canvasTop = 0;
 function resize() {
+  activityTip.clear();
   tips.close();
   glideState = null;
   width = board.clientWidth;
@@ -467,6 +469,7 @@ on(tasks,"click",e=>{
 for (let key of ["machine", "runtime", "multi", "project", "search"])
   $(key).oninput = () => list();
 function choose(v) {
+  activityTip.clear();
   review.reset();
   if (v === id && rev) {
     $("chooser").hidden = true;
@@ -543,7 +546,10 @@ function acceptSnapshot(d) {
       events = next;
     }
   } else {
-    if (rev) animateEvents(arrivals(events, next));
+    // A correction may remove previously shared text. Never replay a backfill
+    // as current speech, or retain a caption from the discarded snapshot.
+    activityTip.clear();
+    if (rev) animateEvents(arrivals(events, next), events.at(-1)?.time);
     events = next;
   }
   rows = d.rows;
@@ -564,6 +570,7 @@ async function poll() {
     const r = first ? await localRead("@first:") : await /*READ*/ localRead(key);
     if (activeRead?.signal.aborted || signal.aborted) return;
     if (board.dataset.hosted && [401, 403].includes(r.status)) {
+      activityTip.clear();
       operations.reset();
       spotlight.reset();
       budgets.update({state:"查看权限失效"});
@@ -651,7 +658,10 @@ async function poll() {
     }
     const entering = !rev && key;
     acceptSnapshot(d);
-    if (sourceRestricted) refreshPickers();
+    if (sourceRestricted) {
+      activityTip.clear();
+      refreshPickers();
+    }
     if (entering) {
       reveal(cv);
       reveal($("title"));
@@ -686,6 +696,7 @@ async function poll() {
     spotlight.live();
   } catch (err) {
     if (signal.aborted || activeRead?.signal.aborted || key !== id) return;
+    activityTip.clear();
     review.connection(false);
     resetJoins();
     $("status").textContent = "连接中断";
@@ -1090,6 +1101,7 @@ function seek(v) {
     pending = null;
   }
   cursor = v;
+  activityTip.clear();
   playing = false;
   scrubbing = v !== null;
   selected = null;
@@ -1103,6 +1115,7 @@ $("play").onclick = () => {
   review.endTrace();
   if (!events.length) return;
   if (!playing && (cursor === null || cursor >= events.length - 1)) {
+    activityTip.clear();
     cursor = 0;
     packets = [];
     animateEvents([events[0]]);
@@ -1190,6 +1203,7 @@ if (window !== parent || macHost || /RelayComb(Pad|Phone)/.test(navigator.userAg
 
 $("center").onclick = () => homeView();
 const cv = $("space");
+const activityTip = installActivityTip();
 const tips = installTips(cv);
 const review = installReview();
 const toolbar = installToolbar();
@@ -1312,8 +1326,10 @@ on(window, "keydown", (e) => {
   if (e.key === "Escape" && !scope.querySelector("dialog[open]")) {
     if (review.escape()) return;
     const hadTip = !$("agentTip").hidden;
-    tips.close();
-    if (hadTip || spotlight.escape()) return;
+    const hadActivity = !$("activityTip").hidden;
+    activityTip.clear();
+    tips.dismiss();
+    if (hadTip || hadActivity || spotlight.escape()) return;
     $("chooser").hidden = true;
     focusId = "";
     selected = null;
