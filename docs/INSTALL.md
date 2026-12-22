@@ -2,7 +2,7 @@
 
 This release is **4.0.0**. See [harness setup and quota alerts](Harness.md) for the new opt-in reporting options. Pairing requires the new server. Start with the [upgrade and permissions guide](Pairing.md). Download the [Linux hub package](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-server.tar.gz) for Docker Compose. From the full source tree, `python3 -B scripts/package-server.py hub.tar.gz` creates the same file layout. The server archive has its own UPGRADE.md and hub script. Keep an existing server's data directory and configuration intact.
 
-The [original checksum list](https://github.com/budlion/flowscope/releases/download/v4.0.0/SHA256SUMS.txt) covers the six initial downloads. The notarized Mac build has its own checksum below.
+The [checksum list](https://github.com/budlion/flowscope/releases/download/v4.0.0/SHA256SUMS.txt) covers all six downloads, including the single notarized Mac app. For the Mac ZIP alone, use the individual checksum below.
 
 ## Mac
 

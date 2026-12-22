@@ -75,10 +75,10 @@ Run `node tests/graph.cjs` for the 101-node graph. With a Chromium browser and m
 
 ### Verify the Mac distribution
 
-Keep the original release archive and its checksums intact. Submit the Developer ID signed application to Apple, staple the accepted ticket, then repackage it with LICENSE and NOTICE. Verify the extracted app both before upload and after downloading the published ZIP.
+Publish only one Mac ZIP per release. Keep local ad hoc builds out of the release directory. Submit the Developer ID signed app to Apple, staple the accepted ticket, then package the app with LICENSE and NOTICE as `FlowScope-<version>-macos-arm64-notarized.zip`. Include its SHA-256 in both `SHA256SUMS.txt` and the matching `.zip.sha256`. Check the entire staging directory before upload and the downloaded release directory after publication.
 
 ```sh
-./scripts/verify-macos-release.sh /path/to/FlowScope.app
+./scripts/verify-macos-release.sh /path/to/release-directory
 ```
 
-The script checks the bundle identifier, Developer ID signature, hardened runtime, timestamp, stapled ticket and Gatekeeper assessment. Compare the downloaded ZIP with the release checksum separately. Local ad hoc builds are expected to fail this distribution check.
+The script checks the bundle identifier, Developer ID signature, hardened runtime, timestamp, stapled ticket and Gatekeeper assessment. You can also pass an extracted `FlowScope.app` to check only the bundle. Local ad hoc builds are expected to fail this distribution check.

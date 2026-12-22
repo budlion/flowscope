@@ -87,7 +87,7 @@ Quit the previous version, unzip the [notarized Mac download](https://github.com
 | Codex | Run `./Install-Plugin.command` with Codex CLI on macOS | Local marketplace and MCP tools. Inline rendering needs a host with MCP Apps support |
 | Remote | [SSH and optional HTTP MCP](docs/REMOTE.md) | Read sessions on a machine you control, through an existing trusted SSH connection |
 
-The recommended Mac download contains a Developer ID signed app with a stapled Apple notarization ticket. [Download its SHA-256 checksum](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-macos-arm64-notarized.zip.sha256). [Source builds](CONTRIBUTING.md) use an ad hoc signature by default.
+The Mac download contains a Developer ID signed app with a stapled Apple notarization ticket. [Download its SHA-256 checksum](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-macos-arm64-notarized.zip.sha256). [Source builds](CONTRIBUTING.md) use an ad hoc signature by default.
 
 ## Canvas and playback
 

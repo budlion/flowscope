@@ -10,7 +10,7 @@ Use for an explicit merge, build, distribution or release request. Select only a
 | Integrate | devops-engineer | Verify clean checkout, generated outputs, CI SHA and automatic effects. Recheck any changed merge result. |
 | Package | release-manager | For authorized builds, match versions across plist, plugin, cache, server, installer, links and remote path. |
 | Document | technical-writer | Verify release notes, migration, checksums, both languages and signing limitations. |
-| Deliver | release-manager | Publish only authorized assets. Download them and verify bytes, integrity and recovery steps. |
+| Deliver | release-manager | Publish only authorized assets. For macOS, run `scripts/verify-macos-release.sh` on the staging and downloaded release directories. Ship just one notarized Mac ZIP. Confirm integrity and recovery steps. |
 
 ## Stop
 

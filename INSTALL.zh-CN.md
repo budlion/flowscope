@@ -2,7 +2,7 @@
 
 本次为 **4.0.0 正式版**。[跨工具接入和额度提醒](https://github.com/budlion/flowscope/blob/v4.0.0/docs/Harness.zh-CN.md)支持独立选择扩展上报与额度共享，两者默认关闭。升级服务器前先备份。新设备可用二维码或配对码连接，新授权只能查看。详见[配对与升级](https://github.com/budlion/flowscope/blob/v4.0.0/docs/Pairing.zh-CN.md)。[Linux 服务端包](https://github.com/budlion/flowscope/releases/download/v4.0.0/FlowScope-4.0.0-server.tar.gz)内含 Docker Compose 配置与 UPGRADE.md。
 
-[4.0.0 发布页](https://github.com/budlion/flowscope/releases/tag/v4.0.0)保留了初次发布的 6 个文件和对应的 `SHA256SUMS.txt`。新增的 Mac 公证版有独立校验文件。
+[4.0.0 发布页](https://github.com/budlion/flowscope/releases/tag/v4.0.0)仅提供一个 Mac 安装包，已通过 Apple 公证。[总校验清单](https://github.com/budlion/flowscope/releases/download/v4.0.0/SHA256SUMS.txt)覆盖全部 6 个下载文件。只下载 Mac 版时，可使用下方的单独校验文件。
 
 ## Mac
 
