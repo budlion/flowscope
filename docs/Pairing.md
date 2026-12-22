@@ -12,6 +12,16 @@ Transfer the owner file privately to one trusted Mac, iPhone or iPad. Enter the 
 
 The hosted site grants a 30-minute browser session without passing a viewer bearer token to scripts. The local Web viewer shares a user-only configuration with CLI and MCP. Linux users can run ./flowscope pair --host sync.example.org. Mac and iOS store new native HTTPS grants locally in Keychain, separate from the CLI. A previous reader.json can still be imported from 高级设置. Existing CLI files remain intact.
 
+### Troubleshooting on Apple devices
+
+Keep the invitation open on the manager until you approve the matching digits. Closing it before approval cancels the invitation. Enter the eight digits only on the new viewer. A Mac with a saved reader for the same address can reconnect with the code field empty.
+
+- For an invalid, expired or used code (410), create a fresh invitation. Each code works once and expires two minutes after creation.
+- For access denied (401 or 403), check the exact HTTPS host, port and proxy settings. If pairing is unavailable, check whether the manager can add a device. Keep the management file on the manager.
+- For a missing endpoint (404), check the address and relay version. Existing readers can be imported in Advanced.
+
+### Address discovery
+
 Use a linked iCloud Drive profile for address-only discovery. For automatic discovery configure Apple iCloud Key-value storage on both signed targets with the same identifier. See iPad/Discovery.entitlements. Set FLOWSCOPE_KVS_BUNDLE_ID and use a matching provisioning profile, plus FLOW_CLOUD_DISCOVERY=YES on iOS. Local ad hoc and simulator builds use the linked file path instead. No secret goes to iCloud.
 
 To roll back, revoke grants that must not survive a later upgrade, then stop the candidate and restore the old software. Do not restore stale authorization data.

@@ -23,3 +23,9 @@ Assign one writer per file and one integrator for generated outputs. Give every 
 ## Verify and hand off
 
 Run focused tests and the applicable checks in the [verification matrix](docs/Agent-Workflow.md#verification-matrix). Keep code review, QA, integration and publishing decisions distinct. P0 and P1 findings block integration until fixed and rechecked. A missing, skipped or cancelled required check is unresolved. Tie CI evidence to the actual candidate, distinguish local, simulated and live results, and report untested surfaces. Keep guides and examples aligned in both languages. A branch, merge, tag, installation and publication are different actions. Respect the user's requested stopping point and permissions for each effect.
+
+## GitHub delivery and local disk cleanup
+
+- For every feature or fix, inspect the full diff and untracked files. Commit all intended project changes, including tests, documentation, workflow rules and required generated files. Keep private data, machine settings, build products and unrelated edits out of Git.
+- Push the commits to the project's GitHub branch and verify that its remote SHA matches the tested commit. Check the working tree for omissions. Report the commit link, CI status and any outstanding changes. If the push or verification fails, preserve the work and report the blocker. A push alone does not authorize a merge, release or deployment.
+- After verification, check disk usage and remove the feature's disposable builds, isolated test profiles, caches, logs and temporary copies. Confirm ownership and reproducibility before removal. For temporary checkouts, also verify a clean tree and that all work is on GitHub. Preserve the active checkout, credentials, user data, installed apps, recovery backups and requested deliverables. Avoid broad cleanup commands and shared caches. Report space reclaimed and anything intentionally retained.

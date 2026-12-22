@@ -1,3 +1,4 @@
+from contextlib import closing
 import http.client
 import json
 import os
@@ -131,6 +132,18 @@ class PairingJourney(unittest.TestCase):
         code=self.pair("create")["code"]
         self.pair("cancel",dict(code=code))
         self.pair("claim",dict(code=code,name="A"),410)
+
+    def test_native_pairing_error_responses(self):
+        # The native app distinguishes request rejection from a relay decision.
+        path = "/v1/pair/claim"
+        self.assertEqual(self.call(path, {}, Origin=self.origin)[:2], (403, b""))
+        self.assertEqual(self.call("/v1/pair/devices", {})[:2], (401, b""))
+        self.assertEqual(self.call("/v1/pair/devices", {}, self.reader)[:2], (403, b"{}"))
+        self.assertEqual(self.call(path, {"name":"Example", "code":"00000000"})[:2], (410, b"{}"))
+        with closing(relay.connect(self.db)) as db, db:
+            db.execute("DELETE FROM pairing_owner")
+        self.assertEqual(self.call(path, {})[:2], (403, b"{}"))
+        self.assertEqual(self.call("/v1/pair/redeem", {})[:2], (403, b"{}"))
 
     def test_attempt_limit(self):
         for i in range(8):

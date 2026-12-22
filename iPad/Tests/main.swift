@@ -112,3 +112,35 @@ precondition(Server(origin:server.origin) == server)
 precondition(Vault.valid(String(repeating:"a",count:43)))
 precondition(!Vault.valid(String(repeating:"a",count:42)))
 print("Pairing QR, origin and key format checks passed")
+
+func pairingFailure(_ status: Int, _ action: String, _ body: String = "") -> PairFailure {
+    do {
+        _ = try PairAPI.decode(Data(body.utf8),status:status,action:action)
+        fatalError("Expected pairing to fail")
+    } catch let error as PairFailure {
+        return error
+    } catch {
+        fatalError("Expected a localized pairing error")
+    }
+}
+
+for action in ["claim","redeem"] {
+    let denied = pairingFailure(403,action,"{}")
+    precondition(denied.reason.contains("未开放配对") && !denied.reason.contains("管理凭据"))
+    let expired = pairingFailure(410,action,"{}")
+    precondition(expired.discardCode && expired.reason.contains("重新添加设备"))
+    for status in [401,403,404] {
+        let error = pairingFailure(status,action,"<html>private response</html>")
+        precondition(error.reason.contains(String(status)) && !error.discardCode)
+        precondition(!error.reason.contains("管理凭据") && !error.reason.contains("private response"))
+    }
+}
+precondition(pairingFailure(403,"claim").reason.contains("代理"))
+precondition(pairingFailure(403,"devices","{}").reason.contains("管理凭据"))
+precondition(pairingFailure(404,"claim").reason.contains("配对接口"))
+precondition(!pairingFailure(429,"claim").discardCode)
+precondition(pairingFailure(200,"claim","<html>").reason.contains("响应无效"))
+let pending = try PairAPI.decode(Data("{}".utf8),status:202,action:"redeem")
+let claimed = try PairAPI.decode(Data(#"{"check":"012345"}"#.utf8),status:200,action:"claim")
+precondition(pending.token == nil && claimed.check == "012345")
+print("Pairing response, recovery and privacy checks passed")

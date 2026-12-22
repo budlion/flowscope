@@ -32,7 +32,11 @@ extension Server {
 
 struct PairFailure: LocalizedError {
     let reason: String
-    init(_ reason: String) { self.reason = reason }
+    let discardCode: Bool
+    init(_ reason: String, discardCode: Bool = false) {
+        self.reason = reason
+        self.discardCode = discardCode
+    }
     var errorDescription: String? { reason }
     static func text(_ error: Error) -> String {
         (error as? PairFailure)?.reason ?? "无法连接，请检查网络、证书和服务器地址。"
@@ -152,10 +156,33 @@ enum PairAPI {
         if let owner { request.setValue("Bearer " + owner,forHTTPHeaderField:"Authorization") }
         request.httpBody = try JSONEncoder().encode(params)
         let (bytes,http) = try await send(request)
-        switch http.statusCode {
-        case 200,202: return try JSONDecoder().decode(Reply.self,from: bytes)
-        case 401,403,404: throw PairFailure("配对未启用或授权已失效。请检查管理凭据，旧服务器可用高级设置登录。")
-        case 410: throw PairFailure("配对已取消、过期或被使用，请获取新的配对码。")
+        return try decode(bytes, status:http.statusCode, action:action)
+    }
+
+    static func decode(_ bytes: Data, status: Int, action: String) throws -> Reply {
+        let joining = action == "claim" || action == "redeem"
+        switch status {
+        case 200,202:
+            guard let reply = try? JSONDecoder().decode(Reply.self,from:bytes) else {
+                throw PairFailure("配对响应无效，请核对服务器地址和端口。")
+            }
+            return reply
+        case 400 where action == "claim":
+            throw PairFailure("申请无效，请在高级设置中检查配对设备名称。")
+        case 401,403:
+            // The relay returns {} for a pairing decision. Header checks return
+            // an empty body. Never display a proxy's response or request secrets.
+            if status == 403, (try? JSONDecoder().decode([String:String].self,from:bytes))?.isEmpty == true {
+                if joining {
+                    throw PairFailure("服务器未开放配对（403）。请在管理设备上确认能否添加设备。")
+                }
+                throw PairFailure("管理授权未通过（403）。请核对服务器地址和本机的管理凭据。")
+            }
+            throw PairFailure("访问被拒绝（\(status)）。请核对服务器地址、端口和网络代理设置。")
+        case 404:
+            throw PairFailure("找不到配对接口（404）。请核对地址和端口，旧版服务器可从高级设置导入查看文件。")
+        case 410:
+            throw PairFailure("配对码无效、已过期或已使用。请在管理设备上重新添加设备。", discardCode:true)
         case 409: throw PairFailure("已达设备上限，请先撤销旧设备。")
         case 429: throw PairFailure("尝试过多，请稍后再试。")
         default: throw PairFailure("服务器无法完成配对，请检查地址。")
@@ -175,7 +202,7 @@ enum PairAPI {
             let result = try await post(server,"redeem",["ticket":ticket])
             if let key = result.token, Vault.valid(key) { return key }
         }
-        throw PairFailure("邀请已到期，请重新配对。")
+        throw PairFailure("邀请已到期，请重新配对。", discardCode:true)
     }
 }
 

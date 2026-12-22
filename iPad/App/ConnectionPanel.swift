@@ -122,7 +122,7 @@ struct ConnectionPanel: View {
                             Button("导入查看文件…") {importing=true}.disabled(server == nil)
                         }
                         SecureField("手动填写查看密钥",text:$manual)
-                            .onChange(of:manual) { if !manual.isEmpty { code="" } }
+                            .onChange(of:manual) { if !manual.isEmpty && !busy { code="";message="" } }
                         TextField("配对设备名称",text:$deviceName)
                             .accessibilityLabel("配对设备名称")
                         if CloudDiscovery.enabled && canPair {
@@ -211,21 +211,22 @@ struct ConnectionPanel: View {
         }
         if !ready || retry {
             if !tunnel {
-                TextField("8 位配对码",text:$code)
+                TextField("8 位配对码",text:Binding(get:{code},set:{ value in
+                    code=String(value.filter{"0123456789".contains($0)}.prefix(8))
+                    if !code.isEmpty {manual=""}
+                    message=""
+                }))
                     .textFieldStyle(.roundedBorder).controlSize(.large).multilineTextAlignment(.center)
+                    .privacySensitive()
                     #if os(iOS)
                     .keyboardType(.numberPad).textContentType(.oneTimeCode)
                     #endif
-                    .onChange(of:code) {
-                        code=String(code.filter{"0123456789".contains($0)}.prefix(8))
-                        if !code.isEmpty {manual=""}
-                    }
                 #if os(iOS)
                 if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
                     Button("扫描配对二维码",systemImage:"qrcode.viewfinder") {scanning=true}
                 }
                 #endif
-                Text("在管理设备上打开「设备与授权」→「添加设备」。已有查看文件可从高级设置导入。")
+                Text("在管理设备上点「设备与授权」→「添加设备」，保持邀请页打开，2 分钟内在新设备上输入。")
                     .multilineTextAlignment(.center).font(.footnote).foregroundStyle(.secondary)
             }
         } else {
@@ -257,8 +258,10 @@ struct ConnectionPanel: View {
             do {
                 var secret=key
                 if !pin.isEmpty {
-                    secret=try await PairAPI.join(destination,code:pin,name:deviceName) {check=$0}
-                    manual=secret;code=""
+                    secret=try await PairAPI.join(destination,code:pin,name:deviceName) {
+                        code="";check=$0
+                    }
+                    manual=secret
                 } else if secret.isEmpty && !tunnel {
                     secret=await Task.detached {Vault.get(destination)}.value ?? ""
                 }
@@ -266,6 +269,7 @@ struct ConnectionPanel: View {
                 try await connect(destination,secret)
             } catch {
                 guard !Task.isCancelled else { return }
+                if (error as? PairFailure)?.discardCode == true {code=""}
                 retry=true;message=PairFailure.text(error)
             }
         }
