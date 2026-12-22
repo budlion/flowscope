@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.0.2
+
+Apple build 25. Update the reporter on the computer running Claude Code and the viewer. Refresh the hub for hosted Web. See [upgrade instructions](docs/Migration.md).
+
+- Local Claude sessions keep explicit subagent names. Shared snapshots identify each agent by function and respect existing content settings.
+- The honeycomb shows recent work. Hover or tap to see the assignment and progress available at the current replay position. Long sessions reserve space for this context.
+- Live tool totals include events outside the excerpt. Replay counts only observed calls up to the cursor.
+- The source tree includes a sandboxed macOS viewer target for TestFlight alongside iOS. The standalone Mac installer uses its own signed update feed.
+
+Apple 构建号为 25。请更新运行 Claude Code 的机器上的上报服务和查看端。托管 Web 也需更新服务端。详见[升级说明](docs/Migration.zh-CN.md)。
+
+- 本地保留 Claude 子 Agent 的明确名称。共享快照按职责命名，沿用已有的内容共享设置。
+- 蜂窝显示近期工作。悬停或轻点可查看当前播放位置的分工与进展，长对话节选会为这些信息预留空间。
+- 实时工具次数包含节选外的记录，回放仅统计当前播放位置前可见的调用。
+- 源码新增用于 TestFlight 的 macOS 沙盒查看端，和 iOS 共用应用记录。独立 Mac 安装包沿用自己的签名更新源。
+
 ## 5.0.1
 
 RelayComb uses a new app identity on both platforms. Apple build 23. Upgrade the hub first, then reporters and viewers. Review [migration and rollback](docs/Migration.md) before switching origins. Keep your existing database and credentials. Run `Remote.command` again for direct SSH.

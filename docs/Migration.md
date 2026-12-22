@@ -1,6 +1,8 @@
-# Deploying RelayComb 5.0.1
+# Deploying RelayComb 5.0.2
 
 [简体中文](Migration.zh-CN.md)
+
+Already on RelayComb 5.0.1? Keep the existing service settings, device pairings and data. Update the hub, restart the reporter from the new source directory with the same environment, then update the viewers. Earlier app identities require the following migration.
 
 1. **Hub.** For an existing installation, back up the live database with `sudo sh hub backup`. Record the image, proxy and settings. Follow UPGRADE.md in the server archive. Use the initialized state directory with one running hub. Keep your authorization records and opt-in settings. Avoid issuing new owner or reader credentials. Configure a single trusted HTTPS origin with `--web-origin https://sync.example.org`. Forward the original Host and HTTPS scheme. Verify the certificate and the RelayComb product name at `/v1/health` before moving devices.
 2. **Reporter.** Disable automatic startup and stop the previous service before enabling another. Keep a private backup. Place the complete configuration under `~/.config/relaycomb` with owner-only access or set `RELAYCOMB_CONFIG_DIR`. Preserve device ID, local writer endpoint and tunnel. Check the HTTPS viewer URL and use only `RELAYCOMB_*` environment variables for product settings. Run `./relaycomb service enable --now` and `./relaycomb service status`. Verify a single fresh snapshot from the device. Reinstall any CLI wrappers, SSH helpers and MCP plugins in use.
