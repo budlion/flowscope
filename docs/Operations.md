@@ -1,4 +1,4 @@
-# FlowScope 5.0 development preview · Operations
+# FlowScope 5.0 · Operations
 
 [中文](Operations.zh-CN.md) · [Pairing](Pairing.md) · [Push guide](Push.md)
 
@@ -16,7 +16,7 @@ Local comparisons use existing rows. To retain measurements after tasks roll off
 - Allow authenticated reads through `GET /v1/history` and `GET /view/history`. The latter requires `X-FlowScope: operations`. Preserve these paths with a custom proxy. Server mode never fills gaps from the viewer's local logs.
 - Retention runs from last activity. Expired summaries are pruned at startup, during reads and periodically. Revoking a reporter deletes its history. Zero disables recording and queries. Existing summaries keep their expiry dates and can reappear if re-enabled before expiration. Back up before upgrading.
 
-### Preview ledger and account slots
+### Cost ledger and account slots
 
 Insights shows the current and previous two calendar months in local time. Save a budget per currency, project and category. Clear the input to remove it. Attention includes aggregate budget warnings. Each available task contributes its cumulative amount once in its last active month. A linear month-end projection needs three distinct spending days and complete samples. This is an estimate based on available tasks.
 

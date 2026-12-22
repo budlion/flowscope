@@ -1,8 +1,8 @@
 # Changelog
 
-## 5.0.0-preview.1 · Unreleased
+## 5.0.0
 
-Apple development build 22. The Mac stable update feed, production Web and device installations are unchanged.
+Apple build 22. Use the signed Mac update or install the notarized DMG. Back up the hub before upgrading. Run `Remote.command` again for direct SSH.
 
 - Trace verified calls across harnesses. Inspect missing evidence and return status from the call inspector.
 - Separate numbered account quotas, attribute explicit span costs and compare monthly spending with a budget.
@@ -10,7 +10,7 @@ Apple development build 22. The Mac stable update feed, production Web and devic
 - Route a notification to its node, hand a task to another viewer and optionally refresh a Live Activity in the background.
 - Compare adjacent periods and inspect the longest verified handoff, overlapping waits and the first observed failure. History collection defaults to off.
 
-本分支提供跨工具追踪、分账户额度、月度预算、交付证据匹配、通知定位和历史复盘。Apple 开发构建号为 22。正式版仍为 4.0.2。新增历史留存、工程证据共享、账户共享和远程推送均需主动启用。
+本版提供跨工具追踪、分账户额度、月度预算、交付证据匹配、通知定位和历史复盘。Apple 构建号为 22。请先备份服务器，SSH 直连用户需重新运行 `Remote.command`。新增历史留存、工程证据共享、账户共享和远程推送均需主动启用。
 
 ## 4.0.2
 

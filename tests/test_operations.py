@@ -28,7 +28,7 @@ class SharedState(unittest.TestCase):
         conn=http.client.HTTPConnection(*self.server.server_address,timeout=3)
         conn.request("GET","/v1/health")
         r=conn.getresponse()
-        self.assertEqual(json.loads(r.read()),dict(product="FlowScope",version="5.0.0-preview.1",pairing=True))
+        self.assertEqual(json.loads(r.read()),dict(product="FlowScope",version="5.0.0",pairing=True))
         conn.close()
         path="/v1/continuity"
         self.assertEqual(self.call(path,None,self.reader)[0],404)
