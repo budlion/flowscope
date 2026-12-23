@@ -12,6 +12,12 @@ Use a local record for substantive work. Include only synthetic examples and pub
 
 ## Brainstorming and design record
 
+### Mobile map preview
+
+The first Android and iPhone Duo prototypes put activity beside the canvas. A visible cut at the fold made it hard to follow a branch. The revised brief prioritizes a continuous map, fixed-size cells, one live session and accessible controls. Codex proposed a single camera with overlays that fade while panning. Claude Code proposed shifting only the focus when it would be occluded. Antigravity placed playback in the safe corner. The interaction review proposed a subtle fade at the outer edges. Codex combined these options and kept automatic activity expansion only for tabletop posture. A physical hinge can still obscure a peripheral cell.
+
+The first iOS coding pass timed out after writing a partial change. Codex took over, consolidated geometry handling and verified both iOS build targets. See [posture checks](Foldables.md) for simulated acceptance and the remaining hardware evaluation.
+
 For each brief, keep a short local record. Use only public-safe summaries.
 
 - Brief revision, shared criteria and constraints

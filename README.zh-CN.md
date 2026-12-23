@@ -1,5 +1,7 @@
 # RelayComb
 
+**移动端开发预览** · [Android 客户端](android/README.md#中文) · [iPhone Duo 与 Android 折叠屏地图体验](docs/Foldables.md)。这些改动尚未包含在 5.4.0 正式版内。
+
 **5.4.0** · [改动记录](CHANGELOG.md#540)。点「定位节点」，用名称或工具搜索，按状态筛选。方向键浏览，回车定位并查看交互，Esc 退出。折叠分支也能查到，回放时只查当前时刻已出现的节点。[在手机或平板上测量交互](CONTRIBUTING.md#offline-device-probe)。
 
 在上报机运行[本机索引](docs/Service.md)可查看实时窗口之外的任务。在「协作中心 → 复盘」中可按需加载历史指标。

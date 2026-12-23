@@ -77,11 +77,16 @@ function installActivityTip() {
       if (next) invalidate();
     };
   }
+  on(board, 'maplayout', () => { stale = true; });
   function measure() {
     const rect = board.getBoundingClientRect();
     const obstacles = board.querySelectorAll(
       "#toolbar,#dispatch,#title,#dock,footer,.actions,#now,#clusterTabs,#spotTray,#watchNotice,#usageNotice,.joinBanner.show");
     const avoid = [];
+    const hinge = board.mapHinge;
+    if (hinge) avoid.push(hinge.book
+      ? {left:hinge.near, right:hinge.far, top:0, bottom:height}
+      : {left:0, right:width, top:hinge.near, bottom:hinge.far});
     // lo..hi is the free workspace width, foot the line the docked slot sits on.
     let lo = 12, hi = width - 12, foot = height;
     for (const node of obstacles) {
@@ -396,6 +401,12 @@ function installTips(canvas) {
     }
     left = Math.round(Math.max(10, Math.min(left, width - w - 10)));
     top = Math.round(Math.max(floor, Math.min(top, ceiling - h)));
+    const hinge = board.mapHinge;
+    if (hinge?.book && left < hinge.far && left + w > hinge.near) {
+      left = x <= (hinge.near + hinge.far) / 2 ? hinge.far : hinge.near - w;
+    } else if (hinge && !hinge.book && top < hinge.far && top + h > hinge.near) {
+      top = Math.max(floor, hinge.near - h);
+    }
     if (left !== metrics.left) tip.style.left = (metrics.left = left) + "px";
     if (top !== metrics.top) tip.style.top = (metrics.top = top) + "px";
   }
@@ -526,7 +537,9 @@ function installTips(canvas) {
     const origin = board.getBoundingClientRect().top;
     const floor = Math.max(10, $("dispatch").getBoundingClientRect().bottom - origin + 8);
     const foot = board.querySelector("footer").getBoundingClientRect();
-    const ceiling = foot.height ? Math.min(height - 10, foot.top - origin - 8) : height - 10;
+    const hinge = board.mapHinge;
+    const ceiling = hinge && !hinge.book ? hinge.near :
+      foot.height ? Math.min(height - 10, foot.top - origin - 8) : height - 10;
     const gap = cellRadius(a, overview()) + 8;
     const below = ceiling - (oy + (a.py ?? a.y) + gap);
     const above = oy + (a.py ?? a.y) - gap - floor;

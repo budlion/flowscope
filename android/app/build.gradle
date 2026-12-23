@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application' version '8.11.2'
+}
+
+android {
+    namespace 'app.relaycomb.android'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'app.relaycomb'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0-preview.1'
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.preview' }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('viewer/assets'))
+    sourceSets.main.res.srcDir(layout.buildDirectory.dir('viewer/res'))
+}
+
+// Use exactly the reviewed, self-contained viewer and the same icon as iOS.
+def stageViewer = tasks.register('stageViewer', Sync) {
+    into project.layout.buildDirectory.dir('viewer').get().asFile
+    from(project.files('../../Demo.html', '../../ui/fold.css', '../../ui/fold.js')) { into 'assets' }
+    from('../../iPad/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png') {
+        into 'res/drawable-nodpi'
+        rename { 'relaycomb.png' }
+    }
+}
+tasks.named('preBuild').configure { dependsOn stageViewer }
+
+dependencies {
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.window:window-java:1.4.0'
+    testImplementation 'junit:junit:4.13.2'
+}

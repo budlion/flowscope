@@ -1,5 +1,7 @@
 # RelayComb
 
+**Mobile preview** · [Build the Android viewer](android/README.md) or [try the offline foldable map](docs/Foldables.md). These changes are on the development branch, separate from 5.4.0.
+
 **5.4.0** · [What changed](CHANGELOG.md#540). Choose **定位节点**, search by name or runtime and filter by state. Arrow keys move through results. Enter reveals the node and Escape closes the list. Results follow the playback cursor, including folded branches. [Measure interaction on a phone or tablet](CONTRIBUTING.md#offline-device-probe).
 
 Use [the reporter index](docs/Service.md) to inspect tasks outside the live window on the reporting machine. In **协作中心 → 复盘**, load older measurements on demand.

@@ -1,0 +1,37 @@
+name: Android viewer
+on:
+  push:
+    branches: [main, 'preview/**']
+    paths: ['android/**', 'Demo.html', 'ui/**', 'iPad/App/Assets.xcassets/AppIcon.appiconset/**', 'tests/foldable.cjs', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', 'Demo.html', 'ui/**', 'iPad/App/Assets.xcassets/AppIcon.appiconset/**', 'tests/foldable.cjs', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  viewer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Test and build a debug viewer
+        run: android/gradlew -p android --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Verify preview package
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          unzip -p "$apk" assets/Demo.html | cmp Demo.html -
+      - name: Check map continuity on simulated folds
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          node tests/foldable.cjs "$(command -v google-chrome)"

@@ -1,6 +1,8 @@
 * text=auto eol=lf
 *.icns binary
 *.png binary
+android/gradle/wrapper/gradle-wrapper.jar binary
+android/gradlew.bat text eol=crlf
 src/index.html linguist-generated=true
 plugins/relaycomb/index.html linguist-generated=true
 plugins/relaycomb/monitor.py linguist-generated=true
