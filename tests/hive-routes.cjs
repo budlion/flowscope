@@ -40,3 +40,34 @@ for (const compact of [false,true]) {
   assert.ok(point(gutterRoute(b,start,compact),.5)[1]<0);
 }
 console.log('Bidirectional gutter paths clear other cell faces in both fixed layouts');
+
+// Record the drawing commands exactly, including both ends of each curve.
+class Trace {
+  constructor() { this.points = []; }
+  moveTo(...xy) { this.points.push(...xy); }
+  bezierCurveTo(...curve) { this.points.push(...curve); }
+}
+let compact = false;
+const {settledCorridor, corridors} = new Function('Path2D', 'overview',
+  canvas.slice(canvas.indexOf('function hiveSeam('),canvas.indexOf('function dot('))
+  + canvas.slice(canvas.indexOf('const corridors ='),canvas.indexOf('function paint('))
+  + ';const overviewRadius = 50; return {settledCorridor, corridors}'
+)(Trace, () => compact);
+const a = {dense:true, px:0, py:0, hiveQ:0, hiveR:0};
+const b = {dense:true, px:564, py:0, hiveQ:3, hiveR:0, depth:1};
+const first = settledCorridor(a, b, false);
+assert.deepEqual(first.path.points, gutterRoute(a, b, false));
+assert.equal(first, settledCorridor({...a}, {...b}, false));
+for (const start of [{...a, px:1}, {...a, hiveR:1}, {...a, cli:true}]) {
+  const changed = settledCorridor(start, b, false);
+  assert.notEqual(first, changed);
+  assert.deepEqual(changed.path.points, gutterRoute(start, b, false));
+}
+compact = true;
+assert.deepEqual(settledCorridor(a,b,true).path.points, gutterRoute(a,b,true));
+const far = {...b, hiveQ:90, px:90*188};
+assert.notEqual(settledCorridor(a,far,true), settledCorridor(a,far,true));
+for (let i=1; i<=1100; i++) settledCorridor({...a, py:i}, {...b, py:i}, true);
+assert.equal(corridors.size, 1024);
+compact = false;
+assert.notEqual(first, settledCorridor(a, b, false));

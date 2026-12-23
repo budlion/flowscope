@@ -65,6 +65,20 @@ RELAYCOMB_RUNS=7 node tests/performance.cjs "$CHROMIUM" /path/to/baseline .
 
 The comparison alternates the order and prints the median and maximum in milliseconds or counts. `totalMs` starts at collector launch and ends at the first canvas image draw. Browser paint timings start at navigation. The interaction probe batches 96 seek events, counts redraws for 1.25 seconds after settling, then delays a superseded task request by 400 ms. Use the counts to diagnose redundant work. The elapsed times are local observations, not frame rates or release thresholds.
 
+## Exercise large honeycombs
+
+Run `node tests/hive-reuse.cjs` to compare cold and warm projections during random seeks, including folds and a CLI request boundary. Run `node tests/hive-routes.cjs` to check bidirectional paths, size changes and eviction. With Chromium and Playwright available, run the following after rebuilding the demo.
+
+```sh
+for n in 7 19 100 256 512; do
+  CHROME="$CHROMIUM" node tests/fluidity.cjs Demo.html "$n"
+done
+```
+
+The offline browser test covers live bursts, replay, pan, scrubbing, inspector visibility, idle redraws and reduced motion. Compare frame intervals separately from seek and paint costs. Synthetic graphs exercise the renderer independently of reporter limits.
+
+执行上面的离线测试，可检查实时突发更新、回放、平移、拖动、检查器开合、空闲重绘和减少动态效果。分别比较帧间隔、定位耗时和绘制耗时。大图模拟数据只用于验证渲染器，上报容量不变。
+
 ## macOS
 
 Build on an Apple Silicon Mac with Xcode 16 or later and its command-line tools.

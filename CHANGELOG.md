@@ -1,5 +1,19 @@
 # Changelog
 
+## 5.2.0
+
+Build 31 · Large graph interaction · Source preview
+
+- Reuse honeycomb positions for unchanged topology while computing agent state and returns at the current cursor. Folding a branch, reordering siblings or entering a new task refreshes the layout as needed.
+- Reuse settled connector paths with bounded storage. Panning keeps the two node sizes fixed.
+- Keep expanded history rows during short backward seeks. The hidden inspector skips rendering and rebuilds from the selected instant when opened.
+
+构建号 31 · 大图交互 · 源码预览
+
+- 拓扑相同时复用蜂窝坐标，节点状态和回传按当前回放时刻重算。折叠、同级顺序变化和切换任务时按需重排。
+- 限量复用已稳定的连线路径，平移时保持主、子节点各自的固定尺寸。
+- 倒拖时保留仍在可见范围内的展开记录。检查器隐藏期间暂停渲染，重新打开时显示当前时刻的内容。
+
 ## 5.1.0
 
 Build 30 · Reporter performance · Source preview

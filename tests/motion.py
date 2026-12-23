@@ -13,6 +13,10 @@ const liveFixture=localRead
 const sample=events.find(e=>e.dst)
 window.demo=false
 check(cv.width>=innerWidth*2,"high resolution backing")
+// A narrow window collapses the inspector until the user opens it.
+if ($("dock").hidden) $("toggle").click()
+check(!$("dock").hidden,"open inspector")
+stepGlide(performance.now()+330) // Finish camera travel before comparing frozen pixels.
 panel="全部";feed()
 const preserved=$("feed").firstElementChild
 preserved.open=true
@@ -78,7 +82,10 @@ for(let i=0;i<60;i++){
 }
 check(pendingSeek===59,"coalesced input")
 frame(4100)
+check($("dock").hidden&&!$("feed").childElementCount,"skip hidden history during scrub")
+toggle(false)
 check(cursor===59&&$("feed").firstElementChild.event===events[59],"scrub position")
+toggle(true);stepGlide(performance.now()+330)
 check(bar===$("bars").firstChild,"preserve histogram")
 $("tick").value=1
 $("tick").dispatchEvent(new Event("input"))

@@ -1,12 +1,14 @@
 # RelayComb
 
+大图回放复用蜂窝位置和连线路径。拖动时间轴时，节点状态和回传记录跟随当前时刻。
+
 源码预览优先上报活跃任务，再补充各项目与近期任务。查看 [上报性能与兼容性](docs/Service.md) 或运行 `relaycomb service status`。
 
-**5.1.0** · [macOS、iPhone 与 iPad 的 TestFlight 渠道](macOS/README.md#中文) · [历史与关键路径](docs/Operations.zh-CN.md) · [跨工具追踪](docs/Harness.zh-CN.md) · [移动端通知](docs/Push.zh-CN.md)
+**5.2.0** · [macOS、iPhone 与 iPad 的 TestFlight 渠道](macOS/README.md#中文) · [历史与关键路径](docs/Operations.zh-CN.md) · [跨工具追踪](docs/Harness.zh-CN.md) · [移动端通知](docs/Push.zh-CN.md)
 
 打开 `Demo.html` 即可看到发言节点旁的会话气泡。悬停或轻点蜂窝可回看最近的消息。进入「协作中心 → 复盘」，选择「开发」对比模拟任务。点击关键路径上的节点可回放交接时刻。
 
-**[5.1.0 源码](CHANGELOG.md#510)** · [配对与升级](docs/Pairing.zh-CN.md) · [下载 5.0.6](https://github.com/budlion/relaycomb/releases/tag/v5.0.6) · [旧版 5.0.4](https://github.com/budlion/relaycomb/releases/tag/v5.0.4)
+**[5.2.0 源码](CHANGELOG.md#520)** · [配对与升级](docs/Pairing.zh-CN.md) · [下载 5.0.6](https://github.com/budlion/relaycomb/releases/tag/v5.0.6) · [旧版 5.0.4](https://github.com/budlion/relaycomb/releases/tag/v5.0.4)
 
 [协作中心](docs/Operations.zh-CN.md) · [移动端推送](docs/Push.zh-CN.md)
 

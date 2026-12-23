@@ -187,10 +187,10 @@ function projectGraph(
   index = indexEvents(active),
   end = active.length,
 ) {
-  const all = new Map(
-    nodes.map((n) => [n.path, { ...n, children: [],
-      calls: live && Number.isSafeInteger(n.tools) ? n.tools : 0 }]),
-  );
+  const all = new Map();
+  for (const n of nodes)
+    all.set(n.path, { ...n, children: [],
+      calls: live && Number.isSafeInteger(n.tools) ? n.tools : 0 });
   const last = (indices) => active[indices[before(indices, end) - 1]];
   for (const a of all.values()) {
     const g = index.paths.get(a.path);
@@ -266,12 +266,20 @@ function projectGraph(
       a.parentPath = p;
     } else roots.push(a);
   }
-  const hive = roots.length ? packHive(roots, nodes) : null;
-  const pairs = new Map();
+  const hive = roots.length ? layoutHive(roots, nodes, visible, all.size) : null;
+  const pairs = new Map(), edges = [];
   function pair(a, b) {
-    const key = JSON.stringify([a.path, b.path]);
-    if (!pairs.has(key)) pairs.set(key, { a, b, count: 0 });
-    return pairs.get(key);
+    // Each visible representative is unique in this projection. Preserve
+    // first-seen painting order without serializing two long paths per edge.
+    let targets = pairs.get(a);
+    if (!targets) pairs.set(a, targets = new Map());
+    let edge = targets.get(b);
+    if (!edge) {
+      edge = { a, b, count: 0 };
+      targets.set(b, edge);
+      edges.push(edge);
+    }
+    return edge;
   }
   for (const a of visible.values())
     if (a.parentPath) pair(visible.get(a.parentPath), a).tree = true;
@@ -292,14 +300,14 @@ function projectGraph(
       }
     }
   }
-  const bypass = [...pairs.values()].some(
+  const bypass = edges.some(
     ({ a, b }) => Math.abs(a.depth - b.depth) > 1,
   );
   return {
     bypass,
     visible,
     representative,
-    edges: [...pairs.values()],
+    edges,
     hive: !!hive,
     w: hive?.w ?? 270,
     h: hive?.h ?? 34,
@@ -336,6 +344,95 @@ function hiveRing(radius, dirs) {
   return ring.sort((a, b) => radius2(a) - radius2(b));
 }
 
+const hiveLayoutCache = [];
+const HIVE_LAYOUT_CACHE_LIMIT = 4;
+
+function hiveRoot(roots) {
+  return roots.find((n) =>
+    n.path === "/root" || (n.cluster && n.path === n.cluster + "/root")
+  ) || roots[0];
+}
+
+// Reuse packHive geometry across live updates and replay seeks when the
+// visible topology, parent links and sibling order are unchanged. Only
+// coordinates and bounds are cached; node state and edges are always fresh.
+function layoutHive(roots, nodes, visible, distinct) {
+  // The projection already counted unique paths. Only duplicate paths need
+  // an extra index to reproduce the last-occurrence rank used by packHive.
+  let rank;
+  if (distinct !== nodes.length) {
+    rank = new Map();
+    for (let i = 0; i < nodes.length; i++) rank.set(nodes[i].path, i);
+  }
+  const ordered = [];
+  for (let i = 0; i < nodes.length; i++) {
+    const path = nodes[i].path;
+    if (!rank || rank.get(path) === i) {
+      const node = visible.get(path);
+      if (node) ordered.push(node);
+    }
+  }
+  const rootPath = hiveRoot(roots).path;
+  const n = ordered.length;
+  for (let idx = 0; idx < hiveLayoutCache.length; idx++) {
+    const entry = hiveLayoutCache[idx];
+    if (entry.paths.length !== n || entry.root !== rootPath) continue;
+    let same = true;
+    for (let i = 0; i < n; i++) {
+      const node = ordered[i];
+      if (node.path !== entry.paths[i] || node.parentPath !== entry.parents[i]) {
+        same = false;
+        break;
+      }
+    }
+    if (!same) continue;
+    if (idx > 0) {
+      hiveLayoutCache.splice(idx, 1);
+      hiveLayoutCache.unshift(entry);
+    }
+    for (let i = 0; i < n; i++) {
+      const node = ordered[i];
+      node.hiveQ = entry.hiveQ[i];
+      node.hiveR = entry.hiveR[i];
+      node.dense = entry.dense;
+      node.x = entry.x[i];
+      node.y = entry.y[i];
+    }
+    return { w: entry.w, h: entry.h };
+  }
+  const box = packHive(roots, nodes);
+  const paths = new Array(n);
+  const parents = new Array(n);
+  const hiveQ = new Int32Array(n);
+  const hiveR = new Int32Array(n);
+  const x = new Float64Array(n);
+  const y = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const node = ordered[i];
+    paths[i] = node.path;
+    parents[i] = node.parentPath;
+    hiveQ[i] = node.hiveQ;
+    hiveR[i] = node.hiveR;
+    x[i] = node.x;
+    y[i] = node.y;
+  }
+  hiveLayoutCache.unshift({
+    root: rootPath,
+    paths,
+    parents,
+    hiveQ,
+    hiveR,
+    x,
+    y,
+    dense: ordered[0].dense,
+    w: box.w,
+    h: box.h,
+  });
+  if (hiveLayoutCache.length > HIVE_LAYOUT_CACHE_LIMIT)
+    hiveLayoutCache.length = HIVE_LAYOUT_CACHE_LIMIT;
+  return box;
+}
+
 function packHive(roots, nodes) {
   const dirs = [
     [1, 0],
@@ -357,9 +454,7 @@ function packHive(roots, nodes) {
   // Path length orders parents before children in projectGraph. Use input
   // order for seating siblings so a newly appended short name cannot jump ahead.
   const rank = new Map(nodes.map((n, i) => [n.path, i]));
-  const root = roots.find((n) =>
-    n.path === "/root" || (n.cluster && n.path === n.cluster + "/root")
-  ) || roots[0];
+  const root = hiveRoot(roots);
   const rings = [[], dirs], used = new Map(), queue = [];
   let extent = 0, capacity = 1, dense = roots.length > 1;
   function seat(node, q, r) {
