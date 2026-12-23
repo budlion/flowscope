@@ -1,0 +1,96 @@
+/* One window-local batch of direct handoffs. Dark by default, .rack is light. */
+#batchProgress {
+  display:inline-flex; align-items:center; justify-content:center; flex:none;
+  min-width:36px; min-height:36px; padding:0 11px; border-radius:24px;
+  white-space:nowrap; font:550 13px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  font-variant-numeric:tabular-nums; color:var(--cyan, #82e2cb); background:#549c9114; cursor:pointer;
+}
+#batchProgress[hidden], #batchNotice[hidden] { display:none }
+#batchProgress.batchDone { background:#549c912e }
+#batchProgress.batchCheck { color:#e0a35c }
+#batchProgress.batchAlert { color:#e8627a }
+#batchSheet, #batchNotice {
+  --accent:#82e2cb; --ink:#f0f5ff; --hint:#afc1dc; --danger:#ff9fb3; --warn:#ffc488;
+  --hairline:#bbd7f327; --tint:#b2c9e91c;
+  color:var(--ink); background:#182638f7; border:1px solid #ecf4ff26;
+  box-shadow:0 13px 40px #06101f38,0 2px 5px #121c2c1f;
+  -webkit-backdrop-filter:saturate(1.45) blur(22px);
+  backdrop-filter:saturate(1.45) blur(22px);
+  font:14px/1.4 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+.rack :is(#batchSheet,#batchNotice) {
+  --accent:#116c59; --ink:#163931; --hint:#586d67; --danger:#b33049; --warn:#875020;
+  --hairline:#425b531e; --tint:#395f510e;
+  background:linear-gradient(145deg,#fffffff7,#f8faf5f4);
+  border-color:#fff; box-shadow:0 10px 34px #163d3218,0 2px 6px #14383114;
+}
+#batchSheet {
+  width:min(460px, calc(100vw - 28px)); max-width:none; max-height:min(78dvh,680px);
+  border-radius:28px; padding:18px 20px 12px; overflow:hidden;
+}
+#batchSheet[open] { display:flex; flex-direction:column }
+#batchSheet::backdrop { background:#132b311e }
+#batchSheet button, #batchNotice {
+  font:inherit; color:var(--accent); border:0; background:transparent; cursor:pointer;
+  min-height:44px; min-width:44px; padding:0 6px; border-radius:12px;
+}
+#batchSheet button:disabled { cursor:default; opacity:.5 }
+#batchSheet :is(button,input):focus-visible, #batchNotice:focus-visible, #batchProgress:focus-visible {
+  outline:2px solid var(--accent, currentColor); outline-offset:-2px;
+}
+.batchHead { display:flex; align-items:center; gap:6px }
+.batchHead h2 { margin:0 auto 0 0; font-size:21px; font-weight:660; letter-spacing:-.03em }
+#batchSheet .batchClose { color:var(--hint); background:var(--tint); border-radius:50%; font-size:18px }
+.batchBody { overflow:auto; overscroll-behavior:contain; min-height:60px; scrollbar-width:thin; padding:0 2px 6px }
+.batchNote { margin:0; padding:9px 0 7px; font-size:12px; color:var(--hint) }
+.batchTotals { font-size:14px; font-weight:600; color:var(--ink); font-variant-numeric:tabular-nums }
+.batchWarn { color:var(--warn) }
+.batchEmpty { text-align:center; padding:30px 0 }
+.batchRow {
+  display:flex; align-items:center; flex-wrap:wrap; gap:2px 8px;
+  padding:3px 0; border-top:1px solid var(--hairline);
+}
+.batchPick { display:flex; align-items:center; gap:9px; min-height:44px; min-width:0; flex:1 1 130px; cursor:pointer }
+.batchPick input { width:19px; height:19px; margin:0; flex:none; accent-color:var(--accent) }
+.batchName, #batchSheet .batchTarget {
+  min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  font-size:15px; font-weight:620; color:var(--ink);
+}
+#batchSheet .batchTarget { flex:1 1 120px; text-align:left; padding:0 }
+.batchState { font-size:12px; color:var(--hint); font-variant-numeric:tabular-nums }
+.batchIsDone { color:var(--accent); font-weight:600 }
+.batchIsAlert { color:var(--danger); font-weight:600 }
+.batchIsCheck, .batchIsWait { color:var(--warn); font-weight:600 }
+#batchSheet .batchWhen { font-size:13px; font-variant-numeric:tabular-nums }
+#batchSheet .batchLocate { font-size:13px }
+.batchFoot {
+  display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:4px 8px;
+  padding-top:8px; border-top:1px solid var(--hairline);
+}
+.batchTones { display:flex; flex-wrap:wrap; gap:0 14px; margin-right:auto; font-size:13px; color:var(--hint) }
+.batchTones .batchPick { flex:none }
+#batchSheet .batchPrimary { font-weight:620; padding:0 16px; border-radius:22px; background:var(--tint) }
+#batchSheet .batchQuiet { color:var(--hint); padding:0 12px }
+#batchSheet .batchDrop { color:var(--danger) }
+#batchNotice {
+  position:fixed; z-index:40; left:50%; bottom:max(18px, env(safe-area-inset-bottom));
+  transform:translateX(-50%); max-width:calc(100vw - 28px); padding:0 18px; border-radius:24px;
+  border:1px solid #ecf4ff26; color:var(--ink); font-size:13px; font-weight:550;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  background:#182638f7; animation:batchRise .22s ease-out;
+}
+.rack #batchNotice { background:#fffffff7; border-color:#fff }
+@keyframes batchRise { from { opacity:0; transform:translate(-50%, 8px) } }
+@media (max-width:520px) {
+  #batchSheet { width:calc(100vw - 16px); padding:16px 14px 10px; border-radius:24px; max-height:86dvh }
+  .batchState { flex:1 1 100%; order:3; padding-bottom:6px }
+  .batchFoot { justify-content:space-between }
+  .batchTones { flex:1 1 100%; margin:0 }
+}
+@media (pointer:coarse) {
+  #batchProgress { min-height:44px; min-width:44px }
+}
+@media (prefers-reduced-motion:reduce) {
+  #batchNotice { animation:none }
+  #batchSheet, #batchSheet *, #batchProgress { transition:none !important; animation:none !important }
+}

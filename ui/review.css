@@ -45,9 +45,9 @@
 #recapTabs button { flex:1; min-height:34px; padding:2px; font-weight:550; border-radius:24px; font-size:13px; color:var(--hint) }
 #recapTabs button[aria-pressed=true] { color:var(--ink); background:var(--choice); box-shadow:0 1px 5px #10231b24,inset 0 0 0 .5px #59756624 }
 #recapTools { justify-content:space-between; padding:2px 0; border-bottom:1px solid var(--hairline) }
-#recapTools select, #recapMark { font-size:13px; font-weight:550; border:0; background:transparent; padding:0 3px; min-height:38px; min-width:0; color:var(--accent); text-overflow:ellipsis }
+#recapTools select, :is(#recapMark,#briefOpen) { font-size:13px; font-weight:550; border:0; background:transparent; padding:0 3px; min-height:38px; min-width:0; color:var(--accent); text-overflow:ellipsis }
 #recapTools select { color:var(--ink); max-width:100% }
-#recapMark { flex:none; white-space:nowrap }
+:is(#recapMark,#briefOpen) { flex:none; white-space:nowrap }
 #recapBody { overflow:auto; overscroll-behavior:contain; min-height:60px; scrollbar-width:thin; padding:0 2px 6px }
 #recapContext, .reviewNote { color:var(--hint); margin:0; padding:12px 0 8px; font-size:12px }
 #recapContext { text-align:center; border-top:1px solid var(--hairline); padding-bottom:1px }
@@ -97,7 +97,7 @@
   .mac-host #now { max-width:calc(100vw - 640px) }
 }
 @media (pointer:coarse) {
-  #recapTabs button, #recapTools select, #recapMark, #recapOpen, #stationLock, #stationExit,
+  #recapTabs button, #recapTools select, :is(#recapMark,#briefOpen), #recapOpen, #stationLock, #stationExit,
   #traceBar button, #recap #recapClose, #recap .reviewStep { min-height:44px }
   #recap #recapClose { min-width:44px }
   .watchStar, .reviewExpand { width:44px; height:44px }

@@ -8,7 +8,10 @@ const task={row,nodes:[root,...parts],events:[{kind:"等待确认",src:"/root"}]
 const summary=workSummary([task],now);
 assert.equal(summary.active,1);
 assert.equal(summary.alerts.length,7);
-assert(summary.alerts.some(a=>a.title.includes("连续")));
+// Five concurrent failures are a fact, but do not imply a retry chain.
+assert(summary.alerts.some(a=>a.title === "同一工具最近 5 次调用均失败"));
+assert(!summary.alerts.some(a=>a.title.includes("连续")));
+assert(!workSummary([{...task,partial:true}],now).alerts.some(a=>a.title.includes("5 次")));
 task.events.push({kind:"已确认",src:"/root"});
 assert.equal(workSummary([task],now).alerts.length,6);
 assert.equal(workSummary([{...task,stale:true}],now).alerts.length,1);

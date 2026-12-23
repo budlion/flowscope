@@ -18,6 +18,8 @@ Update the reporter on the machine running Codex and enable `--summaries`. In th
 
 For a uniquely linked native Claude Code session, the reporter projects fixed-vocabulary summaries of the task, progress and internal collaboration. A final message back to the caller requires both a completed answer and evidence of a successful CLI return. It appears at return time and does not count as another handoff. Unmatched text stays hidden. Metadata and full-content modes both keep the child's text out of the parent graph.
 
+The development collector also recognizes a complete literal `text(await Promise.all([tools.exec_command({...}), ...]))` with two to eight known CLI invocations. Only a matching array of ordered runner results can associate their exits or shell jobs. Antigravity's `--conversation` is recognized when the corresponding session is available. Dynamic command builders, missing results and unrelated sessions never justify guessing a link. This does not enable extra log collection.
+
 Poll each asynchronous shell job separately. A dynamic script combining multiple polls can obscure which call returned. If you see progress and a pending call, check the caller's exit record.
 
 Start `./relaycomb web`, select a task and open **… → 跨工具追踪**. Each row shows the caller, tool, time, result and evidence for a child session. Filter for unlinked calls, missing replies, failures or interruptions. Select a row to unfold its branch and locate the invocation. Open a CLI hexagon to jump to the caller or inspect the evidence. During replay only events up to the playhead are shown.

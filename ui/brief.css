@@ -1,0 +1,88 @@
+/* The decision brief is one modal sheet above the review sheet. */
+#brief {
+  --accent:#82e2cb; --ink:#f0f5ff; --hint:#afc1dc; --danger:#ff9fb3; --warn:#ffc488;
+  --hairline:#bbd7f327; --tint:#b2c9e91c; --choice:#486079; --field:#0d18266b;
+  width:min(540px, calc(100vw - 28px)); max-width:none; max-height:min(84dvh,760px);
+  padding:18px 20px 12px; overflow:hidden; border-radius:28px;
+  color:var(--ink); background:#182638f7; border:1px solid #ecf4ff26;
+  box-shadow:0 13px 40px #06101f38,0 2px 5px #121c2c1f;
+  -webkit-backdrop-filter:saturate(1.45) blur(22px);
+  backdrop-filter:saturate(1.45) blur(22px);
+  font:14px/1.4 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+.rack #brief {
+  --accent:#116c59; --ink:#163931; --hint:#586d67; --danger:#b33049; --warn:#875020;
+  --hairline:#425b531e; --tint:#395f510e; --choice:#fff; --field:#ffffffb8;
+  background:linear-gradient(145deg,#fffffff7,#f8faf5f4);
+  border-color:#fff; box-shadow:0 10px 34px #163d3218,0 2px 6px #14383114,inset 0 -1px #243b2810;
+}
+#brief[open] { display:flex; flex-direction:column }
+#brief::backdrop { background:#132b3133 }
+.briefHead, .briefBar, .briefRow, .briefStep { display:flex; align-items:center; gap:6px; min-width:0 }
+#brief h2 { margin:0 auto 0 0; font-size:21px; font-weight:660; letter-spacing:-.03em }
+#brief h3 { margin:0; font-size:14px; font-weight:620 }
+#brief p { margin:0 }
+#brief :is(button,select,textarea) { font:inherit; color:inherit }
+#brief :is(button,select) {
+  min-height:36px; padding:0 10px; border:0; border-radius:18px;
+  background:transparent; font-size:13px; font-weight:550; cursor:pointer;
+}
+#brief button:disabled { cursor:default; opacity:.5 }
+#brief :is(button,select,textarea,input):focus-visible { outline:2px solid var(--accent); outline-offset:1px }
+#brief .briefClose { background:var(--tint); color:var(--hint) }
+#brief .briefAction { background:var(--tint); color:var(--accent) }
+#brief :is(.briefLink,.briefJump) { color:var(--accent); padding:0 8px }
+#brief .briefDanger { color:var(--danger) }
+#brief button:enabled:hover { background:var(--tint) }
+.briefBody { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; margin-top:10px; padding:0 2px 6px }
+.briefTask { font-size:15px; font-weight:600; padding-bottom:4px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.briefSection { display:grid; gap:7px; padding:12px 0; border-top:1px solid var(--hairline) }
+.briefHint, .briefEmpty, .briefWhen, .briefFoot, .briefStatus, .briefCount { color:var(--hint); font-size:12px }
+.briefWhen, .briefCount { font-variant-numeric:tabular-nums }
+#brief .briefWarn { color:var(--warn); font-size:12px }
+.briefRow { align-items:flex-start }
+.briefPick { flex:1; display:flex; gap:10px; min-width:0; min-height:36px; padding:6px 4px; border-radius:12px; cursor:pointer }
+.briefPick:hover { background:var(--tint) }
+.briefPick input { flex:none; width:18px; height:18px; margin:1px 0 0; accent-color:var(--accent) }
+.briefPickText { display:grid; gap:2px; min-width:0; overflow-wrap:anywhere }
+.briefPickText b { font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.briefSummary { font-size:13px }
+.briefMissing { font-size:12px; color:var(--warn); font-style:italic }
+#brief textarea {
+  width:100%; box-sizing:border-box; resize:vertical; padding:9px 11px;
+  border:1px solid var(--hairline); border-radius:14px; background:var(--field); line-height:1.45;
+}
+#brief .briefPreview { font-size:13px; white-space:pre-wrap }
+.briefBar { justify-content:space-between }
+.briefBar b { margin-right:auto; font-weight:600; font-size:13px }
+.briefTemplates { display:grid; gap:8px }
+.briefTemplate { display:grid; gap:6px; padding:6px 10px 8px; border-radius:16px; background:var(--tint) }
+.briefStep { flex-wrap:wrap }
+.briefStep select { flex:1 1 84px; min-width:0; padding:0 6px; background:var(--choice); border-radius:10px }
+.briefStepNo { flex:none; width:20px; text-align:center; color:var(--hint); font-size:12px; font-variant-numeric:tabular-nums }
+.briefChecks { display:flex; flex-wrap:wrap; gap:4px; padding-left:26px }
+#brief .briefCheck { min-height:30px; padding:0 9px; font-size:12px; font-weight:500; color:var(--hint); box-shadow:inset 0 0 0 1px var(--hairline) }
+#brief .briefCheck[aria-pressed=true] { color:var(--ink); background:var(--choice); box-shadow:inset 0 0 0 1px var(--accent) }
+.briefStatus { min-height:17px; padding-top:6px }
+.briefFoot { text-align:center; padding-top:8px; border-top:1px solid var(--hairline) }
+@media (pointer:coarse) {
+  #brief :is(button,select) { min-height:44px }
+  #brief .briefCheck { min-height:40px }
+  .briefPick { min-height:44px }
+  .briefPick input { width:22px; height:22px }
+}
+@media (max-width:650px) {
+  #brief { margin:auto auto 0; width:100%; max-height:90dvh; border-radius:26px 26px 0 0; padding:13px 15px max(12px,env(safe-area-inset-bottom)) }
+  #brief h2 { font-size:19px }
+  #brief textarea { font-size:16px }
+  .briefChecks { padding-left:0 }
+}
+@media (max-height:530px) {
+  #brief { max-height:96dvh; padding-block:8px }
+  .briefSection { padding:8px 0 }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #brief[open] { animation:briefIn 200ms cubic-bezier(.22,.75,.23,1) }
+  #brief button { transition:background-color 120ms ease }
+  @keyframes briefIn { from { opacity:0; transform:translateY(14px) } }
+}

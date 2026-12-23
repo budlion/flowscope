@@ -941,6 +941,28 @@ header #swarm {
    the name in the heading identifies the source, so no tail is drawn. */
 #activityTip[data-plain]::after { display:none }
 #activityTip[data-edge="dock"] { border-radius:18px }
+/* The side that rests against the speaker carries the accent. It follows
+   data-edge only, so it holds still while the caption tracks its cell, and it
+   reads by lightness as well as hue. */
+#activityTip[data-edge="above"]:not([data-plain]) { border-bottom-color:var(--ink) }
+#activityTip[data-edge="below"]:not([data-plain]) { border-top-color:var(--ink) }
+#activityTip[data-edge="right"]:not([data-plain]) { border-left-color:var(--ink) }
+#activityTip[data-edge="left"]:not([data-plain]) { border-right-color:var(--ink) }
+#activityTip:not([data-plain])::after { border-color:var(--ink) }
+@media (prefers-contrast:more), (monochrome) {
+  #activityTip { border-color:currentColor }
+  #activityTip::after { border-color:currentColor }
+  .activityHead span, .activityHead time { opacity:1 }
+  #activityPeer { text-decoration:underline; text-underline-offset:3px }
+  #tipExchanges .tipError { font-weight:750; text-decoration:underline }
+}
+@media (forced-colors:active) {
+  #activityTip { border-color:CanvasText; background:Canvas; color:CanvasText; --ink:CanvasText }
+  #activityTip::after { background:Canvas; border-color:CanvasText }
+}
+@media (prefers-reduced-motion:reduce) {
+  #activityTip, #activityTip::after, #agentTip { animation:none !important; transition:none !important }
+}
 @media (min-width:841px) and (max-width:1090px) {
   main:not(.largeHive) #activityTip {width:clamp(196px,calc(50% - 274px),264px)}
 }
@@ -1012,13 +1034,25 @@ header #swarm {
 #tipExchanges .tipRoute { display:block }
 #tipEvent { margin-top:7px; font-size:12px; color:var(--fade) }
 #tipEvent:empty, #tipExchanges:empty { display:none }
-.tipActions { margin-top:12px }
+.tipActions { margin-top:12px; flex-wrap:wrap }
+#agentTip .tipActions:has(#tipBatch:not([hidden])) {
+  display:grid; grid-template-columns:repeat(6,minmax(0,1fr))
+}
+#agentTip .tipActions:has(#tipBatch:not([hidden])) > button { grid-column:span 2 }
+#agentTip .tipActions:has(#tipBatch:not([hidden])) > :is(#tipBatch,#tipInspect) { grid-column:span 3 }
+#agentTip .tipActions:has(#tipBatch:not([hidden])):has(#tipFold[hidden]) > button { grid-column:span 3 }
+@media(max-height:460px) {
+  #agentTip:has(#tipBatch:not([hidden])) {overflow-y:auto;overscroll-behavior:contain}
+  #agentTip:has(#tipBatch:not([hidden])) #tipContent {flex:none;overflow:visible}
+}
+#agentTip button:focus-visible { outline:2px solid var(--mint); outline-offset:1px }
 #agentTip .tipActions button { min-height:34px; padding:0 9px; flex:1; background:#8e9fba26; color:inherit; border-radius:12px; font-weight:550; white-space:nowrap }
 #agentTip .tipActions #tipInspect { background:linear-gradient(#187c6b,#117361); color:white; flex:1.55 }
 #agentTip .tipActions button:hover { filter:brightness(1.12); box-shadow:inset 0 0 0 1px #528d8455 }
 @media (pointer:coarse) {
   #agentTip .tipActions button, #tipClose { min-height:44px }
-  #tipClose { width:40px }
+  #agentTip .tipActions button { min-width:44px }
+  #tipClose { width:44px }
 }
 
 #tipIcon { flex:none }
@@ -1123,9 +1157,9 @@ header #swarm {
 #recapTabs button { flex:1; min-height:34px; padding:2px; font-weight:550; border-radius:24px; font-size:13px; color:var(--hint) }
 #recapTabs button[aria-pressed=true] { color:var(--ink); background:var(--choice); box-shadow:0 1px 5px #10231b24,inset 0 0 0 .5px #59756624 }
 #recapTools { justify-content:space-between; padding:2px 0; border-bottom:1px solid var(--hairline) }
-#recapTools select, #recapMark { font-size:13px; font-weight:550; border:0; background:transparent; padding:0 3px; min-height:38px; min-width:0; color:var(--accent); text-overflow:ellipsis }
+#recapTools select, :is(#recapMark,#briefOpen) { font-size:13px; font-weight:550; border:0; background:transparent; padding:0 3px; min-height:38px; min-width:0; color:var(--accent); text-overflow:ellipsis }
 #recapTools select { color:var(--ink); max-width:100% }
-#recapMark { flex:none; white-space:nowrap }
+:is(#recapMark,#briefOpen) { flex:none; white-space:nowrap }
 #recapBody { overflow:auto; overscroll-behavior:contain; min-height:60px; scrollbar-width:thin; padding:0 2px 6px }
 #recapContext, .reviewNote { color:var(--hint); margin:0; padding:12px 0 8px; font-size:12px }
 #recapContext { text-align:center; border-top:1px solid var(--hairline); padding-bottom:1px }
@@ -1175,7 +1209,7 @@ header #swarm {
   .mac-host #now { max-width:calc(100vw - 640px) }
 }
 @media (pointer:coarse) {
-  #recapTabs button, #recapTools select, #recapMark, #recapOpen, #stationLock, #stationExit,
+  #recapTabs button, #recapTools select, :is(#recapMark,#briefOpen), #recapOpen, #stationLock, #stationExit,
   #traceBar button, #recap #recapClose, #recap .reviewStep { min-height:44px }
   #recap #recapClose { min-width:44px }
   .watchStar, .reviewExpand { width:44px; height:44px }
@@ -1449,6 +1483,16 @@ main:not(.overview) #title #sourceIcon img { margin:0; width:23px; height:23px }
   border-radius:22px; color:#ffd18a; background:none;
 }
 #dispatch #returned { order:2; color:#74e4cd }
+#dispatch #batchProgress { order:3; flex:0 1 auto; min-width:0; max-width:18em; color:inherit; background:#819ca31c }
+#dispatch #batchProgress.batchCheck { color:#ffd18a }
+#dispatch #batchProgress.batchAlert { color:#ffa6af }
+.rack #dispatch #batchProgress.batchCheck { color:#904900 }
+.rack #dispatch #batchProgress.batchAlert { color:#a12232 }
+@media (max-width:560px) {
+  main #dispatch:has(#batchProgress:not([hidden])) {left:50%;right:auto;transform:translateX(-50%);max-width:calc(100% - 12px)}
+  #dispatch:has(#batchProgress:not([hidden])) :is(#awaiting,#returned) svg {display:none}
+  #dispatch #batchProgress {display:block; overflow:hidden; text-overflow:ellipsis}
+}
 .rack #dispatch #awaiting { color:#904900 }
 .rack #dispatch #returned { color:#006d60 }
 #dispatch button b { font-weight:660; font-size:15px; font-variant-numeric:tabular-nums }
@@ -1936,6 +1980,375 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
 @media(prefers-reduced-motion:no-preference){#operations[open]{animation:opArrive .22s ease-out}@keyframes opArrive{from{opacity:0;transform:translateY(9px)}}}
 @media(max-width:420px){#opContent{padding-inline:16px}#opTabs{margin-inline:10px}#operations .opTab{min-height:40px}}
 
+/* Priority attention and consecutive failure clue cards inside #recap. */
+#recap .attentionPanel {
+  --warn:#f5c26b;
+  --warn-bg:#f5c26b1f;
+  --danger-bg:#ff9fb31a;
+  --clue-bg:#82e2cb16;
+  --card-bg:#b2c9e914;
+  display:grid;
+  gap:8px;
+  margin:8px 0 10px;
+  padding:10px;
+  border-radius:18px;
+  background:var(--card-bg);
+  border:1px solid var(--hairline);
+}
+.rack #recap .attentionPanel {
+  --warn:#9a5b13;
+  --warn-bg:#e5942c1c;
+  --danger-bg:#b3304914;
+  --clue-bg:#116c5914;
+  --card-bg:#395f510b;
+}
+#recap .attentionHead {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:0 2px;
+}
+#recap .attentionSubHead {
+  margin-top:4px;
+  padding-top:8px;
+  border-top:1px solid var(--hairline);
+}
+#recap .attentionTitle {
+  font-size:12px;
+  font-weight:600;
+  color:var(--hint);
+}
+#recap .attentionToggle {
+  min-height:32px;
+  padding:0 10px;
+  border:0;
+  border-radius:16px;
+  background:var(--tint);
+  color:var(--accent);
+  font-size:12px;
+  font-weight:550;
+}
+#recap .attentionList {
+  display:grid;
+  gap:6px;
+}
+#recap .attentionCard {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+  padding:6px 8px;
+  border-radius:14px;
+  background:var(--tint);
+  border:1px solid var(--hairline);
+}
+#recap .attentionMain {
+  flex:1;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:4px 2px;
+  border:0;
+  background:transparent;
+  color:inherit;
+  text-align:left;
+}
+#recap .attentionBadge {
+  flex:none;
+  padding:3px 8px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:600;
+  white-space:nowrap;
+}
+#recap .attentionCard.is-waiting .attentionBadge {
+  color:var(--warn);
+  background:var(--warn-bg);
+}
+#recap .attentionCard.is-danger .attentionBadge {
+  color:var(--danger);
+  background:var(--danger-bg);
+}
+#recap .attentionCard.is-clue .attentionBadge {
+  color:var(--accent);
+  background:var(--clue-bg);
+}
+#recap .attentionCopy {
+  flex:1;
+  min-width:0;
+  display:grid;
+  gap:2px;
+}
+#recap .attentionName,
+#recap .attentionMeta {
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+#recap .attentionName {
+  font-size:13px;
+  font-weight:600;
+  color:var(--ink);
+}
+#recap .attentionMeta {
+  font-size:12px;
+  color:var(--hint);
+  font-variant-numeric:tabular-nums;
+}
+#recap .attentionActions {
+  flex:none;
+  display:flex;
+  align-items:center;
+  gap:4px;
+}
+#recap .attentionBtn {
+  min-height:34px;
+  min-width:40px;
+  padding:0 10px;
+  border:0;
+  border-radius:16px;
+  background:var(--tint);
+  color:var(--accent);
+  font-size:12px;
+  font-weight:550;
+  white-space:nowrap;
+}
+#recap :is(.attentionMain,.attentionBtn,.attentionToggle):hover {
+  background:var(--choice);
+  color:var(--ink);
+}
+#recap :is(.attentionMain,.attentionBtn,.attentionToggle):focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:-2px;
+}
+@media (pointer:coarse) {
+  #recap .attentionMain,
+  #recap .attentionBtn,
+  #recap .attentionToggle {
+    min-height:44px;
+  }
+  #recap .attentionBtn {
+    min-width:44px;
+    padding:0 12px;
+  }
+}
+@media (max-width:650px) {
+  #recap .attentionCard {
+    flex-wrap:wrap;
+    gap:4px;
+    padding:6px 7px;
+  }
+  #recap .attentionMain {
+    flex:1 1 180px;
+  }
+  #recap .attentionActions {
+    margin-left:auto;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #recap .attentionPanel {
+    transition:opacity 160ms ease;
+  }
+  #recap :is(.attentionMain,.attentionBtn,.attentionToggle) {
+    transition:background-color 140ms ease, color 140ms ease;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  #recap .attentionPanel,
+  #recap :is(.attentionMain,.attentionBtn,.attentionToggle) {
+    transition:none;
+    animation:none;
+  }
+}
+
+/* One window-local batch of direct handoffs. Dark by default, .rack is light. */
+#batchProgress {
+  display:inline-flex; align-items:center; justify-content:center; flex:none;
+  min-width:36px; min-height:36px; padding:0 11px; border-radius:24px;
+  white-space:nowrap; font:550 13px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  font-variant-numeric:tabular-nums; color:var(--cyan, #82e2cb); background:#549c9114; cursor:pointer;
+}
+#batchProgress[hidden], #batchNotice[hidden] { display:none }
+#batchProgress.batchDone { background:#549c912e }
+#batchProgress.batchCheck { color:#e0a35c }
+#batchProgress.batchAlert { color:#e8627a }
+#batchSheet, #batchNotice {
+  --accent:#82e2cb; --ink:#f0f5ff; --hint:#afc1dc; --danger:#ff9fb3; --warn:#ffc488;
+  --hairline:#bbd7f327; --tint:#b2c9e91c;
+  color:var(--ink); background:#182638f7; border:1px solid #ecf4ff26;
+  box-shadow:0 13px 40px #06101f38,0 2px 5px #121c2c1f;
+  -webkit-backdrop-filter:saturate(1.45) blur(22px);
+  backdrop-filter:saturate(1.45) blur(22px);
+  font:14px/1.4 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+.rack :is(#batchSheet,#batchNotice) {
+  --accent:#116c59; --ink:#163931; --hint:#586d67; --danger:#b33049; --warn:#875020;
+  --hairline:#425b531e; --tint:#395f510e;
+  background:linear-gradient(145deg,#fffffff7,#f8faf5f4);
+  border-color:#fff; box-shadow:0 10px 34px #163d3218,0 2px 6px #14383114;
+}
+#batchSheet {
+  width:min(460px, calc(100vw - 28px)); max-width:none; max-height:min(78dvh,680px);
+  border-radius:28px; padding:18px 20px 12px; overflow:hidden;
+}
+#batchSheet[open] { display:flex; flex-direction:column }
+#batchSheet::backdrop { background:#132b311e }
+#batchSheet button, #batchNotice {
+  font:inherit; color:var(--accent); border:0; background:transparent; cursor:pointer;
+  min-height:44px; min-width:44px; padding:0 6px; border-radius:12px;
+}
+#batchSheet button:disabled { cursor:default; opacity:.5 }
+#batchSheet :is(button,input):focus-visible, #batchNotice:focus-visible, #batchProgress:focus-visible {
+  outline:2px solid var(--accent, currentColor); outline-offset:-2px;
+}
+.batchHead { display:flex; align-items:center; gap:6px }
+.batchHead h2 { margin:0 auto 0 0; font-size:21px; font-weight:660; letter-spacing:-.03em }
+#batchSheet .batchClose { color:var(--hint); background:var(--tint); border-radius:50%; font-size:18px }
+.batchBody { overflow:auto; overscroll-behavior:contain; min-height:60px; scrollbar-width:thin; padding:0 2px 6px }
+.batchNote { margin:0; padding:9px 0 7px; font-size:12px; color:var(--hint) }
+.batchTotals { font-size:14px; font-weight:600; color:var(--ink); font-variant-numeric:tabular-nums }
+.batchWarn { color:var(--warn) }
+.batchEmpty { text-align:center; padding:30px 0 }
+.batchRow {
+  display:flex; align-items:center; flex-wrap:wrap; gap:2px 8px;
+  padding:3px 0; border-top:1px solid var(--hairline);
+}
+.batchPick { display:flex; align-items:center; gap:9px; min-height:44px; min-width:0; flex:1 1 130px; cursor:pointer }
+.batchPick input { width:19px; height:19px; margin:0; flex:none; accent-color:var(--accent) }
+.batchName, #batchSheet .batchTarget {
+  min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  font-size:15px; font-weight:620; color:var(--ink);
+}
+#batchSheet .batchTarget { flex:1 1 120px; text-align:left; padding:0 }
+.batchState { font-size:12px; color:var(--hint); font-variant-numeric:tabular-nums }
+.batchIsDone { color:var(--accent); font-weight:600 }
+.batchIsAlert { color:var(--danger); font-weight:600 }
+.batchIsCheck, .batchIsWait { color:var(--warn); font-weight:600 }
+#batchSheet .batchWhen { font-size:13px; font-variant-numeric:tabular-nums }
+#batchSheet .batchLocate { font-size:13px }
+.batchFoot {
+  display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:4px 8px;
+  padding-top:8px; border-top:1px solid var(--hairline);
+}
+.batchTones { display:flex; flex-wrap:wrap; gap:0 14px; margin-right:auto; font-size:13px; color:var(--hint) }
+.batchTones .batchPick { flex:none }
+#batchSheet .batchPrimary { font-weight:620; padding:0 16px; border-radius:22px; background:var(--tint) }
+#batchSheet .batchQuiet { color:var(--hint); padding:0 12px }
+#batchSheet .batchDrop { color:var(--danger) }
+#batchNotice {
+  position:fixed; z-index:40; left:50%; bottom:max(18px, env(safe-area-inset-bottom));
+  transform:translateX(-50%); max-width:calc(100vw - 28px); padding:0 18px; border-radius:24px;
+  border:1px solid #ecf4ff26; color:var(--ink); font-size:13px; font-weight:550;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  background:#182638f7; animation:batchRise .22s ease-out;
+}
+.rack #batchNotice { background:#fffffff7; border-color:#fff }
+@keyframes batchRise { from { opacity:0; transform:translate(-50%, 8px) } }
+@media (max-width:520px) {
+  #batchSheet { width:calc(100vw - 16px); padding:16px 14px 10px; border-radius:24px; max-height:86dvh }
+  .batchState { flex:1 1 100%; order:3; padding-bottom:6px }
+  .batchFoot { justify-content:space-between }
+  .batchTones { flex:1 1 100%; margin:0 }
+}
+@media (pointer:coarse) {
+  #batchProgress { min-height:44px; min-width:44px }
+}
+@media (prefers-reduced-motion:reduce) {
+  #batchNotice { animation:none }
+  #batchSheet, #batchSheet *, #batchProgress { transition:none !important; animation:none !important }
+}
+
+/* The decision brief is one modal sheet above the review sheet. */
+#brief {
+  --accent:#82e2cb; --ink:#f0f5ff; --hint:#afc1dc; --danger:#ff9fb3; --warn:#ffc488;
+  --hairline:#bbd7f327; --tint:#b2c9e91c; --choice:#486079; --field:#0d18266b;
+  width:min(540px, calc(100vw - 28px)); max-width:none; max-height:min(84dvh,760px);
+  padding:18px 20px 12px; overflow:hidden; border-radius:28px;
+  color:var(--ink); background:#182638f7; border:1px solid #ecf4ff26;
+  box-shadow:0 13px 40px #06101f38,0 2px 5px #121c2c1f;
+  -webkit-backdrop-filter:saturate(1.45) blur(22px);
+  backdrop-filter:saturate(1.45) blur(22px);
+  font:14px/1.4 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+.rack #brief {
+  --accent:#116c59; --ink:#163931; --hint:#586d67; --danger:#b33049; --warn:#875020;
+  --hairline:#425b531e; --tint:#395f510e; --choice:#fff; --field:#ffffffb8;
+  background:linear-gradient(145deg,#fffffff7,#f8faf5f4);
+  border-color:#fff; box-shadow:0 10px 34px #163d3218,0 2px 6px #14383114,inset 0 -1px #243b2810;
+}
+#brief[open] { display:flex; flex-direction:column }
+#brief::backdrop { background:#132b3133 }
+.briefHead, .briefBar, .briefRow, .briefStep { display:flex; align-items:center; gap:6px; min-width:0 }
+#brief h2 { margin:0 auto 0 0; font-size:21px; font-weight:660; letter-spacing:-.03em }
+#brief h3 { margin:0; font-size:14px; font-weight:620 }
+#brief p { margin:0 }
+#brief :is(button,select,textarea) { font:inherit; color:inherit }
+#brief :is(button,select) {
+  min-height:36px; padding:0 10px; border:0; border-radius:18px;
+  background:transparent; font-size:13px; font-weight:550; cursor:pointer;
+}
+#brief button:disabled { cursor:default; opacity:.5 }
+#brief :is(button,select,textarea,input):focus-visible { outline:2px solid var(--accent); outline-offset:1px }
+#brief .briefClose { background:var(--tint); color:var(--hint) }
+#brief .briefAction { background:var(--tint); color:var(--accent) }
+#brief :is(.briefLink,.briefJump) { color:var(--accent); padding:0 8px }
+#brief .briefDanger { color:var(--danger) }
+#brief button:enabled:hover { background:var(--tint) }
+.briefBody { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; margin-top:10px; padding:0 2px 6px }
+.briefTask { font-size:15px; font-weight:600; padding-bottom:4px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.briefSection { display:grid; gap:7px; padding:12px 0; border-top:1px solid var(--hairline) }
+.briefHint, .briefEmpty, .briefWhen, .briefFoot, .briefStatus, .briefCount { color:var(--hint); font-size:12px }
+.briefWhen, .briefCount { font-variant-numeric:tabular-nums }
+#brief .briefWarn { color:var(--warn); font-size:12px }
+.briefRow { align-items:flex-start }
+.briefPick { flex:1; display:flex; gap:10px; min-width:0; min-height:36px; padding:6px 4px; border-radius:12px; cursor:pointer }
+.briefPick:hover { background:var(--tint) }
+.briefPick input { flex:none; width:18px; height:18px; margin:1px 0 0; accent-color:var(--accent) }
+.briefPickText { display:grid; gap:2px; min-width:0; overflow-wrap:anywhere }
+.briefPickText b { font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.briefSummary { font-size:13px }
+.briefMissing { font-size:12px; color:var(--warn); font-style:italic }
+#brief textarea {
+  width:100%; box-sizing:border-box; resize:vertical; padding:9px 11px;
+  border:1px solid var(--hairline); border-radius:14px; background:var(--field); line-height:1.45;
+}
+#brief .briefPreview { font-size:13px; white-space:pre-wrap }
+.briefBar { justify-content:space-between }
+.briefBar b { margin-right:auto; font-weight:600; font-size:13px }
+.briefTemplates { display:grid; gap:8px }
+.briefTemplate { display:grid; gap:6px; padding:6px 10px 8px; border-radius:16px; background:var(--tint) }
+.briefStep { flex-wrap:wrap }
+.briefStep select { flex:1 1 84px; min-width:0; padding:0 6px; background:var(--choice); border-radius:10px }
+.briefStepNo { flex:none; width:20px; text-align:center; color:var(--hint); font-size:12px; font-variant-numeric:tabular-nums }
+.briefChecks { display:flex; flex-wrap:wrap; gap:4px; padding-left:26px }
+#brief .briefCheck { min-height:30px; padding:0 9px; font-size:12px; font-weight:500; color:var(--hint); box-shadow:inset 0 0 0 1px var(--hairline) }
+#brief .briefCheck[aria-pressed=true] { color:var(--ink); background:var(--choice); box-shadow:inset 0 0 0 1px var(--accent) }
+.briefStatus { min-height:17px; padding-top:6px }
+.briefFoot { text-align:center; padding-top:8px; border-top:1px solid var(--hairline) }
+@media (pointer:coarse) {
+  #brief :is(button,select) { min-height:44px }
+  #brief .briefCheck { min-height:40px }
+  .briefPick { min-height:44px }
+  .briefPick input { width:22px; height:22px }
+}
+@media (max-width:650px) {
+  #brief { margin:auto auto 0; width:100%; max-height:90dvh; border-radius:26px 26px 0 0; padding:13px 15px max(12px,env(safe-area-inset-bottom)) }
+  #brief h2 { font-size:19px }
+  #brief textarea { font-size:16px }
+  .briefChecks { padding-left:0 }
+}
+@media (max-height:530px) {
+  #brief { max-height:96dvh; padding-block:8px }
+  .briefSection { padding:8px 0 }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #brief[open] { animation:briefIn 200ms cubic-bezier(.22,.75,.23,1) }
+  #brief button { transition:background-color 120ms ease }
+  @keyframes briefIn { from { opacity:0; transform:translateY(14px) } }
+}
+
 </style>
 <main><canvas id="space" tabindex="0" aria-label="协作画布。拖动平移，按回车查看已定位的节点。" aria-haspopup="dialog" aria-controls="agentTip"></canvas>
 <div id="activityTip" aria-hidden="true" hidden>
@@ -1959,6 +2372,7 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
   <div class="tipActions">
     <button type="button" id="tipLocate">定位</button>
     <button type="button" id="tipFold">折叠</button>
+    <button type="button" id="tipBatch" hidden>等这批回传</button>
     <button type="button" id="tipInspect">查看详情</button>
   </div>
 </section>
@@ -1979,6 +2393,7 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
   </div>
 </header>
 <div id="dispatch" role="group" aria-label="按节点定位，包含折叠分支" hidden>
+  <button type="button" id="batchProgress" hidden aria-live="polite"></button>
   <button type="button" id="awaiting" title="逐个查看等待确认的节点" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7.5 12V5.5a1.5 1.5 0 0 1 3 0V11 3.8a1.5 1.5 0 0 1 3 0V11 5a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v6.8c0 8.4-10.1 8.9-13 3.7L3 12.8c-1.1-2 1.3-3.2 2.7-1.7l1.8 2.4Z"/></svg>待确认 <b>0</b></button>
   <button type="button" id="returned" title="逐个查看已向上级回传的节点，按最新回传排序" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 5 4 10.5 9.5 16M4 10.5h11a5 5 0 0 1 0 10h-2"/></svg>已回传 <b>0</b></button>
 </div>
@@ -2025,6 +2440,7 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
       <option value="marked">上次标记之后</option>
     </select>
     <select id="deliveryTask" aria-label="核对任务" hidden></select>
+    <button id="briefOpen" type="button" hidden>决策与模板</button>
     <button id="recapMark">标记看到这里</button>
   </div>
   <div id="recapBody"></div>
@@ -2696,8 +3112,8 @@ function workSummary(tasks, now) {
     }
     for(const list of streak.values()){
       list.sort((a,b)=>Date.parse(b.start)-Date.parse(a.start));
-      if(list.length>=5 && list.slice(0,5).every(n=>n.state==="失败"))
-        add(0,"同一工具连续 5 次失败",list[0].nick,list[0].path);
+      if(!t.partial && !r.truncated && list.length>=5 && list.slice(0,5).every(n=>n.state==="失败"))
+        add(0,"同一工具最近 5 次调用均失败",list[0].nick,list[0].path);
     }
     if(!waiting && evidence.waiting===true)add(0,"等待确认","任务负责人标记");
     if(evidence.conflicts>0)add(1,"工作树存在重叠改动",evidence.conflicts+" 个文件 · 未判断内容冲突");
@@ -4332,6 +4748,8 @@ function installActivityTip() {
   let current, pending, idleTimer, wakeTimer, transition, blurred = false;
   // Mirror of the last styles written, so a steady frame writes nothing.
   let drawn = {}, stale = false;
+  // Last steady footer slot, reused across speakers in dense or narrow views.
+  let anchor = null;
   // Geometry is measured once per caption. A size change of the workspace,
   // footer or current-time chip marks it stale for a single re-measure.
   const watcher = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
@@ -4370,11 +4788,14 @@ function installActivityTip() {
       wakeTimer = setTimeout(() => { wakeTimer = null; invalidate(); }, delay);
   }
   function hide() {
-    if (reduced.matches || !el.animate) return clear();
+    if (!current || reduced.matches || !el.animate) return clear();
+    if (current.leaving) return;
     clearTimeout(idleTimer);
     current.leaving = true;
-    transition = el.animate([{opacity:1,translate:"0 0"}, {opacity:0,translate:current.offset}],
-      {duration:150, easing:"ease-in"});
+    // Hold the last frame until the node is hidden, so the caption cannot
+    // flash back at full opacity between the fade and the cleanup.
+    transition = el.animate([{opacity:1,translate:"0 0"}, {opacity:0,translate:current.offset || "0 4px"}],
+      {duration:150, easing:"ease-in", fill:"forwards"});
     const exit = transition;
     exit.onfinish = exit.oncancel = () => {
       if (transition !== exit) return;
@@ -4445,7 +4866,7 @@ function installActivityTip() {
     const companion = accompanyingMessage(e);
     bodyText.textContent = companion ? "摘要 · " + tipBody(companion) : tipBody(e);
     el.hidden = false;
-    current = {path, event:e, companion, edge:same ? current.edge : null, shown:performance.now(), ...measure()};
+    current = {path, event:e, companion, edge:same ? current.edge : null, align:same ? current.align : 0, shown:performance.now(), ...measure()};
     if (!position(a)) return clear();
     if (same) reveal(bodyText.textContent ? bodyText : $("activityKind"), 3);
     else if (!reduced.matches && el.animate)
@@ -4459,7 +4880,10 @@ function installActivityTip() {
     // footer. A class lookup is not a layout read, so it may run per frame.
     const dock = current.narrow || !!el.closest(".largeHive");
     if (current.placed && dock === current.dock && x === current.x && y === current.y) return true;
-    const detached = x < 0 || x > width || y < 0 || y > height ||
+    // A speaker without painted coordinates, or a caption without a measured
+    // size, has no trustworthy anchor: never point a tail at it.
+    const trusted = Number.isFinite(x) && Number.isFinite(y) && w > 0 && h > 0;
+    const detached = !trusted || x < 0 || x > width || y < 0 || y > height ||
       avoid.some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
     if (current.room < 150 || (detached && !dock)) return false;
     const floor = board.classList.contains("nativeToolbar") ? 62 : 10;
@@ -4485,59 +4909,104 @@ function installActivityTip() {
     };
     const mid = Math.max(lo,Math.min((lo+hi-w)/2, hi-w));
     const far = Math.max(lo,hi-w);
-    const lefts = x > (lo+hi)/2 ? [mid,lo,far] : [mid,far,lo];
+    let lefts = x > (lo+hi)/2 ? [mid,lo,far] : [mid,far,lo];
+    // The steady slot keeps its place from one speaker to the next while the
+    // workspace and caption width are unchanged.
+    if (dock && anchor && anchor.lo === lo && anchor.hi === hi && anchor.w === w)
+      lefts = [anchor.l, ...lefts.filter(l => l !== anchor.l)];
+    // Other members as flat boxes, built once per placement and only when a
+    // slot has to be compared. A lead counts fully and three times as much.
+    let cells = null;
+    const crowd = (l,t) => {
+      if (!cells) {
+        cells = [];
+        for (const cell of hits) {
+          if (!cell.hex || cell.path === a.path) continue;
+          const peer = agents.get(cell.path);
+          const main = !!peer && groups.get(peer.cluster)?.root?.path === cell.path;
+          const cx = ox+cell.x, cy = oy+cell.y;
+          const rx = cell.w*(main ? .5 : .42), ry = cell.h*(main ? .44 : .3);
+          cells.push(cx-rx, cx+rx, cy-ry, cy+ry, main ? 3 : 1);
+        }
+      }
+      let area = 0;
+      for (let i = 0; i < cells.length; i += 5)
+        area += Math.max(0,Math.min(cells[i+1],l+w)-Math.max(cells[i],l)) *
+                Math.max(0,Math.min(cells[i+3],t+h)-Math.max(cells[i+2],t)) * cells[i+4];
+      return area;
+    };
+    let dockCrowd = 0;
     const docked = cover => {
+      let pick = null, least = Infinity;
       for (const l of lefts) {
         const t = settle(l);
-        if (t !== null && (cover || !covers(l,t))) return [l,t,"dock","0 4px"];
+        if (t === null || (!cover && covers(l,t))) continue;
+        // A dense or narrow view takes the first free slot. A small hive
+        // takes the one that hides the least of its members.
+        const area = dock ? 0 : crowd(l,t);
+        if (area < least) { pick = [l,t,"dock","0 4px"]; least = area; }
+        if (!least) break;
       }
-      return null;
+      if (pick) dockCrowd = least;
+      return pick;
     };
     const sticky = current.placed && current.edge && current.edge !== "dock";
     let best = dock && !sticky ? docked(false) : null, score = Infinity;
     if (!best && !detached) {
-      const midX = Math.max(lo,Math.min(x - w/2, hi - w));
-      const midY = Math.max(12,Math.min(y - h/2, height - h - 12));
       const radius = cellRadius(a, overview());
       const dx = Math.round(radius * Math.sqrt(3)/2) + 12, dy = radius + 12;
-      const slots = [
-        [midX, y-dy-h, "above", "0 4px"], [midX, y+dy, "below", "0 -4px"],
-        [x+dx, midY, "right", "-4px 0"], [x-dx-w, midY, "left", "4px 0"],
-      ];
-      // Keep the chosen edge through motion. Only score neighbours when picking
-      // a new edge; use the existing hit boxes, never measure DOM in the loop.
-      if (current.edge) slots.sort((a,b) => (b[2] === current.edge) - (a[2] === current.edge));
+      const fitX = l => Math.max(lo,Math.min(l, hi - w));
+      const fitY = t => Math.max(12,Math.min(t, height - h - 12));
+      // Centred on the speaker first, then slid along the same edge so the
+      // caption can clear a lead or neighbour while the tail still reaches.
+      const alongX = [fitX(x - w/2), fitX(x - 26), fitX(x - w + 26)];
+      const alongY = [fitY(y - h/2), fitY(y - 26), fitY(y - h + 26)];
+      const slots = [];
+      for (let i = 0; i < 3; i++) {
+        if (!i || alongX[i] !== alongX[0])
+          slots.push([alongX[i], y-dy-h, "above", "0 4px", i], [alongX[i], y+dy, "below", "0 -4px", i]);
+        if (!i || alongY[i] !== alongY[0])
+          slots.push([x+dx, alongY[i], "right", "-4px 0", i], [x-dx-w, alongY[i], "left", "4px 0", i]);
+      }
+      // Keep the chosen edge and alignment through motion. Only score
+      // neighbours when picking; never measure DOM in the loop.
+      const rank = s => s[2] === current.edge ? (s[4] === current.align ? 2 : 1) : 0;
+      if (current.edge) slots.sort((p,q) => rank(q) - rank(p));
       for (const slot of slots) {
         const [l,t,edge] = slot;
         if (l < lo-2 || t < floor || l+w > hi+2 || t+h > height-10 || hit(l,t)) continue;
-        let area = 0;
-        for (const cell of hits) {
-          if (!cell.hex || cell.path === a.path) continue;
-          const cx = ox+cell.x, cy = oy+cell.y, rx = cell.w*.42, ry = cell.h*.3;
-          area += Math.max(0,Math.min(cx+rx,l+w)-Math.max(cx-rx,l)) *
-                  Math.max(0,Math.min(cy+ry,t+h)-Math.max(cy-ry,t));
-        }
+        let area = crowd(l,t);
+        // A grazing overlap is not worth leaving the edge already in use.
+        if (sticky && edge === current.edge) area = Math.max(0, area - 160) * .7;
         if (area < score) { best = slot; score = area; }
         if (!score) break;
       }
     }
-    // No room beside the speaker: use the footer slot, covering it only when
-    // the dense or narrow view leaves nowhere else.
-    if (!best || (best[2] !== "dock" && score > 0))
-      best = docked(false) || best || (dock ? docked(true) : null);
+    // No clear room beside the speaker: use the footer slot unless it would
+    // hide more of the hive, covering the speaker only when the dense or
+    // narrow view leaves nowhere else.
+    if (!best || (best[2] !== "dock" && score > 0)) {
+      const low = docked(false);
+      if (low && (!best || dock || dockCrowd <= score)) best = low;
+      else if (!best) best = dock ? docked(true) : null;
+    }
     if (!best) return false;
-    const [l,t,edge,offset] = best;
+    const [l,t,edge,offset,align = 0] = best;
+    if (dock && edge === "dock") anchor = {l,lo,hi,w};
     const vertical = edge === "above" || edge === "below";
     const reach = vertical ? x-l : y-t;
     const tail = Math.round(Math.max(20,Math.min(reach,(vertical ? w : h)-20)));
-    // A tail that cannot reach its speaker is dropped, never left pointing elsewhere.
-    const plain = edge === "dock" || Math.abs(reach - tail) > 8;
+    // A tail that cannot reach its speaker is dropped, never left pointing
+    // elsewhere. Once dropped on an edge it returns only when clearly back in
+    // reach, so it does not flicker at the limit.
+    const slack = drawn.plain && drawn.edge === edge ? 3 : 8;
+    const plain = edge === "dock" || !trusted || !(Math.abs(reach - tail) <= slack);
     const spot = "translate3d(" + Math.round(l) + "px," + Math.round(t) + "px,0)";
     if (drawn.spot !== spot) el.style.transform = drawn.spot = spot;
     if (!plain && drawn.tail !== tail) el.style.setProperty("--tail", (drawn.tail = tail)+"px");
     if (drawn.edge !== edge) el.dataset.edge = drawn.edge = edge;
     if (drawn.plain !== plain) el.toggleAttribute("data-plain", drawn.plain = plain);
-    Object.assign(current,{x,y,l,t,edge,offset,dock,placed:true});
+    Object.assign(current,{x,y,l,t,edge,offset,align,dock,placed:true});
     return true;
   }
   function place() {
@@ -4565,6 +5034,8 @@ function installActivityTip() {
         (!invocationLabel(current.event) && !tipBody(current.event)))) clear();
   }
   on(scope, "pointerdown", clear, {capture:true});
+  // The caption is passive and unfocusable, so Escape is its keyboard dismissal.
+  on(scope, "keydown", e => { if (e.key === "Escape" && current) clear(); });
   on(scope, "visibilitychange", clear);
   on(window, "blur", () => { blurred = true; clear(); });
   on(window, "focus", () => { blurred = false; });
@@ -4594,6 +5065,18 @@ function installTips(canvas) {
   };
   let path = "", pendingPath = "", timer, pinned = false, exit;
   let metrics = null;
+  // The batch entry is owned by the page and may be absent in older shells.
+  let batch = null;
+  function batchButton() {
+    if (batch?.isConnected) return batch;
+    batch = scope.getElementById("tipBatch");
+    if (batch) batch.onclick = () => {
+      const target = path;
+      close();
+      if (agents.has(target)) review.batchOpen?.(target);
+    };
+    return batch;
+  }
   function cancel() {
     exit?.cancel();
     exit = null;
@@ -4617,7 +5100,7 @@ function installTips(canvas) {
     if (!path || reduced.matches || !tip.animate) return close();
     if (exit) return;
     exit = tip.animate([{opacity:1,translate:"0 0"}, {opacity:0,translate:"0 4px"}],
-      {duration:150,easing:"ease-in"});
+      {duration:150,easing:"ease-in",fill:"forwards"});
     const animation = exit;
     animation.onfinish = animation.oncancel = () => { if (exit === animation) close(); };
   }
@@ -4741,8 +5224,11 @@ function installTips(canvas) {
         ? [clock(e.time), e.kind, hiddenTool(e) ? "已隐藏详情" : ""].filter(Boolean).join(" · ") : "",
       tipFold: a.hidden ? "展开" : "折叠",
     };
+    // Batch review is offered only on a lead that has direct reports.
+    const lead = !!a.children.length && typeof review.batchOpen === "function" &&
+      (group?.root ? group.root.path === path : path === "/root");
     const exchangeKey = JSON.stringify(exchanges);
-    const key = JSON.stringify([values, runtime, !!a.children.length, !!a.hidden]);
+    const key = JSON.stringify([values, runtime, !!a.children.length, !!a.hidden, lead]);
     if (metrics?.key === key && metrics.exchangeKey === exchangeKey) return;
     if (metrics?.exchangeKey !== exchangeKey) renderExchanges(exchanges);
     for (const [id, value] of Object.entries(values)) {
@@ -4760,6 +5246,8 @@ function installTips(canvas) {
       $("tipIcon").dataset.runtime = runtime || "";
     }
     $("tipFold").hidden = !a.children.length && !a.hidden;
+    const batchEntry = batchButton();
+    if (batchEntry) batchEntry.hidden = !lead;
     tip.hidden = false;
     if (!metrics) $("tipContent").scrollTop = 0;
     const origin = board.getBoundingClientRect().top;
@@ -4803,6 +5291,21 @@ function installTips(canvas) {
     if (e.pointerType === "mouse") preview("");
   });
   on(tip, "focusin", cancel);
+  // Arrow keys walk the visible actions, so the row is one short hop from Tab.
+  on(tip, "keydown", (e) => {
+    if (!["ArrowLeft","ArrowRight","Home","End"].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    const row = e.target.closest?.(".tipActions");
+    if (!row) return;
+    const buttons = [...row.querySelectorAll("button:not([hidden])")];
+    const at = buttons.indexOf(e.target);
+    if (at < 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const step = e.key === "ArrowRight" ? 1 : -1;
+    const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 :
+      (at + step + buttons.length) % buttons.length;
+    buttons[next].focus({ preventScroll:true });
+  });
   on(tip, "focusout", (e) => {
     if (!tip.contains(e.relatedTarget)) close();
   });
@@ -5099,6 +5602,1522 @@ function renderDelivery(container, task, controls) {
   container.replaceChildren(list);
 }
 
+// Priority attention and short-window consecutive failure clues for the review sheet.
+// Pure functions stay deterministic and side-effect-free for synthetic Node tests.
+
+const ATTENTION_DEFAULT_MIN_STREAK = 3;
+const ATTENTION_DEFAULT_GAP_MS = 5 * 60 * 1000;
+const ATTENTION_DEFAULT_SPAN_MS = 15 * 60 * 1000;
+const attentionExpandedState = new WeakMap();
+
+function parseAttentionTime(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : NaN;
+  if (typeof value === "string" && value) return Date.parse(value);
+  return NaN;
+}
+
+function attentionCliKey(role) {
+  if (typeof cliRole === "function") return cliRole(role);
+  if (typeof role !== "string" || !role.startsWith("cli")) return "";
+  const match = /^cli(?:-linked)?:([a-z]+)$/.exec(role);
+  return match ? match[1] : "";
+}
+
+function attentionToolLabel(tool) {
+  if (typeof harnessName === "function") return harnessName(tool);
+  return tool || "工具";
+}
+
+function attentionNodeLabel(node, fallbackPath) {
+  if (node?.nick) return String(node.nick);
+  const path = node?.path || fallbackPath || "";
+  if (typeof name === "function" && path) return String(name(path));
+  const seg = path.slice(path.lastIndexOf("/") + 1);
+  return seg || "Agent";
+}
+
+function attentionClock(ts) {
+  if (!Number.isFinite(ts)) return "";
+  if (typeof clock === "function") return String(clock(ts));
+  const d = new Date(ts);
+  const pad = n => String(n).padStart(2, "0");
+  return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+}
+
+function attentionWaitText(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return "";
+  const sec = Math.floor(ms / 1000);
+  if (sec < 60) return "不足 1 分钟";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return min + " 分钟";
+  const hr = Math.floor(min / 60);
+  const rem = min % 60;
+  return rem ? hr + " 小时 " + rem + " 分钟" : hr + " 小时";
+}
+
+function attentionParentPath(path) {
+  if (typeof path !== "string") return "";
+  const idx = path.lastIndexOf("/");
+  return idx > 0 ? path.slice(0, idx) : "";
+}
+
+function isTaskUnreliable(task) {
+  return !task || !!(task.stale || task.row?.stale || task.partial || task.row?.truncated);
+}
+
+function eventsUntil(events, cutoff) {
+  if (!Array.isArray(events)) return [];
+  if (!Number.isFinite(cutoff)) return events.slice();
+  return events.filter(e => {
+    if (!e) return false;
+    const t = parseAttentionTime(e.time);
+    return Number.isFinite(t) && t <= cutoff;
+  });
+}
+
+function dedupeNodes(nodes) {
+  const byPath = new Map();
+  for (const n of nodes || []) {
+    if (n && typeof n.path === "string" && n.path) byPath.set(n.path, n);
+  }
+  return [...byPath.values()];
+}
+
+function isFailureKind(kind) {
+  return kind === "失败" || kind === "调用失败";
+}
+
+function isInterruptKind(kind) {
+  return kind === "中断" || kind === "调用中断";
+}
+
+function collectAttention(tasks, until) {
+  const cutoff = Number.isFinite(parseAttentionTime(until)) ? parseAttentionTime(until) : Date.now();
+  const items = [];
+  for (const task of tasks || []) {
+    if (isTaskUnreliable(task)) continue;
+    const visible = eventsUntil(task.events, cutoff);
+    const byPath = new Map();
+    const touch = path => {
+      let info = byPath.get(path);
+      if (!info) {
+        info = { confirms: [], lastFailure: null, lastEvent: null };
+        byPath.set(path, info);
+      }
+      return info;
+    };
+    for (const e of visible) {
+      if (!e.src) continue;
+      const info = touch(e.src);
+      info.lastEvent = e;
+      if (e.kind === "等待确认") info.confirms.push(e);
+      else if (e.kind === "已确认") info.confirms.shift();
+      else if (e.kind === "完成" || isFailureKind(e.kind) || isInterruptKind(e.kind)) {
+        info.confirms.length = 0;
+      }
+      if (isFailureKind(e.kind) || isInterruptKind(e.kind)) info.lastFailure = e;
+    }
+    const taskKey = String(task.key || task.row?.id || "");
+    const taskTitle = String(task.row?.title || "");
+    for (const node of dedupeNodes(task.nodes)) {
+      if (node.state === "待同步" || node.state === "未知") continue;
+      const info = byPath.get(node.path);
+      const openConfirms = info?.confirms || [];
+      const waiting = node.state === "等待确认" || (openConfirms.length > 0 && node.state === "运行中");
+      if (waiting) {
+        const first = openConfirms[0] || null;
+        const replay = openConfirms[openConfirms.length - 1] || info?.lastEvent || null;
+        const since = parseAttentionTime(first?.time ?? node.last ?? node.start);
+        items.push({
+          rank: 0,
+          kind: "等待确认",
+          since,
+          waitMs: Number.isFinite(since) ? Math.max(0, cutoff - since) : -1,
+          taskKey,
+          taskTitle,
+          node,
+          path: node.path,
+          label: attentionNodeLabel(node),
+          event: replay,
+        });
+        continue;
+      }
+      if (isFailureKind(node.state) || isInterruptKind(node.state)) {
+        const kind = isFailureKind(node.state) ? "失败" : "中断";
+        const replay = info?.lastFailure || info?.lastEvent || null;
+        const since = parseAttentionTime(replay?.time ?? node.last ?? node.start);
+        items.push({
+          rank: 1,
+          kind,
+          since,
+          waitMs: Number.isFinite(since) ? Math.max(0, cutoff - since) : -1,
+          taskKey,
+          taskTitle,
+          node,
+          path: node.path,
+          label: attentionNodeLabel(node),
+          event: replay,
+        });
+      }
+    }
+  }
+  return items.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    const aValid = Number.isFinite(a.since);
+    const bValid = Number.isFinite(b.since);
+    if (aValid !== bValid) return aValid ? -1 : 1;
+    if (aValid && a.since !== b.since) return a.since - b.since;
+    return a.taskKey.localeCompare(b.taskKey) || a.path.localeCompare(b.path);
+  });
+}
+
+// A branch can have other work in flight even when no sibling is visible.
+// Require one explicit final usage reading per failed call. Parent counters,
+// context occupancy and quota snapshots are never attributed to retries.
+function attributableUsageDelta(streakCalls, events) {
+  const calls = new Map(streakCalls.map(call => [call.path, call]));
+  const observed = new Set();
+  let delta = 0;
+  for (const e of events) {
+    const call = calls.get(e.src);
+    if (!call || !e.usage || !isFailureKind(e.kind) || parseAttentionTime(e.time) !== call.endMs) continue;
+    const { scope, unit, tokens, cumulative } = e.usage;
+    if (scope !== "call" || unit !== "tokens" || cumulative || observed.has(e.src) ||
+        !Number.isSafeInteger(tokens) || tokens < 0) return null;
+    observed.add(e.src);
+    delta += tokens;
+  }
+  return observed.size === calls.size && delta && Number.isSafeInteger(delta)
+    ? { delta, unit: "tokens", basis: "per-call" } : null;
+}
+
+function collectRetryClues(tasks, until, options = {}) {
+  const cutoff = Number.isFinite(parseAttentionTime(until)) ? parseAttentionTime(until) : Date.now();
+  const minCount = Number.isInteger(options.minCount) && options.minCount >= 2
+    ? options.minCount
+    : ATTENTION_DEFAULT_MIN_STREAK;
+  const maxGapMs = Number.isFinite(options.maxGapMs) && options.maxGapMs > 0
+    ? options.maxGapMs
+    : ATTENTION_DEFAULT_GAP_MS;
+  const maxSpanMs = Number.isFinite(options.maxSpanMs) && options.maxSpanMs > 0
+    ? options.maxSpanMs
+    : ATTENTION_DEFAULT_SPAN_MS;
+
+  const clues = [];
+  for (const task of tasks || []) {
+    if (isTaskUnreliable(task)) continue;
+    const visible = eventsUntil(task.events, cutoff);
+    const reqByPath = new Map();
+    const resByPath = new Map();
+    for (const e of visible) {
+      if (e.kind === "调用" && e.dst && e.src === attentionParentPath(e.dst)) {
+        if (!reqByPath.has(e.dst)) reqByPath.set(e.dst, e);
+      }
+      if (e.src && ["返回", "调用失败", "调用中断", "失败", "中断", "完成"].includes(e.kind)) {
+        resByPath.set(e.src, e);
+      }
+    }
+    const nodes = dedupeNodes(task.nodes);
+    const nodeByPath = new Map(nodes.map(n => [n.path, n]));
+    const groups = new Map();
+    for (const node of nodes) {
+      const tool = attentionCliKey(node.role);
+      if (!tool) continue;
+      const parentPath = attentionParentPath(node.path);
+      if (!parentPath) continue;
+      const req = reqByPath.get(node.path) || null;
+      const res = resByPath.get(node.path) || null;
+      const startMs = parseAttentionTime(req?.time ?? node.start);
+      const endMs = parseAttentionTime(res?.time ?? node.last ?? node.start);
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs || endMs > cutoff) continue;
+      const isFailure = isFailureKind(node.state);
+      const key = parentPath + "|" + tool;
+      let list = groups.get(key);
+      if (!list) {
+        list = [];
+        groups.set(key, list);
+      }
+      list.push({
+        path: node.path,
+        parentPath,
+        tool,
+        startMs,
+        endMs,
+        isFailure,
+        event: res || req || null,
+      });
+    }
+
+    const taskKey = String(task.key || task.row?.id || "");
+    const taskTitle = String(task.row?.title || "");
+    for (const list of groups.values()) {
+      list.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs || a.path.localeCompare(b.path));
+      let chain = [];
+      let waveEndMs = -Infinity;
+      const chains = [];
+      const flush = () => {
+        if (chain.length >= minCount) chains.push(chain.slice());
+        chain = [];
+        waveEndMs = -Infinity;
+      };
+      for (const call of list) {
+        if (!call.isFailure) {
+          flush();
+          continue;
+        }
+        if (!chain.length) {
+          chain = [call];
+          waveEndMs = call.endMs;
+          continue;
+        }
+        const prev = chain[chain.length - 1];
+        const sequential = call.startMs >= waveEndMs &&
+          (waveEndMs > prev.startMs || call.startMs > waveEndMs);
+        if (!sequential) {
+          // Parallel invocation or duplicate timestamp snapshot: never count as a retry.
+          waveEndMs = Math.max(waveEndMs, call.endMs);
+          continue;
+        }
+        if (call.startMs - prev.endMs > maxGapMs) {
+          flush();
+          chain = [call];
+          waveEndMs = call.endMs;
+          continue;
+        }
+        chain.push(call);
+        waveEndMs = call.endMs;
+        while (chain.length > 1 && chain[chain.length - 1].endMs - chain[0].startMs > maxSpanMs) {
+          chain.shift();
+        }
+      }
+      flush();
+      if (!chains.length) continue;
+      const latest = chains[chains.length - 1];
+      const last = latest[latest.length - 1];
+      const parentNode = nodeByPath.get(last.parentPath);
+      const replay = [...latest].reverse().find(c => c.event)?.event || null;
+      const usage = attributableUsageDelta(latest, visible);
+      clues.push({
+        taskKey,
+        taskTitle,
+        parentPath: last.parentPath,
+        parentLabel: attentionNodeLabel(parentNode, last.parentPath),
+        tool: last.tool,
+        toolLabel: attentionToolLabel(last.tool),
+        count: latest.length,
+        firstTime: latest[0].startMs,
+        lastTime: last.endMs,
+        lastPath: last.path,
+        paths: latest.map(c => c.path),
+        event: replay,
+        usage,
+      });
+    }
+  }
+  return clues.sort((a, b) => b.lastTime - a.lastTime || b.count - a.count);
+}
+
+function formatUsageDelta(usage) {
+  if (!usage || !Number.isFinite(usage.delta)) return "仅失败事实";
+  const value = Math.round(usage.delta).toLocaleString("en-US");
+  return "窗口用量差 +" + value + " " + usage.unit;
+}
+
+function renderAttention(container, tasks, controls, until) {
+  if (!container) return false;
+  const items = collectAttention(tasks, until);
+  const clues = collectRetryClues(tasks, until);
+  if (!items.length && !clues.length) {
+    attentionExpandedState.delete(container);
+    return false;
+  }
+
+  const doc = container.ownerDocument || (typeof document !== "undefined" ? document : null);
+  if (!doc) return false;
+  const multiTask = Array.isArray(tasks) && tasks.length > 1;
+
+  function buildPanel() {
+    const panel = doc.createElement("section");
+    panel.className = "attentionPanel";
+    panel.setAttribute("aria-label", "需要关注");
+
+    if (items.length) {
+      const expanded = items.length > 2 && !!attentionExpandedState.get(container);
+      const visible = expanded ? items : items.slice(0, 2);
+
+      const head = doc.createElement("div");
+      head.className = "attentionHead";
+      const title = doc.createElement("span");
+      title.className = "attentionTitle";
+      title.textContent = "优先关注 · " + items.length;
+      head.append(title);
+
+      if (items.length > 2) {
+        const toggle = doc.createElement("button");
+        toggle.type = "button";
+        toggle.className = "attentionToggle";
+        toggle.setAttribute("aria-expanded", String(expanded));
+        toggle.textContent = expanded ? "收起" : "展开全部（" + items.length + "）";
+        toggle.onclick = () => {
+          attentionExpandedState.set(container, !expanded);
+          const next = buildPanel();
+          if (typeof panel.replaceWith === "function") panel.replaceWith(next);
+          else if (panel.parentNode) panel.parentNode.replaceChild(next, panel);
+        };
+        head.append(toggle);
+      }
+      panel.append(head);
+
+      const list = doc.createElement("div");
+      list.className = "attentionList";
+      for (const item of visible) {
+        const card = doc.createElement("div");
+        card.className = "attentionCard " + (item.rank === 0 ? "is-waiting" : "is-danger");
+
+        const main = doc.createElement("button");
+        main.type = "button";
+        main.className = "attentionMain";
+        main.onclick = () => controls?.locate?.(item.path);
+
+        const badge = doc.createElement("span");
+        badge.className = "attentionBadge";
+        badge.textContent = item.kind;
+
+        const copy = doc.createElement("span");
+        copy.className = "attentionCopy";
+        const nameEl = doc.createElement("strong");
+        nameEl.className = "attentionName";
+        nameEl.textContent = item.label;
+
+        const parts = [];
+        if (multiTask && item.taskTitle) parts.push(item.taskTitle);
+        const wait = attentionWaitText(item.waitMs);
+        if (wait) parts.push("已等 " + wait);
+        const stamp = attentionClock(item.since);
+        if (stamp) parts.push(stamp);
+
+        const meta = doc.createElement("span");
+        meta.className = "attentionMeta";
+        meta.textContent = parts.join(" · ");
+
+        copy.append(nameEl, meta);
+        main.append(badge, copy);
+
+        const actions = doc.createElement("div");
+        actions.className = "attentionActions";
+
+        const locateBtn = doc.createElement("button");
+        locateBtn.type = "button";
+        locateBtn.className = "attentionBtn";
+        locateBtn.textContent = "定位";
+        locateBtn.setAttribute("aria-label", "定位 " + item.label);
+        locateBtn.onclick = () => controls?.locate?.(item.path);
+        actions.append(locateBtn);
+
+        if (item.event) {
+          const replayBtn = doc.createElement("button");
+          replayBtn.type = "button";
+          replayBtn.className = "attentionBtn";
+          replayBtn.textContent = "回放";
+          replayBtn.setAttribute("aria-label", "回放 " + item.label);
+          replayBtn.onclick = () => controls?.jump?.(item.event);
+          actions.append(replayBtn);
+        }
+
+        card.append(main, actions);
+        list.append(card);
+      }
+      panel.append(list);
+    }
+
+    if (clues.length) {
+      const head = doc.createElement("div");
+      head.className = "attentionHead" + (items.length ? " attentionSubHead" : "");
+      const title = doc.createElement("span");
+      title.className = "attentionTitle";
+      title.textContent = "短窗口连续失败 · 重试线索";
+      head.append(title);
+      panel.append(head);
+
+      const list = doc.createElement("div");
+      list.className = "attentionList";
+      for (const clue of clues) {
+        const card = doc.createElement("div");
+        card.className = "attentionCard is-clue";
+
+        const main = doc.createElement("button");
+        main.type = "button";
+        main.className = "attentionMain";
+        main.onclick = () => controls?.locate?.(clue.lastPath);
+
+        const badge = doc.createElement("span");
+        badge.className = "attentionBadge";
+        badge.textContent = "重试线索";
+
+        const copy = doc.createElement("span");
+        copy.className = "attentionCopy";
+        const nameEl = doc.createElement("strong");
+        nameEl.className = "attentionName";
+        nameEl.textContent = clue.parentLabel + " · " + clue.toolLabel + " 连续失败 " + clue.count + " 次";
+
+        const parts = [];
+        if (multiTask && clue.taskTitle) parts.push(clue.taskTitle);
+        parts.push(attentionClock(clue.firstTime) + "–" + attentionClock(clue.lastTime));
+        parts.push(formatUsageDelta(clue.usage));
+
+        const meta = doc.createElement("span");
+        meta.className = "attentionMeta";
+        meta.textContent = parts.join(" · ");
+
+        copy.append(nameEl, meta);
+        main.append(badge, copy);
+
+        const actions = doc.createElement("div");
+        actions.className = "attentionActions";
+
+        if (clue.event) {
+          const replayBtn = doc.createElement("button");
+          replayBtn.type = "button";
+          replayBtn.className = "attentionBtn";
+          replayBtn.textContent = "回放";
+          replayBtn.setAttribute("aria-label", "回放 " + clue.toolLabel + " 连续失败");
+          replayBtn.onclick = () => controls?.jump?.(clue.event);
+          actions.append(replayBtn);
+        }
+
+        const locateBtn = doc.createElement("button");
+        locateBtn.type = "button";
+        locateBtn.className = "attentionBtn";
+        locateBtn.textContent = "定位";
+        locateBtn.setAttribute("aria-label", "定位 " + clue.toolLabel);
+        locateBtn.onclick = () => controls?.locate?.(clue.lastPath);
+        actions.append(locateBtn);
+
+        card.append(main, actions);
+        list.append(card);
+      }
+      panel.append(list);
+    }
+
+    return panel;
+  }
+
+  container.append(buildPanel());
+  return true;
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    collectAttention,
+    collectRetryClues,
+    attributableUsageDelta,
+    renderAttention,
+  };
+}
+
+// A batch is a window-local reading aid over observed handoffs. It never
+// dispatches, authorizes or stores anything, and it is gone after a reload.
+const batchReturns = ["回传", "返回"], batchFailures = ["调用失败", "调用中断"];
+const batchOpen = ["未回", "等待确认"];
+
+// A return that reports a failed or interrupted subtask is not a delivery.
+function batchFailedText(event) {
+  const hit = /^子任务(失败|中断)/.exec(String(event?.text ?? "").trim());
+  return hit ? hit[0] : "";
+}
+
+// Whether a counted return carried a summary, when the viewer can tell.
+function batchBrief(event, events) {
+  if (typeof briefShared !== "function") return "";
+  try { return briefShared(event, events) ? "含摘要" : "仅状态"; } catch { return ""; }
+}
+
+// Direct children that the parent explicitly dispatched or called.
+function batchCandidates(task, parent) {
+  const found = new Map();
+  for (const node of task.nodes)
+    if (node.path.slice(0, node.path.lastIndexOf("/")) === parent)
+      found.set(node.path, { path: node.path, node, assign: null });
+  for (const e of task.events) {
+    if (e.kind !== "派工" && e.kind !== "调用") continue;
+    const item = found.get(e.dst), time = Date.parse(e.time);
+    if (!item || e.src !== parent || !Number.isFinite(time)) continue;
+    if (item.assign && time < Date.parse(item.assign.time)) continue;
+    item.assign = e;
+  }
+  return [...found.values()].filter(item => item.assign);
+}
+
+// The exact identity a selection is made against: path, start and assignment.
+function batchPick(c) {
+  return { path: c.path, start: c.node.start ?? null, anchor: Date.parse(c.assign.time) };
+}
+
+// Members keep a prefix-free path, the node's start and the assignment time,
+// so an overview switch keeps the batch and an earlier return never counts.
+// Every pick must still match the fresh record exactly, or nothing is locked.
+function batchCreate(task, parent, picks, now) {
+  if (!task || task.stale || !Array.isArray(picks) || !picks.length) return null;
+  const prefix = task.prefix || "";
+  const known = new Map(batchCandidates(task, parent).map(c => [c.path, c]));
+  const members = [];
+  for (const pick of picks) {
+    const c = known.get(pick?.path);
+    if (!c) return null;
+    const exact = batchPick(c), rel = c.path.slice(prefix.length);
+    if (exact.start !== (pick.start ?? null) || exact.anchor !== pick.anchor) return null;
+    if (members.some(m => m.rel === rel)) return null;
+    members.push({
+      rel, start: exact.start, anchor: exact.anchor,
+      nick: typeof c.node.nick === "string" ? c.node.nick : "",
+    });
+  }
+  return { taskKey: task.key, parent: parent.slice(prefix.length), members, created: now };
+}
+
+// Only a 回传/返回 addressed to the direct parent after the anchored
+// assignment counts. A child's own 完成 is not a delivery to its caller.
+function batchProgress(batch, task) {
+  const prefix = task.prefix || "", parent = prefix + batch.parent;
+  const nodes = new Map(task.nodes.map(n => [n.path, n]));
+  const lanes = new Map();
+  for (const m of batch.members) lanes.set(prefix + m.rel, {
+    m, anchors: 0, later: 0, priorSend: -Infinity, priorReply: -Infinity, same: false,
+    outcome: null, outcomeTime: -Infinity, pending: 0, pendingEvent: null,
+  });
+  for (const e of task.events) {
+    const send = e.kind === "派工" || e.kind === "调用";
+    const lane = lanes.get(send ? e.dst : e.src);
+    if (!lane) continue;
+    const time = Date.parse(e.time), anchor = lane.m.anchor;
+    if (send) {
+      if (e.src !== parent || !Number.isFinite(time)) continue;
+      if (time === anchor) lane.anchors++;
+      else if (time > anchor) lane.later++;
+      else lane.priorSend = Math.max(lane.priorSend, time);
+      continue;
+    }
+    const directed = e.dst === parent &&
+      (batchReturns.includes(e.kind) || batchFailures.includes(e.kind));
+    const own = !e.dst && ["等待确认", "已确认", "完成", "失败", "中断"].includes(e.kind);
+    if (!directed && !own) continue;
+    if (!Number.isFinite(time)) { if (directed) lane.same = true; continue; }
+    if (own) {
+      // The branch's own states from before this assignment belong to earlier work.
+      if (time < anchor) continue;
+      if (e.kind === "等待确认") { lane.pending++; lane.pendingEvent = e; }
+      else if (e.kind === "已确认") lane.pending = Math.max(0, lane.pending - 1);
+      else lane.pending = 0;
+      if (e.kind !== "失败" && e.kind !== "中断") continue;
+      if (time === anchor) continue;
+    } else if (time < anchor) {
+      lane.priorReply = Math.max(lane.priorReply, time);
+      continue;
+    } else if (time === anchor) { lane.same = true; continue; }
+    if (time >= lane.outcomeTime) { lane.outcome = e; lane.outcomeTime = time; }
+  }
+  const items = [];
+  for (const [path, lane] of lanes) {
+    const { m, outcome } = lane, node = nodes.get(path);
+    const down = node && (node.state === "失败" || node.state === "中断") ? node.state : "";
+    const returned = !!outcome && batchReturns.includes(outcome.kind);
+    const failed = returned ? batchFailedText(outcome) : "";
+    // Duplicate, repeated or unanswered earlier assignments cannot be paired.
+    const unsure = lane.anchors > 1 ? "同一时间有重复派工，无法确定对应哪一次" :
+      lane.later ? "之后又有派工，无法确定对应哪一次" :
+      lane.priorSend > lane.priorReply ? "更早的派工未见回传，无法确定对应哪一次" : "";
+    let state = "未回", reason = "", event = null;
+    const set = (s, r, e = null) => { state = s; reason = r; event = e; };
+    if (!node) set("待核对", "当前画布未见这个分支");
+    else if ((node.start ?? null) !== m.start) set("待核对", "分支已重新开始");
+    else if (lane.same) set("待核对", "回传与派工时间相同，先后不明");
+    else if (!lane.anchors) set("待核对", "派工记录已不在可见范围");
+    else if (unsure) set("待核对", unsure + (down ? " · 分支" + down : ""), outcome);
+    else if (outcome && !returned) set("异常", outcome.kind, outcome);
+    else if (failed) set("异常", failed, outcome);
+    else if (down) set("异常", down, outcome);
+    else if (returned) set("已回", batchBrief(outcome, task.events), outcome);
+    else if (lane.pending > 0 || node.state === "等待确认") set("等待确认", "", lane.pendingEvent);
+    items.push({ rel: m.rel, path, node, nick: m.nick, state, reason, event });
+  }
+  const count = s => items.filter(i => i.state === s).length;
+  const review = [];
+  if (task.stale) review.push("上次快照");
+  if (task.partial) review.push("记录有节选");
+  const returned = count("已回");
+  return {
+    items, total: items.length, returned, issues: count("异常"), pending: count("等待确认"),
+    uncertain: count("待核对"), review,
+    complete: items.length > 0 && returned === items.length && !review.length,
+  };
+}
+
+// Rows offered for a new batch. Only branches still open are ticked by default.
+function batchOffer(task, parent) {
+  const prefix = task.prefix || "";
+  const rows = batchCandidates(task, parent).map(c =>
+    ({ ...c, ...batchPick(c), rel: c.path.slice(prefix.length) }));
+  const probe = batchProgress({
+    taskKey: task.key, parent: parent.slice(prefix.length),
+    members: rows.map(r => ({ rel: r.rel, start: r.start, anchor: r.anchor, nick: "" })),
+  }, task);
+  return rows.map((r, i) => {
+    const { state, reason, event } = probe.items[i];
+    return { ...r, state, reason, event, on: batchOpen.includes(state) };
+  });
+}
+
+// True only for an ordinary return this batch will fold into its one summary.
+// A clipped or stale record never suppresses anything.
+function batchCovers(batch, progress, key, event, prefix) {
+  if (!batch || !progress || progress.review.length || !event) return false;
+  if (key !== batch.taskKey || !batchReturns.includes(event.kind) || batchFailedText(event)) return false;
+  const p = prefix || "";
+  if (event.dst !== p + batch.parent) return false;
+  const m = batch.members.find(m => p + m.rel === event.src);
+  if (!m || !(Date.parse(event.time) > m.anchor)) return false;
+  const item = progress.items.find(i => i.rel === m.rel);
+  return !!item && ["未回", "已回", "等待确认"].includes(item.state);
+}
+
+// Each exception or confirmation is reported once and the summary only once.
+// Nothing is reported, or marked as reported, from a clipped or stale record.
+function batchNotices(seen, progress) {
+  const out = [];
+  if (progress.review.length) return out;
+  const add = (type, id, item) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push({ type, id, item });
+  };
+  for (const item of progress.items) {
+    if (item.state === "异常") add("issue", item.rel + "|异常|" + (item.event?.time || item.reason), item);
+    if (item.state === "等待确认") add("pending", item.rel + "|确认|" + (item.event?.time || ""), item);
+  }
+  if (progress.complete) add("done", "done", null);
+  return out;
+}
+
+function installBatch({ tasks, locate, jump }) {
+  const doc = scope, button = $("batchProgress");
+  let batch = null, progress = null, draft = null, baseline = false, frozen = "";
+  let sheet = null, title = null, body = null, foot = null, closer = null, toast = null;
+  let timer = 0, audio = null, shown = "";
+  const seen = new Set(), sound = { pending: false, done: false };
+  const demo = () => typeof window !== "undefined" && !!window.demo;
+  const replaying = () => typeof cursor !== "undefined" && cursor !== null;
+  const label = item => item.nick || item.node?.nick ||
+    (typeof name === "function" ? name(item.path) : item.path.slice(item.path.lastIndexOf("/") + 1));
+  const stamp = event => {
+    try { return event ? clock(event.time) : ""; } catch { return ""; }
+  };
+  function el(tag, cls, text) {
+    const node = doc.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    if (tag === "button") node.type = "button";
+    return node;
+  }
+  function owner(path) {
+    let best = null;
+    for (const t of tasks()) {
+      const p = t.prefix || "";
+      if (path.startsWith(p + "/") && (!best || p.length > (best.prefix || "").length)) best = t;
+    }
+    return best;
+  }
+  // The draft's own task, only while its parent still belongs to that task.
+  function draftTask() {
+    if (!draft) return null;
+    const task = tasks().find(t => t.key === draft.taskKey);
+    return task && owner((task.prefix || "") + draft.parent)?.key === draft.taskKey ? task : null;
+  }
+  // Rows whose path, start and assignment are unchanged keep the user's choice.
+  function seed(task, old) {
+    draft.rows = batchOffer(task, (task.prefix || "") + draft.parent).map(row => {
+      const was = old?.find(r => r.rel === row.rel);
+      return was && was.start === row.start && was.anchor === row.anchor ? { ...row, on: was.on } : row;
+    });
+  }
+  function hideToast() {
+    clearTimeout(timer);
+    timer = 0;
+    if (toast) { toast.hidden = true; toast.textContent = ""; }
+  }
+  function beep(pitch) {
+    try {
+      if (!audio || audio.state === "closed") return;
+      const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
+      osc.frequency.value = pitch;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.07, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+      osc.connect(gain);
+      gain.connect(audio.destination);
+      osc.start(t);
+      osc.stop(t + 0.32);
+    } catch {}
+  }
+  function announce(list) {
+    if (!list.length) return;
+    if (sound.pending && list.some(n => n.type === "pending")) beep(660);
+    if (sound.done && list.some(n => n.type === "done")) beep(880);
+    if (sheet?.open) return;
+    const rank = { issue: 0, pending: 1, done: 2 };
+    const text = [...list].sort((a, b) => rank[a.type] - rank[b.type]).slice(0, 2).map(n =>
+      n.type === "done" ? "这批 " + progress.total + " 个直接派工均已见回传" :
+      n.type === "issue" ? "这批 · " + (n.item.reason || "异常") + " · " + label(n.item) :
+      "这批 · 等待确认 · " + label(n.item)).join("  ·  ");
+    if (!toast) {
+      toast = el("button", "batchNotice");
+      toast.id = "batchNotice";
+      toast.setAttribute("role", "status");
+      toast.onclick = () => { hideToast(); show(); };
+      doc.body.append(toast);
+    }
+    hideToast();
+    toast.textContent = text;
+    toast.hidden = false;
+    timer = setTimeout(hideToast, 6500);
+  }
+  function paint() {
+    if (!batch) {
+      button.hidden = true;
+      button.textContent = button.title = "";
+      button.classList.remove("batchAlert", "batchCheck", "batchDone");
+      button.removeAttribute("aria-label");
+      return;
+    }
+    const p = progress;
+    const check = !!p && (p.uncertain > 0 || p.review.length > 0) || frozen === "stale" || !p;
+    let text = "已回 " + (p ? p.returned : "–") + "/" + batch.members.length;
+    if (p?.issues) text += " · 异常 " + p.issues;
+    if (check) text += " · 待核对";
+    else if (frozen) text += " · 暂停";
+    button.textContent = text;
+    button.title = text + (frozen === "replay" ? "（回放中，显示离开实时前的进度）" :
+      frozen ? "（已暂停，恢复实时后更新）" : "") + " · 点按查看这批";
+    button.setAttribute("aria-label", button.title);
+    button.classList.toggle("batchAlert", !!p?.issues);
+    button.classList.toggle("batchCheck", check);
+    button.classList.toggle("batchDone", !!p?.complete && !check && !frozen);
+    button.hidden = false;
+  }
+  function ensure() {
+    if (sheet) return;
+    sheet = el("dialog", "batchSheet");
+    sheet.id = "batchSheet";
+    sheet.setAttribute("aria-labelledby", "batchTitle");
+    const head = el("div", "batchHead");
+    closer = el("button", "batchClose", "×");
+    title = el("h2", "", "");
+    title.id = "batchTitle";
+    closer.setAttribute("aria-label", "关闭");
+    closer.onclick = () => sheet.close();
+    head.append(title, closer);
+    body = el("div", "batchBody");
+    foot = el("div", "batchFoot");
+    sheet.append(head, body, foot);
+    sheet.addEventListener("click", e => {
+      if (e.target !== sheet) return;
+      const box = sheet.getBoundingClientRect();
+      if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
+        sheet.close();
+    });
+    sheet.addEventListener("close", () => {
+      draft = null;
+      shown = "";
+      if (!body) return;
+      body.replaceChildren();
+      foot.replaceChildren();
+    });
+    doc.body.append(sheet);
+  }
+  const note = (text, cls = "batchNote") => {
+    const p = el("p", cls, text);
+    body.append(p);
+    return p;
+  };
+  const visibility = "只统计当前窗口可见记录中，明确发给直接上级的回传或返回。分支自行完成、失败或中断不算已回，" +
+    "标明子任务失败或中断的回传记为异常，回传可以没有摘要。" +
+    "批次仅存于本窗口，换任务或刷新后清除。见到回传不代表验收通过。";
+  function go(action, value) {
+    draft = null;
+    sheet.close();
+    action(value);
+  }
+  function renderDraft(refocus) {
+    title.textContent = "建立回传批次";
+    const task = draftTask(), rows = draft.rows;
+    const blocked = replaying() ? "回放中不能建立批次，请先返回实时。" :
+      !task ? "任务已不在当前画布。" : task.stale ? "当前为上次快照，恢复同步后再建立。" : "";
+    body.replaceChildren();
+    foot.replaceChildren();
+    if (draft.warn) note(draft.warn, "batchNote batchWarn").setAttribute("role", "alert");
+    if (!rows.length) note("这个节点在可见记录中没有直接派工或调用。", "batchNote batchEmpty");
+    else note("勾选要一起等待的直接派工，默认只勾选未回或等待确认的分支。锁定后新加入的分支不会计入，同一窗口只保留一批。");
+    if (task?.partial) note("记录有节选，未见的派工或回传请回到原对话核对。", "batchNote batchWarn");
+    const cancel = el("button", "batchQuiet", "取消"), lock = el("button", "batchPrimary");
+    const count = () => {
+      const n = rows.filter(r => r.on).length;
+      lock.textContent = "锁定这批 · " + n;
+      lock.disabled = !!blocked || !n;
+    };
+    for (const r of rows) {
+      const who = label(r), row = el("div", "batchRow"), choose = el("label", "batchPick");
+      const box = el("input");
+      box.type = "checkbox";
+      box.checked = r.on;
+      // A toggle keeps the row and its focus. Only the count changes.
+      box.onchange = () => { r.on = box.checked; count(); };
+      choose.append(box, el("span", "batchName", who));
+      const state = el("span", "batchState", "派工 " + stamp(r.assign) + " · " +
+        (r.state === "已回" ? "已见回传 " + stamp(r.event) : r.state) + (r.reason ? " · " + r.reason : ""));
+      const find = el("button", "batchLocate", "定位");
+      find.setAttribute("aria-label", "定位 " + who);
+      find.onclick = () => go(locate, r.path);
+      row.append(choose, state, find);
+      body.append(row);
+    }
+    if (blocked) note(blocked, "batchNote batchWarn");
+    note(visibility);
+    cancel.onclick = () => sheet.close();
+    lock.onclick = () => {
+      if (!draft) return;
+      const fresh = draftTask(), live = !!fresh && !replaying();
+      const root = live ? (fresh.prefix || "") : "";
+      // Exactly the ticked path, start and assignment, or nothing at all.
+      const made = live && batchCreate(fresh, root + draft.parent, rows.filter(r => r.on).map(r =>
+        ({ path: root + r.rel, start: r.start, anchor: r.anchor })), Date.now());
+      if (!made) {
+        if (live) seed(fresh, rows);
+        draft.warn = live ? "勾选的派工记录已变化或不再是最新，未锁定任何分支。已按最新记录刷新选择，请核对后再锁定。" : "";
+        renderDraft(true);
+        return;
+      }
+      batch = made;
+      progress = null;
+      draft = null;
+      baseline = false;
+      seen.clear();
+      sync();
+      if (!progress) paint();
+      renderBatch(true);
+      closer.focus?.({ preventScroll: true });
+    };
+    foot.append(cancel, lock);
+    count();
+    if (refocus) (lock.disabled ? cancel : lock).focus?.({ preventScroll: true });
+  }
+  function renderBatch(force) {
+    const p = progress;
+    const mark = JSON.stringify([frozen, p?.review, p?.items.map(i => [i.state, i.reason, i.event?.time])]);
+    if (!force && mark === shown) return;
+    shown = mark;
+    const active = doc.activeElement;
+    const focusables = () => [...sheet.querySelectorAll("button,input")];
+    const index = sheet.contains(active) ? focusables().indexOf(active) : -1;
+    const scroll = body.scrollTop;
+    title.textContent = "这批回传";
+    body.replaceChildren();
+    foot.replaceChildren();
+    note(p ? "已回 " + p.returned + "/" + p.total + (p.issues ? " · 异常 " + p.issues : "") +
+      (p.pending ? " · 等待确认 " + p.pending : "") + (p.uncertain ? " · 待核对 " + p.uncertain : "")
+      : "等待实时记录后显示进度。", "batchNote batchTotals");
+    if (frozen) note(frozen === "replay" ? "回放中，显示的是离开实时前的进度。" :
+      "连接中断或页面不在前台，进度已暂停，恢复后请重新核对。", "batchNote batchWarn");
+    for (const text of p?.review || [])
+      note(text + "，期间不判定完成也不提示，未见的回传请回到原对话核对。", "batchNote batchWarn");
+    for (const item of p?.items || []) {
+      const who = label(item), row = el("div", "batchRow");
+      const target = el("button", "batchTarget", who);
+      target.title = "定位 " + who;
+      target.onclick = () => go(locate, item.path);
+      const state = el("span", "batchState batchIs" +
+        ({ 已回: "Done", 异常: "Alert", 待核对: "Check", 等待确认: "Wait" }[item.state] || "Open"),
+        item.state + (item.reason ? " · " + item.reason : ""));
+      row.append(target, state);
+      if (item.event) {
+        const when = el("button", "batchWhen", stamp(item.event));
+        when.setAttribute("aria-label", "回放 " + who + " " + item.event.kind + " " + stamp(item.event));
+        when.onclick = () => go(jump, item.event);
+        row.append(when);
+      }
+      body.append(row);
+    }
+    note(visibility);
+    const tones = el("div", "batchTones");
+    for (const [key, text] of [["pending", "等待确认提示音"], ["done", "批次完成提示音"]]) {
+      const wrap = el("label", "batchPick"), box = el("input");
+      box.type = "checkbox";
+      box.checked = sound[key];
+      box.onchange = () => {
+        sound[key] = box.checked;
+        if (!box.checked) return;
+        try {
+          audio ||= new (window.AudioContext || window.webkitAudioContext)();
+          audio.resume?.();
+        } catch { sound[key] = box.checked = false; }
+      };
+      wrap.append(box, el("span", "", text));
+      tones.append(wrap);
+    }
+    const drop = el("button", "batchQuiet batchDrop", "取消这批");
+    drop.onclick = clear;
+    foot.append(tones, drop);
+    if (index >= 0) focusables()[index]?.focus({ preventScroll: true });
+    body.scrollTop = scroll;
+  }
+  function show() {
+    if (!batch && !draft) return;
+    ensure();
+    hideToast();
+    if (batch) renderBatch(true);
+    else renderDraft(false);
+    if (!sheet.open) {
+      try { sheet.showModal(); } catch { draft = null; }
+    }
+  }
+  function clear() {
+    batch = progress = draft = null;
+    baseline = false;
+    frozen = shown = "";
+    seen.clear();
+    sound.pending = sound.done = false;
+    hideToast();
+    if (sheet) {
+      if (sheet.open) sheet.close();
+      sheet.remove();
+      sheet = title = body = foot = closer = null;
+    }
+    if (toast) { toast.remove(); toast = null; }
+    if (audio) {
+      try { audio.close()?.catch?.(() => {}); } catch {}
+      audio = null;
+    }
+    paint();
+  }
+  function sync() {
+    if (draft) {
+      // A draft never outlives its task and never follows another one.
+      if (!draftTask()) {
+        draft = null;
+        if (sheet?.open) sheet.close();
+      }
+      return;
+    }
+    if (!batch) return;
+    const task = tasks().find(t => t.key === batch.taskKey);
+    const pause = replaying() ? "replay" : !task || task.stale ? "stale" : doc.hidden ? "paused" : "";
+    if (pause) {
+      // Whatever arrives while away becomes the new baseline, never an alert.
+      baseline = false;
+      if (frozen !== pause) {
+        frozen = pause;
+        hideToast();
+        paint();
+        if (sheet?.open && !draft) renderBatch(false);
+      }
+      return;
+    }
+    frozen = "";
+    progress = batchProgress(batch, task);
+    if (progress.review.length) {
+      // A clipped record is shown but never announced. What it hid is
+      // absorbed as the baseline once the full record is back.
+      baseline = false;
+      hideToast();
+    } else {
+      const fresh = batchNotices(seen, progress);
+      if (baseline && !demo()) announce(fresh);
+      baseline = true;
+    }
+    paint();
+    if (sheet?.open && !draft) renderBatch(false);
+  }
+  button.addEventListener("click", () => { if (batch) show(); });
+  paint();
+  return {
+    open(path) {
+      if (batch) { show(); return true; }
+      const task = typeof path === "string" ? owner(path) : null;
+      if (!task) return false;
+      // Always a new draft, so no choice carries over from another task or node.
+      draft = { taskKey: task.key, parent: path.slice((task.prefix || "").length), rows: [], warn: "" };
+      seed(task);
+      show();
+      return true;
+    },
+    sync,
+    reset: clear,
+    suspend() {
+      if (!batch) return;
+      baseline = false;
+      frozen ||= "paused";
+      hideToast();
+      paint();
+      if (sheet?.open && !draft) renderBatch(false);
+    },
+    covers(key, event, prefix, next) {
+      if (!batch || !baseline || frozen || demo() || seen.has("done") || key !== batch.taskKey) return false;
+      if (next) {
+        if (next.partial) return false;
+        const member = x => (x.cluster || "") === prefix;
+        next.progress ??= batchProgress(batch, {
+          prefix, nodes: next.d.nodes.filter(member), events: next.d.events.filter(member),
+        });
+        const item = next.progress.items.find(i => i.path === event.src);
+        if (item?.state === "异常")
+          return item.event?.time === event.time && item.event.kind === event.kind;
+        if (item?.state !== "已回") return false;
+        if (event.kind === "完成") return true;
+        return batchCovers(batch, next.progress, key, event, prefix);
+      }
+      const task = tasks().find(t => t.key === key);
+      if (!task || task.partial || task.stale) return false;
+      return batchCovers(batch, batchProgress(batch, task), key, event, prefix);
+    },
+  };
+}
+
+// A decision brief is a local, session-only draft built from returns the viewer
+// has directly observed. Nothing here dispatches work or runs a template.
+// Templates keep whitelisted structure only: never titles, paths, addresses,
+// identifiers, prompts or any free text.
+const briefRoles = ["未指定", "设计", "开发", "测试", "审查", "汇报", "发布"];
+const briefTools = ["未指定", "Codex", "Claude Code", "Antigravity", "命令行工具"];
+const briefChecks = ["核对回传时间", "查看共享摘要", "运行测试", "独立审查", "对照验收标准", "人工确认"];
+const briefKinds = ["回传", "返回", "调用失败", "调用中断", "回传失败", "回传中断"];
+const briefLimits = { picks: 8, steps: 12, templates: 24, text: 600 };
+const briefMissing = "未共享摘要";
+const briefState = { drafts: new Map(), dialog: null, fallback: null };
+// The reporter's fixed vocabulary (src/fs_reporter.py ACTIONS and TOPICS).
+const briefPrefix = "摘要 · ";
+const briefActions = ["修复", "排查", "优化", "开发", "更新", "核验", "构建", "部署"];
+const briefTopics = ["移动端", "桌面端", "网页", "界面", "交互", "多 Agent 协作", "调用追踪", "额度与成本",
+  "数据同步", "访问控制", "网络连接", "服务端", "数据存储", "配置", "性能", "兼容性", "文档", "测试",
+  "版本发布", "代码质量"];
+const briefCliTools = new Map([["codex", "Codex"], ["claude", "Claude Code"], ["antigravity", "Antigravity"]]);
+
+// Only event.text is read, and only when it is exactly what the reporter emits:
+// 摘要 · 动作 · 主题、主题, with at most one action and two distinct topics, either
+// part optional but not both. Any other text, command or free wording is dropped.
+function briefSummary(event) {
+  const text = event && typeof event.text === "string" ? event.text : "";
+  if (!text.startsWith(briefPrefix)) return "";
+  const rest = text.slice(briefPrefix.length), parts = rest.split(" · ");
+  if (briefActions.includes(parts[0])) parts.shift();
+  if (parts.length > 1) return "";
+  const topics = parts.length ? parts[0].split("、") : [];
+  if (topics.length > 2 || new Set(topics).size !== topics.length ||
+      !topics.every(t => briefTopics.includes(t))) return "";
+  return rest;
+}
+
+// A handoff reads its own summary. A CLI return is a status only, so it may
+// borrow the single message sent at the same time in the same direction.
+// Several such messages are ambiguous and none of them is used.
+function briefShared(event, events) {
+  if (event.kind === "回传") return briefSummary(event);
+  if (event.kind !== "返回") return "";
+  const same = (Array.isArray(events) ? events : []).filter(m => m && m.kind === "消息" &&
+    m.time === event.time && m.src === event.src && m.dst === event.dst);
+  return same.length === 1 ? briefSummary(same[0]) : "";
+}
+
+// A failed or interrupted outcome is never presented as a successful return.
+function briefFailure(row) {
+  const e = row.reply;
+  if (e.kind === "调用失败" || e.kind === "调用中断") return e.kind;
+  if (e.kind !== "回传") return "";
+  const state = row.laterAssignment ? "" : row.node?.status || row.node?.state;
+  if (e.text === "子任务失败" || state === "失败") return "回传失败";
+  if (e.text === "子任务中断" || state === "中断") return "回传中断";
+  return "";
+}
+
+// A path, or any segment of one, is never shown as a nickname.
+function briefSource(node) {
+  const nick = typeof node?.nick === "string" ? node.nick.replace(/\s+/g, " ").trim() : "";
+  if (nick && !/[\/\\]/.test(nick) && !String(node.path || "").split("/").includes(nick)) return nick.slice(0, 40);
+  const tool = briefTool(node);
+  return tool === briefTools[0] ? "Agent" : tool;
+}
+
+// One candidate per branch with an observed return from that branch to its
+// real direct parent. The id carries the receipt, so a newer return never
+// inherits a pick.
+function briefCandidates(task, saved) {
+  const out = [], real = new Set(task.nodes.map(n => n.path));
+  for (const row of deliveryRows(task, saved)) {
+    const event = row.reply;
+    if (!event || !row.receipt || !real.has(row.parent)) continue;
+    const failure = briefFailure(row);
+    const summary = failure ? "" : briefShared(event, task.events);
+    out.push({
+      id: row.key + "." + row.receipt, time: event.time, event,
+      kind: failure || (event.kind === "返回" ? "返回" : "回传"),
+      source: briefSource(row.node), summary, missing: !summary, failed: !!failure,
+      superseded: !!row.laterAssignment, seen: !!row.seen,
+    });
+  }
+  return out.sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
+}
+
+function briefPick(ids, candidates, max = briefLimits.picks) {
+  const known = new Set(candidates.map(c => c.id));
+  return [...new Set(Array.isArray(ids) ? ids : [])].filter(id => known.has(id)).slice(0, Math.max(3, max));
+}
+
+function briefStamp(time) {
+  const t = Date.parse(time);
+  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 19).replace("T", " ") + "Z" : "时间未知";
+}
+
+function briefNote(text) {
+  return String(text || "").replace(/\r/g, "").trim().slice(0, briefLimits.text);
+}
+
+function briefText(draft, candidates, stamp = briefStamp) {
+  const picked = briefPick(draft?.picks, candidates).map(id => candidates.find(c => c.id === id));
+  const failed = picked.filter(c => c.failed).length;
+  const lines = ["决策简报 · 本地草稿", "", "依据（" + (picked.length - failed) + " 条直接回传" +
+    (failed ? "，另 " + failed + " 条失败或中断" : "") + "）"];
+  if (!picked.length) lines.push("未选择回传。");
+  picked.forEach((c, i) => {
+    lines.push((i + 1) + ". " + stamp(c.time) + " · " + c.source + " · " + c.kind + "：" +
+      (c.failed ? "未成功，不计入回传，请回到原对话核实"
+        : c.missing ? briefMissing + "，请回到原对话核实" : c.summary) +
+      (c.superseded ? "（早于最近派工，仅对应此前派工）" : ""));
+  });
+  lines.push("", "取舍", briefNote(draft?.tradeoff) || "未填写", "",
+    "验收标准", briefNote(draft?.criteria) || "未填写", "",
+    "注：仅引用上报端固定词表摘要，不含原文或命令。收到回传或已查看均不代表验收通过。");
+  return lines.join("\n");
+}
+
+function briefAccepted(task, confirmed) {
+  return confirmed === true || task?.row?.ops?.outcome === "accepted";
+}
+
+// A real tool invocation names its tool in the role, which outranks any
+// runtime inherited from the caller.
+function briefTool(node) {
+  const cli = typeof node?.role === "string" && /^cli(?:-linked)?:([a-z]+)$/.exec(node.role);
+  if (cli) return briefCliTools.get(cli[1]) || "命令行工具";
+  const hint =[node?.runtime, node?.role, node?.tool].filter(v => typeof v === "string").join(" ");
+  if (/codex/i.test(hint)) return "Codex";
+  if (/claude/i.test(hint)) return "Claude Code";
+  if (/antigravity|\bagy\b/i.test(hint)) return "Antigravity";
+  if (/cli|工具|tool/i.test(hint)) return "命令行工具";
+  return briefTools[0];
+}
+
+// Rebuild from the whitelist. Unknown fields and values never survive.
+function briefTemplateClean(value) {
+  const steps = [];
+  for (const s of Array.isArray(value?.steps) ? value.steps.slice(0, briefLimits.steps) : []) {
+    const picked = Array.isArray(s?.checks) ? s.checks : [];
+    steps.push({
+      role: briefRoles.includes(s?.role) ? s.role : briefRoles[0],
+      tool: briefTools.includes(s?.tool) ? s.tool : briefTools[0],
+      after: Number.isInteger(s?.after) && s.after >= 0 && s.after <= steps.length ? s.after : 0,
+      checks: briefChecks.filter(c => picked.includes(c)),
+    });
+  }
+  return { steps };
+}
+
+function briefTemplateList(value) {
+  return (Array.isArray(value?.items) ? value.items : []).map(briefTemplateClean)
+    .filter(t => t.steps.length).slice(-briefLimits.templates);
+}
+
+// Only an accepted task may become a template. Dependencies are step numbers.
+function briefTemplateFrom(task, saved, confirmed) {
+  if (!briefAccepted(task, confirmed)) return null;
+  const rows = deliveryRows(task, saved).slice(0, briefLimits.steps);
+  const order = new Map(rows.map((row, i) => [row.node.path, i + 1]));
+  const template = briefTemplateClean({ steps: rows.map(row => ({
+    role: row.label, tool: briefTool(row.node), after: order.get(row.parent) || 0,
+    checks: row.reply ? [briefChecks[0]] : [],
+  })) });
+  return template.steps.length ? template : null;
+}
+
+function briefTemplateText(template, number) {
+  const lines = ["模板 " + number + "（本地，不会自动执行）"];
+  briefTemplateClean(template).steps.forEach((s, i) => {
+    lines.push((i + 1) + ". " + s.role + " · " + s.tool + " · " + (s.after ? "接环节 " + s.after : "起点") +
+      " · 验收：" + (s.checks.join("、") || "未设置"));
+  });
+  return lines.join("\n");
+}
+
+function briefStore(controls) {
+  return {
+    read() {
+      let value;
+      try { value = controls.load("templates"); } catch {}
+      const list = briefTemplateList(value);
+      return list.length || !briefState.fallback ? list : briefTemplateList(briefState.fallback);
+    },
+    write(list) {
+      const value = { items: briefTemplateList({ items: list }) };
+      briefState.fallback = value;
+      try { controls.save("templates", value); } catch {}
+    },
+  };
+}
+
+function briefEl(doc, tag, cls, text, attrs) {
+  const node = doc.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  for (const [key, value] of Object.entries(attrs || {})) node.setAttribute(key, value);
+  if (tag === "button") node.type = "button";
+  return node;
+}
+
+function closeBrief() {
+  const dialog = briefState.dialog;
+  briefState.dialog = null;
+  if (!dialog) return;
+  try { if (dialog.open) dialog.close(); } catch {}
+  dialog.replaceChildren();
+  dialog.remove();
+}
+
+// Call on reset, disconnect or lost access. Removes the dialog and every draft.
+function clearBrief() {
+  closeBrief();
+  briefState.drafts.clear();
+}
+
+function openBrief(task, controls) {
+  if (typeof document === "undefined" || !task || !task.key || !controls) return null;
+  closeBrief();
+  const doc = document, make = (...args) => briefEl(doc, ...args);
+  const local = time => {
+    const t = Date.parse(time);
+    return Number.isFinite(t) ? new Date(t).toLocaleString() : "时间未知";
+  };
+  let saved = {};
+  try { saved = controls.load("delivery") || {}; } catch {}
+  const candidates = briefCandidates(task, saved);
+  let draft = briefState.drafts.get(task.key);
+  if (!draft) {
+    draft = { picks: [], tradeoff: "", criteria: "", accepted: false };
+    briefState.drafts.set(task.key, draft);
+    if (briefState.drafts.size > 16) briefState.drafts.delete(briefState.drafts.keys().next().value);
+  }
+  const before = draft.picks.length;
+  draft.picks = briefPick(draft.picks, candidates);
+  const dropped = before - draft.picks.length;
+
+  const dialog = make("dialog", "", null, { id: "brief", "aria-labelledby": "briefTitle" });
+  const head = make("div", "briefHead");
+  const shut = make("button", "briefClose", "关闭");
+  head.append(make("h2", "", "决策简报", { id: "briefTitle" }), shut);
+  const body = make("div", "briefBody");
+  const status = make("p", "briefStatus", "", { role: "status", "aria-live": "polite" });
+  const say = text => { status.textContent = text; };
+  const section = (title, hint) => {
+    const box = make("section", "briefSection");
+    box.append(make("h3", "", title));
+    if (hint) box.append(make("p", "briefHint", hint));
+    body.append(box);
+    return box;
+  };
+  body.append(make("p", "briefTask cut", String(task.row?.title || "当前任务")));
+  if (task.stale) body.append(make("p", "briefWarn", "当前为上次快照，恢复连接后请重新核对。"));
+  if (task.partial) body.append(make("p", "briefWarn", "记录有节选，未见的回传请回到原对话核实。"));
+  if (dropped) body.append(make("p", "briefWarn", dropped + " 条已选回传已被新回传取代，请重新选择。"));
+
+  const preview = make("textarea", "briefPreview", null, { readonly: "", rows: "9", "aria-label": "简报预览" });
+  const count = make("span", "briefCount");
+  const update = () => {
+    preview.value = briefText(draft, candidates, local);
+    count.textContent = "已选 " + draft.picks.length + " / " + briefLimits.picks;
+  };
+
+  const evidence = section("依据", "只列出发往直接上级的回传，可多选。摘要仅取上报端固定词表，失败或中断单独标注。");
+  if (!candidates.length) evidence.append(make("p", "briefEmpty", "当前记录中没有直接回传。"));
+  for (const c of candidates) {
+    const row = make("div", "briefRow");
+    const label = make("label", "briefPick");
+    const box = make("input", "", null, { type: "checkbox" });
+    box.checked = draft.picks.includes(c.id);
+    box.onchange = () => {
+      const rest = draft.picks.filter(id => id !== c.id);
+      if (box.checked && rest.length >= briefLimits.picks) {
+        box.checked = false;
+        say("最多选择 " + briefLimits.picks + " 条回传。");
+        return;
+      }
+      draft.picks = box.checked ? [...rest, c.id] : rest;
+      update();
+    };
+    const text = make("span", "briefPickText");
+    text.append(make("b", "cut", c.source + " · " + c.kind),
+      make("span", "briefWhen", local(c.time) + (c.seen ? " · 已查看" : "")),
+      make("span", c.missing ? "briefMissing" : "briefSummary",
+        c.failed ? "未成功，不计入回传" : c.missing ? briefMissing : c.summary));
+    if (c.superseded) text.append(make("span", "briefWarn", "早于最近派工，仅对应此前派工"));
+    label.append(box, text);
+    const jump = make("button", "briefJump", "交接", { "aria-label": "查看 " + c.source + " 的交接回放" });
+    jump.onclick = () => { closeBrief(); controls.jump?.(c.event); };
+    row.append(label, jump);
+    evidence.append(row);
+  }
+
+  const field = (title, key, placeholder) => {
+    const area = make("textarea", "briefInput", null,
+      { rows: "3", maxlength: String(briefLimits.text), placeholder, "aria-label": title });
+    area.value = draft[key];
+    area.oninput = () => { draft[key] = area.value; update(); };
+    section(title).append(area);
+    return area;
+  };
+  field("取舍", "tradeoff", "选择了什么，放弃了什么，为什么");
+  const criteria = field("验收标准", "criteria", "可观察的通过条件与一个失败情形");
+
+  const out = section("预览", "核对后手动复制。简报不会自动发送或保存到服务器。");
+  const copy = make("button", "briefAction", "复制简报");
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(preview.value);
+      say("已复制到剪贴板。");
+    } catch {
+      preview.focus();
+      preview.select();
+      say("无法写入剪贴板，已选中全文，请手动复制。");
+    }
+  };
+  const bar = make("div", "briefBar");
+  bar.append(count, copy);
+  out.append(preview, bar);
+
+  // Templates: whitelisted choices only, edited through selects and toggles.
+  const store = briefStore(controls);
+  const templates = section("本地模板", "已验收的任务可提取为模板。只保存角色、已知工具、匿名依赖和验收步骤，不会自动执行。");
+  const recorded = briefAccepted(task, false);
+  const extract = make("button", "briefAction", "提取为本地模板");
+  if (recorded) templates.append(make("p", "briefHint", "记录显示此任务已验收。"));
+  else {
+    const label = make("label", "briefPick");
+    const box = make("input", "", null, { type: "checkbox" });
+    box.checked = draft.accepted;
+    box.onchange = () => { draft.accepted = box.checked; extract.disabled = !box.checked; };
+    label.append(box, make("span", "briefPickText", "我确认已在本地验收此任务"));
+    templates.append(label);
+  }
+  extract.disabled = !briefAccepted(task, draft.accepted);
+  const list = make("div", "briefTemplates");
+  let editing = -1;
+  const choice = (values, value, title, change) => {
+    const select = make("select", "", null, { "aria-label": title });
+    values.forEach(([v, text]) => select.append(new Option(text, v)));
+    select.value = String(value);
+    select.onchange = () => change(select.value);
+    return select;
+  };
+  const draw = focus => {
+    const all = store.read();
+    const commit = (redraw, target) => { store.write(all); if (redraw) draw(target); };
+    list.replaceChildren();
+    if (!all.length) list.append(make("p", "briefEmpty", "还没有模板。"));
+    all.forEach((template, index) => {
+      const card = make("div", "briefTemplate", null, { role: "group", "aria-label": "模板 " + (index + 1) });
+      const top = make("div", "briefBar");
+      const open = editing === index;
+      const edit = make("button", "briefLink", open ? "收起" : "编辑", { "aria-expanded": String(open) });
+      edit.onclick = () => { editing = open ? -1 : index; draw("edit" + index); };
+      edit.dataset.brief = "edit" + index;
+      const reuse = make("button", "briefLink", "套用");
+      reuse.onclick = () => {
+        const text = briefTemplateText(template, index + 1);
+        draft.criteria = briefNote((draft.criteria ? draft.criteria + "\n" : "") + text);
+        criteria.value = draft.criteria;
+        update();
+        say("模板已加入验收标准，可继续编辑。");
+      };
+      const remove = make("button", "briefLink briefDanger", "删除");
+      remove.onclick = () => { all.splice(index, 1); editing = -1; say("模板已删除。"); commit(true, "extract"); };
+      top.append(make("b", "", "模板 " + (index + 1) + " · " + template.steps.length + " 个环节"), edit, reuse, remove);
+      card.append(top);
+      if (open) {
+        template.steps.forEach((step, i) => {
+          const line = make("div", "briefStep", null, { role: "group", "aria-label": "环节 " + (i + 1) });
+          const after = [["0", "起点"]];
+          for (let k = 1; k <= i; k++) after.push([String(k), "接环节 " + k]);
+          const drop = make("button", "briefLink briefDanger", "移除");
+          drop.disabled = template.steps.length < 2;
+          drop.onclick = () => {
+            template.steps.splice(i, 1);
+            for (const s of template.steps) s.after = s.after === i + 1 ? 0 : s.after > i + 1 ? s.after - 1 : s.after;
+            commit(true, "edit" + index);
+          };
+          line.append(make("span", "briefStepNo", String(i + 1)),
+            choice(briefRoles.map(v => [v, v]), step.role, "角色", v => { step.role = v; commit(); }),
+            choice(briefTools.map(v => [v, v]), step.tool, "工具", v => { step.tool = v; commit(); }),
+            choice(after, step.after, "依赖", v => { step.after = Number(v); commit(); }), drop);
+          const checks = make("div", "briefChecks");
+          for (const check of briefChecks) {
+            const toggle = make("button", "briefCheck", check, { "aria-pressed": String(step.checks.includes(check)) });
+            toggle.onclick = () => {
+              const on = !step.checks.includes(check);
+              step.checks = briefChecks.filter(c => c === check ? on : step.checks.includes(c));
+              toggle.setAttribute("aria-pressed", String(on));
+              commit();
+            };
+            checks.append(toggle);
+          }
+          card.append(line, checks);
+        });
+        const add = make("button", "briefLink", "添加环节");
+        add.disabled = template.steps.length >= briefLimits.steps;
+        add.dataset.brief = "add" + index;
+        add.onclick = () => {
+          template.steps.push({ role: briefRoles[0], tool: briefTools[0], after: 0, checks: [] });
+          commit(true, "add" + index);
+        };
+        card.append(add);
+      }
+      list.append(card);
+    });
+    if (focus) (list.querySelector('[data-brief="' + focus + '"]') || extract).focus({ preventScroll: true });
+  };
+  extract.onclick = () => {
+    const template = briefTemplateFrom(task, saved, draft.accepted);
+    if (!template) { say("当前记录中没有可提取的环节。"); return; }
+    const all = store.read();
+    if (all.length >= briefLimits.templates) { say("模板已达上限，请先删除不用的模板。"); return; }
+    all.push(template);
+    store.write(all);
+    editing = all.length - 1;
+    say("已提取为模板 " + all.length + "，请检查后再复用。");
+    draw("edit" + editing);
+  };
+  templates.append(extract, list);
+  draw();
+
+  const foot = make("p", "briefFoot", "决策记录仅在本次会话保留，断线或失去访问时清除。模板仅存于本机。");
+  dialog.append(head, body, status, foot);
+  shut.onclick = closeBrief;
+  dialog.addEventListener("close", () => { if (briefState.dialog === dialog) closeBrief(); });
+  dialog.addEventListener("click", e => {
+    if (e.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) closeBrief();
+  });
+  (doc.getElementById("recap")?.parentNode || doc.body).append(dialog);
+  briefState.dialog = dialog;
+  update();
+  dialog.showModal();
+  return dialog;
+}
+
 // Only the viewer holds review markers. Never put task names, prompts,
 // paths, server addresses or credentials in these preferences.
 function installReview() {
@@ -5235,6 +7254,26 @@ function installReview() {
     jump, save, load, refresh: () => render(),
     locate(path) { sheet.close(); toggle(true); locate(path); },
   };
+  const batch = installBatch({ tasks: tasksHere, locate: controls.locate, jump });
+  let briefKey = "";
+  function resetExtras() {
+    batch.reset();
+    clearBrief();
+    briefKey = "";
+  }
+  function openBatch(path) {
+    if (station || disconnected) return;
+    if (playing) { playing = false; timeline(); }
+    tips.close();
+    activityTip.clear();
+    batch.open(path);
+  }
+  $("briefOpen").onclick = () => {
+    const task = tasksHere().find(t => t.key === selection);
+    if (!task || task.stale || disconnected) return;
+    briefKey = task.key;
+    openBrief(task, controls);
+  };
   function star(task) {
     const button = scope.createElement("button"), watched = isWatched(task.key);
     button.className = "watchStar";
@@ -5355,7 +7394,11 @@ function installReview() {
     $("recapMark").disabled = !tasks.some(t => !t.stale);
     picker.hidden = !delivery || tasks.length < 1;
     body.replaceChildren();
-    if (changes) renderChanges(tasks);
+    $("briefOpen").hidden = !delivery || !tasks.length;
+    if (changes) {
+      renderAttention(body, tasks, controls, cutoff);
+      renderChanges(tasks);
+    }
     else if (delivery) {
       const task = tasks.find(t => t.key === selection) || tasks.find(t => t.prefix === currentGroup) || tasks[0];
       if (task) {
@@ -5364,6 +7407,7 @@ function installReview() {
           picker.options[i].value !== t.key || picker.options[i].text !== options[i]))
           picker.replaceChildren(...tasks.map((t,i) => new Option(options[i], t.key)));
         picker.value = selection = task.key;
+        $("briefOpen").disabled = task.stale || disconnected;
         renderDelivery(body, task, controls);
       } else note("还没有可核对的任务。", "reviewEmpty");
     } else renderWatch(tasks);
@@ -5451,7 +7495,10 @@ function installReview() {
         ["回传","失败","中断","完成","返回","调用失败","调用中断"].includes(e.kind);
       const prior = events.filter(relevant);
       const incomingEvents = d.events.filter(relevant);
-      const added = arrivals(prior, incomingEvents);
+      // The previous canvas can still describe an older assignment. Evaluate
+      // the incoming snapshot once, only for a watched batch with new events.
+      const next = { d, partial: !!(ref.partial || row.truncated) };
+      const added = arrivals(prior, incomingEvents).filter(e => !batch.covers(key, e, ref.key, next));
       if (!added.length) continue;
       const changes = recapChanges([{
         key, events:added, nodes:d.nodes.filter(n => (n.cluster || "") === ref.key),
@@ -5477,7 +7524,13 @@ function installReview() {
     range.value = "30";
     open();
   };
-  on(scope, "visibilitychange", () => { baseline = false; clearNotice(); });
+  on(scope, "visibilitychange", () => {
+    baseline = false;
+    clearNotice();
+    if (scope.hidden) batch.suspend();
+    else if (!disconnected) batch.sync();
+  });
+  signal.addEventListener("abort", resetExtras, {once:true});
   signal.addEventListener("abort", clearNotice, {once:true});
 
   // A station is always a live, read-only canvas. Idle timer ownership stays
@@ -5565,8 +7618,11 @@ function installReview() {
       for(const [field,values] of [["marks",marks],["watch",watches]])
         save(field,Object.fromEntries(Object.entries(values).slice(-256)));
     },
-    observe, endTrace,
-    unchanged() { baseline = !scope.hidden && cursor === null && !window.demo; },
+    observe, endTrace, batchOpen: openBatch,
+    unchanged() {
+      if (!baseline && !scope.hidden && cursor === null && !window.demo) batch.sync();
+      baseline = !scope.hidden && cursor === null && !window.demo;
+    },
     missingLock() {
       previousView = null;
       choose("@all:");
@@ -5579,17 +7635,30 @@ function installReview() {
     connection(ok) {
       if (disconnected === !ok) return;
       disconnected = !ok;
-      if (disconnected) { baseline = false; clearNotice(); }
+      if (disconnected) {
+        baseline = false;
+        clearNotice();
+        batch.suspend();
+        clearBrief();
+        briefKey = "";
+      }
       stationInfo();
       if (sheet.open) render();
     },
     sync() {
+      batch.sync();
+      if (briefKey && !rows.some(r => taskKey(r) === briefKey && !r.stale &&
+          !(r.origin === "server" && syncInfo && syncInfo.state !== "已同步"))) {
+        clearBrief();
+        briefKey = "";
+      }
       const hasAlert = !disconnected && nodes.some(n => issue(agents.get(n.path)?.status));
       $("recapOpen").classList.toggle("hasAlert", hasAlert);
       stationInfo();
       if (sheet.open) render();
     },
     reset() {
+      resetExtras();
       endTrace();
       if (sheet.open) sheet.close();
       baseline = false;
@@ -7444,11 +9513,11 @@ for (let key of ["machine", "runtime", "multi", "project", "search"])
   $(key).oninput = () => list();
 function choose(v) {
   activityTip.clear();
-  review.reset();
   if (v === id && rev) {
     $("chooser").hidden = true;
     return;
   }
+  review.reset();
   spotlight.reset();
   // Superseded HTTP reads must not hold the next selection behind a slow poll.
   activeRead?.abort();
@@ -7547,6 +9616,7 @@ async function poll() {
       activityTip.clear();
       operations.reset();
       spotlight.reset();
+      review.reset();
       budgets.update({state:"查看权限失效"});
       location.replace("/");
       return;
@@ -7578,6 +9648,7 @@ async function poll() {
       // contacts the remote server and subsequent polls keep their cadence.
       initialRetry = setTimeout(poll, 100);
     }
+    const enteringServer = d.sync?.mode === "server" && syncInfo?.mode !== "server";
     if (cursor !== null && d.sync) {
       syncInfo = d.sync;
       refreshStatus();
@@ -7588,6 +9659,9 @@ async function poll() {
     const sourceRestricted = d.sync?.state === "查看权限失效" ||
       (d.sync?.mode === "server" && rows.some(r => r.origin === "local" || !r.origin));
     if (sourceRestricted) {
+      // Clear private drafts on revocation or a source transition. A later
+      // snapshot in the same mode may contain new watched activity.
+      if (enteringServer || d.sync?.state === "查看权限失效") review.reset();
       operations.reset();
       spotlight.reset();
       if (editor.open) editor.close();

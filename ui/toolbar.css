@@ -130,6 +130,16 @@ main:not(.overview) #title #sourceIcon img { margin:0; width:23px; height:23px }
   border-radius:22px; color:#ffd18a; background:none;
 }
 #dispatch #returned { order:2; color:#74e4cd }
+#dispatch #batchProgress { order:3; flex:0 1 auto; min-width:0; max-width:18em; color:inherit; background:#819ca31c }
+#dispatch #batchProgress.batchCheck { color:#ffd18a }
+#dispatch #batchProgress.batchAlert { color:#ffa6af }
+.rack #dispatch #batchProgress.batchCheck { color:#904900 }
+.rack #dispatch #batchProgress.batchAlert { color:#a12232 }
+@media (max-width:560px) {
+  main #dispatch:has(#batchProgress:not([hidden])) {left:50%;right:auto;transform:translateX(-50%);max-width:calc(100% - 12px)}
+  #dispatch:has(#batchProgress:not([hidden])) :is(#awaiting,#returned) svg {display:none}
+  #dispatch #batchProgress {display:block; overflow:hidden; text-overflow:ellipsis}
+}
 .rack #dispatch #awaiting { color:#904900 }
 .rack #dispatch #returned { color:#006d60 }
 #dispatch button b { font-weight:660; font-size:15px; font-variant-numeric:tabular-nums }

@@ -79,6 +79,9 @@ For fixed-size cells, return navigation, caption placement and real draw timings
 ```sh
 python3 -B ui/demo.py --porcelain /tmp/RelayComb-Porcelain.html
 node tests/porcelain.cjs "$CHROME" /tmp/RelayComb-Porcelain.html
+node tests/return-navigation.cjs "$CHROME" /tmp/RelayComb-Porcelain.html
+node tests/follow-up.cjs "$CHROME" /tmp/RelayComb-Porcelain.html
+node tests/attention.cjs && node tests/batch.cjs && node tests/brief.cjs
 python3 -B ui/demo.py --tools /tmp/RelayComb-Tools.html
 node tests/harness.cjs "$CHROME" /tmp/RelayComb-Tools.html
 CHROME="$CHROME" node tests/fluidity.cjs Demo.html 19

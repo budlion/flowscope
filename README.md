@@ -50,6 +50,12 @@ Star a task in **我的关注** for in-app alerts while it is visible in the for
 
 For a quieter display, use **常驻**. On [iPad](iPad/README.md), **常驻亮屏** also keeps the screen awake until you exit or switch away.
 
+### Follow a batch of assignments (development branch)
+
+Open the lead node and choose **等这批回传**. Pending direct children are preselected. Lock the selection to exclude later arrivals. Only replies to the immediate parent count. Reassignments, clipped records and stale snapshots need review. Open the counter to locate a branch or replay a reply. The batch clears on a task switch or reload. Optional foreground tones for approval requests and batch completion start muted.
+
+**回顾** shows up to two priority items first, with approvals ahead of failures and interruptions. Expand to see the rest. Retry clues require at least three sequential failures under the same caller and tool within 15 minutes, at most five minutes apart. Without per-call usage the panel reports only failures. In **交付核对 → 决策与模板**, select replies, preview shared vocabulary summaries and add your decision. Confirm acceptance before extracting an editable local template. Templates retain preset roles, tools, dependency numbers and checks only. They never dispatch work.
+
 ## One canvas, multiple tasks
 
 The Mac app, hosted viewer and offline demo open in **总览**. The task view is **对话**. Select a letter to pan to a cluster. Its heading shows the execution source, agent count and latest event. The activity strip jumps to the latest sender. Each cluster has isolated node identities. The overview keeps the selected turn and prioritizes recent active turns, up to four tasks with 128 nodes and 120 events each. Longer tasks reserve part of that window for calls, assignments and the latest progress per agent. Timelines use device timestamps. Check clock differences before comparing hosts.

@@ -1,0 +1,182 @@
+/* Priority attention and consecutive failure clue cards inside #recap. */
+#recap .attentionPanel {
+  --warn:#f5c26b;
+  --warn-bg:#f5c26b1f;
+  --danger-bg:#ff9fb31a;
+  --clue-bg:#82e2cb16;
+  --card-bg:#b2c9e914;
+  display:grid;
+  gap:8px;
+  margin:8px 0 10px;
+  padding:10px;
+  border-radius:18px;
+  background:var(--card-bg);
+  border:1px solid var(--hairline);
+}
+.rack #recap .attentionPanel {
+  --warn:#9a5b13;
+  --warn-bg:#e5942c1c;
+  --danger-bg:#b3304914;
+  --clue-bg:#116c5914;
+  --card-bg:#395f510b;
+}
+#recap .attentionHead {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:0 2px;
+}
+#recap .attentionSubHead {
+  margin-top:4px;
+  padding-top:8px;
+  border-top:1px solid var(--hairline);
+}
+#recap .attentionTitle {
+  font-size:12px;
+  font-weight:600;
+  color:var(--hint);
+}
+#recap .attentionToggle {
+  min-height:32px;
+  padding:0 10px;
+  border:0;
+  border-radius:16px;
+  background:var(--tint);
+  color:var(--accent);
+  font-size:12px;
+  font-weight:550;
+}
+#recap .attentionList {
+  display:grid;
+  gap:6px;
+}
+#recap .attentionCard {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+  padding:6px 8px;
+  border-radius:14px;
+  background:var(--tint);
+  border:1px solid var(--hairline);
+}
+#recap .attentionMain {
+  flex:1;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:4px 2px;
+  border:0;
+  background:transparent;
+  color:inherit;
+  text-align:left;
+}
+#recap .attentionBadge {
+  flex:none;
+  padding:3px 8px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:600;
+  white-space:nowrap;
+}
+#recap .attentionCard.is-waiting .attentionBadge {
+  color:var(--warn);
+  background:var(--warn-bg);
+}
+#recap .attentionCard.is-danger .attentionBadge {
+  color:var(--danger);
+  background:var(--danger-bg);
+}
+#recap .attentionCard.is-clue .attentionBadge {
+  color:var(--accent);
+  background:var(--clue-bg);
+}
+#recap .attentionCopy {
+  flex:1;
+  min-width:0;
+  display:grid;
+  gap:2px;
+}
+#recap .attentionName,
+#recap .attentionMeta {
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+#recap .attentionName {
+  font-size:13px;
+  font-weight:600;
+  color:var(--ink);
+}
+#recap .attentionMeta {
+  font-size:12px;
+  color:var(--hint);
+  font-variant-numeric:tabular-nums;
+}
+#recap .attentionActions {
+  flex:none;
+  display:flex;
+  align-items:center;
+  gap:4px;
+}
+#recap .attentionBtn {
+  min-height:34px;
+  min-width:40px;
+  padding:0 10px;
+  border:0;
+  border-radius:16px;
+  background:var(--tint);
+  color:var(--accent);
+  font-size:12px;
+  font-weight:550;
+  white-space:nowrap;
+}
+#recap :is(.attentionMain,.attentionBtn,.attentionToggle):hover {
+  background:var(--choice);
+  color:var(--ink);
+}
+#recap :is(.attentionMain,.attentionBtn,.attentionToggle):focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:-2px;
+}
+@media (pointer:coarse) {
+  #recap .attentionMain,
+  #recap .attentionBtn,
+  #recap .attentionToggle {
+    min-height:44px;
+  }
+  #recap .attentionBtn {
+    min-width:44px;
+    padding:0 12px;
+  }
+}
+@media (max-width:650px) {
+  #recap .attentionCard {
+    flex-wrap:wrap;
+    gap:4px;
+    padding:6px 7px;
+  }
+  #recap .attentionMain {
+    flex:1 1 180px;
+  }
+  #recap .attentionActions {
+    margin-left:auto;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #recap .attentionPanel {
+    transition:opacity 160ms ease;
+  }
+  #recap :is(.attentionMain,.attentionBtn,.attentionToggle) {
+    transition:background-color 140ms ease, color 140ms ease;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  #recap .attentionPanel,
+  #recap :is(.attentionMain,.attentionBtn,.attentionToggle) {
+    transition:none;
+    animation:none;
+  }
+}

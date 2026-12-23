@@ -83,8 +83,8 @@ function workSummary(tasks, now) {
     }
     for(const list of streak.values()){
       list.sort((a,b)=>Date.parse(b.start)-Date.parse(a.start));
-      if(list.length>=5 && list.slice(0,5).every(n=>n.state==="失败"))
-        add(0,"同一工具连续 5 次失败",list[0].nick,list[0].path);
+      if(!t.partial && !r.truncated && list.length>=5 && list.slice(0,5).every(n=>n.state==="失败"))
+        add(0,"同一工具最近 5 次调用均失败",list[0].nick,list[0].path);
     }
     if(!waiting && evidence.waiting===true)add(0,"等待确认","任务负责人标记");
     if(evidence.conflicts>0)add(1,"工作树存在重叠改动",evidence.conflicts+" 个文件 · 未判断内容冲突");

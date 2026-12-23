@@ -472,11 +472,11 @@ for (let key of ["machine", "runtime", "multi", "project", "search"])
   $(key).oninput = () => list();
 function choose(v) {
   activityTip.clear();
-  review.reset();
   if (v === id && rev) {
     $("chooser").hidden = true;
     return;
   }
+  review.reset();
   spotlight.reset();
   // Superseded HTTP reads must not hold the next selection behind a slow poll.
   activeRead?.abort();
@@ -575,6 +575,7 @@ async function poll() {
       activityTip.clear();
       operations.reset();
       spotlight.reset();
+      review.reset();
       budgets.update({state:"查看权限失效"});
       location.replace("/");
       return;
@@ -606,6 +607,7 @@ async function poll() {
       // contacts the remote server and subsequent polls keep their cadence.
       initialRetry = setTimeout(poll, 100);
     }
+    const enteringServer = d.sync?.mode === "server" && syncInfo?.mode !== "server";
     if (cursor !== null && d.sync) {
       syncInfo = d.sync;
       refreshStatus();
@@ -616,6 +618,9 @@ async function poll() {
     const sourceRestricted = d.sync?.state === "查看权限失效" ||
       (d.sync?.mode === "server" && rows.some(r => r.origin === "local" || !r.origin));
     if (sourceRestricted) {
+      // Clear private drafts on revocation or a source transition. A later
+      // snapshot in the same mode may contain new watched activity.
+      if (enteringServer || d.sync?.state === "查看权限失效") review.reset();
       operations.reset();
       spotlight.reset();
       if (editor.open) editor.close();

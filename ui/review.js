@@ -134,6 +134,26 @@ function installReview() {
     jump, save, load, refresh: () => render(),
     locate(path) { sheet.close(); toggle(true); locate(path); },
   };
+  const batch = installBatch({ tasks: tasksHere, locate: controls.locate, jump });
+  let briefKey = "";
+  function resetExtras() {
+    batch.reset();
+    clearBrief();
+    briefKey = "";
+  }
+  function openBatch(path) {
+    if (station || disconnected) return;
+    if (playing) { playing = false; timeline(); }
+    tips.close();
+    activityTip.clear();
+    batch.open(path);
+  }
+  $("briefOpen").onclick = () => {
+    const task = tasksHere().find(t => t.key === selection);
+    if (!task || task.stale || disconnected) return;
+    briefKey = task.key;
+    openBrief(task, controls);
+  };
   function star(task) {
     const button = scope.createElement("button"), watched = isWatched(task.key);
     button.className = "watchStar";
@@ -254,7 +274,11 @@ function installReview() {
     $("recapMark").disabled = !tasks.some(t => !t.stale);
     picker.hidden = !delivery || tasks.length < 1;
     body.replaceChildren();
-    if (changes) renderChanges(tasks);
+    $("briefOpen").hidden = !delivery || !tasks.length;
+    if (changes) {
+      renderAttention(body, tasks, controls, cutoff);
+      renderChanges(tasks);
+    }
     else if (delivery) {
       const task = tasks.find(t => t.key === selection) || tasks.find(t => t.prefix === currentGroup) || tasks[0];
       if (task) {
@@ -263,6 +287,7 @@ function installReview() {
           picker.options[i].value !== t.key || picker.options[i].text !== options[i]))
           picker.replaceChildren(...tasks.map((t,i) => new Option(options[i], t.key)));
         picker.value = selection = task.key;
+        $("briefOpen").disabled = task.stale || disconnected;
         renderDelivery(body, task, controls);
       } else note("还没有可核对的任务。", "reviewEmpty");
     } else renderWatch(tasks);
@@ -350,7 +375,10 @@ function installReview() {
         ["回传","失败","中断","完成","返回","调用失败","调用中断"].includes(e.kind);
       const prior = events.filter(relevant);
       const incomingEvents = d.events.filter(relevant);
-      const added = arrivals(prior, incomingEvents);
+      // The previous canvas can still describe an older assignment. Evaluate
+      // the incoming snapshot once, only for a watched batch with new events.
+      const next = { d, partial: !!(ref.partial || row.truncated) };
+      const added = arrivals(prior, incomingEvents).filter(e => !batch.covers(key, e, ref.key, next));
       if (!added.length) continue;
       const changes = recapChanges([{
         key, events:added, nodes:d.nodes.filter(n => (n.cluster || "") === ref.key),
@@ -376,7 +404,13 @@ function installReview() {
     range.value = "30";
     open();
   };
-  on(scope, "visibilitychange", () => { baseline = false; clearNotice(); });
+  on(scope, "visibilitychange", () => {
+    baseline = false;
+    clearNotice();
+    if (scope.hidden) batch.suspend();
+    else if (!disconnected) batch.sync();
+  });
+  signal.addEventListener("abort", resetExtras, {once:true});
   signal.addEventListener("abort", clearNotice, {once:true});
 
   // A station is always a live, read-only canvas. Idle timer ownership stays
@@ -464,8 +498,11 @@ function installReview() {
       for(const [field,values] of [["marks",marks],["watch",watches]])
         save(field,Object.fromEntries(Object.entries(values).slice(-256)));
     },
-    observe, endTrace,
-    unchanged() { baseline = !scope.hidden && cursor === null && !window.demo; },
+    observe, endTrace, batchOpen: openBatch,
+    unchanged() {
+      if (!baseline && !scope.hidden && cursor === null && !window.demo) batch.sync();
+      baseline = !scope.hidden && cursor === null && !window.demo;
+    },
     missingLock() {
       previousView = null;
       choose("@all:");
@@ -478,17 +515,30 @@ function installReview() {
     connection(ok) {
       if (disconnected === !ok) return;
       disconnected = !ok;
-      if (disconnected) { baseline = false; clearNotice(); }
+      if (disconnected) {
+        baseline = false;
+        clearNotice();
+        batch.suspend();
+        clearBrief();
+        briefKey = "";
+      }
       stationInfo();
       if (sheet.open) render();
     },
     sync() {
+      batch.sync();
+      if (briefKey && !rows.some(r => taskKey(r) === briefKey && !r.stale &&
+          !(r.origin === "server" && syncInfo && syncInfo.state !== "已同步"))) {
+        clearBrief();
+        briefKey = "";
+      }
       const hasAlert = !disconnected && nodes.some(n => issue(agents.get(n.path)?.status));
       $("recapOpen").classList.toggle("hasAlert", hasAlert);
       stationInfo();
       if (sheet.open) render();
     },
     reset() {
+      resetExtras();
       endTrace();
       if (sheet.open) sheet.close();
       baseline = false;

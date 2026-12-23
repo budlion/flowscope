@@ -62,7 +62,7 @@ def session_options(tool, args):
         'codex': {'resume': 'resume'},
         'claude': {'--session-id': 'new', '--resume': 'resume', '-r': 'resume'},
         'dsh': {'--session-id': 'resume', '--resume': 'resume'},
-        'antigravity': {'--conversation-id': 'resume', '--resume': 'resume'},
+        'antigravity': {'--conversation-id': 'resume', '--conversation': 'resume', '--resume': 'resume'},
     }.get(tool, {})
     options = iter(args)
     prompt = False
@@ -77,6 +77,9 @@ def session_options(tool, args):
         elif arg in ('--system-prompt','--append-system-prompt','--model','--profile',
                      '--input-format','--permission-mode','--settings','--effort','--tools',
                      '--allowedTools','--allowed-tools','--disallowedTools','--disallowed-tools'):
+            next(options, None)
+        elif arg in ('--mode','--print-timeout') and tool == 'antigravity':
+            # Each takes one value. Later literal options remain readable.
             next(options, None)
         elif arg in ('-p','--prompt') and tool in ('antigravity','dsh'):
             next(options, None)
@@ -202,7 +205,7 @@ def bridge_string(token):
     return token[1:-1].replace(r"\n","\n").replace("\\"+token[0],token[0])
 
 
-def bridge_object(raw, pos):
+def bridge_object(raw, pos, ends=None):
     fields={}
     for _ in range(32):
         field=_JS_FIELD.match(raw,pos)
@@ -215,9 +218,60 @@ def bridge_object(raw, pos):
         fields[field[2]]=value[0]
         sep=_JS_SEPARATOR.match(raw,value.end())
         if not sep:return None
-        if sep[0].endswith(')'):return fields
+        if sep[0].endswith(')'):
+            if ends is not None:ends.append(sep.end())
+            return fields
         pos=sep.end()
     return None
+
+
+def exec_args(fields):
+    token=fields.get('cmd','')
+    if not _JS_STRING.fullmatch(token):return None
+    cmd=bridge_string(token)
+    if not isinstance(cmd,str):return None
+    args={'cmd':cmd}
+    for key in ('workdir','cwd','working_directory'):
+        if key in fields:
+            value=fields[key]
+            args[key]=bridge_string(value) if _JS_STRING.fullmatch(value) else ''
+            if not isinstance(args[key],str):return None
+    return args
+
+
+# One static parallel form. The whole script must be this expression.
+BUNDLE = 'Promise.all'
+_JS_BUNDLE = re.compile(r"text\(\s*await\s+Promise\.all\(\s*\[\s*")
+_JS_BUNDLE_ITEM = re.compile(r"tools\.exec_command\(\{\s*")
+_JS_BUNDLE_NEXT = re.compile(r"\s*,\s*")
+_JS_BUNDLE_END = re.compile(r"\s*\]\s*\)\s*\)\s*;?")
+
+
+def bridge_bundle(raw):
+    """Read 2 to 8 literal exec_command objects in written order. Variables,
+    interpolation, nested expressions and any other code reject the script.
+    """
+    head=_JS_BUNDLE.match(raw)
+    if not head:return None
+    pos=head.end()
+    items=[]
+    while len(items)<8:
+        item=_JS_BUNDLE_ITEM.match(raw,pos)
+        ends=[]
+        fields=bridge_object(raw,item.end(),ends) if item else None
+        if not fields:return None
+        for value in fields.values():
+            if not (_JS_STRING.fullmatch(value) or _JS_ATOM.fullmatch(value)):return None
+            if value.startswith('\x60') and '$'+'{' in value:return None
+        args=exec_args(fields)
+        if not args:return None
+        items.append(args)
+        pos=ends[0]
+        more=_JS_BUNDLE_NEXT.match(raw,pos)
+        if not more:break
+        pos=more.end()
+    if len(items)<2 or not _JS_BUNDLE_END.fullmatch(raw,pos):return None
+    return BUNDLE,items
 
 
 def bridge_command(raw):
@@ -230,6 +284,19 @@ def bridge_command(raw):
         raw=raw.lstrip()
     poll=re.fullmatch(r"""await\s+eval\(load\(["'](?:poll|tippoll)["']\)\)\((\d+)(?:,\s*\d+){0,2}\);?""",raw)
     if poll:return 'write_stdin',{'session_id':poll[1]}
+    # A worker may be polled after printing local diagnostics. Accept only
+    # constant lookup keys followed by a single literal poll whose result
+    # is last. Never load saved values or infer a session from printed text.
+    diagnostic=re.match(r"""(?:text\(load\(["'][a-zA-Z0-9_-]{1,64}["']\)\)\s*;\s*){1,8}text\(await\s+tools\.write_stdin\(\{\s*""",raw)
+    if diagnostic:
+        ends=[]
+        fields=bridge_object(raw,diagnostic.end(),ends)
+        sid=fields.get('session_id','') if fields else ''
+        if sid.isdigit() and re.fullmatch(r'\s*\)\s*;?',raw[ends[0]:]):
+            return 'write_stdin',{'session_id':sid}
+        return None
+    if _JS_BUNDLE.match(raw):
+        return bridge_bundle(raw)
     direct=re.match(r"""(?:(?:const|let|var)\s+\w+\s*=\s*)?(?:text\(\s*)?await\s+tools\.(exec_command|write_stdin)\(\{\s*""",raw)
     if direct:
         fields=bridge_object(raw,direct.end())
@@ -237,17 +304,8 @@ def bridge_command(raw):
         if direct[1]=='write_stdin':
             sid=fields.get('session_id','')
             return ('write_stdin',{'session_id':sid}) if sid.isdigit() else None
-        token=fields.get('cmd','')
-        if not _JS_STRING.fullmatch(token):return None
-        cmd=bridge_string(token)
-        if not isinstance(cmd,str):return None
-        args={'cmd':cmd}
-        for key in ('workdir','cwd','working_directory'):
-            if key in fields:
-                value=fields[key]
-                args[key]=bridge_string(value) if _JS_STRING.fullmatch(value) else ''
-                if not isinstance(args[key],str):return None
-        return 'exec_command',args
+        args=exec_args(fields)
+        return ('exec_command',args) if args else None
     runner=re.match(r"""await\s+eval\(load\(["'](?:q|t|runh)["']\)\)\(\s*""",raw)
     store=re.match(r"""store\(["']([a-zA-Z0-9_-]{1,64})["'],\s*""",raw)
     head=runner or store
@@ -342,19 +400,28 @@ def output_session(call, stdout):
         call.update(session=ref,mode='output')
 
 
+def block_pair(pair, reason):
+    # A static bundle keeps its ordered requests as a list under one tool call.
+    for call in (pair[1] if isinstance(pair[1],list) else (pair[1],)) if pair else ():
+        block_link(call,reason)
+
+
 def remember_call(log, call_id, pair):
     old=log.cli_pending.get(call_id)
     if call_id in log.cli_pending:
         # Reused IDs cannot identify which outstanding command a reply belongs to.
-        if old:block_link(old[1],'conflict')
-        block_link(pair[1],'conflict')
+        block_pair(old,'conflict')
+        block_pair(pair,'conflict')
         log.cli_pending[call_id]=None
     else:
         log.cli_pending[call_id]=pair
 
 
 def pending_process(log, call_id, process):
-    pair=log.cli_pending.pop(call_id)
+    track_process(log,process,log.cli_pending.pop(call_id))
+
+
+def track_process(log, process, pair):
     if process in log.cli_sessions:
         # Concurrent shells with the same process number cannot be polled safely.
         previous=log.cli_sessions[process]
@@ -377,6 +444,14 @@ def cli_request(log, turn, name, raw, call_id, stamp):
     if name=='exec' and isinstance(raw,str):
         wrapped=bridge_command(raw)
         if wrapped:name,raw=wrapped
+        if name==BUNDLE:
+            # All or nothing. An unknown member would shift every position.
+            calls=[cli_start(log,turn,item,stamp) for item in raw]
+            if not all(calls):return None
+            turn.setdefault('cli', []).extend(calls)
+            if isinstance(call_id,str) and call_id:
+                remember_call(log,call_id,(turn,calls))
+            return ' + '.join(dict.fromkeys(CLI_NAMES[call['tool']] for call in calls))
     args = raw
     if isinstance(raw, str) and raw.lstrip().startswith(('{','[')):
         args = read(raw)
@@ -386,22 +461,8 @@ def cli_request(log, turn, name, raw, call_id, stamp):
             if pending:
                 remember_call(log,call_id,pending)
         return None
-    command = (args.get('cmd') or args.get('command')) if isinstance(args,dict) else args
-    call = cli_invocation(command) or shell_step(command)
-    if call and stamp:
-        if call['session'] or call.get('structured'):
-            # A native subagent may have a different cwd from the root, and
-            # Claude can change cwd between messages. Freeze the actual caller.
-            call['caller_cwd'] = getattr(log,'cwd',turn.get('cwd',''))
-        if 'caller_cwd' in call and isinstance(args,dict):
-            cwd = call['caller_cwd']
-            for key in ('workdir','cwd','working_directory'):
-                folder = args.get(key)
-                if folder is not None and (not isinstance(folder,str) or not os.path.isabs(folder)
-                                           or not isinstance(cwd,str) or not cwd
-                                           or os.path.normpath(folder)!=os.path.normpath(cwd)):
-                    block_link(call,'directory')
-        call['start'] = stamp
+    call = cli_start(log,turn,args,stamp)
+    if call:
         turn.setdefault('cli', []).append(call)
         if isinstance(call_id,str) and call_id:
             remember_call(log,call_id,(turn,call))
@@ -409,11 +470,88 @@ def cli_request(log, turn, name, raw, call_id, stamp):
     return None
 
 
+def cli_start(log, turn, args, stamp):
+    command = (args.get('cmd') or args.get('command')) if isinstance(args,dict) else args
+    call = cli_invocation(command) or shell_step(command)
+    if not call or not stamp:
+        return None
+    if call['session'] or call.get('structured'):
+        # A native subagent may have a different cwd from the root, and
+        # Claude can change cwd between messages. Freeze the actual caller.
+        call['caller_cwd'] = getattr(log,'cwd',turn.get('cwd',''))
+    if 'caller_cwd' in call and isinstance(args,dict):
+        cwd = call['caller_cwd']
+        for key in ('workdir','cwd','working_directory'):
+            folder = args.get(key)
+            if folder is not None and (not isinstance(folder,str) or not os.path.isabs(folder)
+                                       or not isinstance(cwd,str) or not cwd
+                                       or os.path.normpath(folder)!=os.path.normpath(cwd)):
+                block_link(call,'directory')
+    call['start'] = stamp
+    return call
+
+
+def bundle_record(item):
+    """A complete runner record names exactly one of a shell job or an exit."""
+    if (not isinstance(item,dict) or 'wall_time_seconds' not in item
+            or not isinstance(item.get('output'),str)):
+        return None
+    code,process = item.get('exit_code'),item.get('session_id')
+    if type(code) is int and process is None:
+        return None,code
+    if type(process) is int and process>=0 and code is None:
+        return str(process),None
+    return None
+
+
+def bundle_result(log, call_id, stamp, result, failed):
+    """Pair one ordered array with the ordered requests. Otherwise no request
+    returns and none may link. Never pair by content.
+    """
+    turn,calls = log.cli_pending[call_id]
+    end = instant(stamp)
+    for call in calls:
+        start = instant(call['start'])
+        if start is not None and end is not None:
+            if end<start:return
+        elif stamp < call['start']:return
+    parts = None
+    if isinstance(result,list) and result and len(result)<=64:
+        parts = [v.get('text') if isinstance(v,dict) else None for v in result]
+        if not isinstance(parts[0],str) or not parts[0].startswith(('Wall time:', 'Script completed\nWall time ')):
+            return
+    del log.cli_pending[call_id]
+    records = []
+    if not failed and parts and len(parts)==2 and isinstance(parts[1],str) and len(parts[1])<262144:
+        def unique(pairs):
+            item=dict(pairs)
+            if len(item)!=len(pairs):raise ValueError
+            return item
+        try:
+            items = json.loads(parts[1],object_pairs_hook=unique)
+        except (RecursionError,ValueError):
+            items = None
+        if isinstance(items,list) and len(items)==len(calls):
+            records = [bundle_record(item) for item in items]
+    if not records or not all(records):
+        block_pair((turn,calls),'conflict')
+        return
+    for call,(process,code),item in zip(calls,records,items):
+        output_session(call,item['output'])
+        if process is not None:
+            track_process(log,process,(turn,call))
+        else:
+            call.update(end=stamp,state='中断' if code in (130,-2) else '失败' if code else '已返回')
+            turn['last'] = max(turn['last'],stamp)
+
+
 def cli_result(log, call_id, stamp, result, failed=False, *, stdout=None):
     if not isinstance(call_id,str):return
     pair = log.cli_pending.get(call_id)
     if not pair or not stamp:
         return
+    if isinstance(pair[1],list):
+        return bundle_result(log,call_id,stamp,result,failed)
     start,end=instant(pair[1]['start']),instant(stamp)
     if start is not None and end is not None:
         if end<start:return

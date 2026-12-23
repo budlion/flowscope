@@ -20,6 +20,8 @@ function installActivityTip() {
   let current, pending, idleTimer, wakeTimer, transition, blurred = false;
   // Mirror of the last styles written, so a steady frame writes nothing.
   let drawn = {}, stale = false;
+  // Last steady footer slot, reused across speakers in dense or narrow views.
+  let anchor = null;
   // Geometry is measured once per caption. A size change of the workspace,
   // footer or current-time chip marks it stale for a single re-measure.
   const watcher = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
@@ -58,11 +60,14 @@ function installActivityTip() {
       wakeTimer = setTimeout(() => { wakeTimer = null; invalidate(); }, delay);
   }
   function hide() {
-    if (reduced.matches || !el.animate) return clear();
+    if (!current || reduced.matches || !el.animate) return clear();
+    if (current.leaving) return;
     clearTimeout(idleTimer);
     current.leaving = true;
-    transition = el.animate([{opacity:1,translate:"0 0"}, {opacity:0,translate:current.offset}],
-      {duration:150, easing:"ease-in"});
+    // Hold the last frame until the node is hidden, so the caption cannot
+    // flash back at full opacity between the fade and the cleanup.
+    transition = el.animate([{opacity:1,translate:"0 0"}, {opacity:0,translate:current.offset || "0 4px"}],
+      {duration:150, easing:"ease-in", fill:"forwards"});
     const exit = transition;
     exit.onfinish = exit.oncancel = () => {
       if (transition !== exit) return;
@@ -133,7 +138,7 @@ function installActivityTip() {
     const companion = accompanyingMessage(e);
     bodyText.textContent = companion ? "摘要 · " + tipBody(companion) : tipBody(e);
     el.hidden = false;
-    current = {path, event:e, companion, edge:same ? current.edge : null, shown:performance.now(), ...measure()};
+    current = {path, event:e, companion, edge:same ? current.edge : null, align:same ? current.align : 0, shown:performance.now(), ...measure()};
     if (!position(a)) return clear();
     if (same) reveal(bodyText.textContent ? bodyText : $("activityKind"), 3);
     else if (!reduced.matches && el.animate)
@@ -147,7 +152,10 @@ function installActivityTip() {
     // footer. A class lookup is not a layout read, so it may run per frame.
     const dock = current.narrow || !!el.closest(".largeHive");
     if (current.placed && dock === current.dock && x === current.x && y === current.y) return true;
-    const detached = x < 0 || x > width || y < 0 || y > height ||
+    // A speaker without painted coordinates, or a caption without a measured
+    // size, has no trustworthy anchor: never point a tail at it.
+    const trusted = Number.isFinite(x) && Number.isFinite(y) && w > 0 && h > 0;
+    const detached = !trusted || x < 0 || x > width || y < 0 || y > height ||
       avoid.some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
     if (current.room < 150 || (detached && !dock)) return false;
     const floor = board.classList.contains("nativeToolbar") ? 62 : 10;
@@ -173,59 +181,104 @@ function installActivityTip() {
     };
     const mid = Math.max(lo,Math.min((lo+hi-w)/2, hi-w));
     const far = Math.max(lo,hi-w);
-    const lefts = x > (lo+hi)/2 ? [mid,lo,far] : [mid,far,lo];
+    let lefts = x > (lo+hi)/2 ? [mid,lo,far] : [mid,far,lo];
+    // The steady slot keeps its place from one speaker to the next while the
+    // workspace and caption width are unchanged.
+    if (dock && anchor && anchor.lo === lo && anchor.hi === hi && anchor.w === w)
+      lefts = [anchor.l, ...lefts.filter(l => l !== anchor.l)];
+    // Other members as flat boxes, built once per placement and only when a
+    // slot has to be compared. A lead counts fully and three times as much.
+    let cells = null;
+    const crowd = (l,t) => {
+      if (!cells) {
+        cells = [];
+        for (const cell of hits) {
+          if (!cell.hex || cell.path === a.path) continue;
+          const peer = agents.get(cell.path);
+          const main = !!peer && groups.get(peer.cluster)?.root?.path === cell.path;
+          const cx = ox+cell.x, cy = oy+cell.y;
+          const rx = cell.w*(main ? .5 : .42), ry = cell.h*(main ? .44 : .3);
+          cells.push(cx-rx, cx+rx, cy-ry, cy+ry, main ? 3 : 1);
+        }
+      }
+      let area = 0;
+      for (let i = 0; i < cells.length; i += 5)
+        area += Math.max(0,Math.min(cells[i+1],l+w)-Math.max(cells[i],l)) *
+                Math.max(0,Math.min(cells[i+3],t+h)-Math.max(cells[i+2],t)) * cells[i+4];
+      return area;
+    };
+    let dockCrowd = 0;
     const docked = cover => {
+      let pick = null, least = Infinity;
       for (const l of lefts) {
         const t = settle(l);
-        if (t !== null && (cover || !covers(l,t))) return [l,t,"dock","0 4px"];
+        if (t === null || (!cover && covers(l,t))) continue;
+        // A dense or narrow view takes the first free slot. A small hive
+        // takes the one that hides the least of its members.
+        const area = dock ? 0 : crowd(l,t);
+        if (area < least) { pick = [l,t,"dock","0 4px"]; least = area; }
+        if (!least) break;
       }
-      return null;
+      if (pick) dockCrowd = least;
+      return pick;
     };
     const sticky = current.placed && current.edge && current.edge !== "dock";
     let best = dock && !sticky ? docked(false) : null, score = Infinity;
     if (!best && !detached) {
-      const midX = Math.max(lo,Math.min(x - w/2, hi - w));
-      const midY = Math.max(12,Math.min(y - h/2, height - h - 12));
       const radius = cellRadius(a, overview());
       const dx = Math.round(radius * Math.sqrt(3)/2) + 12, dy = radius + 12;
-      const slots = [
-        [midX, y-dy-h, "above", "0 4px"], [midX, y+dy, "below", "0 -4px"],
-        [x+dx, midY, "right", "-4px 0"], [x-dx-w, midY, "left", "4px 0"],
-      ];
-      // Keep the chosen edge through motion. Only score neighbours when picking
-      // a new edge; use the existing hit boxes, never measure DOM in the loop.
-      if (current.edge) slots.sort((a,b) => (b[2] === current.edge) - (a[2] === current.edge));
+      const fitX = l => Math.max(lo,Math.min(l, hi - w));
+      const fitY = t => Math.max(12,Math.min(t, height - h - 12));
+      // Centred on the speaker first, then slid along the same edge so the
+      // caption can clear a lead or neighbour while the tail still reaches.
+      const alongX = [fitX(x - w/2), fitX(x - 26), fitX(x - w + 26)];
+      const alongY = [fitY(y - h/2), fitY(y - 26), fitY(y - h + 26)];
+      const slots = [];
+      for (let i = 0; i < 3; i++) {
+        if (!i || alongX[i] !== alongX[0])
+          slots.push([alongX[i], y-dy-h, "above", "0 4px", i], [alongX[i], y+dy, "below", "0 -4px", i]);
+        if (!i || alongY[i] !== alongY[0])
+          slots.push([x+dx, alongY[i], "right", "-4px 0", i], [x-dx-w, alongY[i], "left", "4px 0", i]);
+      }
+      // Keep the chosen edge and alignment through motion. Only score
+      // neighbours when picking; never measure DOM in the loop.
+      const rank = s => s[2] === current.edge ? (s[4] === current.align ? 2 : 1) : 0;
+      if (current.edge) slots.sort((p,q) => rank(q) - rank(p));
       for (const slot of slots) {
         const [l,t,edge] = slot;
         if (l < lo-2 || t < floor || l+w > hi+2 || t+h > height-10 || hit(l,t)) continue;
-        let area = 0;
-        for (const cell of hits) {
-          if (!cell.hex || cell.path === a.path) continue;
-          const cx = ox+cell.x, cy = oy+cell.y, rx = cell.w*.42, ry = cell.h*.3;
-          area += Math.max(0,Math.min(cx+rx,l+w)-Math.max(cx-rx,l)) *
-                  Math.max(0,Math.min(cy+ry,t+h)-Math.max(cy-ry,t));
-        }
+        let area = crowd(l,t);
+        // A grazing overlap is not worth leaving the edge already in use.
+        if (sticky && edge === current.edge) area = Math.max(0, area - 160) * .7;
         if (area < score) { best = slot; score = area; }
         if (!score) break;
       }
     }
-    // No room beside the speaker: use the footer slot, covering it only when
-    // the dense or narrow view leaves nowhere else.
-    if (!best || (best[2] !== "dock" && score > 0))
-      best = docked(false) || best || (dock ? docked(true) : null);
+    // No clear room beside the speaker: use the footer slot unless it would
+    // hide more of the hive, covering the speaker only when the dense or
+    // narrow view leaves nowhere else.
+    if (!best || (best[2] !== "dock" && score > 0)) {
+      const low = docked(false);
+      if (low && (!best || dock || dockCrowd <= score)) best = low;
+      else if (!best) best = dock ? docked(true) : null;
+    }
     if (!best) return false;
-    const [l,t,edge,offset] = best;
+    const [l,t,edge,offset,align = 0] = best;
+    if (dock && edge === "dock") anchor = {l,lo,hi,w};
     const vertical = edge === "above" || edge === "below";
     const reach = vertical ? x-l : y-t;
     const tail = Math.round(Math.max(20,Math.min(reach,(vertical ? w : h)-20)));
-    // A tail that cannot reach its speaker is dropped, never left pointing elsewhere.
-    const plain = edge === "dock" || Math.abs(reach - tail) > 8;
+    // A tail that cannot reach its speaker is dropped, never left pointing
+    // elsewhere. Once dropped on an edge it returns only when clearly back in
+    // reach, so it does not flicker at the limit.
+    const slack = drawn.plain && drawn.edge === edge ? 3 : 8;
+    const plain = edge === "dock" || !trusted || !(Math.abs(reach - tail) <= slack);
     const spot = "translate3d(" + Math.round(l) + "px," + Math.round(t) + "px,0)";
     if (drawn.spot !== spot) el.style.transform = drawn.spot = spot;
     if (!plain && drawn.tail !== tail) el.style.setProperty("--tail", (drawn.tail = tail)+"px");
     if (drawn.edge !== edge) el.dataset.edge = drawn.edge = edge;
     if (drawn.plain !== plain) el.toggleAttribute("data-plain", drawn.plain = plain);
-    Object.assign(current,{x,y,l,t,edge,offset,dock,placed:true});
+    Object.assign(current,{x,y,l,t,edge,offset,align,dock,placed:true});
     return true;
   }
   function place() {
@@ -253,6 +306,8 @@ function installActivityTip() {
         (!invocationLabel(current.event) && !tipBody(current.event)))) clear();
   }
   on(scope, "pointerdown", clear, {capture:true});
+  // The caption is passive and unfocusable, so Escape is its keyboard dismissal.
+  on(scope, "keydown", e => { if (e.key === "Escape" && current) clear(); });
   on(scope, "visibilitychange", clear);
   on(window, "blur", () => { blurred = true; clear(); });
   on(window, "focus", () => { blurred = false; });
@@ -282,6 +337,18 @@ function installTips(canvas) {
   };
   let path = "", pendingPath = "", timer, pinned = false, exit;
   let metrics = null;
+  // The batch entry is owned by the page and may be absent in older shells.
+  let batch = null;
+  function batchButton() {
+    if (batch?.isConnected) return batch;
+    batch = scope.getElementById("tipBatch");
+    if (batch) batch.onclick = () => {
+      const target = path;
+      close();
+      if (agents.has(target)) review.batchOpen?.(target);
+    };
+    return batch;
+  }
   function cancel() {
     exit?.cancel();
     exit = null;
@@ -305,7 +372,7 @@ function installTips(canvas) {
     if (!path || reduced.matches || !tip.animate) return close();
     if (exit) return;
     exit = tip.animate([{opacity:1,translate:"0 0"}, {opacity:0,translate:"0 4px"}],
-      {duration:150,easing:"ease-in"});
+      {duration:150,easing:"ease-in",fill:"forwards"});
     const animation = exit;
     animation.onfinish = animation.oncancel = () => { if (exit === animation) close(); };
   }
@@ -429,8 +496,11 @@ function installTips(canvas) {
         ? [clock(e.time), e.kind, hiddenTool(e) ? "已隐藏详情" : ""].filter(Boolean).join(" · ") : "",
       tipFold: a.hidden ? "展开" : "折叠",
     };
+    // Batch review is offered only on a lead that has direct reports.
+    const lead = !!a.children.length && typeof review.batchOpen === "function" &&
+      (group?.root ? group.root.path === path : path === "/root");
     const exchangeKey = JSON.stringify(exchanges);
-    const key = JSON.stringify([values, runtime, !!a.children.length, !!a.hidden]);
+    const key = JSON.stringify([values, runtime, !!a.children.length, !!a.hidden, lead]);
     if (metrics?.key === key && metrics.exchangeKey === exchangeKey) return;
     if (metrics?.exchangeKey !== exchangeKey) renderExchanges(exchanges);
     for (const [id, value] of Object.entries(values)) {
@@ -448,6 +518,8 @@ function installTips(canvas) {
       $("tipIcon").dataset.runtime = runtime || "";
     }
     $("tipFold").hidden = !a.children.length && !a.hidden;
+    const batchEntry = batchButton();
+    if (batchEntry) batchEntry.hidden = !lead;
     tip.hidden = false;
     if (!metrics) $("tipContent").scrollTop = 0;
     const origin = board.getBoundingClientRect().top;
@@ -491,6 +563,21 @@ function installTips(canvas) {
     if (e.pointerType === "mouse") preview("");
   });
   on(tip, "focusin", cancel);
+  // Arrow keys walk the visible actions, so the row is one short hop from Tab.
+  on(tip, "keydown", (e) => {
+    if (!["ArrowLeft","ArrowRight","Home","End"].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    const row = e.target.closest?.(".tipActions");
+    if (!row) return;
+    const buttons = [...row.querySelectorAll("button:not([hidden])")];
+    const at = buttons.indexOf(e.target);
+    if (at < 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const step = e.key === "ArrowRight" ? 1 : -1;
+    const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 :
+      (at + step + buttons.length) % buttons.length;
+    buttons[next].focus({ preventScroll:true });
+  });
   on(tip, "focusout", (e) => {
     if (!tip.contains(e.relatedTarget)) close();
   });
