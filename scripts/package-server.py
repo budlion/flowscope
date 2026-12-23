@@ -31,7 +31,11 @@ def package(target):
             name = item if item.startswith("src/") else path.name
             with path.open("rb") as stream:
                 info = tarfile.TarInfo("RelayComb-Server/" + name)
-                info.size = path.stat().st_size
+                # BuildKit sync can reuse a same-size file when its mtime also matches,
+                # even on a no-cache build. Git archives carry the commit timestamp.
+                stat = path.stat()
+                info.size = stat.st_size
+                info.mtime = int(stat.st_mtime)
                 info.mode = 0o755 if name == "hub" else 0o644
                 archive.addfile(info, stream)
 
