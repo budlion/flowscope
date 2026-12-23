@@ -23,13 +23,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
-      - name: Test and build a debug viewer
-        run: android/gradlew -p android --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-      - name: Verify preview package
+      - name: Run tests and build both Android variants
+        run: android/gradlew -p android --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:lintRelease :app:assembleRelease
+      - name: Verify isolated debug signature and release resources
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
-          unzip -p "$apk" assets/Demo.html | cmp Demo.html -
+          release=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          for file in "$apk" "$release"; do
+            unzip -p "$file" assets/Demo.html | cmp Demo.html -
+            unzip -p "$file" assets/fold.js | cmp ui/fold.js -
+            unzip -p "$file" assets/fold.css | cmp ui/fold.css -
+          done
       - name: Check map continuity on simulated folds
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright@1.56.1

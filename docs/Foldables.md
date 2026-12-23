@@ -1,6 +1,6 @@
 # One canvas across postures · 折叠屏交互
 
-**Development preview** · [Android](../android/README.md) · [iPhone and iPad](../iPad/README.md)
+**RelayComb 5.5.0** · [Android](../android/README.md) · [iPhone and iPad](../iPad/README.md)
 
 Choose a node in playback, open the device, then drag to follow a connection. Node sizes stay fixed. The canvas and playback session survive window and hinge changes. With an opaque hinge some peripheral nodes can be hidden. Pan or use node search to bring one into view. A process restart loads the connection again.
 
