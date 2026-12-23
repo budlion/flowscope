@@ -152,16 +152,16 @@ function callObservation(node, index, end, live) {
   const linked = node.role.startsWith("cli-linked:") && (live || lane?.local[0] < end);
   const status = result?.kind === "调用中断" ? "中断" : result?.kind === "调用失败" ? "失败" :
     result ? "已返回" : live && ["已返回", "失败", "中断"].includes(node.state) ? node.state : "已请求";
-  return {request, result, linked, status, reason:live ? node.trace : ""};
+  return {request, result, linked, status, reason:live ? node.trace : "", ...(live && node.trace==="filtered" ? {runtime:cliRole(node.role)} : {})};
 }
 const callReasons = new Map([
   ["no-id","未见明确的子会话 ID。可用带标识的日志或追踪包装器。"],
   ["directory","缺少同一绝对工作目录的证据。请检查启动目录。"],
-  ["interval","缺少可靠时间戳，或子会话不在调用时段内。"],
+  ["interval","无法核对调用时段。请检查子会话的起止时间。"],
   ["waiting","尚未收到调用结果，暂不能确定会话时段。"],
   ["ambiguous","有多个候选会话或调用方，无法唯一关联。"],
   ["missing","同目录未找到匹配会话。请检查子会话日志或导入文件。"],
-  ["filtered","子会话来源未开启。请检查采集来源和上报范围。"],
+  ["filtered","未采集此来源，请检查上报范围。"],
   ["unsupported","此来源需要追踪包装器或 Hook 才能查看下游。"],
   ["limit","已到展开边界。可在原始任务中继续查看。"],
   ["span","追踪记录提供了明确的父子关系。"],
@@ -169,15 +169,28 @@ const callReasons = new Map([
   ["explicit","启动参数中的会话 ID、目录和时段匹配。"],
   ["output","结构化输出中的会话 ID、目录和时段匹配。"],
 ]);
+function callReasonDetail(obs, reason) {
+  if (reason === "filtered" && obs.runtime)
+    return obs.runtime === "antigravity" ? "未采集 Antigravity 内部步骤。可在上报端单独开启。" :
+      harnessName(obs.runtime) + " 不在当前采集范围。";
+  return callReasons.get(reason) || "";
+}
 function callDescription(obs, live) {
+  const reason = live ? obs.reason : "";
   const returned = obs.status !== "已请求";
-  const label = obs.linked ? "已关联子会话" : obs.reason === "span" ? "已记录父子调用" :
-    obs.result && !obs.request ? "仅见返回" : returned ? "仅返回结果" : "已见调用";
-  const detail = callReasons.get(obs.reason) || (obs.linked ? "已见子会话活动。" :
+  const response = obs.status === "失败" ? "调用失败" :
+    obs.status === "中断" ? "调用中断" :
+    returned ? "已收到返回" : "未见返回";
+  const association = obs.linked ? "已关联子会话" :
+    reason === "span" ? "已记录父子调用（未关联）" : "未关联子会话";
+  const label = obs.linked ? "已关联子会话" : reason === "span" ? "已记录父子调用" :
+    obs.result && !obs.request ? "仅见返回" : obs.status === "已返回" ? "仅返回结果" :
+    returned ? response : "已见调用";
+  const detail = callReasonDetail(obs, reason) || (obs.linked ? "已见子会话活动。" :
     live ? "快照未提供关联依据。" : "当前回放位置未见子会话活动。");
   const gap = !obs.request && obs.result ? "当前节选缺少请求事件。" :
-    !returned && obs.reason !== "waiting" ? "尚未见返回。" : "";
-  return {label, detail:detail + gap};
+    !returned && reason !== "waiting" ? "尚未见返回。" : "";
+  return {response, association, label, detail:detail + gap};
 }
 function projectGraph(
   nodes,
