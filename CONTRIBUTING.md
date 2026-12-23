@@ -134,3 +134,9 @@ Submit the signed app in a temporary ZIP with notarytool and staple its accepted
 ```
 
 The script checks the bundle identifier, Developer ID signature, hardened runtime, timestamp, stapled ticket and Gatekeeper assessment. You can also pass an extracted `RelayComb.app` to check only the bundle. Local ad hoc builds are expected to fail this distribution check.
+
+## Continuous integration
+
+A private Apple silicon Mac mini builds main, preview branches and the owner’s ready pull requests against main. A maintainer must review external contributions before moving the changes to an owner-controlled branch. Drafts and forks cannot schedule a job. Check the commit status on the pull request. Pending work waits for the Mac when it is offline.
+
+The six required checks are **collector (3.10)**, **collector (3.13)**, **collector (3.14)**, **agent-workflow**, **bundle** and **mac**. The first four run inside isolated Linux ARM64 containers. Bundle validation includes the Node 22 suite, reproducible output, Compose configuration and a Linux server smoke test. The Mac check covers the direct app, updater, iOS and sandboxed Mac targets. The runner discards job data and stops its dedicated VM after testing. No distribution certificate or publishing credential is required.

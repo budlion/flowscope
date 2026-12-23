@@ -16,7 +16,7 @@ Open the Operations sheet from the toolbar menu or press Shift+O. Trace a branch
 
 **[5.2.0 source](CHANGELOG.md#520)** · [Pair a viewer](docs/Pairing.md) · [Download 5.2.0](https://github.com/budlion/relaycomb/releases/tag/v5.2.0) · [Previous release 5.0.6](https://github.com/budlion/relaycomb/releases/tag/v5.0.6)
 
-[![CI](https://github.com/budlion/relaycomb/actions/workflows/ci.yml/badge.svg)](https://github.com/budlion/relaycomb/actions/workflows/ci.yml)
+[CI checks](CONTRIBUTING.md#continuous-integration)
 [![Release](https://img.shields.io/github/v/release/budlion/relaycomb)](https://github.com/budlion/relaycomb/releases/tag/v5.2.0)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
