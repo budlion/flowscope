@@ -145,5 +145,35 @@ function fixture(sync=true){
   local.open("history");await flush();
   assert.equal(local.requests.length,0);
   assert.match(words(local.summary()),/3 units/);
+
+  const all=fixture();
+  all.responses.push(reply(page(batch,cursor)),reply(page([sample(51)],"c".repeat(32))),
+    reply(page([live,sample(52)],null)));
+  all.open("history");await flush();
+  assert.equal(all.requests.length,1);
+  await all.press("all");
+  assert.equal(all.requests.length,3);
+  assert.match(all.text(),/已加载 52 项/);
+  assert.match(all.text(),/历史记录 · 1–50/);
+  assert.equal(all.find("all"),undefined);
+  assert.ok(all.summary());
+  assert.equal(all.scope.activeElement,all.find("status"));
+
+  const stop=fixture();
+  let late;
+  stop.responses.push(reply(page(batch,cursor)),new Promise(resolve=>late=resolve),
+    reply(page([live],null)));
+  stop.open("history");await flush();
+  const loading=stop.press("all");
+  assert.match(stop.text(),/停止读取/);
+  stop.press("all");
+  assert.equal(stop.requests.at(-1).opts.signal.aborted,true);
+  late(reply(page([sample(77)],null)));await loading;
+  assert.match(stop.text(),/已加载 50 项/);
+  assert.equal(stop.summary(),undefined);
+  await stop.press("more");
+  assert.match(stop.text(),/打开任务/);
+  assert.doesNotMatch(stop.text(),/00004d/);
+  assert.equal(stop.requests.at(-1).url,first+"&cursor="+cursor);
   console.log("PASS history paging, deduplication, focus, stale reads, partial metrics, fallback and offline comparison");
 })().catch(err=>{console.error(err);process.exitCode=1;});

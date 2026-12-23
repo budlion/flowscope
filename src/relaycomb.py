@@ -131,6 +131,7 @@ def main(args):
               '  configure reporter-ID.json     Set up reporting (off until started)\n'
               '  service start|enable --now     Manage a user background job\n'
               '  report [--once]                Run in the foreground\n'
+              '  report --index [--limit N] [--cursor KEY]   Inspect local tasks outside the live window\n'
               '  pair --host HOST [--port PORT]    Pair a viewer with a one-time code\n'
               '  client local|server|hybrid|ssh     Select sources for all viewers\n'
               '  evidence --list | --task KEY  Record opt-in delivery and cost evidence\n'

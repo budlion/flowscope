@@ -310,6 +310,7 @@ def exchange(config, payload=None, etag='', *, rename=None, continuity=False, hi
     upload = isinstance(config, UploadSession) and path == '/v1/snapshots' and body is not None
     # body stays the complete snapshot. current is what this attempt transfers.
     current, marks, digests, squeeze = body, None, None, False
+    patch_rows = False
     if upload:
         config.last_transfer = None
         squeeze = config.gzip_origin == config['url']
@@ -325,6 +326,7 @@ def exchange(config, payload=None, etag='', *, rename=None, continuity=False, hi
                 small = json.dumps(delta, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
                 if len(small) < len(body):
                     current = small
+                    patch_rows = 'order' in delta
 
     def coded(data):
         headers.pop('Content-Encoding', None)
@@ -373,6 +375,7 @@ def exchange(config, payload=None, etag='', *, rename=None, continuity=False, hi
                                                   response.getheader(DELTA, ''),
                                                   response.getheader(ROWS, ''), digests)
                 config.last_transfer = dict(full=len(body), sent=len(wire), delta=current is not body,
+                                            row_patch=patch_rows and current is not body,
                                             gzip='Content-Encoding' in headers)
             return status, data, response.getheader('ETag', '')
         except (http.client.HTTPException, RecursionError) as err:

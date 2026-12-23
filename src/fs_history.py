@@ -1,5 +1,6 @@
 """Opt-in, bounded history of task measurements. No event text or network I/O."""
 import base64
+from collections import OrderedDict
 from hashlib import sha256
 import json
 import re
@@ -96,6 +97,31 @@ def normalize_query(query):
     return f"limit={limit}" + ("&cursor=" + encode_cursor(*cursor) if cursor else "")
 
 
+def live_links(db, device, cache):
+    """Reuse only the current ID map, never task contents or reader access.
+
+    The calling transaction serializes cache updates. Bind the cache to this
+    server and the accepted packet digest, including across re-provisioning.
+    """
+    peer = db.execute("SELECT digest FROM peers WHERE device=? AND seq>0", (device,)).fetchone()
+    if not peer:
+        cache.pop(device, None)
+        return {}
+    digest = peer[0]
+    entry = cache.get(device)
+    if digest and entry and entry[0] == digest:
+        cache.move_to_end(device)
+        return entry[1]
+    packet, = db.execute("SELECT packet FROM peers WHERE device=?", (device,)).fetchone()
+    links = {token(device, r["id"]): "sync." + device + "." + r["id"]
+             for r in json.loads(packet)["rows"]}
+    if digest:
+        cache[device] = digest, links
+        if len(cache) > 8:
+            cache.popitem(last=False)
+    return links
+
+
 def read(req, db, key, query=""):
     import fs_pair
     days = req.server.history_days
@@ -129,12 +155,11 @@ def read(req, db, key, query=""):
             page = page[:limit]
 
         # Only current tasks may link back to a named project or live view.
+        if not hasattr(req.server, "history_links"):
+            req.server.history_links = OrderedDict()
         current = {}
         for device in {row[2] for row in page}:
-            peer = db.execute("SELECT packet FROM peers WHERE device=? AND seq>0", (device,)).fetchone()
-            if peer:
-                for row in json.loads(peer[0])["rows"]:
-                    current[token(device, row["id"])] = "sync." + device + "." + row["id"]
+            current.update(live_links(db, device, req.server.history_links))
         for _, uid, _, raw in page:
             item = json.loads(raw)
             item.update(key=uid, live=current.get(uid))

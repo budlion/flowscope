@@ -5,6 +5,7 @@ from bisect import bisect_right
 import fcntl
 import hashlib
 from itertools import accumulate
+from heapq import nsmallest
 import json
 from operator import itemgetter
 import os
@@ -646,17 +647,64 @@ class Reporter:
         return None
 
 
+def index_page(reporter, limit, cursor=None):
+    """Inspect the local selection window without opening details or sending data."""
+    import fs_history
+    if not 1 <= limit <= fs_history.PAGE_LIMIT:
+        raise ValueError("Invalid index page size")
+    after = fs_history.decode_cursor(cursor) if cursor is not None else None
+    reporter.store.scan()
+    rows = [r for r in reporter.store.rows if reporter.projects is None
+            or os.path.normpath(r["cwd"]) in reporter.projects]
+    chosen = set(choose(rows, reporter.include_content)[0])
+
+    def candidates():
+        for i, row in enumerate(rows):
+            if i in chosen:
+                continue
+            last = monitor.instant(stamp(row['last']))
+            seconds = min(253402300799, max(1, int(last or 0)))
+            uid = task_id(row['id'])
+            if not after or (-seconds, uid) > (-after[0], after[1]):
+                yield -seconds, uid, i
+
+    page = nsmallest(limit + 1, candidates())
+    next_cursor = None
+    if len(page) > limit:
+        page.pop()
+        next_cursor = fs_history.encode_cursor(-page[-1][0], page[-1][1])
+    items = []
+    for _, uid, i in page:
+        r = rows[i]
+        items.append(dict(id=uid, runtime=r['runtime'] if r['runtime'] in fs_harness.NAMES else 'custom',
+                          project=task_id(r['cwd'])[:8], active=r.get('active') is True,
+                          last=stamp(r['last'])))
+    return dict(eligible=len(rows), outsideWindow=len(rows)-len(chosen),
+                items=items, nextCursor=next_cursor)
+
+
 def main(argv):
     parser = argparse.ArgumentParser(prog="relaycomb report")
     parser.add_argument('--once', action='store_true', help="send one snapshot and exit")
+    parser.add_argument('--index', action='store_true',
+                        help="list local tasks outside the selection window, no upload or state changes")
+    parser.add_argument('--limit', type=int, choices=range(1, 51), metavar='1..50')
+    parser.add_argument('--cursor', help="continue a local --index query")
     parser.add_argument('--project', action='append', help="exact absolute working directory (repeatable)")
     content_mode = parser.add_mutually_exclusive_group()
     content_mode.add_argument('--summaries',action='store_true',help='send only local topic and action labels')
     content_mode.add_argument('--include-content', action='store_true',
                         help="also send titles and event text, which may contain private information")
     args = parser.parse_args(argv)
+    if args.index and (args.once or args.summaries or args.include_content):
+        parser.error("--index uses only the configured mode and cannot send snapshots")
+    if not args.index and (args.limit is not None or args.cursor is not None):
+        parser.error("--limit and --cursor require --index")
     try:
         config = load_config("reporter")
+        if args.index:
+            print(json.dumps(index_page(Reporter(config, projects=args.project), args.limit or 50, args.cursor)))
+            return 0
         fd = os.open(config_dir() / "reporter.lock", os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, 'w') as lock:
             try:

@@ -51,6 +51,26 @@ class HistoryPages(unittest.TestCase):
         self.assertNotIn("PRIVATE", json.dumps(data))
         return data
 
+    def test_live_links_cache_never_reuses_an_old_packet_or_access(self):
+        self.record(0, 10, self.now)
+        with self.db:
+            self.db.execute("UPDATE peers SET digest=? WHERE device='desk'", (b'a',))
+        statements = []
+        self.db.set_trace_callback(statements.append)
+        first = self.read('limit=5')
+        second = self.read('limit=5&cursor=' + first['nextCursor'])
+        self.assertTrue(all(s['live'] for s in first['samples'] + second['samples']))
+        self.assertEqual(sum('SELECT packet FROM peers' in s for s in statements), 1)
+        with self.db:
+            self.db.execute("UPDATE peers SET digest=?,packet=? WHERE device='desk'",
+                            (b'b', json.dumps(dict(rows=[]))))
+        self.assertFalse(any(s['live'] for s in self.read()['samples']))
+        self.assertEqual(sum('SELECT packet FROM peers' in s for s in statements), 2)
+        with self.db:
+            self.db.execute("DELETE FROM peers WHERE device=''")
+        req = SimpleNamespace(server=self.server)
+        self.assertEqual(fs_history.read(req, self.db, self.reader, 'limit=5'), (401, {}))
+
     def test_ties_expiry_and_legacy_shape(self):
         self.assertEqual(self.read("limit=50")["samples"], [])
         self.record(0, 52, self.now)

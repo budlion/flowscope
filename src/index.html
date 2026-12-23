@@ -8649,24 +8649,47 @@ function installOperations() {
   }
   let past=null, reading=null, sourceHint="", days=7, historyProject="", historyKind="", historicalUnit="USD";
   const pageSize=50, maxHistory=4096, seenCursors=new Set();
-  let retryPast=false, pageStart=0;
+  let retryPast=false, pageStart=0, batchRead=null;
   const partialPast=()=>!!(reading||retryPast||past?.nextCursor);
   function clearPast(){
+    batchRead=null;
     reading?.abort();reading=null;past=null;sourceHint="";
     seenCursors.clear();retryPast=false;pageStart=0;
   }
-  async function loadPast(manual=false){
+  async function completePast(){
+    if(reading||batchRead||!past?.nextCursor)return;
+    const token=batchRead={};
+    render();
+    while(batchRead===token&&past?.nextCursor&&sheet.open&&connected()&&!signal.aborted&&
+          syncInfo?.state==="已同步"&&cursor===null){
+      await loadPast(true,token);
+      if(batchRead!==token||retryPast||!past?.nextCursor)break;
+      // Yield between pages and stay below the relay's shared read limit.
+      await new Promise(resolve=>setTimeout(resolve,40));
+    }
+    if(batchRead===token){
+      batchRead=null;
+      if(sheet.open)render();
+    }
+  }
+  function stopBatch(){
+    batchRead=null;
+    reading?.abort();reading=null;
+    sourceHint="已停止读取，保留已加载的指标。";
+    status.textContent=sourceHint;render();
+  }
+  async function loadPast(manual=false,batch=null){
     if(window.demo){
       past=window.demoHistory;
       sourceHint="模拟任务 · 按最后活动时间比较相邻周期";
       return;
     }
-    if(reading||!syncInfo||!connected()||signal.aborted||!sheet.open||(!manual&&past))return;
+    if(reading||batchRead!==batch||!syncInfo||!connected()||signal.aborted||!sheet.open||(!manual&&past))return;
     const after=past?.nextCursor;
     const ctrl=reading=new AbortController(), timeout=setTimeout(()=>ctrl.abort(),8000);
     const options={headers:{"X-RelayComb":"operations"},cache:"no-store",redirect:"error",signal:ctrl.signal};
     retryPast=false;sourceHint="正在读取保留的指标…";
-    if(manual){status.textContent=sourceHint;render();}
+    if(manual&&!batch){status.textContent=sourceHint;render();}
     try{
       let response=await fetch("history?limit="+pageSize+(after?"&cursor="+after:""),options);
       // Older relays match only the exact route. Never retry an auth failure or
@@ -8681,7 +8704,7 @@ function installOperations() {
       if(!Array.isArray(result.samples)||result.samples.length>(paged?pageSize:maxHistory)||
           !Number.isInteger(result.days)||result.days<1||result.days>90||
           (paged&&next!==null&&(typeof next!=="string"||!/^[A-Za-z0-9_-]{32}$/.test(next)||
-            seenCursors.has(next)||seenCursors.size>=maxHistory)))throw Error();
+            seenCursors.has(next)||seenCursors.size>=Math.ceil(maxHistory/pageSize))))throw Error();
       const samples=new Map((past?.samples||[]).map(item=>[item.key,item]));
       for(const item of result.samples){
         if(typeof item?.key!=="string"||!/^[a-f0-9]{32}$/.test(item.key)||
@@ -8691,7 +8714,7 @@ function installOperations() {
       }
       if(samples.size>maxHistory)throw Error();
       if(next)seenCursors.add(next);
-      pageStart=after&&samples.size?Math.floor((samples.size-1)/pageSize)*pageSize:0;
+      if(!batch)pageStart=after&&samples.size?Math.floor((samples.size-1)/pageSize)*pageSize:0;
       past={days:result.days,samples:[...samples.values()],nextCursor:next};
       sourceHint="保留 "+past.days+" 天 · 每台上报机最多 512 项 · "+
         (next?"还有更早的记录":"已读完可用记录");
@@ -8707,6 +8730,10 @@ function installOperations() {
       clearTimeout(timeout);
       if(reading===ctrl){
         reading=null;
+        if(batch&&past?.nextCursor&&!retryPast){
+          status.textContent="正在读取历史 · 已加载 "+past.samples.length+" 项";
+          return;
+        }
         if(sheet.open&&(tab==="history"||tab==="insights"||tab==="attention"&&ledger.configured())&&
            !content.querySelector(".opBudget input:focus")){
           if(manual)status.textContent=retryPast||!past?sourceHint:"已加载 "+past.samples.length+" 项历史记录";
@@ -8722,13 +8749,20 @@ function installOperations() {
     if(!sourceHint)return;
     const box=make("div","opHistory");
     box.tabIndex=-1;box.dataset.paging="status";
-    box.setAttribute("aria-busy",String(!!reading));
+    box.setAttribute("aria-busy",String(!!(reading||batchRead)));
     box.append(make("span","opNote",historyStatus()));
-    if(partialPast()){
+    if(batchRead){
+      const stop=button("停止读取",stopBatch);
+      stop.dataset.paging="all";box.append(stop);
+    }else if(partialPast()){
       const more=button(reading?"读取中…":retryPast?"重试":"加载更多",()=>loadPast(true));
       more.dataset.paging="more";
       more.setAttribute("aria-disabled",String(!!reading));
       box.append(more);
+      if(past?.nextCursor&&!reading&&!retryPast){
+        const all=button("加载全部指标",completePast);
+        all.dataset.paging="all";box.append(all);
+      }
     }
     content.append(box);
   }
@@ -8746,10 +8780,13 @@ function installOperations() {
       nav.append(move);
     }
     content.append(nav);
+    const byId=new Map(rows.map(row=>[row.id,row]));
     for(const item of past.samples.slice(pageStart,end)){
       const flags=[item.failed?"失败或中断":"",item.waiting?"等待确认":"",item.partial?"节选":""];
-      line(source(item)+" · "+item.key.slice(0,6),[fmtTime(item.last),...flags].filter(Boolean).join(" · "),
-        Number.isInteger(item.calls)?item.calls+" 次调用":"");
+      const task=item.live&&byId.get(item.live);
+      line(source(item)+" · "+(task?.title||item.key.slice(0,6)),
+        [fmtTime(item.last),...flags,task?"打开任务 ›":"仅指标"].filter(Boolean).join(" · "),
+        Number.isInteger(item.calls)?item.calls+" 次调用":"",task?()=>focus(task.id):null);
     }
   }
   function renderPath(){
@@ -8853,7 +8890,7 @@ function installOperations() {
     content.scrollTop=scroll;
     if(paging){
       const targets=[...content.querySelectorAll("[data-paging]")];
-      const fallback=paging==="more"?"status":"range";
+      const fallback=paging==="more"||paging==="all"?"status":"range";
       const target=targets.find(n=>n.dataset.paging===paging)||targets.find(n=>n.dataset.paging===fallback);
       target?.focus({preventScroll:true});
     }else if(filter){
@@ -8863,6 +8900,7 @@ function installOperations() {
   }
   function open(next){
     if(review.station)return false;
+    if(batchRead&&tab!==next)stopBatch();
     if(!sheet.open){tips.close();$("chooser").hidden=true;sheet.showModal();}
     tab=Object.hasOwn(tabs,next)?next:"attention";
     content.scrollTop=0;

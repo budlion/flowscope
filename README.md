@@ -1,5 +1,7 @@
 # RelayComb
 
+**5.3.0 development preview** · [What changed](CHANGELOG.md#530). Use [the reporter index](docs/Service.md) to inspect tasks outside the live window on the reporting machine. In **协作中心 → 复盘**, load older measurements on demand. Public downloads below are for 5.2.0.
+
 Large replays reuse honeycomb positions and connector geometry. Status and replies follow the current cursor while scrubbing.
 
 The reporter prioritizes active tasks, then projects and recent tasks. See [reporter compatibility](docs/Service.md) or run `relaycomb service status`.

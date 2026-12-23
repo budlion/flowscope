@@ -96,6 +96,10 @@ class CoverageStatusTests(unittest.TestCase):
         out, err = self.run_report_status()
         self.assertEqual(err, '')
         self.assertIn('last_upload delta gzip full_bytes=10000 sent_bytes=512', out)
+        self.write_state(self.base_state(transfer=dict(tr, row_patch=True)))
+        self.assertIn('last_upload row_delta gzip', self.run_report_status()[0])
+        self.write_state(self.base_state(transfer=dict(tr, row_patch='private')))
+        self.assertIn('last_upload delta gzip', self.run_report_status()[0])
         for bad in [dict(tr, full=True), dict(tr, sent=2**22), dict(tr, delta=1),
                     dict(tr, gzip='private'), dict(tr, sent=-1), 'private']:
             self.write_state(self.base_state(transfer=bad))

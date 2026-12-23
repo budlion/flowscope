@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.3.0
+
+Build 32 · Development preview
+
+- Transfer unchanged task rows as positions or contiguous runs in the last acknowledged snapshot. The relay validates the reconstructed data. Earlier relays can still use detail deltas or full JSON.
+- Inspect tasks outside the selection window locally with `relaycomb report --index`. No automatic backfill or change to sharing defaults.
+- Load retained measurements one page at a time or finish loading on demand. Stop, resume and open a task that is still live. Reuse current task links across requests for the same acknowledged snapshot.
+
 ## 5.2.0
 
 Build 31 · Large graph interaction and faster reporting

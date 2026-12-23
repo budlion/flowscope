@@ -72,20 +72,23 @@ def main():
         marks = fs_sync._marks(payload)
         if turn:
             delta = fs_sync._delta(payload, base, marks)
+            patch = fs_sync._delta(payload, base, marks, fs_sync._row_marks(payload))
             assert delta and fs_server.rebuild(delta, previous) == payload
+            assert patch and 'order' in patch and fs_server.rebuild(patch, previous) == payload
+            fs_server.delta_shape(patch)
             sizes = [len(gzip.compress(b, compresslevel=1, mtime=0))
-                     for b in (raw, fs_reporter.encoded(delta))]
+                     for b in (raw, fs_reporter.encoded(delta), fs_reporter.encoded(patch))]
             transfers.append((*sizes, len(delta['reuse'])))
         previous = fs_server.encode(payload)
         offer = '1;base=' + hashlib.sha256(previous).hexdigest()
-        base = fs_sync._acknowledged('fixture', payload, marks, offer)
+        base = fs_sync._acknowledged('fixture', payload, marks, offer, '1')
         assert base
     for name, samples in timings.items():
         report(name, samples)
     print('JSON bytes', len(raw), 'gzip bytes', len(gzip.compress(raw, compresslevel=1, mtime=0)))
-    full, delta, reused = map(statistics.median, zip(*transfers))
-    print(f'20 updates, median gzip bytes full={full:g} delta={delta:g}, reused={reused:g}/128')
-    assert delta < full
+    full, delta, patch, reused = map(statistics.median, zip(*transfers))
+    print(f'20 updates, median gzip bytes full={full:g} delta={delta:g} rows={patch:g}, reused={reused:g}/128')
+    assert patch < delta < full
 
 
 if __name__ == '__main__':

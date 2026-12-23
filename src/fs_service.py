@@ -129,7 +129,8 @@ def report_status():
         tr = state.get('transfer')
         if (type(tr) is dict and all(type(tr.get(k)) is bool for k in ('delta','gzip'))
                 and all(type(tr.get(k)) is int and 0 < tr[k] <= 2097152 for k in ('full','sent'))):
-            print('last_upload', 'delta' if tr['delta'] else 'full',
+            kind = 'row_delta' if tr['delta'] and tr.get('row_patch') is True else 'delta' if tr['delta'] else 'full'
+            print('last_upload', kind,
                   'gzip' if tr['gzip'] else 'plain', f"full_bytes={tr['full']} sent_bytes={tr['sent']}")
     except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
         print('report_state=unavailable')

@@ -118,6 +118,7 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(json.loads(old)["rows"], beat["rows"])
         self.assertLess(len(body) * 3, len(old))
         self.assertEqual(self.session.last_transfer["sent"], len(body))
+        self.assertTrue(self.session.last_transfer["row_patch"])
 
     def test_lost_base_falls_back_once_under_the_same_sequence(self):
         for status in (412, 400, 415):
@@ -126,6 +127,7 @@ class ClientTest(unittest.TestCase):
             patched, full = self.bodies()
             self.assertEqual((patched["order"], patched["seq"]), ([[0, 2]], 2))
             self.assertEqual(full, self.second)  # Never a second, different delta.
+            self.assertFalse(self.session.last_transfer["row_patch"])
             del self.sent[:]
         self.prime(self.first)
         self.assertEqual(self.send(self.second, v1.Reply(412), v1.Reply(412)), 412)

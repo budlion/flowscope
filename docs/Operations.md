@@ -12,6 +12,8 @@ The path starts at the longest uniquely paired dispatch or invocation. It follow
 
 Development viewers load up to 50 measurements at a time. Use **加载更多** for older samples, then **上一页** or **下一页** to revisit loaded pages. A partial set is labelled and cannot decide a monthly budget or a period comparison. Closing the sheet releases its pages. The reader follows the server's opaque `nextCursor` with `?limit=50&cursor=…` and removes duplicate task keys. Requests without a query retain the previous response. A first-page 404 can fall back to that route. Authorization failures cannot.
 
+In 5.3, **加载全部指标** fetches the remaining pages sequentially, up to 4096 measurements. Choose **停止读取** to keep the pages already loaded and resume later in this panel. Only rows that still match a live task can open it. Archived metrics contain no transcript. The list does not request unreported tasks from the reporter.
+
 Local comparisons use existing rows. To retain measurements after tasks roll off a remote snapshot, add `--history-days 30` to the server command or set `RELAYCOMB_HISTORY_DAYS=30` for the bundled Compose project. Choose 1–90 days. Every authorized viewer can see these measurements.
 
 - Each reporter retains up to 512 latest task summaries. They contain opaque task and project keys, times, runtime, flags, call counts, category, shared cost and explicit outcome. History excludes titles, paths, commands, transcripts and tool outputs. Live snapshot scope is unchanged.
