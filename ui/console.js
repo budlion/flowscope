@@ -160,17 +160,7 @@ function layout() {
     )
       a.status = "静默";
   }
-  const picker = $("locate"),
-    paths = [...graph.representative.keys()];
-  if (
-    picker.length !== paths.length + 1 ||
-    paths.some((p, i) => picker.options[i + 1]?.value !== p)
-  )
-    picker.replaceChildren(
-      new Option(width < 651 ? "定位" : "定位节点", ""),
-      ...paths.map((p) => new Option(prettyPath(p), p)),
-    );
-  picker.value = "";
+  nodeNavigator.refresh();
   camera();
 }
 function locate(path, withTip = false) {
@@ -848,9 +838,19 @@ function traceCurve(target, p) {
   for (let j = 2; j < p.length; j += 6)
     target.bezierCurveTo(p[j], p[j+1], p[j+2], p[j+3], p[j+4], p[j+5]);
 }
-function settledCorridor(a, b, compact) {
-  const key = [a.px, a.py, b.px, b.py, b.hiveQ-a.hiveQ, b.hiveR-a.hiveR,
-    cellRadius(a, compact), cellRadius(b, compact), compact].join(",");
+function settledCorridor(a, b, compact, edge) {
+  // A live edge may be drawn for hundreds of frames. Memoize just its lookup
+  // key, not a second Path2D reference that could outlive cache eviction.
+  const q = b.hiveQ-a.hiveQ, r = b.hiveR-a.hiveR;
+  const ra = cellRadius(a, compact), rb = cellRadius(b, compact);
+  let memo = edge?.corridorKey;
+  if (!memo || memo.x !== a.px || memo.y !== a.py || memo.u !== b.px || memo.v !== b.py ||
+      memo.q !== q || memo.r !== r || memo.ra !== ra || memo.rb !== rb || memo.compact !== compact) {
+    memo = {x:a.px, y:a.py, u:b.px, v:b.py, q, r, ra, rb, compact,
+      key:[a.px, a.py, b.px, b.py, q, r, ra, rb, compact].join(",")};
+    if (edge) edge.corridorKey = memo;
+  }
+  const {key} = memo;
   let value = corridors.get(key);
   if (value) return value;
   const points = route(a, b);
@@ -884,7 +884,8 @@ function paint(t) {
     a.px = a.fromX + (a.x - a.fromX) * f;
     a.py = a.fromY + (a.y - a.fromY) * f;
   }
-  if (overview()) paintGroups();
+  const compact = overview();
+  if (compact) paintGroups();
   const {accents, links} = activityAt(t);
   const hot = hover || focusId;
   // Focus on a busy coordinator should highlight the exchanges in its
@@ -893,8 +894,8 @@ function paint(t) {
   const cutoff = lane ? lane[before(lane, endIndex) - 3] : undefined;
   for (const edge of edges) {
     const { a, b, e, tree, count } = edge;
-    const distance = Math.hypot(b.px - a.px, b.py - a.py);
-    if (distance < (overview() ? 86 : 142)) continue;
+    const dx = b.px - a.px, dy = b.py - a.py, dist2 = dx * dx + dy * dy;
+    if (dist2 < (compact ? 86 * 86 : 142 * 142)) continue;
     if (a.packed || graph.hive || Math.abs(a.depth - b.depth) <= 1) {
       const pad = graph.hive || a.packed ? 210 : 170;
       if (
@@ -906,7 +907,7 @@ function paint(t) {
         continue;
     }
     const signal = links.get(a)?.get(b);
-    const distant = a.dense && distance > (overview() ? 135 : 224);
+    const distant = a.dense && dist2 > (compact ? 135 * 135 : 224 * 224);
     const relevant = !distant || cutoff === undefined || edge.latest >= cutoff;
     const lit = spotlight.active
       ? spotlight.includes(a.path) && spotlight.includes(b.path)
@@ -917,7 +918,7 @@ function paint(t) {
     const settled = a.x === a.px && a.y === a.py && b.x === b.px && b.y === b.py;
     const corridor = distant && settled && a.cluster === b.cluster &&
       Number.isFinite(a.hiveQ) && Number.isFinite(b.hiveQ)
-      ? settledCorridor(a, b, overview()) : null;
+      ? settledCorridor(a, b, compact, edge) : null;
     const p = corridor ? corridor.points : route(a, b);
     const col = e ? color(e) : rack ? "#93a29c" : "#74869d";
     const faint = (spotlight.active || hot) && !lit;
@@ -934,7 +935,7 @@ function paint(t) {
     if (!tree) c.setLineDash([]);
     if (signal) flowStroke(p, signal, faint);
     if (e && (!distant || lit || signal)) {
-      const tight = overview() && distance < 150;
+      const tight = compact && dist2 < 150 * 150;
       const arrow = tight ? 0.56 : 0.76;
       const [x, y] = point(p, arrow),
         [u, v] = point(p, arrow - 0.01);

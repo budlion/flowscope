@@ -481,7 +481,8 @@ function installTips(canvas) {
       tipState: cellState(a),
       tipTask: (group ? group.letter + " · " : "") + row.title,
       tipCaller: a.invoker ? "来自 " + a.invoker : "",
-      tipMeta: [relation?.label || roleOf(a), source({runtime}),
+      tipMeta: [relation ? relation.response : roleOf(a),
+        relation ? relation.association : "", source({runtime}),
         !a.cli && a.model !== source({runtime}) ? a.model : "",
         a.cli && !a.linked ? "" : "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
       tipEvidence: relation ? relation.detail + " 追踪 ›" : "",
@@ -664,7 +665,7 @@ function installCallInspector() {
     if (!sheet.open) return;
     const live = cursor === null;
     const items = [];
-    let linked = 0, pending = 0, partial = false;
+    let linked = 0, returned = 0, failed = 0, pending = 0, partial = false;
     const current = rows.find(r => r.id === id);
     for (const n of nodes) {
       if (!cliRole(n.role) || !graph?.representative.has(n.path)) continue;
@@ -674,6 +675,8 @@ function installCallInspector() {
       partial ||= !!(group?.partial || row.truncated);
       if (obs.linked) linked++;
       if (obs.status === "已请求") pending++;
+      else if (obs.status === "已返回") returned++;
+      else failed++;
       const parent = n.path.slice(0,n.path.lastIndexOf("/"));
       const from = parent.endsWith("/root") ? source(row) : name(parent);
       const label = (group ? group.letter + " · " : "") + from + " → " + name(n.path);
@@ -691,10 +694,16 @@ function installCallInspector() {
       page.pop();
       page.unshift(target);
     }
-    const key = JSON.stringify([page,items.length,shown.length,linked,pending,partial,live,filter.value,selectedPath]);
+    const key = JSON.stringify([page,items.length,shown.length,linked,returned,failed,pending,partial,live,filter.value,selectedPath]);
     if (key === previous) return;
     previous = key;
-    $("callsSummary").textContent = items.length + " 次调用 · " + linked + " 已关联 · " + pending + " 未见返回";
+    $("callsSummary").textContent = [
+      items.length + " 次调用",
+      returned + " 已收到返回",
+      failed ? failed + " 失败/中断" : "",
+      pending + " 未见返回",
+      linked + " 已关联",
+    ].filter(Boolean).join(" · ");
     $("callsNote").textContent = (live ? "当前画布" : "当前回放位置") +
       (partial ? " · 记录有节选" : "") + "。选择一行定位调用。子会话结束不代表调用方已收到返回。";
     const focused = list.contains(scope.activeElement) ? scope.activeElement.dataset.path : "";
@@ -709,10 +718,10 @@ function installCallInspector() {
       button.className = "callRow";
       if (path === selectedPath) button.setAttribute("aria-current","true");
       const head = make("b",label);
-      const status = make("span",obs.status + " ↗");
+      const status = make("span",copy.response + " ↗");
       if (["失败","中断"].includes(obs.status)) status.className = "callError";
       button.append(status,head,make("small",[
-        time ? clock(time) : "",copy.label,stale ? "上次快照" : ""
+        time ? clock(time) : "",copy.association,stale ? "上次快照" : ""
       ].filter(Boolean).join(" · ")),make("small",copy.detail));
       button.onclick = () => {
         sheet.close();

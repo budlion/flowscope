@@ -54,7 +54,27 @@ Run `python3 -IB tests/reporter_perf.py` with synthetic data. It compares each o
 
 执行 `python3 -IB tests/reporter_perf.py`，在模拟数据上逐字节核对 20 轮更新，检查快照有效性，输出首次和后续快照生成耗时及压缩前后大小。测量不含磁盘扫描和网络延时。
 
+The probe also reconstructs each of 20 incremental uploads against its acknowledged base and compares median gzip body sizes for full snapshots, detail reuse and row patches. This is a synthetic transport comparison.
+
+基准还会按已确认的基线逐次重建 20 个增量包，验证与全量快照一致并比较全量、复用详情和复用任务行三种 gzip 请求体大小的中位数。结果来自模拟负载。
+
 ## Reproduce startup and interaction measurements
+
+### Offline device probe
+
+After rebuilding the viewer, use a new destination file. The first command only needs Node. The browser checks use Playwright and the Chrome executable in `CHROME`.
+
+```sh
+node tests/device-probe.cjs Demo.html /tmp/RelayComb-DeviceProbe.html
+node tests/device-probe-test.cjs Demo.html
+node tests/navigator.cjs Demo.html
+```
+
+Open the generated page in a browser with JavaScript enabled. The page uses a synthetic 512-node scene, no network access and no user logs. Choose a quick check, about 30 seconds or about 10 minutes. Keep the page visible. A stopped, hidden or stationary run is inconclusive. Record the device, OS, viewport, power mode and the p95 animation callback intervals for pan, scrub and replay. Check the real viewer separately with VoiceOver. Search for a running agent, move between results, select one, then close the sheet and verify where focus lands.
+
+在支持 JavaScript 的浏览器打开生成的 HTML，保持前台。可选快测、约 30 秒或约 10 分钟。页面只使用 512 个合成节点，禁止网络访问。手动停止、切换后台或画面未实际移动时结果无效。请记录设备、系统、视口、节能状态，以及平移、拖动和回放的回调间隔 p95。真机朗读需另在查看器中开启 VoiceOver，核对搜索、筛选、定位和关闭后的焦点。
+
+### Startup and interaction
 
 Build the UI first. Set `CHROMIUM` to the browser executable and make Playwright available to Node. Each run creates a temporary home with 320 synthetic tasks, starts a fresh collector and opens a new browser context. An optional baseline is a second, already built checkout. The browser process is shared, so these results do not include launching Chrome.
 
@@ -73,11 +93,20 @@ Run `node tests/hive-reuse.cjs` to compare cold and warm projections during rand
 for n in 7 19 100 256 512; do
   CHROME="$CHROMIUM" node tests/fluidity.cjs Demo.html "$n"
 done
+CHROME="$CHROMIUM" node tests/soak.cjs Demo.html 512 600
 ```
 
 The offline browser test covers live bursts, replay, pan, scrubbing, inspector visibility, idle redraws and reduced motion. Compare frame intervals separately from seek and paint costs. Synthetic graphs exercise the renderer independently of reporter limits.
 
 执行上面的离线测试，可检查实时突发更新、回放、平移、拖动、检查器开合、空闲重绘和减少动态效果。分别比较帧间隔、定位耗时和绘制耗时。大图模拟数据只用于验证渲染器，上报容量不变。
+
+The ten-minute soak samples JS heap after forced GC between rounds, DOM counts, event listeners and frame intervals. It checks cleanup after cancellation. These counters cannot establish physical frame presentation or native and GPU memory use.
+
+十分钟长测在轮次之间主动回收垃圾，记录 JS 堆内存、DOM 数量、事件监听器和帧间隔，并检查取消后的清理。结果不代表真机显示帧率、原生进程或 GPU 内存。
+
+For 100 or more nodes, continuous slider input temporarily limits the open inspector to three entries at the cursor. Release, cancellation, focus loss or a 140 ms pause restores the previous limit. Check backwards motion for future data. Single seeks and reduced motion keep normal rendering.
+
+当节点达到 100 个时，连续拖动时间轴会临时预览当前位置最近的 3 条记录。松手、取消、失焦或停顿 140 毫秒后恢复原有显示数量。倒放时应检查列表没有后续事件。单次定位和减少动态效果模式仍按原数量显示。
 
 ## macOS
 

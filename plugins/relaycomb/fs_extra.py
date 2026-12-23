@@ -280,12 +280,15 @@ class _Log:
 
 
 class Extra:
-    def __init__(self):
+    def __init__(self, *, antigravity_only=False):
         self.logs = {}
+        self.antigravity_only = antigravity_only
 
     def scan(self, runtime):
         dirty = False
         seen = set()
+        if self.antigravity_only:
+            runtime = 'antigravity' if runtime in ('all','antigravity') else None
         for name, path, version in _sources(runtime):
             try:
                 if path.is_symlink() or not path.is_file():

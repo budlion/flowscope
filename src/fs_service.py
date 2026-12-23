@@ -126,6 +126,12 @@ def report_status():
               f"omitted={state['omitted']} last_success={last or 'never'}")
         if cov is not None:
             print('coverage ' + ' '.join(f'{k}={cov[k]}' for k in COVERAGE_KEYS))
+        tr = state.get('transfer')
+        if (type(tr) is dict and all(type(tr.get(k)) is bool for k in ('delta','gzip'))
+                and all(type(tr.get(k)) is int and 0 < tr[k] <= 2097152 for k in ('full','sent'))):
+            kind = 'row_delta' if tr['delta'] and tr.get('row_patch') is True else 'delta' if tr['delta'] else 'full'
+            print('last_upload', kind,
+                  'gzip' if tr['gzip'] else 'plain', f"full_bytes={tr['full']} sent_bytes={tr['sent']}")
     except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
         print('report_state=unavailable')
 

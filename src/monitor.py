@@ -75,7 +75,7 @@ def session_options(tool, args):
         elif arg == '--json':
             structured = True
         elif arg in ('--system-prompt','--append-system-prompt','--model','--profile',
-                     '--input-format','--permission-mode','--settings','--effort','--tools',
+                     '--input-format','--permission-mode','--settings','--effort','--tools','--add-dir',
                      '--allowedTools','--allowed-tools','--disallowedTools','--disallowed-tools'):
             next(options, None)
         elif arg in ('--mode','--print-timeout') and tool == 'antigravity':
@@ -299,11 +299,26 @@ def bridge_command(raw):
         return bridge_bundle(raw)
     direct=re.match(r"""(?:(?:const|let|var)\s+\w+\s*=\s*)?(?:text\(\s*)?await\s+tools\.(exec_command|write_stdin)\(\{\s*""",raw)
     if direct:
-        fields=bridge_object(raw,direct.end())
+        ends=[]
+        fields=bridge_object(raw,direct.end(),ends)
         if not fields:return None
         if direct[1]=='write_stdin':
             sid=fields.get('session_id','')
-            return ('write_stdin',{'session_id':sid}) if sid.isdigit() else None
+            if not sid.isdigit():return None
+            args={'session_id':sid}
+            # A saved shell result can be printed as a compact tuple while the
+            # preview is printed separately. Only trust the literal projection
+            # of this exact job, never an array found inside the preview.
+            bound=re.match(r'(?:const|let|var)\s+([a-zA-Z_]\w{0,63})\s*=',raw)
+            if bound:
+                var=re.escape(bound[1])
+                preview=rf'{var}\.output\.slice\(\s*\d+\s*,\s*\d+\s*\)'
+                tail=(rf'\s*;\s*(?:store\(["\x27][\w-]+["\x27]\s*,\s*{var}\)\s*;\s*)?'
+                      rf'text\(\[\s*{var}\.exit_code\s*,\s*{var}\.session_id\s*,\s*{var}\.output\.length'
+                      rf'(?:\s*,\s*{preview})?\s*\]\)\s*(?:;\s*text\({preview}\))?;?')
+                if re.fullmatch(tail,raw[ends[0]:]):
+                    args['_compact']=True
+            return 'write_stdin',args
         args=exec_args(fields)
         return ('exec_command',args) if args else None
     runner=re.match(r"""await\s+eval\(load\(["'](?:q|t|runh)["']\)\)\(\s*""",raw)
@@ -344,22 +359,49 @@ def shell_step(command):
     return result
 
 
-def bridge_result(result):
+def unique_record(pairs):
+    item=dict(pairs)
+    if len(item)!=len(pairs):raise ValueError
+    return item
+
+
+def bridge_result(result, compact=None):
     if not isinstance(result,list) or not result or len(result)>64:return result
     parts=[v.get('text','') for v in result if isinstance(v,dict) and isinstance(v.get('text',''),str)]
     if not parts or not parts[0].startswith(('Wall time:', 'Script completed\nWall time ')):
         return {'status':'running'}
-    meta=read(parts[-1]) if len(parts[-1])<65536 else {}
-    if not isinstance(meta,dict):meta={}
-    if 'wall_time_seconds' in meta and 'output' in meta and ('exit_code' in meta or 'session_id' in meta):
-        return meta
+    joined=parts[0].partition('\nOutput:\n')[2]
+    rest=([joined] if joined.strip() else [])+parts[1:]
+    pending={'status':'running'}
+    if not rest:return pending
+    if compact is not None:
+        values=read(rest[0]) if len(rest[0])<65536 else None
+        if (not isinstance(values,list) or len(values) not in (3,4)
+                or type(values[2]) is not int or values[2]<0
+                or len(values)==4 and not isinstance(values[3],str)):
+            return pending
+        code,job=values[:2]
+        if code is None and type(job) is int and str(job)==compact:return dict(session_id=job)
+        if job is None and type(code) is int:return dict(exit_code=code)
+        return pending
+    raw=rest[-1].strip()
+    meta={}
+    if raw.startswith('{'):
+        if len(raw)>262144:return pending
+        try:
+            meta=json.loads(raw,object_pairs_hook=unique_record)
+        except (ValueError,RecursionError):
+            return pending
+    if 'wall_time_seconds' in meta:
+        return meta if bundle_record(meta) else pending
     if len(meta)==1:
         for key in ('id','session','session_id'):
             if type(meta.get(key)) is int:
                 return dict(session_id=meta[key],stdout=parts[1] if len(parts)>2 else '')
     if isinstance(meta,dict) and len(meta)==1 and type(meta.get('exit')) is int:
         return dict(exit_code=meta['exit'],stdout=parts[1] if len(parts)>2 else '')
-    return dict(stdout=parts[1] if len(parts)>1 else '')
+    if 'exit_code' in meta or 'session_id' in meta or joined.strip():return pending
+    return dict(stdout=rest[0])
 
 
 def output_session(call, stdout):
@@ -371,12 +413,8 @@ def output_session(call, stdout):
     line = stdout[:65537].lstrip().partition('\n')[0]
     if not line.startswith('{') or len(line)>65536:
         return
-    def unique(pairs):
-        item=dict(pairs)
-        if len(item)!=len(pairs):raise ValueError
-        return item
     try:
-        item = json.loads(line,object_pairs_hook=unique)
+        item = json.loads(line,object_pairs_hook=unique_record)
     except (RecursionError,ValueError):
         return
     if not isinstance(item,dict):
@@ -387,6 +425,9 @@ def output_session(call, stdout):
     elif tool=='claude' and (kind=='result' or (kind=='system' and item.get('subtype')=='init')):
         ref = item.get('session_id')
     elif tool=='antigravity' and item.get('event')=='init' and isinstance(item.get('init'),dict):
+        ref = item.get('conversation_id')
+    elif (tool=='antigravity' and item.get('status') in ('SUCCESS','ERROR','CANCELLED')
+          and isinstance(item.get('response'),str) and 'event' not in item):
         ref = item.get('conversation_id')
     elif tool=='dsh' and kind=='session':
         ref = item.get('id')
@@ -459,6 +500,8 @@ def cli_request(log, turn, name, raw, call_id, stamp):
         if isinstance(args,dict) and isinstance(call_id,str) and call_id:
             pending = log.cli_sessions.pop(str(args.get('session_id')),None)
             if pending:
+                if args.get('_compact') is True:
+                    pending[1]['compact_poll']=str(args['session_id'])
                 remember_call(log,call_id,pending)
         return None
     call = cli_start(log,turn,args,stamp)
@@ -523,12 +566,8 @@ def bundle_result(log, call_id, stamp, result, failed):
     del log.cli_pending[call_id]
     records = []
     if not failed and parts and len(parts)==2 and isinstance(parts[1],str) and len(parts[1])<262144:
-        def unique(pairs):
-            item=dict(pairs)
-            if len(item)!=len(pairs):raise ValueError
-            return item
         try:
-            items = json.loads(parts[1],object_pairs_hook=unique)
+            items = json.loads(parts[1],object_pairs_hook=unique_record)
         except (RecursionError,ValueError):
             items = None
         if isinstance(items,list) and len(items)==len(calls):
@@ -557,7 +596,7 @@ def cli_result(log, call_id, stamp, result, failed=False, *, stdout=None):
         if end<start:return
     elif stamp < pair[1]['start']:return
     cancelled=False
-    result=bridge_result(result)
+    result=bridge_result(result,pair[1].pop('compact_poll',None))
     if isinstance(result, str):
         header = result[:1024].partition('Output:')[0]
         if stdout is None:
@@ -1130,7 +1169,7 @@ def instant(value):
     return None
 
 
-def cli_sessions(rows, groups, harnesses=True):
+def cli_sessions(rows, groups, harnesses=True, *, antigravity=False):
     """Index only local ID references. A child and caller must both be unique."""
     calls=[]
     by_id={r['id']:r for r in rows}
@@ -1142,7 +1181,7 @@ def cli_sessions(rows, groups, harnesses=True):
                 if not reason and tool not in ('codex','claude','antigravity','dsh'):
                     reason='unsupported'
                 if not reason and (RUNTIME not in ('all',tool) or
-                                   (not harnesses and tool in ('antigravity','dsh'))):
+                                   (not harnesses and (tool=='dsh' or (tool=='antigravity' and not antigravity)))):
                     reason='filtered'
                 if not reason and turn.get('estimated') and call.get('session'):
                     reason='interval'
@@ -1282,14 +1321,17 @@ def expand_cli(store,uid,result,summarize=None):
 class Store:
     CACHE_BYTES=8*1024*1024
     CACHE_ENTRIES=12
-    def __init__(self, names=None, *, harnesses=True):
+    def __init__(self, names=None, *, harnesses=True, antigravity=False):
         self.names=names
         self.evidence=None
         self.links={}
         self.adapters=[]
-        if harnesses:
+        self.harnesses=harnesses
+        self.antigravity=antigravity
+        if harnesses or antigravity:
             import fs_extra
-            self.adapters=[fs_extra.Extra(),fs_harness.Harness()]
+            self.adapters=[fs_extra.Extra(antigravity_only=not harnesses)]
+            if harnesses:self.adapters.append(fs_harness.Harness())
         self.claude={};self.files={};self.cache={};self.rev=0;self.index=TitleIndex(HOME/'session_index.jsonl')
     def scan(self):
         dirty=False
@@ -1364,7 +1406,7 @@ class Store:
                     if row['id'] not in self.groups:
                         self.groups[row['id']]=group
                         self.rows.append(dict(row))
-            self.links=cli_sessions(self.rows,self.groups,bool(self.adapters))
+            self.links=cli_sessions(self.rows,self.groups,self.harnesses,antigravity=self.antigravity)
             for row in self.rows:
                 if row['id'] in self.links:
                     detail=self.detail(row['id'])
@@ -1498,7 +1540,7 @@ def mcp(req,store):
     out=dict(jsonrpc='2.0',id=req['id'])
     if method=='initialize':
         v=p.get('protocolVersion')
-        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='RelayComb',version='5.2.0'),capabilities=dict(tools={},resources={}))
+        result=dict(protocolVersion=v if v in ['2024-11-05','2025-03-26','2025-06-18','2025-11-25'] else '2025-11-25',serverInfo=dict(name='RelayComb',version='5.4.0'),capabilities=dict(tools={},resources={}))
     elif method=='tools/list':result=dict(tools=TOOLS)
     elif method=='ping':result={}
     elif method=='resources/list':result=dict(resources=[RESOURCE])
@@ -1590,7 +1632,7 @@ def lines(store,raw=False):
 
 def ssh(host,mode):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.@-]*',host):raise ValueError('Invalid SSH alias')
-    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B RelayComb-v5.2.0/src/monitor.py '+mode]
+    return ['/usr/bin/ssh','-T','-oBatchMode=yes','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',host,'python3 -I -B RelayComb-v5.4.0/src/monitor.py '+mode]
 
 def run():
     import subprocess
@@ -1697,7 +1739,7 @@ def run():
             # Never block unrelated snapshot polls on a network operation.
             code,_,_=fs_sync.exchange(reader,rename=dict(id=uid,name=name))
             return self.connection_reply(code if code in (200,400,401,403,404,409,429) else 502)
-        def operations(self, values=None, history=False):
+        def operations(self, values=None, history=False, query=''):
             with lock:
                 select_source()
                 source=store
@@ -1709,14 +1751,19 @@ def run():
                 info=dict(resources=fs_engineering.local_resources(),shared=False)
             elif reader:
                 try:
-                    status,info,_=fs_sync.exchange(dict(reader),rename=values,continuity=not history,history=history)
+                    status,info,_=fs_sync.exchange(dict(reader),rename=values,continuity=not history,
+                                                   history=history,history_query=query)
                 except (ValueError,OSError):
                     return self.connection_reply(503)
                 if status!=200:return self.connection_reply(status if status in (400,401,403,404,409,429) else 502)
                 if history:
                     if not isinstance(info,dict) or not isinstance(info.get('samples'),list):
                         return self.connection_reply(502)
-                    info={k:v for k,v in info.items() if k in ('days','limitPerDevice','samples')}
+                    if 'nextCursor' in info and info['nextCursor'] is not None:
+                        import fs_history
+                        try:fs_history.decode_cursor(info['nextCursor'])
+                        except ValueError:return self.connection_reply(502)
+                    info={k:v for k,v in info.items() if k in ('days','limitPerDevice','samples','nextCursor')}
                     info['samples']=[s for s in info['samples'][:4096] if isinstance(s,dict)
                                      and RUNTIME in ('all',s.get('runtime'))]
                 else:info={k:v for k,v in info.items() if k in ('shared','items')}
@@ -1781,9 +1828,15 @@ def run():
                     return self.connection_reply(500,error='无法写入查看配置')
             self.connection_reply(200,devices=total)
         def do_GET(self):
-            if self.valid_connection_request('history','operations'):
+            path,marker,query=self.path.partition('?')
+            if path==base+'history' and self.valid_connection_request('history'+marker+query,'operations'):
+                if marker:
+                    import fs_history
+                    try:query=fs_history.normalize_query(query)
+                    except ValueError:return self.connection_reply(400)
+                    if not query:return self.connection_reply(400)
                 if not self.ready():return
-                return self.operations(history=True)
+                return self.operations(history=True,query=query)
             if self.valid_connection_request('operations','operations'):
                 if not self.ready():return
                 return self.operations()

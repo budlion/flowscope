@@ -25,7 +25,7 @@ elif [[ -e "$app/Frameworks/Sparkle.framework" ]]; then
   exit 1
 fi
 swiftc "${flags[@]}" -module-cache-path "${TMPDIR:-/tmp}/RelayCombModules" -parse-as-library -target arm64-apple-macos14 -O src/RelayComb.swift iPad/App/{CloudProfile,LinkedProfile,Server,CloudControls,Pairing,DeviceCenter,ConnectionPanel}.swift -o "$app/MacOS/RelayComb"
-cp src/monitor.py src/fs_{sync,harness,extra,usage,engineering,ops}.py src/index.html src/bridge.js "$app/Resources/"
+cp src/monitor.py src/fs_{sync,harness,extra,usage,engineering,ops,history}.py src/index.html src/bridge.js "$app/Resources/"
 cp ui/vendor/LICENSE ui/NOTICE.txt "$app/Resources/"
 cp ui/brands/{claude,codex}.png "$app/Resources/"
 cp ui/brands/LICENSE "$app/Resources/Icons-LICENSE.txt"

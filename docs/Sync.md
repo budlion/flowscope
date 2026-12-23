@@ -119,6 +119,8 @@ If a task has no pencil, verify it is still in the latest snapshot, the server a
 
 ### 5. Check the result
 
+In development builds, `relaycomb service status` includes `last_upload` after a successful acknowledgement. Compare full JSON bytes with the accepted request body bytes. These counts exclude headers and retries. A compatible server offers gzip and incremental uploads independently. A fresh reporter starts with a complete snapshot. After a matching acknowledgement, it can send ordered rows, changed details, reuse digests and explicit deletions. The server validates the reconstructed snapshot before committing it. A missing base (412) prompts a full retry with the same sequence. Older servers continue receiving full snapshots. Restarting discards the in-memory base. Collection scope and the 2 MiB full snapshot limit stay unchanged.
+
 Run a test task with a child agent in the selected directory on the execution host. Check the reporter’s `service status` for `pending=no` and a recent `last_success`. In the viewer, open the task picker, filter by device when multiple sources are visible and compare the parent, child and execution states. Message text is hidden by default. Missing interactions cannot be reconstructed. If shared names are enabled, rename one test task to **Audio preview**, open it in a second viewer, wait for another report and confirm the name persists. Restore its default name and verify both viewers update.
 
 ## Operation and recovery

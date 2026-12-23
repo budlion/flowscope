@@ -90,6 +90,23 @@ class CoverageStatusTests(unittest.TestCase):
             ],
         )
 
+    def test_transfer_counters_are_bounded_and_never_print_free_text(self):
+        tr = dict(full=10000, sent=512, delta=True, gzip=True)
+        self.write_state(self.base_state(transfer=tr))
+        out, err = self.run_report_status()
+        self.assertEqual(err, '')
+        self.assertIn('last_upload delta gzip full_bytes=10000 sent_bytes=512', out)
+        self.write_state(self.base_state(transfer=dict(tr, row_patch=True)))
+        self.assertIn('last_upload row_delta gzip', self.run_report_status()[0])
+        self.write_state(self.base_state(transfer=dict(tr, row_patch='private')))
+        self.assertIn('last_upload delta gzip', self.run_report_status()[0])
+        for bad in [dict(tr, full=True), dict(tr, sent=2**22), dict(tr, delta=1),
+                    dict(tr, gzip='private'), dict(tr, sent=-1), 'private']:
+            self.write_state(self.base_state(transfer=bad))
+            out, err = self.run_report_status()
+            self.assertNotIn('last_upload', out)
+            self.assertNotIn('private', out + err)
+
     def test_valid_coverage_boundaries(self):
         cases = [
             (

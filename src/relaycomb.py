@@ -19,7 +19,10 @@ def setup(action, args):
     else:
         p.add_argument('reporter', type=Path, help='Import reporter-DEVICE.json')
         p.add_argument('--project', action='append', type=Path)
-        p.add_argument('--harnesses', action='store_true',help='Also share additional local runtimes and trace spans')
+        extras=p.add_mutually_exclusive_group()
+        extras.add_argument('--harnesses', action='store_true',help='Also share additional local runtimes and trace spans')
+        extras.add_argument('--antigravity', action='store_true',
+                            help='Also share imported Antigravity steps, without DSH or other trace spans')
         p.add_argument('--share-operations', action='store_true',help='Share task engineering evidence with authorized readers')
         p.add_argument('--share-usage', action='store_true',help='Share remaining usage and balances with all authorized readers')
         mode=p.add_mutually_exclusive_group()
@@ -27,6 +30,8 @@ def setup(action, args):
         mode.add_argument('--include-content', action='store_true')
     p.add_argument('--url', help='Override origin for the imported credential')
     opts = p.parse_args(args)
+    if action!='client' and opts.antigravity and opts.include_content:
+        p.error('--antigravity requires metadata or summary mode')
     if action=='client':
         if opts.host is not None or opts.port is not None:
             if not opts.host or opts.url or opts.mode != 'server':
@@ -78,11 +83,13 @@ def setup(action, args):
         clean['include_content']=opts.include_content
         if opts.summaries: clean['summaries']=True
         if opts.harnesses: clean['harnesses']=True
+        if opts.antigravity: clean['antigravity']=True
         if opts.share_operations: clean['share_operations']=True
         if opts.share_usage: clean['share_usage']=True
         sync.write_config(name, clean)
         print('Reporter configured. '+('Includes content.' if opts.include_content else 'Local summaries only.' if opts.summaries else 'Metadata only.'))
         if opts.harnesses: print('Includes additional harness sessions and traces.')
+        if opts.antigravity: print('Includes imported Antigravity steps only as an additional source.')
         if opts.share_usage:
             print('All readers can see '+('Codex quotas from the selected projects.' if opts.project else 'device-wide quotas and balances for the selected runtime.'))
     return 0
@@ -124,6 +131,7 @@ def main(args):
               '  configure reporter-ID.json     Set up reporting (off until started)\n'
               '  service start|enable --now     Manage a user background job\n'
               '  report [--once]                Run in the foreground\n'
+              '  report --index [--limit N] [--cursor KEY]   Inspect local tasks outside the live window\n'
               '  pair --host HOST [--port PORT]    Pair a viewer with a one-time code\n'
               '  client local|server|hybrid|ssh     Select sources for all viewers\n'
               '  evidence --list | --task KEY  Record opt-in delivery and cost evidence\n'

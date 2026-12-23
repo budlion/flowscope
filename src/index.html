@@ -132,11 +132,23 @@ main {
     inset 0 1px 2px #ffffff80,
     0 1px 2px #1a413430;
 }
-#locate {
+.actions #locate {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  white-space:nowrap;
+  min-height:30px;
+  min-width:66px;
+  width:auto;
+  padding-inline:10px;
   max-width: 120px;
-  font-size: 12px;
+  font:500 13px -apple-system, system-ui, sans-serif;
   border-radius: 14px;
 }
+.actions #locate svg { fill:none; stroke:currentColor; stroke-linecap:round; stroke-width:1.75 }
+@media (max-width:650px) { #locate span span { display:none } }
+@media (pointer:coarse) { .actions #locate { min-height:44px } }
 #stepBack,
 #stepNext {
   padding: 5px;
@@ -1966,6 +1978,11 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
 .opChart{height:72px;display:flex;align-items:end;gap:4px;justify-content:space-evenly;background:var(--opWash);padding:12px 10px;border-radius:16px}
 .opChart span{width:min(10%,24px);border-radius:4px;background:linear-gradient(#41caad,var(--opAccent))}
 #operations .opForget{font-size:12px;opacity:.7;padding:6px 0}
+.opHistory{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.opHistory:focus-visible{outline:2px solid var(--opAccent);outline-offset:2px}
+#operations .opHistory .opAction{margin:0;min-height:44px}
+#operations .opHistory .opAction[aria-disabled=true]{opacity:.72}
+#opContent .opHistory h3,.opHistory .opNote{flex:1 1 148px;overflow-wrap:anywhere;margin:0}
 .opCompare{display:grid;grid-template-columns:minmax(0,1.2fr) repeat(2,minmax(0,1fr));padding:10px 14px;border:1px solid var(--opHair);background:var(--opWash);border-radius:18px;font-variant-numeric:tabular-nums}
 .opCompare>*{padding:7px 0;overflow-wrap:anywhere;font-size:13px;text-align:right}
 .opCompare>:nth-child(3n+1){text-align:left}
@@ -2350,6 +2367,680 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
   @keyframes briefIn { from { opacity:0; transform:translateY(14px) } }
 }
 
+/* Self-contained responsive node search dialog (rc-nav prefix).
+   Inherits RelayComb --frost-* glass variables across light/shadow DOM when
+   present, and provides complete dark/light glass fallbacks standalone. */
+
+.rc-nav-dialog {
+  --rc-nav-ink: #edf5fc;
+  --rc-nav-muted: #9eb3c9;
+  --rc-nav-accent: #7de3cc;
+  --rc-nav-accent-ink: #0c2622;
+  --rc-nav-accent-soft: rgba(125, 227, 204, 0.16);
+  --rc-nav-surface: var(--frost-reading, rgba(24, 34, 46, 0.88));
+  --rc-nav-solid: var(--frost-solid, #18222e);
+  --rc-nav-glint: var(
+    --frost-glint,
+    linear-gradient(148deg, rgba(220, 235, 255, 0.11), transparent 44%, transparent 78%, rgba(207, 224, 255, 0.05))
+  );
+  --rc-nav-edge: var(--frost-edge, rgba(226, 239, 255, 0.16));
+  --rc-nav-shine: var(--frost-shine, rgba(240, 247, 255, 0.16));
+  --rc-nav-line: var(--frost-line, rgba(1, 6, 12, 0.24));
+  --rc-nav-shadow: var(--frost-shadow, rgba(2, 7, 13, 0.42));
+  --rc-nav-hairline: rgba(204, 224, 245, 0.14);
+  --rc-nav-field: rgba(9, 16, 26, 0.52);
+  --rc-nav-hover: rgba(196, 222, 248, 0.1);
+  --rc-nav-active-bg: rgba(125, 227, 204, 0.16);
+  --rc-nav-active-ring: rgba(125, 227, 204, 0.45);
+  --rc-nav-chip-bg: rgba(196, 222, 248, 0.09);
+  --rc-nav-chip-on-bg: rgba(125, 227, 204, 0.22);
+  --rc-nav-backdrop: rgba(6, 14, 24, 0.44);
+  --rc-nav-tone-running-fg: #80e6cf;
+  --rc-nav-tone-running-bg: rgba(128, 230, 207, 0.15);
+  --rc-nav-tone-waiting-fg: #ffd28a;
+  --rc-nav-tone-waiting-bg: rgba(255, 210, 138, 0.16);
+  --rc-nav-tone-done-fg: #9ce0b8;
+  --rc-nav-tone-done-bg: rgba(156, 224, 184, 0.15);
+  --rc-nav-tone-error-fg: #ffa396;
+  --rc-nav-tone-error-bg: rgba(255, 163, 150, 0.16);
+  --rc-nav-tone-neutral-fg: #c2d3e6;
+  --rc-nav-tone-neutral-bg: rgba(194, 211, 230, 0.13);
+
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0;
+  width: min(560px, calc(100vw - 24px));
+  max-width: calc(100vw - 16px);
+  max-height: min(84dvh, 700px);
+  overflow: hidden;
+  border: 1px solid var(--rc-nav-edge);
+  border-radius: 26px;
+  color: var(--rc-nav-ink);
+  background: var(--rc-nav-glint), var(--rc-nav-surface);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  backdrop-filter: blur(24px) saturate(155%);
+  box-shadow:
+    inset 0 1px 1px var(--rc-nav-shine),
+    inset 0 -1px 2px var(--rc-nav-line),
+    0 0 0 0.5px var(--rc-nav-line),
+    0 18px 46px var(--rc-nav-shadow),
+    0 4px 12px var(--rc-nav-shadow);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.rc-nav-dialog *,
+.rc-nav-dialog *::before,
+.rc-nav-dialog *::after {
+  box-sizing: border-box;
+}
+
+.rc-nav-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.rc-nav-dialog::backdrop {
+  background: var(--rc-nav-backdrop);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+/* Light glass theme: RelayComb .rack, Shadow DOM :host(.rack), data-theme, or JS class */
+.rack .rc-nav-dialog,
+:host(.rack) .rc-nav-dialog,
+[data-theme="light"] .rc-nav-dialog,
+.rc-nav-dialog.rc-nav-light {
+  color-scheme: light;
+  --rc-nav-ink: #162e2a;
+  --rc-nav-muted: #4b635e;
+  --rc-nav-accent: #0f6f5c;
+  --rc-nav-accent-ink: #ffffff;
+  --rc-nav-accent-soft: rgba(15, 111, 92, 0.12);
+  --rc-nav-surface: rgba(252, 253, 251, 0.86);
+  --rc-nav-solid: #fbfcfa;
+  --rc-nav-glint: linear-gradient(148deg, rgba(255, 255, 255, 0.72), transparent 44%, rgba(255, 255, 255, 0.06) 78%, rgba(255, 255, 255, 0.35));
+  --rc-nav-edge: rgba(255, 255, 255, 0.88);
+  --rc-nav-shine: rgba(255, 255, 255, 0.94);
+  --rc-nav-line: rgba(28, 56, 51, 0.12);
+  --rc-nav-shadow: rgba(22, 52, 46, 0.16);
+  --rc-nav-hairline: rgba(25, 62, 54, 0.12);
+  --rc-nav-field: rgba(255, 255, 255, 0.78);
+  --rc-nav-hover: rgba(20, 74, 62, 0.07);
+  --rc-nav-active-bg: rgba(15, 111, 92, 0.12);
+  --rc-nav-active-ring: rgba(15, 111, 92, 0.42);
+  --rc-nav-chip-bg: rgba(24, 66, 58, 0.07);
+  --rc-nav-chip-on-bg: rgba(15, 111, 92, 0.16);
+  --rc-nav-backdrop: rgba(18, 42, 46, 0.22);
+  --rc-nav-tone-running-fg: #0e6c5a;
+  --rc-nav-tone-running-bg: rgba(14, 108, 90, 0.12);
+  --rc-nav-tone-waiting-fg: #8c4d08;
+  --rc-nav-tone-waiting-bg: rgba(180, 106, 14, 0.14);
+  --rc-nav-tone-done-fg: #1c6a43;
+  --rc-nav-tone-done-bg: rgba(28, 106, 67, 0.12);
+  --rc-nav-tone-error-fg: #a83328;
+  --rc-nav-tone-error-bg: rgba(186, 54, 42, 0.13);
+  --rc-nav-tone-neutral-fg: #445a57;
+  --rc-nav-tone-neutral-bg: rgba(68, 90, 87, 0.11);
+}
+
+.rc-nav-surface {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: inherit;
+  width: 100%;
+  overflow: hidden;
+  padding: 14px 16px 12px;
+  gap: 10px;
+}
+
+.rc-nav-dialog :where(button,input) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rc-nav-dialog button {
+  cursor: pointer;
+}
+
+.rc-nav-dialog button:disabled {
+  cursor: default;
+  opacity: 0.42;
+}
+
+.rc-nav-dialog :is(button, input):focus-visible {
+  outline: 2px solid var(--rc-nav-accent);
+  outline-offset: 2px;
+}
+
+/* Header */
+.rc-nav-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rc-nav-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rc-nav-close {
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  background: var(--rc-nav-chip-bg);
+  color: var(--rc-nav-muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.rc-nav-close:hover {
+  background: var(--rc-nav-hover);
+  color: var(--rc-nav-ink);
+}
+
+/* Search row */
+.rc-nav-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rc-nav-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 13px;
+  border: 1px solid var(--rc-nav-hairline);
+  border-radius: 14px;
+  background: var(--rc-nav-field);
+  color: var(--rc-nav-ink);
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.rc-nav-search::placeholder {
+  color: var(--rc-nav-muted);
+}
+
+.rc-nav-clear {
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--rc-nav-chip-bg);
+  color: var(--rc-nav-ink);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.rc-nav-clear:enabled:hover {
+  background: var(--rc-nav-hover);
+}
+
+/* Status filters */
+.rc-nav-filters {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+  padding: 3px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rc-nav-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 22px;
+  border: 1px solid var(--rc-nav-hairline);
+  background: var(--rc-nav-chip-bg);
+  color: var(--rc-nav-ink);
+  font-size: 13px;
+  font-weight: 520;
+  white-space: nowrap;
+}
+
+.rc-nav-chip:hover {
+  background: var(--rc-nav-hover);
+}
+
+.rc-nav-chip[aria-pressed="true"] {
+  background: var(--rc-nav-chip-on-bg);
+  border-color: var(--rc-nav-active-ring);
+  color: var(--rc-nav-accent);
+  font-weight: 620;
+}
+
+.rc-nav-chip-count {
+  font-size: 12px;
+  opacity: 0.82;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Count / summary bar */
+.rc-nav-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--rc-nav-hairline);
+}
+
+.rc-nav-count {
+  font-size: 12px;
+  color: var(--rc-nav-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.rc-nav-reset {
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border-radius: 14px;
+  color: var(--rc-nav-accent);
+  font-size: 12px;
+  font-weight: 560;
+}
+
+.rc-nav-reset:hover {
+  background: var(--rc-nav-accent-soft);
+}
+
+.rc-nav-reset[hidden] {
+  display: none;
+}
+
+/* Grouped list */
+.rc-nav-list {
+  flex: 1 1 auto;
+  min-height: 72px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 2px 4px;
+}
+
+.rc-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rc-nav-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 2px;
+  font-size: 12px;
+  color: var(--rc-nav-muted);
+  min-width: 0;
+}
+
+.rc-nav-group-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rc-nav-group-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.rc-nav-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  text-align: left;
+  color: var(--rc-nav-ink);
+  background: transparent;
+}
+
+.rc-nav-item:hover {
+  background: var(--rc-nav-hover);
+}
+
+.rc-nav-item[data-active="true"],
+.rc-nav-item[aria-selected="true"] {
+  background: var(--rc-nav-active-bg);
+  border-color: var(--rc-nav-active-ring);
+}
+
+.rc-nav-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rc-nav-item-label {
+  font-size: 14px;
+  font-weight: 540;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.rc-nav-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 112px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--rc-nav-tone-neutral-fg);
+  background: var(--rc-nav-tone-neutral-bg);
+}
+
+.rc-nav-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.rc-nav-badge-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rc-nav-tone-running {
+  color: var(--rc-nav-tone-running-fg);
+  background: var(--rc-nav-tone-running-bg);
+}
+
+.rc-nav-tone-waiting {
+  color: var(--rc-nav-tone-waiting-fg);
+  background: var(--rc-nav-tone-waiting-bg);
+}
+
+.rc-nav-tone-done {
+  color: var(--rc-nav-tone-done-fg);
+  background: var(--rc-nav-tone-done-bg);
+}
+
+.rc-nav-tone-error {
+  color: var(--rc-nav-tone-error-fg);
+  background: var(--rc-nav-tone-error-bg);
+}
+
+/* Empty state */
+.rc-nav-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px 12px;
+  text-align: center;
+  color: var(--rc-nav-muted);
+}
+
+.rc-nav-empty-text {
+  margin: 0;
+  font-size: 13px;
+}
+
+.rc-nav-empty-clear {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: var(--rc-nav-accent-soft);
+  color: var(--rc-nav-accent);
+  font-size: 13px;
+  font-weight: 580;
+}
+
+.rc-nav-empty-clear:hover {
+  background: var(--rc-nav-chip-on-bg);
+}
+
+/* Footer / pagination */
+.rc-nav-foot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rc-nav-hairline);
+}
+
+.rc-nav-page-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  background: var(--rc-nav-chip-bg);
+  color: var(--rc-nav-ink);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.rc-nav-page-btn:enabled:hover {
+  background: var(--rc-nav-hover);
+  color: var(--rc-nav-accent);
+}
+
+.rc-nav-page-info {
+  text-align: center;
+  font-size: 12px;
+  color: var(--rc-nav-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Visually hidden live region */
+.rc-nav-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Narrow phones down to 320px */
+@media (max-width: 560px) {
+  .rc-nav-dialog {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 22px 22px 0 0;
+  }
+
+  .rc-nav-surface {
+    padding: 12px 12px max(10px, env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+
+  .rc-nav-search {
+    font-size: 16px;
+  }
+
+  .rc-nav-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .rc-nav-filters::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .rc-nav-surface {
+    padding-inline: 10px;
+  }
+
+  .rc-nav-title {
+    font-size: 16px;
+  }
+
+  .rc-nav-close,
+  .rc-nav-clear,
+  .rc-nav-page-btn {
+    padding-inline: 10px;
+  }
+
+  .rc-nav-item {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .rc-nav-badge {
+    max-width: 92px;
+    padding: 2px 7px;
+  }
+}
+
+@media (max-height: 520px) {
+  .rc-nav-dialog {
+    max-height: 96dvh;
+  }
+
+  .rc-nav-surface {
+    display:grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-rows: auto auto minmax(56px, 1fr) auto;
+    padding-block: 8px;
+    gap: 4px 12px;
+  }
+  .rc-nav-title { position:absolute; clip-path:inset(50%); width:1px }
+  .rc-nav-head { grid-column:2; grid-row:1 }
+  .rc-nav-search-wrap { grid-column:1; grid-row:1 }
+  .rc-nav-filters { grid-column:1 / -1; grid-row:2 }
+  .rc-nav-list { grid-column:1 / -1; grid-row:3; min-height:0 }
+  .rc-nav-foot { grid-column:1 / -1; grid-row:4; padding-top:3px }
+  .rc-nav-meta { display:none }
+  .rc-nav-dialog { height:96dvh }
+
+}
+
+/* Fallback when backdrop-filter is unsupported or reduced transparency/contrast is active */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .rc-nav-dialog {
+    background: var(--rc-nav-solid);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .rc-nav-dialog {
+    background: var(--rc-nav-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .rc-nav-dialog::backdrop {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .rc-nav-dialog,
+  .rc-nav-search,
+  .rc-nav-chip,
+  .rc-nav-item[aria-selected="true"] {
+    border: 1px solid ButtonText;
+  }
+}
+
+/* Motion preferences */
+@media (prefers-reduced-motion: no-preference) {
+  .rc-nav-dialog[open] {
+    animation: rc-nav-in 180ms cubic-bezier(0.22, 0.75, 0.23, 1);
+  }
+
+  .rc-nav-dialog button {
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  @keyframes rc-nav-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.99);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-nav-dialog,
+  .rc-nav-dialog * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 </style>
 <main><canvas id="space" tabindex="0" aria-label="协作画布。拖动平移，按回车查看已定位的节点。" aria-haspopup="dialog" aria-controls="agentTip"></canvas>
 <div id="activityTip" aria-hidden="true" hidden>
@@ -2407,7 +3098,8 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
 </div>
 <div id="chooser" class="panel" hidden><select id="machine" aria-label="执行设备" style="width:100%;margin-bottom:10px" hidden></select><select aria-label="会话来源" id="runtime" style="width:100%;margin-bottom:10px"><option value="all">全部来源</option><option value="codex">Codex</option><option value="claude">Claude Code</option></select><div class="row"><select id="project" style="max-width:62%"><option value="all">全部项目</option></select><label class="sub"><input type="checkbox" id="multi"> 仅多节点</label></div><input type="search" id="search" placeholder="搜索任务、项目、目录"><div id="tasks"></div></div>
 <div id="empty">正在索引本地会话…</div>
-<div class="actions"><button id="center" aria-label="回到主 Agent" title="回到主 Agent · Home" data-icon="M10 2v4 M10 14v4 M2 10h4 M14 10h4 M16 10a6 6 0 1 1-12 0a6 6 0 1 1 12 0"></button><button id="tools" aria-pressed="false" title="显示最近工具" data-icon="M3 4l6 6-6 6 M11 16h6"></button><select id="locate" aria-label="定位节点"><option>定位节点</option></select></div>
+<div id="nodeDirectory"></div>
+<div class="actions"><button id="center" aria-label="回到主 Agent" title="回到主 Agent · Home" data-icon="M10 2v4 M10 14v4 M2 10h4 M14 10h4 M16 10a6 6 0 1 1-12 0a6 6 0 1 1 12 0"></button><button id="tools" aria-pressed="false" title="显示最近工具" data-icon="M3 4l6 6-6 6 M11 16h6"></button><button id="locate" type="button" aria-label="定位节点" aria-haspopup="dialog" title="查找并定位节点"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.4" cy="8.4" r="5.65"/><path d="M12.6 12.6 17.3 17.3"/></svg><span>定位<span>节点</span></span></button></div>
 <div id="clusterTabs" role="group" aria-label="定位对话" hidden></div>
 <button id="now" type="button" title="定位最近事件" hidden><span class="air">正在发生</span><time></time><b></b><span class="cut"></span><svg viewBox="0 0 20 20"><path d="m7 5 5 5-5 5"/></svg></button>
 <aside id="dock" class="panel"><nav><button>通信</button><button>工具</button><button>全部</button></nav><div class="row" id="context"></div><div id="feed"></div></aside>
@@ -2635,16 +3327,16 @@ function callObservation(node, index, end, live) {
   const linked = node.role.startsWith("cli-linked:") && (live || lane?.local[0] < end);
   const status = result?.kind === "调用中断" ? "中断" : result?.kind === "调用失败" ? "失败" :
     result ? "已返回" : live && ["已返回", "失败", "中断"].includes(node.state) ? node.state : "已请求";
-  return {request, result, linked, status, reason:live ? node.trace : ""};
+  return {request, result, linked, status, reason:live ? node.trace : "", ...(live && node.trace==="filtered" ? {runtime:cliRole(node.role)} : {})};
 }
 const callReasons = new Map([
   ["no-id","未见明确的子会话 ID。可用带标识的日志或追踪包装器。"],
   ["directory","缺少同一绝对工作目录的证据。请检查启动目录。"],
-  ["interval","缺少可靠时间戳，或子会话不在调用时段内。"],
+  ["interval","无法核对调用时段。请检查子会话的起止时间。"],
   ["waiting","尚未收到调用结果，暂不能确定会话时段。"],
   ["ambiguous","有多个候选会话或调用方，无法唯一关联。"],
   ["missing","同目录未找到匹配会话。请检查子会话日志或导入文件。"],
-  ["filtered","子会话来源未开启。请检查采集来源和上报范围。"],
+  ["filtered","未采集此来源，请检查上报范围。"],
   ["unsupported","此来源需要追踪包装器或 Hook 才能查看下游。"],
   ["limit","已到展开边界。可在原始任务中继续查看。"],
   ["span","追踪记录提供了明确的父子关系。"],
@@ -2652,15 +3344,28 @@ const callReasons = new Map([
   ["explicit","启动参数中的会话 ID、目录和时段匹配。"],
   ["output","结构化输出中的会话 ID、目录和时段匹配。"],
 ]);
+function callReasonDetail(obs, reason) {
+  if (reason === "filtered" && obs.runtime)
+    return obs.runtime === "antigravity" ? "未采集 Antigravity 内部步骤。可在上报端单独开启。" :
+      harnessName(obs.runtime) + " 不在当前采集范围。";
+  return callReasons.get(reason) || "";
+}
 function callDescription(obs, live) {
+  const reason = live ? obs.reason : "";
   const returned = obs.status !== "已请求";
-  const label = obs.linked ? "已关联子会话" : obs.reason === "span" ? "已记录父子调用" :
-    obs.result && !obs.request ? "仅见返回" : returned ? "仅返回结果" : "已见调用";
-  const detail = callReasons.get(obs.reason) || (obs.linked ? "已见子会话活动。" :
+  const response = obs.status === "失败" ? "调用失败" :
+    obs.status === "中断" ? "调用中断" :
+    returned ? "已收到返回" : "未见返回";
+  const association = obs.linked ? "已关联子会话" :
+    reason === "span" ? "已记录父子调用（未关联）" : "未关联子会话";
+  const label = obs.linked ? "已关联子会话" : reason === "span" ? "已记录父子调用" :
+    obs.result && !obs.request ? "仅见返回" : obs.status === "已返回" ? "仅返回结果" :
+    returned ? response : "已见调用";
+  const detail = callReasonDetail(obs, reason) || (obs.linked ? "已见子会话活动。" :
     live ? "快照未提供关联依据。" : "当前回放位置未见子会话活动。");
   const gap = !obs.request && obs.result ? "当前节选缺少请求事件。" :
-    !returned && obs.reason !== "waiting" ? "尚未见返回。" : "";
-  return {label, detail:detail + gap};
+    !returned && reason !== "waiting" ? "尚未见返回。" : "";
+  return {response, association, label, detail:detail + gap};
 }
 function projectGraph(
   nodes,
@@ -3583,17 +4288,7 @@ function layout() {
     )
       a.status = "静默";
   }
-  const picker = $("locate"),
-    paths = [...graph.representative.keys()];
-  if (
-    picker.length !== paths.length + 1 ||
-    paths.some((p, i) => picker.options[i + 1]?.value !== p)
-  )
-    picker.replaceChildren(
-      new Option(width < 651 ? "定位" : "定位节点", ""),
-      ...paths.map((p) => new Option(prettyPath(p), p)),
-    );
-  picker.value = "";
+  nodeNavigator.refresh();
   camera();
 }
 function locate(path, withTip = false) {
@@ -4271,9 +4966,19 @@ function traceCurve(target, p) {
   for (let j = 2; j < p.length; j += 6)
     target.bezierCurveTo(p[j], p[j+1], p[j+2], p[j+3], p[j+4], p[j+5]);
 }
-function settledCorridor(a, b, compact) {
-  const key = [a.px, a.py, b.px, b.py, b.hiveQ-a.hiveQ, b.hiveR-a.hiveR,
-    cellRadius(a, compact), cellRadius(b, compact), compact].join(",");
+function settledCorridor(a, b, compact, edge) {
+  // A live edge may be drawn for hundreds of frames. Memoize just its lookup
+  // key, not a second Path2D reference that could outlive cache eviction.
+  const q = b.hiveQ-a.hiveQ, r = b.hiveR-a.hiveR;
+  const ra = cellRadius(a, compact), rb = cellRadius(b, compact);
+  let memo = edge?.corridorKey;
+  if (!memo || memo.x !== a.px || memo.y !== a.py || memo.u !== b.px || memo.v !== b.py ||
+      memo.q !== q || memo.r !== r || memo.ra !== ra || memo.rb !== rb || memo.compact !== compact) {
+    memo = {x:a.px, y:a.py, u:b.px, v:b.py, q, r, ra, rb, compact,
+      key:[a.px, a.py, b.px, b.py, q, r, ra, rb, compact].join(",")};
+    if (edge) edge.corridorKey = memo;
+  }
+  const {key} = memo;
   let value = corridors.get(key);
   if (value) return value;
   const points = route(a, b);
@@ -4307,7 +5012,8 @@ function paint(t) {
     a.px = a.fromX + (a.x - a.fromX) * f;
     a.py = a.fromY + (a.y - a.fromY) * f;
   }
-  if (overview()) paintGroups();
+  const compact = overview();
+  if (compact) paintGroups();
   const {accents, links} = activityAt(t);
   const hot = hover || focusId;
   // Focus on a busy coordinator should highlight the exchanges in its
@@ -4316,8 +5022,8 @@ function paint(t) {
   const cutoff = lane ? lane[before(lane, endIndex) - 3] : undefined;
   for (const edge of edges) {
     const { a, b, e, tree, count } = edge;
-    const distance = Math.hypot(b.px - a.px, b.py - a.py);
-    if (distance < (overview() ? 86 : 142)) continue;
+    const dx = b.px - a.px, dy = b.py - a.py, dist2 = dx * dx + dy * dy;
+    if (dist2 < (compact ? 86 * 86 : 142 * 142)) continue;
     if (a.packed || graph.hive || Math.abs(a.depth - b.depth) <= 1) {
       const pad = graph.hive || a.packed ? 210 : 170;
       if (
@@ -4329,7 +5035,7 @@ function paint(t) {
         continue;
     }
     const signal = links.get(a)?.get(b);
-    const distant = a.dense && distance > (overview() ? 135 : 224);
+    const distant = a.dense && dist2 > (compact ? 135 * 135 : 224 * 224);
     const relevant = !distant || cutoff === undefined || edge.latest >= cutoff;
     const lit = spotlight.active
       ? spotlight.includes(a.path) && spotlight.includes(b.path)
@@ -4340,7 +5046,7 @@ function paint(t) {
     const settled = a.x === a.px && a.y === a.py && b.x === b.px && b.y === b.py;
     const corridor = distant && settled && a.cluster === b.cluster &&
       Number.isFinite(a.hiveQ) && Number.isFinite(b.hiveQ)
-      ? settledCorridor(a, b, overview()) : null;
+      ? settledCorridor(a, b, compact, edge) : null;
     const p = corridor ? corridor.points : route(a, b);
     const col = e ? color(e) : rack ? "#93a29c" : "#74869d";
     const faint = (spotlight.active || hot) && !lit;
@@ -4357,7 +5063,7 @@ function paint(t) {
     if (!tree) c.setLineDash([]);
     if (signal) flowStroke(p, signal, faint);
     if (e && (!distant || lit || signal)) {
-      const tight = overview() && distance < 150;
+      const tight = compact && dist2 < 150 * 150;
       const arrow = tight ? 0.56 : 0.76;
       const [x, y] = point(p, arrow),
         [u, v] = point(p, arrow - 0.01);
@@ -4410,12 +5116,6 @@ const overview = () => id.startsWith("@all:");
 // Two fixed layouts. Never scale the canvas or its text to fit the window.
 const overviewRadius = 50;
 const swatches = ["#126f5e", "#69569f", "#216489", "#95512f"];
-const prettyPath = (p) =>
-  overview()
-    ? (groups.get(p.split("/")[0])?.letter || "") +
-      " · " +
-      (aliases.get(p) || p.slice(p.indexOf("/")))
-    : aliases.get(p) || p;
 function switchMode(was) {
   const enabled = overview();
   window.webkit?.messageHandlers?.flowMode?.postMessage(
@@ -5336,7 +6036,8 @@ function installTips(canvas) {
       tipState: cellState(a),
       tipTask: (group ? group.letter + " · " : "") + row.title,
       tipCaller: a.invoker ? "来自 " + a.invoker : "",
-      tipMeta: [relation?.label || roleOf(a), source({runtime}),
+      tipMeta: [relation ? relation.response : roleOf(a),
+        relation ? relation.association : "", source({runtime}),
         !a.cli && a.model !== source({runtime}) ? a.model : "",
         a.cli && !a.linked ? "" : "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
       tipEvidence: relation ? relation.detail + " 追踪 ›" : "",
@@ -5519,7 +6220,7 @@ function installCallInspector() {
     if (!sheet.open) return;
     const live = cursor === null;
     const items = [];
-    let linked = 0, pending = 0, partial = false;
+    let linked = 0, returned = 0, failed = 0, pending = 0, partial = false;
     const current = rows.find(r => r.id === id);
     for (const n of nodes) {
       if (!cliRole(n.role) || !graph?.representative.has(n.path)) continue;
@@ -5529,6 +6230,8 @@ function installCallInspector() {
       partial ||= !!(group?.partial || row.truncated);
       if (obs.linked) linked++;
       if (obs.status === "已请求") pending++;
+      else if (obs.status === "已返回") returned++;
+      else failed++;
       const parent = n.path.slice(0,n.path.lastIndexOf("/"));
       const from = parent.endsWith("/root") ? source(row) : name(parent);
       const label = (group ? group.letter + " · " : "") + from + " → " + name(n.path);
@@ -5546,10 +6249,16 @@ function installCallInspector() {
       page.pop();
       page.unshift(target);
     }
-    const key = JSON.stringify([page,items.length,shown.length,linked,pending,partial,live,filter.value,selectedPath]);
+    const key = JSON.stringify([page,items.length,shown.length,linked,returned,failed,pending,partial,live,filter.value,selectedPath]);
     if (key === previous) return;
     previous = key;
-    $("callsSummary").textContent = items.length + " 次调用 · " + linked + " 已关联 · " + pending + " 未见返回";
+    $("callsSummary").textContent = [
+      items.length + " 次调用",
+      returned + " 已收到返回",
+      failed ? failed + " 失败/中断" : "",
+      pending + " 未见返回",
+      linked + " 已关联",
+    ].filter(Boolean).join(" · ");
     $("callsNote").textContent = (live ? "当前画布" : "当前回放位置") +
       (partial ? " · 记录有节选" : "") + "。选择一行定位调用。子会话结束不代表调用方已收到返回。";
     const focused = list.contains(scope.activeElement) ? scope.activeElement.dataset.path : "";
@@ -5564,10 +6273,10 @@ function installCallInspector() {
       button.className = "callRow";
       if (path === selectedPath) button.setAttribute("aria-current","true");
       const head = make("b",label);
-      const status = make("span",obs.status + " ↗");
+      const status = make("span",copy.response + " ↗");
       if (["失败","中断"].includes(obs.status)) status.className = "callError";
       button.append(status,head,make("small",[
-        time ? clock(time) : "",copy.label,stale ? "上次快照" : ""
+        time ? clock(time) : "",copy.association,stale ? "上次快照" : ""
       ].filter(Boolean).join(" · ")),make("small",copy.detail));
       button.onclick = () => {
         sheet.close();
@@ -8407,7 +9116,12 @@ function installOperations() {
   const go=r=>()=>focus(r.id);
   function renderAttention(){
     const m=metrics(), issues=m.alerts, low=budgets.low();
-    const warnings=ledger.warnings(mergeHistory(rows,past)), count=issues.length+low.length+warnings.length;
+    const warnings=partialPast()?[]:ledger.warnings(mergeHistory(rows,past));
+    const count=issues.length+low.length+warnings.length;
+    if(ledger.configured()){
+      renderPast();
+      if(partialPast())note("历史尚未读完，暂不判断月度预算。");
+    }
     heading(count ? "需要留意 · "+count:"当前没有待处理事项");
     if(!count)note("画布上的分支暂无异常。任务结束不代表已通过验收。");
     for(const x of low)line(x.provider+" · 额度偏低",x.label||x.device,usageAmount(x),null,"warn");
@@ -8430,6 +9144,8 @@ function installOperations() {
     s.value=value;s.onchange=()=>{change(s.value);render();};return s;
   }
   function renderInsights(){
+    renderPast();
+    if(partialPast())note("仅统计已加载的任务。读完历史后可查看月度账本、预算和分工建议。");
     const options=make("div","opOptions");
     const available=mergeHistory(rows,past);
     const projects=[...new Set(available.map(r=>r.project).filter(Boolean))];
@@ -8442,7 +9158,7 @@ function installOperations() {
     const now=window.demo?Math.max(...rows.map(r=>Date.parse(r.last)||0)):Date.now();
     const m=workInsights(available,category,period*86400000,now,currency,project);
     const cost=n=>usageAmount({unit:currency,value:n});
-    heading("任务消费 · "+(m.costs?cost(m.cost):"暂无金额记录"));
+    heading((partialPast()?"已加载样本消费 · ":"任务消费 · ")+(m.costs?cost(m.cost):"暂无金额记录"));
     if(m.costs){
       const chart=make("div","opChart"), max=Math.max(...m.buckets.values(),.01);
       for(const start of m.starts){
@@ -8454,15 +9170,15 @@ function installOperations() {
       for(const [name,total] of [...m.units].sort((a,b)=>b[1]-a[1]).slice(0,8))
         line(name||"未标注项目","按任务最后活动日归集",cost(total));
     }
-    ledger.draw(available,now,currency,project,category);
-    if(sourceHint)note(sourceHint);
+    if(!partialPast())ledger.draw(available,now,currency,project,category);
     heading("工具表现");
     for(const g of m.entries){
       const rate=g.decided?Math.round(g.accepted/g.decided*100)+"% 通过":"未验收";
       const sub=[g.all+" 个任务",g.decided+" 次验收",g.timed?"平均 "+span(g.duration/g.timed):"",g.priced?"均价 "+cost(g.cost/g.priced):""];
       line(source({runtime:g.tool})||g.tool,sub.filter(Boolean).join(" · "),rate);
     }
-    if(!m.entries.length)note("这段时间没有匹配的任务。");
+    if(!m.entries.length)note(partialPast()?"已加载的样本中没有匹配的任务。":"这段时间没有匹配的任务。");
+    if(partialPast())return;
     heading("分工建议");
     if(category && m.ranked.length>=2){
       const [a,b]=m.ranked;
@@ -8600,39 +9316,145 @@ function installOperations() {
     if(!shared.items.length)note("还没有共享的任务。");
   }
   let past=null, reading=null, sourceHint="", days=7, historyProject="", historyKind="", historicalUnit="USD";
+  const pageSize=50, maxHistory=4096, seenCursors=new Set();
+  let retryPast=false, pageStart=0, batchRead=null;
+  const partialPast=()=>!!(reading||retryPast||past?.nextCursor);
   function clearPast(){
+    batchRead=null;
     reading?.abort();reading=null;past=null;sourceHint="";
+    seenCursors.clear();retryPast=false;pageStart=0;
   }
-  async function loadPast(){
+  async function completePast(){
+    if(reading||batchRead||!past?.nextCursor)return;
+    const token=batchRead={};
+    render();
+    while(batchRead===token&&past?.nextCursor&&sheet.open&&connected()&&!signal.aborted&&
+          syncInfo?.state==="已同步"&&cursor===null){
+      await loadPast(true,token);
+      if(batchRead!==token||retryPast||!past?.nextCursor)break;
+      // Yield between pages and stay below the relay's shared read limit.
+      await new Promise(resolve=>setTimeout(resolve,40));
+    }
+    if(batchRead===token){
+      batchRead=null;
+      if(sheet.open)render();
+    }
+  }
+  function stopBatch(){
+    batchRead=null;
+    reading?.abort();reading=null;
+    sourceHint="已停止读取，保留已加载的指标。";
+    status.textContent=sourceHint;render();
+  }
+  async function loadPast(manual=false,batch=null){
     if(window.demo){
       past=window.demoHistory;
       sourceHint="模拟任务 · 按最后活动时间比较相邻周期";
       return;
     }
-    if(reading||!syncInfo||!connected()||signal.aborted)return;
+    if(reading||batchRead!==batch||!syncInfo||!connected()||signal.aborted||!sheet.open||(!manual&&past))return;
+    const after=past?.nextCursor;
     const ctrl=reading=new AbortController(), timeout=setTimeout(()=>ctrl.abort(),8000);
-    sourceHint="正在读取保留的指标…";
+    const options={headers:{"X-RelayComb":"operations"},cache:"no-store",redirect:"error",signal:ctrl.signal};
+    retryPast=false;sourceHint="正在读取保留的指标…";
+    if(manual&&!batch){status.textContent=sourceHint;render();}
     try{
-      const response=await fetch("history",{headers:{"X-RelayComb":"operations"},cache:"no-store",
-        redirect:"error",signal:ctrl.signal});
+      let response=await fetch("history?limit="+pageSize+(after?"&cursor="+after:""),options);
+      // Older relays match only the exact route. Never retry an auth failure or
+      // splice an unpaged legacy response into a partially loaded result.
+      if(!after&&response.status===404&&reading===ctrl)response=await fetch("history",options);
       if(!response.ok)throw Error(String(response.status));
       const result=await response.json();
       if(reading!==ctrl||signal.aborted)return;
-      if(!Array.isArray(result.samples)||result.samples.length>4096||
-          !Number.isInteger(result.days)||result.days<1||result.days>90)throw Error();
-      past=result;
-      sourceHint="保留 "+past.days+" 天 · 每台上报机最多 512 项 · 每项只计最新记录";
+      const next=result.nextCursor, paged=next!==undefined;
+      // Never combine pages from different retention policies or an older server.
+      if(after&&(!paged||past.days!==result.days))throw Error("409");
+      if(!Array.isArray(result.samples)||result.samples.length>(paged?pageSize:maxHistory)||
+          !Number.isInteger(result.days)||result.days<1||result.days>90||
+          (paged&&next!==null&&(typeof next!=="string"||!/^[A-Za-z0-9_-]{32}$/.test(next)||
+            seenCursors.has(next)||seenCursors.size>=Math.ceil(maxHistory/pageSize))))throw Error();
+      const samples=new Map((past?.samples||[]).map(item=>[item.key,item]));
+      for(const item of result.samples){
+        if(typeof item?.key!=="string"||!/^[a-f0-9]{32}$/.test(item.key)||
+            typeof item.project!=="string"||!/^[a-f0-9]{32}$/.test(item.project)||
+            typeof item.runtime!=="string"||!Number.isFinite(item.last)||Math.abs(item.last)>8.64e15)throw Error();
+        if(!samples.has(item.key))samples.set(item.key,item);
+      }
+      if(samples.size>maxHistory)throw Error();
+      if(next)seenCursors.add(next);
+      if(!batch)pageStart=after&&samples.size?Math.floor((samples.size-1)/pageSize)*pageSize:0;
+      past={days:result.days,samples:[...samples.values()],nextCursor:next};
+      sourceHint="保留 "+past.days+" 天 · 每台上报机最多 512 项 · "+
+        (next?"还有更早的记录":"已读完可用记录");
     }catch(e){
       if(reading!==ctrl)return;
-      past=null;
-      sourceHint=e.message==="404"?"服务器未开启历史保留，当前仅比较已加载任务。":"历史暂不可用，当前仅比较已加载任务。";
+      if(["400","401","403","404","409"].includes(e.message)){
+        past=null;seenCursors.clear();pageStart=0;
+      }
+      retryPast=e.message!=="404";
+      sourceHint=!retryPast?"服务器未开启历史保留，当前仅比较已加载任务。":
+        past?"读取失败，已保留上次加载的记录。":"历史暂不可用，请稍后重试。";
     }finally{
       clearTimeout(timeout);
       if(reading===ctrl){
         reading=null;
-        if(sheet.open&&["history","insights","attention"].includes(tab)&&
-           !content.querySelector(".opBudget input:focus"))render();
+        if(batch&&past?.nextCursor&&!retryPast){
+          status.textContent="正在读取历史 · 已加载 "+past.samples.length+" 项";
+          return;
+        }
+        if(sheet.open&&(tab==="history"||tab==="insights"||tab==="attention"&&ledger.configured())&&
+           !content.querySelector(".opBudget input:focus")){
+          if(manual)status.textContent=retryPast||!past?sourceHint:"已加载 "+past.samples.length+" 项历史记录";
+          render();
+        }
       }
+    }
+  }
+  function historyStatus(){
+    return (past&&!window.demo?"已加载 "+past.samples.length+" 项 · ":"")+sourceHint;
+  }
+  function renderPast(){
+    if(!sourceHint)return;
+    const box=make("div","opHistory");
+    box.tabIndex=-1;box.dataset.paging="status";
+    box.setAttribute("aria-busy",String(!!(reading||batchRead)));
+    box.append(make("span","opNote",historyStatus()));
+    if(batchRead){
+      const stop=button("停止读取",stopBatch);
+      stop.dataset.paging="all";box.append(stop);
+    }else if(partialPast()){
+      const more=button(reading?"读取中…":retryPast?"重试":"加载更多",()=>loadPast(true));
+      more.dataset.paging="more";
+      more.setAttribute("aria-disabled",String(!!reading));
+      box.append(more);
+      if(past?.nextCursor&&!reading&&!retryPast){
+        const all=button("加载全部指标",completePast);
+        all.dataset.paging="all";box.append(all);
+      }
+    }
+    content.append(box);
+  }
+  function renderSamples(){
+    if(!past?.samples.length||window.demo)return;
+    const end=Math.min(pageStart+pageSize,past.samples.length);
+    const nav=make("div","opHistory");
+    nav.tabIndex=-1;nav.dataset.paging="range";
+    nav.append(make("h3","","历史记录 · "+(pageStart+1)+"–"+end));
+    for(const [step,label] of [[-1,"上一页"],[1,"下一页"]]){
+      const start=pageStart+step*pageSize;
+      if(start<0||start>=past.samples.length)continue;
+      const move=button(label,()=>{pageStart=start;render();});
+      move.dataset.paging=String(step);
+      nav.append(move);
+    }
+    content.append(nav);
+    const byId=new Map(rows.map(row=>[row.id,row]));
+    for(const item of past.samples.slice(pageStart,end)){
+      const flags=[item.failed?"失败或中断":"",item.waiting?"等待确认":"",item.partial?"节选":""];
+      const task=item.live&&byId.get(item.live);
+      line(source(item)+" · "+(task?.title||item.key.slice(0,6)),
+        [fmtTime(item.last),...flags,task?"打开任务 ›":"仅指标"].filter(Boolean).join(" · "),
+        Number.isInteger(item.calls)?item.calls+" 次调用":"",task?()=>focus(task.id):null);
     }
   }
   function renderPath(){
@@ -8674,6 +9496,11 @@ function installOperations() {
     if(group)content.append(button("打开完整任务",go(r)));
   }
   function renderHistory(){
+    renderPast();
+    if(partialPast()){
+      note("读完历史后可比较相邻周期，查看分工建议。");
+      renderPath();renderSamples();return;
+    }
     const data=mergeHistory(rows,past);
     const now=window.demo?Math.max(...rows.map(r=>Date.parse(r.last)||0)):Date.now();
     const projects=[...new Set(data.map(r=>r.project).filter(Boolean))];
@@ -8699,7 +9526,7 @@ function installOperations() {
     summary("耗时中位数",g=>g.median===null?"—":span(g.median));
     summary("已记录费用",g=>g.priced?cash(g.cost):"—");
     content.append(table);
-    note(sourceHint||"按已加载任务的最后活动时间比较相邻周期。未写入本机历史。");
+    if(!sourceHint)note("按已加载任务的最后活动时间比较相邻周期。未写入本机历史。");
     if(past&&past.days<2*days)note("保留期限短于两个对比周期，上期数据可能不足。");
     note("本期有 "+recent.decided+" 项已验收、"+recent.priced+" 项有同币种费用、"+recent.partial+" 项为节选或不完整。");
     if(historyKind&&ranked.length>=2){
@@ -8712,10 +9539,14 @@ function installOperations() {
       }
     }else note("选定职责后，每种工具至少需要 3 次明确验收，满足条件的工具达到两种时提供建议。");
     renderPath();
+    renderSamples();
   }
   function render(){
     if(!sheet.open)return;
     const scroll=content.scrollTop;
+    const active=scope.activeElement;
+    const paging=active?.dataset?.paging;
+    const filter=active?.tagName==="SELECT"&&content.contains(active)&&active.getAttribute("aria-label");
     content.replaceChildren();
     for(const b of $("opTabs").children)b.setAttribute("aria-pressed",String(b.dataset.tab===tab));
     if(cursor!==null&&tab!=="continuity"){
@@ -8725,9 +9556,19 @@ function installOperations() {
     }else ({attention:renderAttention,insights:renderInsights,history:renderHistory,devices:renderDevices,delivery:renderDelivery,continuity:renderContinuity})[tab]();
     if(loading&&tab==="continuity")for(const b of content.querySelectorAll("button"))b.disabled=true;
     content.scrollTop=scroll;
+    if(paging){
+      const targets=[...content.querySelectorAll("[data-paging]")];
+      const fallback=paging==="more"||paging==="all"?"status":"range";
+      const target=targets.find(n=>n.dataset.paging===paging)||targets.find(n=>n.dataset.paging===fallback);
+      target?.focus({preventScroll:true});
+    }else if(filter){
+      const target=[...content.querySelectorAll("select")].find(n=>n.getAttribute("aria-label")===filter);
+      target?.focus({preventScroll:true});
+    }
   }
   function open(next){
     if(review.station)return false;
+    if(batchRead&&tab!==next)stopBatch();
     if(!sheet.open){tips.close();$("chooser").hidden=true;sheet.showModal();}
     tab=Object.hasOwn(tabs,next)?next:"attention";
     content.scrollTop=0;
@@ -9166,6 +10007,977 @@ function installSpotlight() {
     show,refresh,tracks,escape,opacity,live,follow,reset};
 }
 
+// Self-contained responsive accessible node search dialog.
+// Pure DOM API construction, no HTML parsing, no persistence, safe inside Shadow DOM.
+
+const RC_NAV_PAGE_SIZE = 30;
+const RC_NAV_STATUS_PRIORITY = [
+  "等待确认",
+  "等待",
+  "运行中",
+  "进行中",
+  "失败",
+  "中断",
+  "已请求",
+  "已返回",
+  "完成",
+  "已完成",
+];
+
+let rcNavInstanceSeq = 0;
+
+function rcNavToneForStatus(status) {
+  if (!status) return "neutral";
+  if (status.includes("失败") || status.includes("中断") || status.includes("错误") || status.includes("异常")) {
+    return "error";
+  }
+  if (status.includes("等待") || status.includes("待确认") || status.includes("请求") || status.includes("暂停")) {
+    return "waiting";
+  }
+  if (status.includes("运行") || status.includes("进行") || status.includes("执行") || status.includes("处理")) {
+    return "running";
+  }
+  if (status.includes("完成") || status.includes("已返回") || status.includes("结束") || status.includes("通过")) {
+    return "done";
+  }
+  return "neutral";
+}
+
+function rcNavNormalizeItems(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== "object") continue;
+    const id = entry.id == null ? "" : String(entry.id);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const labelRaw = entry.label == null ? "" : String(entry.label).trim();
+    const statusRaw = entry.status == null ? "" : String(entry.status).trim();
+    const groupRaw = entry.group == null ? "" : String(entry.group).trim();
+    const label = labelRaw || id;
+    const status = statusRaw || "其他";
+    const group = groupRaw;
+    out.push({
+      id,
+      label,
+      status,
+      group,
+      searchText: (label + "\n" + group + "\n" + status + "\n" + id).toLowerCase(),
+    });
+  }
+  return out;
+}
+
+function rcNavSortStatuses(statuses) {
+  return [...statuses].sort((a, b) => {
+    const ai = RC_NAV_STATUS_PRIORITY.indexOf(a);
+    const bi = RC_NAV_STATUS_PRIORITY.indexOf(b);
+    if (ai !== -1 && bi !== -1) return ai - bi;
+    if (ai !== -1) return -1;
+    if (bi !== -1) return 1;
+    return a.localeCompare(b, "zh-CN");
+  });
+}
+
+function rcNavMatchesQuery(item, tokens) {
+  if (!tokens.length) return true;
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (!item.searchText.includes(tokens[i])) return false;
+  }
+  return true;
+}
+
+function rcNavGroupItems(items) {
+  const hasExplicitGroup = items.some((item) => item.group.length > 0);
+  const buckets = new Map();
+  const order = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    const key = hasExplicitGroup ? item.group || "未分组" : item.status;
+    let list = buckets.get(key);
+    if (!list) {
+      list = [];
+      buckets.set(key, list);
+      order.push(key);
+    }
+    list.push(item);
+  }
+  if (!hasExplicitGroup) {
+    order.sort((a, b) => {
+      const ai = RC_NAV_STATUS_PRIORITY.indexOf(a);
+      const bi = RC_NAV_STATUS_PRIORITY.indexOf(b);
+      if (ai !== -1 && bi !== -1) return ai - bi;
+      if (ai !== -1) return -1;
+      if (bi !== -1) return 1;
+      return a.localeCompare(b, "zh-CN");
+    });
+  } else {
+    const ungroupedIdx = order.indexOf("未分组");
+    if (ungroupedIdx !== -1 && ungroupedIdx !== order.length - 1) {
+      order.splice(ungroupedIdx, 1);
+      order.push("未分组");
+    }
+  }
+  const flat = [];
+  const groupTotals = new Map();
+  for (let i = 0; i < order.length; i += 1) {
+    const name = order[i];
+    const list = buckets.get(name);
+    groupTotals.set(name, list.length);
+    for (let j = 0; j < list.length; j += 1) {
+      flat.push({ item: list[j], groupName: name });
+    }
+  }
+  return { flat, groupTotals };
+}
+
+function makeNodeNavigator({ root, getItems, select, signal } = {}) {
+  if (!root || (typeof root.append !== "function" && typeof root.appendChild !== "function")) {
+    throw new TypeError("makeNodeNavigator requires a root element");
+  }
+
+  if (signal && signal.aborted) {
+    return {
+      open() {},
+      close() {},
+      refresh() {},
+    };
+  }
+
+  const doc = root.ownerDocument || (typeof document !== "undefined" ? document : null);
+  if (!doc) {
+    throw new TypeError("makeNodeNavigator requires a document");
+  }
+  const win = doc.defaultView || null;
+  const uid = "rc-nav-" + (++rcNavInstanceSeq);
+
+  function el(tag, className, text, attrs) {
+    const node = doc.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    if (attrs) {
+      const keys = Object.keys(attrs);
+      for (let i = 0; i < keys.length; i += 1) {
+        node.setAttribute(keys[i], attrs[keys[i]]);
+      }
+    }
+    return node;
+  }
+
+  const listeners = [];
+  let refreshTimer = null;
+
+  function listen(target, type, handler, options) {
+    if (!target || typeof target.addEventListener !== "function") return;
+    target.addEventListener(type, handler, options);
+    listeners.push([target, type, handler, options]);
+  }
+
+  function clearAllTimers() {
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+  }
+
+  function getRootNodeSafe() {
+    return typeof root.getRootNode === "function" ? root.getRootNode() : doc;
+  }
+
+  function getDeepActiveElement() {
+    const rn = getRootNodeSafe();
+    if (rn && rn !== doc && "activeElement" in rn && rn.activeElement) {
+      let cur = rn.activeElement;
+      while (cur && cur.shadowRoot && cur.shadowRoot.activeElement) {
+        cur = cur.shadowRoot.activeElement;
+      }
+      return cur;
+    }
+    let cur = doc.activeElement || null;
+    while (cur && cur.shadowRoot && cur.shadowRoot.activeElement) {
+      cur = cur.shadowRoot.activeElement;
+    }
+    return cur;
+  }
+
+  function safeFocus(target) {
+    if (!target || typeof target.focus !== "function") return;
+    if ("isConnected" in target && !target.isConnected) return;
+    try {
+      target.focus({ preventScroll: true });
+    } catch {
+      try {
+        target.focus();
+      } catch {}
+    }
+  }
+
+  // Build static dialog structure once using pure DOM APIs.
+  const dialog = el("dialog", "rc-nav-dialog", null, {
+    "aria-modal": "true",
+    "aria-labelledby": uid + "-title",
+  });
+  const surface = el("div", "rc-nav-surface");
+
+  const head = el("div", "rc-nav-head");
+  const titleEl = el("h2", "rc-nav-title", "定位节点", { id: uid + "-title" });
+  const closeBtn = el("button", "rc-nav-close", "关闭", {
+    type: "button",
+    "aria-label": "关闭节点定位",
+  });
+  head.appendChild(titleEl);
+  head.appendChild(closeBtn);
+
+  const searchWrap = el("div", "rc-nav-search-wrap");
+  const searchInput = el("input", "rc-nav-search", null, {
+    type: "text",
+    inputmode: "search",
+    enterkeyhint: "search",
+    autocomplete: "off",
+    autocorrect: "off",
+    autocapitalize: "none",
+    spellcheck: "false",
+    placeholder: "搜索节点、分组或状态",
+    "aria-label": "搜索节点",
+    "aria-controls": uid + "-list",
+  });
+  const clearBtn = el("button", "rc-nav-clear", "清除", {
+    type: "button",
+    "aria-label": "清除搜索",
+  });
+  clearBtn.disabled = true;
+  searchWrap.appendChild(searchInput);
+  searchWrap.appendChild(clearBtn);
+
+  const filterBar = el("div", "rc-nav-filters", null, {
+    role: "group",
+    "aria-label": "按状态筛选",
+  });
+
+  const metaBar = el("div", "rc-nav-meta");
+  const countEl = el("span", "rc-nav-count", "");
+  const resetBtn = el("button", "rc-nav-reset", "重置筛选", {
+    type: "button",
+  });
+  resetBtn.hidden = true;
+  metaBar.appendChild(countEl);
+  metaBar.appendChild(resetBtn);
+
+  const listEl = el("div", "rc-nav-list", null, {
+    id: uid + "-list",
+    role: "listbox",
+    "aria-label": "节点列表",
+  });
+
+  const foot = el("div", "rc-nav-foot", null, {
+    role: "navigation",
+    "aria-label": "分页导航",
+  });
+  const prevBtn = el("button", "rc-nav-page-btn", "上一页", {
+    type: "button",
+    "aria-label": "上一页",
+  });
+  const pageInfoEl = el("span", "rc-nav-page-info", "第 1 / 1 页");
+  const nextBtn = el("button", "rc-nav-page-btn", "下一页", {
+    type: "button",
+    "aria-label": "下一页",
+  });
+  foot.appendChild(prevBtn);
+  foot.appendChild(pageInfoEl);
+  foot.appendChild(nextBtn);
+
+  const liveEl = el("div", "rc-nav-sr", "", {
+    role: "status",
+    "aria-live": "polite",
+    "aria-atomic": "true",
+  });
+
+  surface.appendChild(head);
+  surface.appendChild(searchWrap);
+  surface.appendChild(filterBar);
+  surface.appendChild(metaBar);
+  surface.appendChild(listEl);
+  surface.appendChild(foot);
+  surface.appendChild(liveEl);
+  dialog.appendChild(surface);
+
+  if (typeof root.append === "function") {
+    root.append(dialog);
+  } else {
+    root.appendChild(dialog);
+  }
+
+  // In-memory state only (never persisted).
+  let disposed = false;
+  let query = "";
+  let statusFilter = "";
+  let page = 0;
+  let activeId = "";
+  let previousFocus = null;
+  let lastLiveText = "";
+  let visibleEntries = [];
+  let totalPages = 1;
+  const rowById = new Map();
+  const chipByStatus = new Map();
+  let lastListSignature = "";
+
+  const lightMedia =
+    win && typeof win.matchMedia === "function" ? win.matchMedia("(prefers-color-scheme: light)") : null;
+
+  function isLightTheme() {
+    const rn = getRootNodeSafe();
+    const host = rn && rn !== doc ? rn.host : null;
+    if (typeof root.closest === "function") {
+      if (root.closest('[data-theme="dark"]')) return false;
+      if (root.closest('.rack, [data-theme="light"]')) return true;
+    }
+    if (host && typeof host.closest === "function") {
+      if (host.closest('[data-theme="dark"]')) return false;
+      if (host.closest('.rack, [data-theme="light"]')) return true;
+    }
+    const body = doc.body;
+    const html = doc.documentElement;
+    if (html && html.getAttribute("data-theme") === "dark") return false;
+    if (html && html.getAttribute("data-theme") === "light") return true;
+    if (body && body.classList && body.classList.contains("rack")) return true;
+    if (body && win && typeof win.getComputedStyle === "function") {
+      try {
+        const cs = win.getComputedStyle(body).colorScheme;
+        if (cs === "dark") return false;
+        if (cs === "light") return true;
+      } catch {}
+    }
+    return Boolean(lightMedia && lightMedia.matches);
+  }
+
+  function syncTheme() {
+    if (dialog.classList) {
+      dialog.classList.toggle("rc-nav-light", isLightTheme());
+    }
+  }
+
+  function announce(text) {
+    if (!text || text === lastLiveText) return;
+    lastLiveText = text;
+    liveEl.textContent = text;
+  }
+
+  function readItems() {
+    if (typeof getItems !== "function") return [];
+    try {
+      return rcNavNormalizeItems(getItems());
+    } catch {
+      return [];
+    }
+  }
+
+  function setActiveRow(id, shouldFocus) {
+    activeId = id || "";
+    let targetBtn = null;
+    for (const [rowId, btn] of rowById.entries()) {
+      const selected = rowId === activeId;
+      btn.setAttribute("aria-selected", selected ? "true" : "false");
+      if (btn.dataset) btn.dataset.active = selected ? "true" : "false";
+      else btn.setAttribute("data-active", selected ? "true" : "false");
+      btn.tabIndex = selected ? 0 : -1;
+      if (selected) targetBtn = btn;
+    }
+    if (shouldFocus && targetBtn) {
+      safeFocus(targetBtn);
+      if (typeof targetBtn.scrollIntoView === "function") {
+        try {
+          targetBtn.scrollIntoView({ block: "nearest" });
+        } catch {}
+      }
+    }
+  }
+
+  function renderFilters(allStatuses, queryCounts, queryTotal, focusedFilterKey) {
+    const keys = [""].concat(allStatuses);
+    const sig = keys.map((k) => k + ":" + (k === "" ? queryTotal : queryCounts.get(k) || 0) + ":" + (statusFilter === k ? "1" : "0")).join("|");
+    if (filterBar.dataset && filterBar.dataset.sig === sig) return;
+
+    chipByStatus.clear();
+    const frag = doc.createDocumentFragment();
+    for (let i = 0; i < keys.length; i += 1) {
+      const key = keys[i];
+      const count = key === "" ? queryTotal : queryCounts.get(key) || 0;
+      const label = key === "" ? "全部" : key;
+      const pressed = statusFilter === key;
+      const chip = el("button", "rc-nav-chip", null, {
+        type: "button",
+        "aria-pressed": pressed ? "true" : "false",
+        "aria-label": label + "，" + count + " 个节点",
+      });
+      if (chip.dataset) chip.dataset.status = key;
+      else chip.setAttribute("data-status", key);
+      chip.appendChild(el("span", "rc-nav-chip-label", label));
+      chip.appendChild(el("span", "rc-nav-chip-count", String(count)));
+      chipByStatus.set(key, chip);
+      frag.appendChild(chip);
+    }
+    if (typeof filterBar.replaceChildren === "function") {
+      filterBar.replaceChildren(frag);
+    } else {
+      while (filterBar.firstChild) filterBar.removeChild(filterBar.firstChild);
+      filterBar.appendChild(frag);
+    }
+    if (filterBar.dataset) filterBar.dataset.sig = sig;
+
+    if (focusedFilterKey !== null && dialog.open) {
+      const nextChip = chipByStatus.get(focusedFilterKey) || chipByStatus.get("");
+      if (nextChip) safeFocus(nextChip);
+    }
+  }
+
+  function render(options) {
+    if (disposed) return;
+    const opts = options || {};
+    syncTheme();
+
+    const activeEl = dialog.open ? getDeepActiveElement() : null;
+    let focusedRowId = null;
+    let focusedRowIndex = -1;
+    let focusedFilterKey = null;
+
+    if (activeEl && dialog.contains(activeEl)) {
+      if (activeEl.classList && activeEl.classList.contains("rc-nav-item")) {
+        focusedRowId = activeEl.dataset ? activeEl.dataset.nodeId : activeEl.getAttribute("data-node-id");
+        focusedRowIndex = visibleEntries.findIndex((entry) => entry.item.id === focusedRowId);
+      } else if (activeEl.classList && activeEl.classList.contains("rc-nav-chip")) {
+        focusedFilterKey = activeEl.dataset ? activeEl.dataset.status : activeEl.getAttribute("data-status");
+      }
+    }
+
+    const allItems = readItems();
+    const tokens = query
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+
+    const statusSet = new Set();
+    const queryCounts = new Map();
+    const queryMatched = [];
+
+    for (let i = 0; i < allItems.length; i += 1) {
+      const item = allItems[i];
+      statusSet.add(item.status);
+      if (rcNavMatchesQuery(item, tokens)) {
+        queryMatched.push(item);
+        queryCounts.set(item.status, (queryCounts.get(item.status) || 0) + 1);
+      }
+    }
+
+    if (statusFilter) {
+      statusSet.add(statusFilter);
+    }
+
+    const sortedStatuses = rcNavSortStatuses(statusSet);
+    const filtered = statusFilter
+      ? queryMatched.filter((item) => item.status === statusFilter)
+      : queryMatched;
+
+    const { flat, groupTotals } = rcNavGroupItems(filtered);
+    totalPages = Math.max(1, Math.ceil(flat.length / RC_NAV_PAGE_SIZE));
+
+    // If a row is focused during refresh/reorder, keep focus pinned to that item even across pages.
+    if (focusedRowId && !opts.resetPage && !opts.manualPage) {
+      const newIndex = flat.findIndex((entry) => entry.item.id === focusedRowId);
+      if (newIndex !== -1) {
+        page = Math.floor(newIndex / RC_NAV_PAGE_SIZE);
+      }
+    }
+
+    if (page >= totalPages) page = totalPages - 1;
+    if (page < 0) page = 0;
+
+    const startIdx = page * RC_NAV_PAGE_SIZE;
+    const endIdx = Math.min(flat.length, startIdx + RC_NAV_PAGE_SIZE);
+    visibleEntries = flat.slice(startIdx, endIdx);
+
+    // Determine active item id for roving tabindex and Enter-from-search.
+    const visibleIdSet = new Set(visibleEntries.map((entry) => entry.item.id));
+    if (focusedRowId && visibleIdSet.has(focusedRowId)) {
+      activeId = focusedRowId;
+    } else if (!activeId || !visibleIdSet.has(activeId)) {
+      activeId = visibleEntries.length ? visibleEntries[0].item.id : "";
+    }
+
+    // Update controls state.
+    clearBtn.disabled = query.length === 0;
+    const hasFilter = query.length > 0 || statusFilter.length > 0;
+    resetBtn.hidden = !hasFilter;
+
+    renderFilters(sortedStatuses, queryCounts, queryMatched.length, focusedFilterKey);
+
+    // Readable counts.
+    let summaryText = "";
+    if (allItems.length === 0) {
+      summaryText = "暂无节点";
+    } else if (filtered.length === 0) {
+      summaryText = "无匹配节点（共 " + allItems.length + " 个节点）";
+    } else if (hasFilter) {
+      summaryText =
+        "匹配 " +
+        filtered.length +
+        " / " +
+        allItems.length +
+        " 个节点" +
+        (totalPages > 1 ? " · 显示第 " + (startIdx + 1) + "–" + endIdx + " 项" : "");
+    } else if (totalPages > 1) {
+      summaryText = "显示第 " + (startIdx + 1) + "–" + endIdx + " 项，共 " + allItems.length + " 个节点";
+    } else {
+      summaryText = "共 " + allItems.length + " 个节点";
+    }
+    countEl.textContent = summaryText;
+    if (opts.announceText) {
+      announce(opts.announceText);
+    } else if (dialog.open) {
+      announce(summaryText);
+    }
+
+    // Pagination footer.
+    prevBtn.disabled = page <= 0;
+    nextBtn.disabled = page >= totalPages - 1;
+    pageInfoEl.textContent = "第 " + (page + 1) + " / " + totalPages + " 页";
+
+    // Build list signature to avoid redundant DOM churn when nothing changed.
+    const prevScrollTop = listEl.scrollTop;
+    const sigParts = [String(allItems.length), String(hasFilter ? 1 : 0)];
+    for (let i = 0; i < visibleEntries.length; i += 1) {
+      const e = visibleEntries[i];
+      sigParts.push(e.groupName, String(groupTotals.get(e.groupName) || 0), e.item.id, e.item.label, e.item.status);
+    }
+    const listSignature = JSON.stringify(sigParts);
+
+    if (listSignature !== lastListSignature) {
+      lastListSignature = listSignature;
+      rowById.clear();
+      const frag = doc.createDocumentFragment();
+
+      if (visibleEntries.length === 0) {
+        const emptyBox = el("div", "rc-nav-empty");
+        emptyBox.appendChild(
+          el("p", "rc-nav-empty-text", allItems.length === 0 ? "当前画布暂无可定位节点。" : "没有符合当前搜索或状态条件的节点。")
+        );
+        if (hasFilter) {
+          const emptyClear = el("button", "rc-nav-empty-clear", "清除筛选条件", {
+            type: "button",
+          });
+          emptyBox.appendChild(emptyClear);
+        }
+        frag.appendChild(emptyBox);
+      } else {
+        let currentGroupName = null;
+        let currentGroupEl = null;
+        let groupIndex = 0;
+
+        for (let i = 0; i < visibleEntries.length; i += 1) {
+          const { item, groupName } = visibleEntries[i];
+          if (groupName !== currentGroupName) {
+            currentGroupName = groupName;
+            groupIndex += 1;
+            const headingId = uid + "-g-" + groupIndex;
+            currentGroupEl = el("div", "rc-nav-group", null, {
+              role: "group",
+              "aria-labelledby": headingId,
+            });
+            const gHead = el("div", "rc-nav-group-head", null, { id: headingId });
+            gHead.appendChild(el("span", "rc-nav-group-name", groupName));
+            gHead.appendChild(el("span", "rc-nav-group-count", String(groupTotals.get(groupName) || 0) + " 项"));
+            currentGroupEl.appendChild(gHead);
+            frag.appendChild(currentGroupEl);
+          }
+
+          const isSelected = item.id === activeId;
+          const btn = el("button", "rc-nav-item", null, {
+            type: "button",
+            role: "option",
+            "aria-selected": isSelected ? "true" : "false",
+            tabindex: isSelected ? "0" : "-1",
+          });
+          if (btn.dataset) {
+            btn.dataset.nodeId = item.id;
+            btn.dataset.active = isSelected ? "true" : "false";
+          } else {
+            btn.setAttribute("data-node-id", item.id);
+            btn.setAttribute("data-active", isSelected ? "true" : "false");
+          }
+
+          const mainSpan = el("span", "rc-nav-item-main");
+          mainSpan.appendChild(el("span", "rc-nav-item-label", item.label));
+
+          const tone = rcNavToneForStatus(item.status);
+          const badge = el("span", "rc-nav-badge rc-nav-tone-" + tone);
+          badge.appendChild(el("span", "rc-nav-dot", null, { "aria-hidden": "true" }));
+          badge.appendChild(el("span", "rc-nav-badge-text", item.status));
+
+          btn.appendChild(mainSpan);
+          btn.appendChild(badge);
+          rowById.set(item.id, btn);
+          currentGroupEl.appendChild(btn);
+        }
+      }
+
+      if (typeof listEl.replaceChildren === "function") {
+        listEl.replaceChildren(frag);
+      } else {
+        while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+        listEl.appendChild(frag);
+      }
+
+      if (opts.manualPage || opts.resetPage) {
+        listEl.scrollTop = 0;
+      } else {
+        listEl.scrollTop = prevScrollTop;
+      }
+    } else if (visibleEntries.length > 0) {
+      setActiveRow(activeId, false);
+    }
+
+    // Restore stable focus after DOM update when a list row was focused before refresh.
+    if (dialog.open && focusedRowId) {
+      const sameBtn = rowById.get(focusedRowId);
+      if (sameBtn) {
+        const needsFocus = getDeepActiveElement() !== sameBtn;
+        setActiveRow(focusedRowId, needsFocus);
+      } else if (visibleEntries.length > 0) {
+        const fallbackIdx = Math.max(0, Math.min(focusedRowIndex === -1 ? 0 : focusedRowIndex, visibleEntries.length - 1));
+        setActiveRow(visibleEntries[fallbackIdx].item.id, true);
+      } else {
+        safeFocus(searchInput);
+      }
+    }
+
+    // Keep keyboard focus from dropping to body when prev/next button disables itself.
+    if (dialog.open && opts.manualPage) {
+      if (activeEl === nextBtn && nextBtn.disabled) {
+        if (!prevBtn.disabled) safeFocus(prevBtn);
+        else if (visibleEntries.length > 0) setActiveRow(visibleEntries[0].item.id, true);
+        else safeFocus(searchInput);
+      } else if (activeEl === prevBtn && prevBtn.disabled) {
+        if (!nextBtn.disabled) safeFocus(nextBtn);
+        else if (visibleEntries.length > 0) setActiveRow(visibleEntries[0].item.id, true);
+        else safeFocus(searchInput);
+      }
+    }
+  }
+
+  function restorePreviousFocus() {
+    const target = previousFocus;
+    previousFocus = null;
+    if (!target || target === dialog || dialog.contains(target)) return;
+    safeFocus(target);
+  }
+
+  function close() {
+    if (disposed) return;
+    clearAllTimers();
+    if (dialog.open) {
+      try {
+        if (typeof dialog.close === "function") {
+          dialog.close();
+        } else {
+          dialog.open = false;
+          dialog.removeAttribute("open");
+        }
+      } catch {
+        dialog.removeAttribute("open");
+      }
+    }
+    resetResults();
+    restorePreviousFocus();
+  }
+
+  function resetResults() {
+    clearAllTimers();
+    query = searchInput.value = statusFilter = activeId = lastListSignature = lastLiveText = "";
+    page = 0;
+    visibleEntries = [];
+    rowById.clear();
+    chipByStatus.clear();
+    listEl.replaceChildren();
+    filterBar.replaceChildren();
+    delete filterBar.dataset.sig;
+    liveEl.textContent = countEl.textContent = "";
+  }
+
+  function choose(id) {
+    if (!id || disposed || !dialog.open) return;
+    close();
+    if (typeof select === "function") {
+      select(id);
+    }
+  }
+
+  function open() {
+    if (disposed) return;
+    if (!dialog.open) {
+      const cur = getDeepActiveElement();
+      if (cur && !dialog.contains(cur)) {
+        previousFocus = cur;
+      }
+      syncTheme();
+      if (typeof dialog.showModal === "function") {
+        dialog.showModal();
+      } else {
+        dialog.open = true;
+        dialog.setAttribute("open", "");
+      }
+    }
+    render({ resetPage: false });
+    safeFocus(searchInput);
+  }
+
+  function refresh() {
+    if (disposed || !dialog.open || refreshTimer !== null) return;
+    // Coalesce rapid seeks while keeping the current row focused.
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      if (!disposed && dialog.open) render({ resetPage: false });
+    }, 100);
+  }
+
+  function clearSearchOnly() {
+    query = "";
+    searchInput.value = "";
+    page = 0;
+    render({ resetPage: true, announceText: "已清除搜索" });
+    safeFocus(searchInput);
+  }
+
+  function clearAllFilters() {
+    query = "";
+    statusFilter = "";
+    searchInput.value = "";
+    page = 0;
+    render({ resetPage: true, announceText: "已重置全部筛选条件" });
+    safeFocus(searchInput);
+  }
+
+  function moveFocusBy(delta) {
+    if (!visibleEntries.length) return;
+    const curIndex = visibleEntries.findIndex((entry) => entry.item.id === activeId);
+    if (curIndex === -1) {
+      setActiveRow(visibleEntries[0].item.id, true);
+      return;
+    }
+    const nextIndex = curIndex + delta;
+    if (nextIndex < 0) {
+      safeFocus(searchInput);
+      return;
+    }
+    const clamped = Math.min(visibleEntries.length - 1, nextIndex);
+    setActiveRow(visibleEntries[clamped].item.id, true);
+  }
+
+  function goToPage(targetPage) {
+    const clamped = Math.max(0, Math.min(totalPages - 1, targetPage));
+    if (clamped === page) return;
+    page = clamped;
+    activeId = "";
+    render({
+      manualPage: true,
+      announceText: "已切换到第 " + (page + 1) + " / " + totalPages + " 页",
+    });
+  }
+
+  // Event bindings.
+  listen(closeBtn, "click", () => close());
+
+  listen(clearBtn, "click", () => clearSearchOnly());
+
+  listen(resetBtn, "click", () => clearAllFilters());
+
+  listen(prevBtn, "click", () => goToPage(page - 1));
+
+  listen(nextBtn, "click", () => goToPage(page + 1));
+
+  listen(searchInput, "input", () => {
+    query = searchInput.value;
+    page = 0;
+    render({ resetPage: true });
+  });
+
+  listen(filterBar, "click", (e) => {
+    const btn = e.target && typeof e.target.closest === "function" ? e.target.closest(".rc-nav-chip") : null;
+    if (!btn || !filterBar.contains(btn)) return;
+    const nextStatus = btn.dataset ? btn.dataset.status : btn.getAttribute("data-status") || "";
+    statusFilter = statusFilter === nextStatus ? "" : nextStatus;
+    page = 0;
+    render({
+      resetPage: true,
+      announceText: statusFilter ? "已筛选状态：" + statusFilter : "已显示全部状态",
+    });
+  });
+
+  listen(listEl, "click", (e) => {
+    const emptyClear = e.target && typeof e.target.closest === "function" ? e.target.closest(".rc-nav-empty-clear") : null;
+    if (emptyClear && listEl.contains(emptyClear)) {
+      clearAllFilters();
+      return;
+    }
+    const btn = e.target && typeof e.target.closest === "function" ? e.target.closest(".rc-nav-item") : null;
+    if (!btn || !listEl.contains(btn)) return;
+    const id = btn.dataset ? btn.dataset.nodeId : btn.getAttribute("data-node-id");
+    if (id) choose(id);
+  });
+
+  listen(listEl, "focusin", (e) => {
+    const btn = e.target && typeof e.target.closest === "function" ? e.target.closest(".rc-nav-item") : null;
+    if (!btn || !listEl.contains(btn)) return;
+    const id = btn.dataset ? btn.dataset.nodeId : btn.getAttribute("data-node-id");
+    if (id && id !== activeId) {
+      setActiveRow(id, false);
+    }
+  });
+
+  listen(dialog, "keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    const key = e.key;
+
+    if (key === "Escape") {
+      e.preventDefault();
+      close();
+      return;
+    }
+
+    const activeEl = getDeepActiveElement();
+    const inSearch = activeEl === searchInput;
+    const inList = Boolean(activeEl && listEl.contains(activeEl) && activeEl.classList && activeEl.classList.contains("rc-nav-item"));
+
+    if (inSearch) {
+      if (key === "ArrowDown") {
+        if (visibleEntries.length) {
+          e.preventDefault();
+          const targetId = rowById.has(activeId) ? activeId : visibleEntries[0].item.id;
+          setActiveRow(targetId, true);
+        }
+      } else if (key === "ArrowUp") {
+        if (visibleEntries.length) {
+          e.preventDefault();
+          setActiveRow(visibleEntries[visibleEntries.length - 1].item.id, true);
+        }
+      } else if (key === "Enter") {
+        if (visibleEntries.length) {
+          e.preventDefault();
+          const targetId = rowById.has(activeId) ? activeId : visibleEntries[0].item.id;
+          choose(targetId);
+        }
+      }
+      return;
+    }
+
+    if (inList) {
+      if (key === "ArrowDown") {
+        e.preventDefault();
+        moveFocusBy(1);
+      } else if (key === "ArrowUp") {
+        e.preventDefault();
+        moveFocusBy(-1);
+      } else if (key === "Home") {
+        if (visibleEntries.length) {
+          e.preventDefault();
+          setActiveRow(visibleEntries[0].item.id, true);
+        }
+      } else if (key === "End") {
+        if (visibleEntries.length) {
+          e.preventDefault();
+          setActiveRow(visibleEntries[visibleEntries.length - 1].item.id, true);
+        }
+      } else if (key === "PageDown") {
+        if (page < totalPages - 1) {
+          e.preventDefault();
+          goToPage(page + 1);
+          if (visibleEntries.length) setActiveRow(visibleEntries[0].item.id, true);
+        }
+      } else if (key === "PageUp") {
+        if (page > 0) {
+          e.preventDefault();
+          goToPage(page - 1);
+          if (visibleEntries.length) setActiveRow(visibleEntries[0].item.id, true);
+        }
+      } else if (key === "Enter") {
+        e.preventDefault();
+        const id = activeEl.dataset ? activeEl.dataset.nodeId : activeEl.getAttribute("data-node-id");
+        if (id) choose(id);
+      }
+    }
+  });
+
+  // Backdrop click closes dialog (never triggers on clicks inside .rc-nav-surface).
+  listen(dialog, "click", (e) => {
+    if (e.target !== dialog) return;
+    if (typeof dialog.getBoundingClientRect === "function") {
+      const box = dialog.getBoundingClientRect();
+      if (
+        box.width > 0 &&
+        box.height > 0 &&
+        e.clientX >= box.left &&
+        e.clientX <= box.right &&
+        e.clientY >= box.top &&
+        e.clientY <= box.bottom
+      ) {
+        return;
+      }
+    }
+    close();
+  });
+
+  listen(dialog, "cancel", (e) => {
+    e.preventDefault();
+    close();
+  });
+
+  listen(dialog, "close", () => {
+    if (dialog.open) return;
+    resetResults();
+    restorePreviousFocus();
+  });
+
+  if (lightMedia && typeof lightMedia.addEventListener === "function") {
+    listen(lightMedia, "change", () => syncTheme());
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    clearAllTimers();
+    if (dialog.open) {
+      try {
+        if (typeof dialog.close === "function") dialog.close();
+        else dialog.removeAttribute("open");
+      } catch {}
+    }
+    restorePreviousFocus();
+    for (let i = 0; i < listeners.length; i += 1) {
+      const [target, type, handler, options] = listeners[i];
+      try {
+        target.removeEventListener(type, handler, options);
+      } catch {}
+    }
+    listeners.length = 0;
+    rowById.clear();
+    chipByStatus.clear();
+    visibleEntries = [];
+    if (typeof dialog.replaceChildren === "function") {
+      dialog.replaceChildren();
+    }
+    if (typeof dialog.remove === "function") {
+      dialog.remove();
+    } else if (dialog.parentNode) {
+      dialog.parentNode.removeChild(dialog);
+    }
+  }
+
+  if (signal) {
+    listen(signal, "abort", () => dispose(), { once: true });
+  }
+
+  return { open, close, refresh };
+}
+
 // Cubic interpolation adapted from ui/vendor/draw-edges.ts (Apache-2.0).
 // The canvas needs only this helper from the original drawing modules.
 function bezierPoint(t, p0, p1, p2, p3) {
@@ -9407,7 +11219,6 @@ function resize() {
   canvasTop = macHost ? board.offsetTop : 0;
   dockWidth = scrubWidth = 0;
   if (!width || !height) return;
-  if ($("locate").length) $("locate").options[0].text = width < 651 ? "定位" : "定位节点";
   const native = devicePixelRatio || 1;
   const d = Math.max(
     native,
@@ -9429,8 +11240,9 @@ function toggle(v) {
   if (!v && board.classList.contains("station")) return;
   if ($("dock").hidden === v) return;
   $("dock").hidden = v;
+  // Drop rows as soon as the inspector closes, even when the stream is idle.
+  feed();
   if (!v) {
-    feed();
     reveal($("dock"));
   }
   glide(camera);
@@ -9647,6 +11459,7 @@ function clearGeometry() {
 }
 signal.addEventListener("abort", clearGeometry, {once:true});
 function choose(v) {
+  nodeNavigator.close();
   activityTip.clear();
   if (v === id && rev) {
     $("chooser").hidden = true;
@@ -9662,6 +11475,7 @@ function choose(v) {
   glideState = null;
   folded.clear();
   packets = [];
+  resetDrag();
   pendingSeek = null;
   pending = null;
   id = v;
@@ -9795,6 +11609,7 @@ async function poll() {
     const sourceRestricted = d.sync?.state === "查看权限失效" ||
       (d.sync?.mode === "server" && rows.some(r => r.origin === "local" || !r.origin));
     if (sourceRestricted) {
+      nodeNavigator.close();
       // Clear private drafts on revocation or a source transition. A later
       // snapshot in the same mode may contain new watched activity.
       if (enteringServer || d.sync?.state === "查看权限失效") review.reset();
@@ -9813,6 +11628,7 @@ async function poll() {
       tips.close();
       selected = null;
       focusId = "";
+      resetDrag();
       pendingSeek = null;
       pending = null;
       cursor = null;
@@ -9843,6 +11659,7 @@ async function poll() {
     const entering = !rev && key;
     acceptSnapshot(d);
     if (sourceRestricted) {
+      nodeNavigator.close();
       activityTip.clear();
       refreshPickers();
     }
@@ -9899,9 +11716,9 @@ function start() {
 }
 // One outstanding callback per canvas. Sleep until a real visual change
 // when paused, offscreen, or showing only settled nodes.
-let frameHandle = null, lastFrame = 0, dirty = false;
+let frameHandle = null, lastFrame = 0, dirty = false, surfaceLost = false;
 function requestFrame() {
-  if (frameHandle === null && !document.hidden && !signal.aborted)
+  if (frameHandle === null && !surfaceLost && !document.hidden && !signal.aborted)
     frameHandle = requestAnimationFrame(frame);
 }
 function invalidate() {
@@ -9914,7 +11731,19 @@ function suspend() {
   lastFrame = 0;
 }
 signal.addEventListener("abort", suspend, {once:true});
-let pendingSeek = null;
+const dragPauseMs = 140, previewRows = 3;
+let pendingSeek = null, lastDragInput = -Infinity, restoreFeed = null;
+function resetDrag() {
+  clearTimeout(restoreFeed);
+  restoreFeed = null;
+  lastDragInput = -Infinity;
+}
+function finishDrag() {
+  resetDrag();
+  flushSeek();
+  if (feedState.preview) feed();
+}
+signal.addEventListener("abort", resetDrag, {once:true});
 function flushSeek() {
   if (pendingSeek !== null) {
     const v = pendingSeek;
@@ -9923,7 +11752,7 @@ function flushSeek() {
   }
 }
 function frame(ts) {
-  if (signal.aborted || document.hidden) return suspend();
+  if (signal.aborted || document.hidden || surfaceLost) return suspend();
   const moving = !!glideState || layoutTime < layoutUntil || motion < textUntil;
   stepGlide(ts);
   if (pixelRatio !== (devicePixelRatio || 1)) resize();
@@ -10092,17 +11921,21 @@ function feed() {
   }
   const list = historyIndex.paths.get(focusId)?.[panel] || [];
   const count = before(list, endIndex);
+  // During a dense slider drag, project just the newest three rows at the
+  // current cursor. Never leave future messages on screen while moving back.
+  const preview = scrubbing && restoreFeed !== null && count > previewRows;
+  const visibleLimit = preview ? previewRows : limit;
   const focus = agents.get(focusId);
   const note = focus ? roleOf(focus) + " · " + focus.status : "";
   if (
     feedState.list === list &&
     feedState.count === count &&
     feedState.note === note &&
-    feedState.limit === limit &&
+    feedState.limit === visibleLimit &&
     feedState.selected === selected
   )
     return;
-  feedState = { list, count, limit, selected, note };
+  feedState = { list, count, limit: visibleLimit, selected, note, preview };
   scope
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("on", b.textContent === panel));
@@ -10112,7 +11945,8 @@ function feed() {
     " · " +
     count +
     ' 条</span><span class="space"></span>' +
-    (focusId ? "<button>清除 ×</button>" : "<small>最新在前</small>");
+    (focusId ? "<button>清除 ×</button>" :
+      preview ? "<small>预览最近 " + previewRows + " 条</small>" : "<small>最新在前</small>");
   if (focusId)
     $("context").querySelector("button").onclick = () => {
       focusId = "";
@@ -10120,7 +11954,7 @@ function feed() {
       update();
     };
   const container = $("feed");
-  const offsets = list.slice(Math.max(0, count - limit), count).reverse();
+  const offsets = list.slice(Math.max(0, count - visibleLimit), count).reverse();
   if (selected) {
     const i = events.indexOf(selected);
     if (
@@ -10188,7 +12022,7 @@ function feed() {
   }
   if (!count)
     container.innerHTML = '<p class="sub">暂无记录，试试「全部」。</p>';
-  if (count > limit) {
+  if (!preview && count > limit) {
     const more = document.createElement("button");
     more.textContent = "加载更多";
     more.onclick = () => {
@@ -10202,18 +12036,44 @@ let summaryKey = "", displayedStats = "";
 function cellState(a) {
   return !a.cli && a.depth && a.status === "完成" && a.replyIndex >= 0 ? "已回传" : a.status;
 }
+// Project only the current playback instant, including the children of a folded
+// branch. Opening the directory is the only reason to materialize these rows.
+function directoryItems() {
+  const items = [];
+  const current = rows.find(row => row.id === id);
+  for (const a of agents.values()) {
+    const cluster = groups.get(a.cluster);
+    const row = cluster?.row || current;
+    const add = node => {
+      const runtime = node.cli || node.runtime || row?.runtime || "codex";
+      const label = name(node.path);
+      const state = cellState(node) || "未知";
+      items.push({
+        id:node.path, label,
+        status:cursor === null && row?.stale && ["运行中","等待确认"].includes(state) ? "待同步" : state,
+        group:(cluster ? cluster.letter + " · " : "") + harnessName(runtime),
+      });
+    };
+    add(a);
+    a.concealed?.forEach(add);
+  }
+  return items;
+}
+function revealNode(path) {
+  if (!graph?.representative.has(path)) return;
+  $("chooser").hidden = true;
+  if (small()) toggle(true);
+  locate(path, true);
+  if (glideState) glideState.tip = path;
+  else if (agents.has(path)) tips.show(path);
+}
 const attention = { awaiting: [], returned: [] };
 for (const key of Object.keys(attention)) {
   $(key).onclick = () => {
     const paths = attention[key];
     if (!paths.length) return;
     const path = paths[(paths.indexOf(focusId) + 1) % paths.length];
-    $("chooser").hidden = true;
-    if (small()) toggle(true);
-    locate(path, true);
-    // A remote branch may still be outside the viewport until panning ends.
-    if (glideState) glideState.tip = path;
-    else if (agents.has(path)) tips.show(path);
+    revealNode(path);
   };
 }
 function stateSummary() {
@@ -10282,7 +12142,7 @@ function update() {
   }
   $("heading").title = r?.title || "";
   $("start").title = r?.stale ? "上次上报 " + date(r.seen * 1000) : "";
-  $("start").textContent = r
+  const startLabel = r
     ? source(r) +
       (r.origin || window.demo ? "  /  " + machine(r) : "") +
       "  /  " +
@@ -10290,9 +12150,10 @@ function update() {
       "  /  " +
       (cursor === null ? "当前进度" : "历史回放")
     : "";
+  if ($("start").textContent !== startLabel) $("start").textContent = startLabel;
   $("source").hidden = !!(r?.origin || window.demo);
   $("empty").hidden = !!nodes.length;
-  $("empty").textContent = r
+  const emptyLabel = r
     ? "正在载入任务…"
     : syncInfo?.mode === "server" && syncInfo.state !== "已同步"
       ? syncInfo.state === "连接中" ? "正在读取服务器快照…" : syncInfo.state
@@ -10301,6 +12162,7 @@ function update() {
         : macHost
           ? "暂无会话，按 ⌘K 选择对话"
           : "暂无会话，点击左上角选择对话";
+  if ($("empty").textContent !== emptyLabel) $("empty").textContent = emptyLabel;
   layout();
   spotlight.refresh();
   tips.refresh();
@@ -10390,13 +12252,21 @@ function advancePlayback(ts) {
 }
 $("tick").oninput = (e) => {
   stopGlide();
+  const now = performance.now();
+  if (nodes.length >= 100 && !$("dock").hidden && !reduced.matches && now - lastDragInput < dragPauseMs) {
+    clearTimeout(restoreFeed);
+    restoreFeed = setTimeout(finishDrag, dragPauseMs);
+  }
+  lastDragInput = now;
   pendingSeek = +e.target.value;
   playing = false;
   invalidate();
   $("head").style.left =
     (100 * pendingSeek) / Math.max(1, events.length - 1) + "%";
 };
-$("tick").onchange = flushSeek;
+$("tick").onchange = finishDrag;
+on($("tick"), "pointercancel", finishDrag);
+on($("tick"), "blur", finishDrag);
 $("live").onclick = () => {
   spotlight.follow(false);
   if (cursor === null && events.length) {
@@ -10408,7 +12278,6 @@ $("live").onclick = () => {
     reveal(cv);
   }
 };
-$("locate").onchange = (e) => locate(e.target.value);
 scope.querySelectorAll("nav button").forEach(
   (b) =>
     (b.onclick = () => {
@@ -10449,6 +12318,33 @@ const tips = installTips(cv);
 const review = installReview();
 const toolbar = installToolbar();
 const spotlight = installSpotlight();
+const nodeNavigator = makeNodeNavigator({
+  root:$("nodeDirectory"), getItems:directoryItems, select:revealNode, signal,
+});
+on($("locate"), "click", () => {
+  tips.close();
+  activityTip.clear();
+  $("chooser").hidden = true;
+  nodeNavigator.open();
+});
+// A 2D context may be discarded under memory pressure on mobile. Leave the
+// model and the camera intact, and rebuild raster assets only after recovery.
+function releaseSurfaces() {
+  shellCache.clear();
+  iconCache.clear();
+  hits = [];
+}
+on(cv, "contextlost", () => {
+  surfaceLost = true;
+  suspend();
+  releaseSurfaces();
+});
+on(cv, "contextrestored", () => {
+  surfaceLost = false;
+  if (playing) lastStep = performance.now();
+  invalidate();
+});
+signal.addEventListener("abort", releaseSurfaces, {once:true});
 cv.onwheel = (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey || drag) return;

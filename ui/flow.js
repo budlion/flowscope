@@ -239,7 +239,6 @@ function resize() {
   canvasTop = macHost ? board.offsetTop : 0;
   dockWidth = scrubWidth = 0;
   if (!width || !height) return;
-  if ($("locate").length) $("locate").options[0].text = width < 651 ? "定位" : "定位节点";
   const native = devicePixelRatio || 1;
   const d = Math.max(
     native,
@@ -261,8 +260,9 @@ function toggle(v) {
   if (!v && board.classList.contains("station")) return;
   if ($("dock").hidden === v) return;
   $("dock").hidden = v;
+  // Drop rows as soon as the inspector closes, even when the stream is idle.
+  feed();
   if (!v) {
-    feed();
     reveal($("dock"));
   }
   glide(camera);
@@ -479,6 +479,7 @@ function clearGeometry() {
 }
 signal.addEventListener("abort", clearGeometry, {once:true});
 function choose(v) {
+  nodeNavigator.close();
   activityTip.clear();
   if (v === id && rev) {
     $("chooser").hidden = true;
@@ -494,6 +495,7 @@ function choose(v) {
   glideState = null;
   folded.clear();
   packets = [];
+  resetDrag();
   pendingSeek = null;
   pending = null;
   id = v;
@@ -627,6 +629,7 @@ async function poll() {
     const sourceRestricted = d.sync?.state === "查看权限失效" ||
       (d.sync?.mode === "server" && rows.some(r => r.origin === "local" || !r.origin));
     if (sourceRestricted) {
+      nodeNavigator.close();
       // Clear private drafts on revocation or a source transition. A later
       // snapshot in the same mode may contain new watched activity.
       if (enteringServer || d.sync?.state === "查看权限失效") review.reset();
@@ -645,6 +648,7 @@ async function poll() {
       tips.close();
       selected = null;
       focusId = "";
+      resetDrag();
       pendingSeek = null;
       pending = null;
       cursor = null;
@@ -675,6 +679,7 @@ async function poll() {
     const entering = !rev && key;
     acceptSnapshot(d);
     if (sourceRestricted) {
+      nodeNavigator.close();
       activityTip.clear();
       refreshPickers();
     }
@@ -731,9 +736,9 @@ function start() {
 }
 // One outstanding callback per canvas. Sleep until a real visual change
 // when paused, offscreen, or showing only settled nodes.
-let frameHandle = null, lastFrame = 0, dirty = false;
+let frameHandle = null, lastFrame = 0, dirty = false, surfaceLost = false;
 function requestFrame() {
-  if (frameHandle === null && !document.hidden && !signal.aborted)
+  if (frameHandle === null && !surfaceLost && !document.hidden && !signal.aborted)
     frameHandle = requestAnimationFrame(frame);
 }
 function invalidate() {
@@ -746,7 +751,19 @@ function suspend() {
   lastFrame = 0;
 }
 signal.addEventListener("abort", suspend, {once:true});
-let pendingSeek = null;
+const dragPauseMs = 140, previewRows = 3;
+let pendingSeek = null, lastDragInput = -Infinity, restoreFeed = null;
+function resetDrag() {
+  clearTimeout(restoreFeed);
+  restoreFeed = null;
+  lastDragInput = -Infinity;
+}
+function finishDrag() {
+  resetDrag();
+  flushSeek();
+  if (feedState.preview) feed();
+}
+signal.addEventListener("abort", resetDrag, {once:true});
 function flushSeek() {
   if (pendingSeek !== null) {
     const v = pendingSeek;
@@ -755,7 +772,7 @@ function flushSeek() {
   }
 }
 function frame(ts) {
-  if (signal.aborted || document.hidden) return suspend();
+  if (signal.aborted || document.hidden || surfaceLost) return suspend();
   const moving = !!glideState || layoutTime < layoutUntil || motion < textUntil;
   stepGlide(ts);
   if (pixelRatio !== (devicePixelRatio || 1)) resize();
@@ -924,17 +941,21 @@ function feed() {
   }
   const list = historyIndex.paths.get(focusId)?.[panel] || [];
   const count = before(list, endIndex);
+  // During a dense slider drag, project just the newest three rows at the
+  // current cursor. Never leave future messages on screen while moving back.
+  const preview = scrubbing && restoreFeed !== null && count > previewRows;
+  const visibleLimit = preview ? previewRows : limit;
   const focus = agents.get(focusId);
   const note = focus ? roleOf(focus) + " · " + focus.status : "";
   if (
     feedState.list === list &&
     feedState.count === count &&
     feedState.note === note &&
-    feedState.limit === limit &&
+    feedState.limit === visibleLimit &&
     feedState.selected === selected
   )
     return;
-  feedState = { list, count, limit, selected, note };
+  feedState = { list, count, limit: visibleLimit, selected, note, preview };
   scope
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("on", b.textContent === panel));
@@ -944,7 +965,8 @@ function feed() {
     " · " +
     count +
     ' 条</span><span class="space"></span>' +
-    (focusId ? "<button>清除 ×</button>" : "<small>最新在前</small>");
+    (focusId ? "<button>清除 ×</button>" :
+      preview ? "<small>预览最近 " + previewRows + " 条</small>" : "<small>最新在前</small>");
   if (focusId)
     $("context").querySelector("button").onclick = () => {
       focusId = "";
@@ -952,7 +974,7 @@ function feed() {
       update();
     };
   const container = $("feed");
-  const offsets = list.slice(Math.max(0, count - limit), count).reverse();
+  const offsets = list.slice(Math.max(0, count - visibleLimit), count).reverse();
   if (selected) {
     const i = events.indexOf(selected);
     if (
@@ -1020,7 +1042,7 @@ function feed() {
   }
   if (!count)
     container.innerHTML = '<p class="sub">暂无记录，试试「全部」。</p>';
-  if (count > limit) {
+  if (!preview && count > limit) {
     const more = document.createElement("button");
     more.textContent = "加载更多";
     more.onclick = () => {
@@ -1034,18 +1056,44 @@ let summaryKey = "", displayedStats = "";
 function cellState(a) {
   return !a.cli && a.depth && a.status === "完成" && a.replyIndex >= 0 ? "已回传" : a.status;
 }
+// Project only the current playback instant, including the children of a folded
+// branch. Opening the directory is the only reason to materialize these rows.
+function directoryItems() {
+  const items = [];
+  const current = rows.find(row => row.id === id);
+  for (const a of agents.values()) {
+    const cluster = groups.get(a.cluster);
+    const row = cluster?.row || current;
+    const add = node => {
+      const runtime = node.cli || node.runtime || row?.runtime || "codex";
+      const label = name(node.path);
+      const state = cellState(node) || "未知";
+      items.push({
+        id:node.path, label,
+        status:cursor === null && row?.stale && ["运行中","等待确认"].includes(state) ? "待同步" : state,
+        group:(cluster ? cluster.letter + " · " : "") + harnessName(runtime),
+      });
+    };
+    add(a);
+    a.concealed?.forEach(add);
+  }
+  return items;
+}
+function revealNode(path) {
+  if (!graph?.representative.has(path)) return;
+  $("chooser").hidden = true;
+  if (small()) toggle(true);
+  locate(path, true);
+  if (glideState) glideState.tip = path;
+  else if (agents.has(path)) tips.show(path);
+}
 const attention = { awaiting: [], returned: [] };
 for (const key of Object.keys(attention)) {
   $(key).onclick = () => {
     const paths = attention[key];
     if (!paths.length) return;
     const path = paths[(paths.indexOf(focusId) + 1) % paths.length];
-    $("chooser").hidden = true;
-    if (small()) toggle(true);
-    locate(path, true);
-    // A remote branch may still be outside the viewport until panning ends.
-    if (glideState) glideState.tip = path;
-    else if (agents.has(path)) tips.show(path);
+    revealNode(path);
   };
 }
 function stateSummary() {
@@ -1114,7 +1162,7 @@ function update() {
   }
   $("heading").title = r?.title || "";
   $("start").title = r?.stale ? "上次上报 " + date(r.seen * 1000) : "";
-  $("start").textContent = r
+  const startLabel = r
     ? source(r) +
       (r.origin || window.demo ? "  /  " + machine(r) : "") +
       "  /  " +
@@ -1122,9 +1170,10 @@ function update() {
       "  /  " +
       (cursor === null ? "当前进度" : "历史回放")
     : "";
+  if ($("start").textContent !== startLabel) $("start").textContent = startLabel;
   $("source").hidden = !!(r?.origin || window.demo);
   $("empty").hidden = !!nodes.length;
-  $("empty").textContent = r
+  const emptyLabel = r
     ? "正在载入任务…"
     : syncInfo?.mode === "server" && syncInfo.state !== "已同步"
       ? syncInfo.state === "连接中" ? "正在读取服务器快照…" : syncInfo.state
@@ -1133,6 +1182,7 @@ function update() {
         : macHost
           ? "暂无会话，按 ⌘K 选择对话"
           : "暂无会话，点击左上角选择对话";
+  if ($("empty").textContent !== emptyLabel) $("empty").textContent = emptyLabel;
   layout();
   spotlight.refresh();
   tips.refresh();
@@ -1222,13 +1272,21 @@ function advancePlayback(ts) {
 }
 $("tick").oninput = (e) => {
   stopGlide();
+  const now = performance.now();
+  if (nodes.length >= 100 && !$("dock").hidden && !reduced.matches && now - lastDragInput < dragPauseMs) {
+    clearTimeout(restoreFeed);
+    restoreFeed = setTimeout(finishDrag, dragPauseMs);
+  }
+  lastDragInput = now;
   pendingSeek = +e.target.value;
   playing = false;
   invalidate();
   $("head").style.left =
     (100 * pendingSeek) / Math.max(1, events.length - 1) + "%";
 };
-$("tick").onchange = flushSeek;
+$("tick").onchange = finishDrag;
+on($("tick"), "pointercancel", finishDrag);
+on($("tick"), "blur", finishDrag);
 $("live").onclick = () => {
   spotlight.follow(false);
   if (cursor === null && events.length) {
@@ -1240,7 +1298,6 @@ $("live").onclick = () => {
     reveal(cv);
   }
 };
-$("locate").onchange = (e) => locate(e.target.value);
 scope.querySelectorAll("nav button").forEach(
   (b) =>
     (b.onclick = () => {
@@ -1281,6 +1338,33 @@ const tips = installTips(cv);
 const review = installReview();
 const toolbar = installToolbar();
 const spotlight = installSpotlight();
+const nodeNavigator = makeNodeNavigator({
+  root:$("nodeDirectory"), getItems:directoryItems, select:revealNode, signal,
+});
+on($("locate"), "click", () => {
+  tips.close();
+  activityTip.clear();
+  $("chooser").hidden = true;
+  nodeNavigator.open();
+});
+// A 2D context may be discarded under memory pressure on mobile. Leave the
+// model and the camera intact, and rebuild raster assets only after recovery.
+function releaseSurfaces() {
+  shellCache.clear();
+  iconCache.clear();
+  hits = [];
+}
+on(cv, "contextlost", () => {
+  surfaceLost = true;
+  suspend();
+  releaseSurfaces();
+});
+on(cv, "contextrestored", () => {
+  surfaceLost = false;
+  if (playing) lastStep = performance.now();
+  invalidate();
+});
+signal.addEventListener("abort", releaseSurfaces, {once:true});
 cv.onwheel = (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey || drag) return;

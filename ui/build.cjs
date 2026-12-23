@@ -11,7 +11,7 @@ const page = fs
   .replace("/*OPS*/", () => ["ledger.js","operations.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
   .replace("/*RECAP*/", () => ["recap.js","insights.js","history.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
   .replace("/*JOINS*/", () => fs.readFileSync("joins.js", "utf8"))
-  .replace("/*CONSOLE_CSS*/", () => ["console.css", "joins.css", "tooltip.css","review.css","delivery.css","toolbar.css","glass.css","usage.css","spotlight.css","operations.css","attention.css","batch.css","brief.css"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
+  .replace("/*CONSOLE_CSS*/", () => ["console.css", "joins.css", "tooltip.css","review.css","delivery.css","toolbar.css","glass.css","usage.css","spotlight.css","operations.css","attention.css","batch.css","brief.css","navigator.css"].map(f=>fs.readFileSync(f,"utf8")).join("\n"))
   .replace("/*CONSOLE_JS*/", () => fs.readFileSync("console.js", "utf8"))
   .replace("/*GRAPH*/", () => fs.readFileSync("graph.js", "utf8"))
   .replace("/*HIVE*/", () => fs.readFileSync("overview.js", "utf8"))
@@ -19,8 +19,8 @@ const page = fs
   .replace("/*TOOLTIP*/", () => fs.readFileSync("tooltip.js", "utf8"))
   .replace("/*TOOLBAR*/", () => fs.readFileSync("toolbar.js", "utf8"))
   .replace("/*USAGE*/", () => fs.readFileSync("usage.js", "utf8"))
-  .replace("/*FLOW*/", () => ["spotlight.js","flow.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n"));
+  .replace("/*FLOW*/", () => ["spotlight.js","navigator.js","flow.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n"));
 fs.writeFileSync("../src/index.html", page);
-for (const f of ["monitor.py", "fs_sync.py", "fs_harness.py", "fs_extra.py", "fs_usage.py", "fs_engineering.py", "fs_ops.py", "index.html", "bridge.js"])
+for (const f of ["monitor.py", "fs_sync.py", "fs_harness.py", "fs_extra.py", "fs_usage.py", "fs_engineering.py", "fs_ops.py", "fs_history.py", "index.html", "bridge.js"])
   fs.copyFileSync("../src/" + f, "../plugins/relaycomb/" + f);
 fs.copyFileSync("NOTICE.txt", "../plugins/relaycomb/legal/NOTICE.txt");
