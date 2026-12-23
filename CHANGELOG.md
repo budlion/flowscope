@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.5.0
+
+Build 34 · Android viewer and a continuous map across foldable screens.
+
+- Connect the Android viewer to a trusted HTTPS relay, pair on its viewer page or try the bundled offline demo. Release and debug applications have distinct identifiers.
+- Keep one canvas across iPhone Duo and Android window changes. Preserve playback and selection, keep cell sizes fixed and move controls away from a reported hinge.
+- Open the activity panel in tabletop posture. Pan across the unfolded screen with fading controls. Try the offline posture switcher in `Foldable.html`.
+- No changes to collection scope, pairing permissions or server storage.
+
+构建号 34 · Android 客户端和折叠屏连续地图
+
+- Android 客户端支持 HTTPS 服务器、配对登录和离线演示。正式版与调试版可独立安装。
+- iPhone Duo 和 Android 折叠屏切换姿态时延续同一画布、当前任务和回放位置。节点保持原尺寸，操作控件避开系统报告的折痕。
+- 横向半折时自动展开活动面板，平移时浮层淡出。打开离线文件 `Foldable.html` 可模拟四种姿态。
+- 采集范围、配对权限和服务器存储方式不变。
+
 ## 5.4.0
 
 Build 33 · Node navigation and incremental sync. Includes the 5.3 preview below.

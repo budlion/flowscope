@@ -1,6 +1,121 @@
 import SwiftUI
 import WebKit
 
+private enum HingePosture: Equatable, Sendable {
+    case closed, partiallyOpen, fullyOpen
+}
+
+private struct FoldSnapshot: Equatable, Sendable {
+    let size: CGSize
+    let activeDivisions: [CGRect]
+    let allDivisions: [CGRect]
+    let activeOcclusions: [CGRect]
+}
+
+private struct FoldGeometry: Equatable, Sendable, Encodable {
+    enum Axis: String, Sendable, Encodable { case vertical, horizontal }
+    let x: Double
+    let y: Double
+    let width: Double
+    let height: Double
+    let axis: Axis
+
+    static func resolve(posture: HingePosture?, snapshot: FoldSnapshot?) -> FoldGeometry? {
+        guard let snapshot, snapshot.size.width > 0, snapshot.size.height > 0 else { return nil }
+        let candidates: [CGRect]
+        switch posture {
+        case .closed:
+            return nil
+        case .partiallyOpen:
+            candidates = snapshot.activeDivisions.isEmpty ? snapshot.allDivisions : snapshot.activeDivisions
+        case .fullyOpen:
+            candidates = snapshot.activeDivisions.filter { division in
+                snapshot.activeOcclusions.contains { separates(division: division, occlusion: $0) }
+            }
+        case nil:
+            candidates = snapshot.activeDivisions
+        }
+        for rect in candidates {
+            if let resolved = clamp(rect, to: snapshot.size) { return resolved }
+        }
+        return nil
+    }
+
+    private static func separates(division: CGRect, occlusion: CGRect) -> Bool {
+        guard !division.isNull, !occlusion.isNull, !division.isInfinite, !occlusion.isInfinite else { return false }
+        guard division.minX <= occlusion.maxX && division.maxX >= occlusion.minX &&
+              division.minY <= occlusion.maxY && division.maxY >= occlusion.minY else { return false }
+        if division.height > division.width {
+            return occlusion.height > occlusion.width && occlusion.height >= division.height * 0.5
+        }
+        if division.width > division.height {
+            return occlusion.width > occlusion.height && occlusion.width >= division.width * 0.5
+        }
+        return false
+    }
+
+    private static func clamp(_ rect: CGRect, to size: CGSize) -> FoldGeometry? {
+        guard !rect.isNull, !rect.isInfinite,
+              rect.minX.isFinite, rect.minY.isFinite, rect.width.isFinite, rect.height.isFinite else { return nil }
+        let minX = max(0, min(size.width, rect.minX))
+        let maxX = max(0, min(size.width, rect.maxX))
+        let minY = max(0, min(size.height, rect.minY))
+        let maxY = max(0, min(size.height, rect.maxY))
+        let width = max(0, maxX - minX)
+        let height = max(0, maxY - minY)
+        let axis: Axis
+        if height > width {
+            guard height > 0, minX > 0, maxX < size.width else { return nil }
+            axis = .vertical
+        } else if width > height {
+            guard width > 0, minY > 0, maxY < size.height else { return nil }
+            axis = .horizontal
+        } else {
+            return nil
+        }
+        return FoldGeometry(x: roundPoint(minX), y: roundPoint(minY),
+                            width: roundPoint(width), height: roundPoint(height), axis: axis)
+    }
+
+    private static func roundPoint(_ value: CGFloat) -> Double {
+        let rounded = (Double(value) * 100).rounded() / 100
+        return rounded == 0 ? 0 : rounded
+    }
+
+    var jsArgument: String {
+        guard let data = try? JSONEncoder().encode(self),
+              let text = String(data: data, encoding: .utf8) else { return "null" }
+        return text
+    }
+}
+
+#if compiler(>=6.4.1)
+@available(iOS 27.1, *)
+private extension HingePosture {
+    init?(_ hinge: UIHinge?) {
+        guard let status = hinge?.status else { return nil }
+        switch status {
+        case .closed: self = .closed
+        case .partiallyOpen: self = .partiallyOpen
+        case .fullyOpen: self = .fullyOpen
+        case .unknown: return nil
+        @unknown default: return nil
+        }
+    }
+}
+
+@available(iOS 27.1, *)
+private extension FoldSnapshot {
+    @MainActor
+    init(view: UIView) {
+        size = view.bounds.size
+        activeDivisions = view.reservedRegions(kind: .division).filter(\.isActive).map(\.frame)
+        allDivisions = view.reservedRegions(kind: .division, options: [.includeInactive]).map(\.frame)
+        activeOcclusions = view.reservedRegions(kind: .occlusion).filter(\.isActive).map(\.frame)
+    }
+}
+#endif
+
 // Only a native tap can acquire the foreground idle-timer override. A page
 // cannot request it, even when the viewer has an authenticated WebKit session.
 @MainActor
@@ -17,10 +132,15 @@ private final class Station: ObservableObject {
     @Published private(set) var canFollow = false
     @Published private(set) var following = false
     @Published private(set) var dimmed = false
+    @Published private(set) var fold: FoldGeometry?
     @Published var conserve = true { didSet { wake() } }
     let alerts = MobileAlerts()
     private var idle: Task<Void,Never>?
     private weak var canvas: WKWebView?
+    private var hingePosture: HingePosture?
+    private var foldSnapshot: FoldSnapshot?
+    private var pageReady = false
+    private var foldRefreshPending = false
 
     enum Operation: String { case attention, insights, history, delivery, devices, continuity }
 
@@ -133,8 +253,47 @@ private final class Station: ObservableObject {
                 self.canFollow = flags[1]
                 self.supportsHistory = flags[2]
             }
+            self.pageReady = true
+            self.refreshFoldFromCanvas(force: true)
             if UIDevice.current.userInterfaceIdiom == .pad { self.mode = .ready }
         }
+    }
+
+    func updateHinge(_ posture: HingePosture?) {
+        let changed = hingePosture != posture
+        hingePosture = posture
+        if changed {
+            refreshFoldFromCanvas(force: false)
+        }
+    }
+
+    func scheduleFoldRefresh() {
+        guard !foldRefreshPending else { return }
+        foldRefreshPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.foldRefreshPending = false
+            self.refreshFoldFromCanvas(force: false)
+        }
+    }
+
+    func refreshFoldFromCanvas(force: Bool) {
+        #if compiler(>=6.4.1)
+        if #available(iOS 27.1, *), let canvas, canvas.window != nil,
+           canvas.bounds.width > 0, canvas.bounds.height > 0 {
+            foldSnapshot = FoldSnapshot(view: canvas)
+        }
+        #endif
+        applyFold(force: force)
+    }
+
+    private func applyFold(force: Bool) {
+        let next = FoldGeometry.resolve(posture: hingePosture, snapshot: foldSnapshot)
+        guard force || next != fold else { return }
+        if fold != next { fold = next }
+        guard pageReady, let canvas else { return }
+        let argument = next?.jsArgument ?? "null"
+        canvas.evaluateJavaScript("window.flowSetFold?.(\(argument))", completionHandler: nil)
     }
 
     func enter() {
@@ -171,6 +330,7 @@ private final class Station: ObservableObject {
     func detach() {
         alerts.disconnect()
         canvas = nil
+        pageReady = false
         supportsOperations = false
         supportsHistory = false
         canFollow = false
@@ -227,6 +387,11 @@ struct Dashboard: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    private var regularWidth: Bool { horizontalSizeClass == .regular }
+    private var compactHeight: Bool { verticalSizeClass == .compact }
 
     var body: some View {
         NavigationStack {
@@ -241,7 +406,8 @@ struct Dashboard: View {
                         Color.black.opacity(0.55)
                             .overlay(alignment: .bottom) {
                                 Label("节能显示 · 点按唤醒", systemImage: "moon.fill")
-                                    .font(.subheadline).foregroundStyle(.white).padding(.bottom, 80)
+                                    .font(.subheadline).foregroundStyle(.white)
+                                    .padding(.bottom, compactHeight ? 24 : 80)
                             }.contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel("唤醒画布")
                 }
@@ -320,7 +486,7 @@ struct Dashboard: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 11) {
+        HStack(spacing: regularWidth ? 12 : 10) {
             Button(action: goBack) {
                 Image(systemName: "chevron.left").font(.system(size: 19, weight: .semibold))
                     .frame(width: 44, height: 44).contentShape(Circle())
@@ -330,18 +496,30 @@ struct Dashboard: View {
             .modifier(BarGlass())
 
             Button { station.click(.task) } label: {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: compactHeight ? 1 : 2) {
                     Text(station.connected ? station.name : "RelayComb")
                         .font(.headline).truncationMode(.tail)
                     Text(endpoint).font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
                 }
-                .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                .lineLimit(1).frame(maxWidth: station.fold?.axis == .vertical
+                    ? max(80, CGFloat(station.fold?.x ?? 0) - 100) : .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .disabled(!station.connected)
             .accessibilityHint("选择对话")
+            if station.fold?.axis == .vertical { Spacer(minLength: 0) }
 
             HStack(spacing: 0) {
+                if station.connected && regularWidth {
+                    Button { station.click(station.overview ? .single : .swarm) } label: {
+                        Image(systemName: "square.grid.2x2").frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }.accessibilityLabel(station.overview ? "打开当前对话" : "返回总览")
+                    Button { station.click(.toggle) } label: {
+                        Image(systemName: "sidebar.right").frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }.accessibilityLabel("显示或收起活动面板")
+                }
                 if station.connected {
                     Button { station.click(.recapOpen) } label: {
                         Image(systemName: "waveform").frame(width: 44, height: 44)
@@ -407,7 +585,7 @@ struct Dashboard: View {
         }
         .buttonStyle(.plain).tint(.primary).foregroundStyle(.primary)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .padding(.horizontal, 14).padding(.vertical, 7)
+        .padding(.horizontal, regularWidth ? 18 : 14).padding(.vertical, compactHeight ? 4 : 7)
         .background {
             if reduceTransparency || contrast == .increased {
                 Color(uiColor: .systemBackground).ignoresSafeArea(edges: .top)
@@ -434,6 +612,20 @@ struct Dashboard: View {
     }
 }
 
+private final class DashboardWebView: WKWebView {
+    var onLayout: (() -> Void)?
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onLayout?()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        onLayout?()
+    }
+}
+
 private struct HostedView: UIViewRepresentable {
     let workspace: Workspace
     var session: HTTPCookie? = nil
@@ -455,12 +647,42 @@ private struct HostedView: UIViewRepresentable {
         config.userContentController.addUserScript(WKUserScript(
             source: "document.getElementById('pop')?.setAttribute('hidden', '');",
             injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        // A previous relay may serve the same canvas without fold support.
+        // Only install the packaged layout helper on a matching dashboard.
+        if let url = Bundle.main.url(forResource: "fold", withExtension: "js"),
+           let css = Bundle.main.url(forResource: "fold", withExtension: "css"),
+           let helper = try? String(contentsOf: url, encoding: .utf8),
+           let style = try? String(contentsOf: css, encoding: .utf8),
+           let data = try? JSONEncoder().encode(style),
+           let quoted = String(data: data, encoding: .utf8) {
+            let script = """
+            if (!window.flowSetFold && document.querySelector('main #space')) {
+                const style = document.createElement('style');
+                style.textContent = \(quoted);
+                document.head.appendChild(style);
+                \(helper)
+            }
+            """
+            config.userContentController.addUserScript(WKUserScript(
+                source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
         config.userContentController.add(context.coordinator, name: "flowTitle")
-        let view = WKWebView(frame: .zero, configuration: config)
+        let view = DashboardWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.allowsLinkPreview = false
         view.scrollView.bounces = false
+        view.onLayout = { [weak station] in
+            station?.scheduleFoldRefresh()
+        }
+        #if compiler(>=6.4.1)
+        if #available(iOS 27.1, *) {
+            let hinge = UIHingeInteraction { [weak station] _, update in
+                station?.updateHinge(HingePosture(update.hinge))
+            }
+            view.addInteraction(hinge)
+        }
+        #endif
         if UIDevice.current.userInterfaceIdiom == .pad {
             let pencil = UIPencilInteraction()
             pencil.delegate = context.coordinator
@@ -486,6 +708,7 @@ private struct HostedView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        (view as? DashboardWebView)?.onLayout = nil
         coordinator.parent.station.detach(ifDisplaying: view)
         view.configuration.userContentController.removeScriptMessageHandler(forName: "flowTitle")
         view.navigationDelegate = nil

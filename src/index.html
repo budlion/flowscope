@@ -3041,6 +3041,98 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
   }
 }
 
+/* No pane background or interior mask. Only the outermost screen edges fade. */
+main[data-map] #space {
+  mask-image:linear-gradient(to right, transparent, black 12px, black calc(100% - 12px), transparent);
+}
+main[data-map] :is(footer,.actions,#dispatch,#clusterTabs,#now,#dock) {
+  transition:opacity 160ms ease-out;
+}
+main[data-map].mapPan :is(footer,.actions,#dispatch,#clusterTabs,#now,#dock):not(:focus-within) {
+  pointer-events:none;
+  opacity:.12;
+}
+main[data-map] #dock {
+  right:12px;
+  width:min(366px,calc(100% - 24px));
+}
+main[data-map] footer {
+  left:max(8px, calc(50% - 330px));
+  right:max(8px, calc(50% - 330px));
+  padding-inline:6px;
+  gap:2px;
+}
+main[data-map] footer #live {white-space:nowrap}
+main[data-fold] :is(footer,#dock) {
+  left:calc(var(--control-x) + 8px);
+  right:auto;
+  width:calc(var(--control-w) - 16px);
+  max-width:none;
+  box-sizing:border-box;
+}
+main[data-fold] #dock {
+  top:calc(var(--control-y) + 8px);
+  bottom:78px;
+  height:auto;
+  max-height:none;
+}
+main[data-fold] #dock nav button { min-height:44px; flex:1 }
+main[data-fold] footer { bottom:8px; height:60px }
+main[data-fold] footer :is(#elapsed,#clock) { display:none }
+main[data-fold] footer button { min-width:40px; min-height:44px; padding-inline:3px }
+main[data-fold] footer #play { width:44px; height:44px }
+main[data-fold] footer #live { font-size:12px; min-width:56px }
+main[data-fold] footer #scrub { flex:1; min-width:32px; margin-inline:4px }
+main[data-fold="book"] #dock { top:74px; bottom:122px }
+main[data-fold="book"] footer {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(36px,1fr)) minmax(58px,1.3fr);
+  grid-template-rows:38px 46px;
+  justify-items:center;
+  padding:6px 8px;
+  height:104px;
+  border-radius:26px;
+}
+main[data-fold="book"] footer #scrub { grid-area:1 / 1 / 2 / -1; width:calc(100% - 20px); height:36px }
+main[data-fold="book"] footer #live { font-size:12px; padding:0 4px }
+main[data-fold] #toolbar { padding-inline:10px; gap:8px }
+main[data-fold] #toolbar :is(#modes,.badge) { display:none }
+main[data-fold] #toolbar #barMode:not([hidden]) { display:flex }
+main[data-fold] #toolbar #task { max-width:calc(var(--pane-w) - 86px) }
+main[data-fold] #barMenu { max-height:calc(var(--pane-h) - 72px) }
+main[data-fold] #chooser {
+  left:8px; width:min(400px,calc(var(--pane-w) - 16px)); max-height:calc(var(--pane-h) - 76px); bottom:8px;
+}
+main[data-fold] #clusterTabs { left:8px; bottom:8px; max-width:calc(var(--pane-w) - 156px); overflow:auto }
+main[data-fold] .actions { right:calc(100% - var(--pane-w) + 8px); bottom:8px; gap:0 }
+main[data-fold] .actions :is(#tools,.divider) { display:none }
+main[data-fold] .actions #locate { width:84px; padding-inline:4px }
+main[data-fold] #now { display:none }
+main[data-fold="book"] #dispatch {left:calc(var(--pane-w) / 2)}
+main[data-fold="book"] #title { max-width:calc(var(--pane-w) - 30px) }
+main[data-fold="table"] #toolbar { height:52px; padding-block:4px }
+main[data-fold="table"] :is(#dispatch,#title) { display:none }
+main[data-fold="table"] :is(.actions,#clusterTabs) {bottom:calc(var(--control-h) + 24px)}
+main[data-fold] dialog[open] {
+  position:fixed;
+  inset:var(--control-y) 0 0 var(--control-x);
+  margin:auto;
+  max-width:calc(var(--control-w) - 12px);
+  max-height:calc(var(--control-h) - 12px);
+  box-sizing:border-box;
+  overflow:auto;
+}
+@media (prefers-reduced-motion:reduce) {
+  main[data-map] :is(footer,.actions,#dispatch,#clusterTabs,#now,#dock) {transition:none}
+}
+
+main[data-fold="book"] :is(#activityTip,#agentTip) {
+  max-width:min(calc(var(--pane-w) - 18px), calc(var(--control-w) - 18px));
+}
+main[data-fold="book"] #spotTray { left:calc(var(--control-x) + 8px); right:8px; width:auto; transform:none }
+main[data-fold="table"] #spotTray { max-height:calc(var(--control-h) - 10px) }
+main[data-fold] #space {cursor:grab}
+
 </style>
 <main><canvas id="space" tabindex="0" aria-label="协作画布。拖动平移，按回车查看已定位的节点。" aria-haspopup="dialog" aria-controls="agentTip"></canvas>
 <div id="activityTip" aria-hidden="true" hidden>
@@ -5632,11 +5724,16 @@ function installActivityTip() {
       if (next) invalidate();
     };
   }
+  on(board, 'maplayout', () => { stale = true; });
   function measure() {
     const rect = board.getBoundingClientRect();
     const obstacles = board.querySelectorAll(
       "#toolbar,#dispatch,#title,#dock,footer,.actions,#now,#clusterTabs,#spotTray,#watchNotice,#usageNotice,.joinBanner.show");
     const avoid = [];
+    const hinge = board.mapHinge;
+    if (hinge) avoid.push(hinge.book
+      ? {left:hinge.near, right:hinge.far, top:0, bottom:height}
+      : {left:0, right:width, top:hinge.near, bottom:hinge.far});
     // lo..hi is the free workspace width, foot the line the docked slot sits on.
     let lo = 12, hi = width - 12, foot = height;
     for (const node of obstacles) {
@@ -5951,6 +6048,12 @@ function installTips(canvas) {
     }
     left = Math.round(Math.max(10, Math.min(left, width - w - 10)));
     top = Math.round(Math.max(floor, Math.min(top, ceiling - h)));
+    const hinge = board.mapHinge;
+    if (hinge?.book && left < hinge.far && left + w > hinge.near) {
+      left = x <= (hinge.near + hinge.far) / 2 ? hinge.far : hinge.near - w;
+    } else if (hinge && !hinge.book && top < hinge.far && top + h > hinge.near) {
+      top = Math.max(floor, hinge.near - h);
+    }
     if (left !== metrics.left) tip.style.left = (metrics.left = left) + "px";
     if (top !== metrics.top) tip.style.top = (metrics.top = top) + "px";
   }
@@ -6081,7 +6184,9 @@ function installTips(canvas) {
     const origin = board.getBoundingClientRect().top;
     const floor = Math.max(10, $("dispatch").getBoundingClientRect().bottom - origin + 8);
     const foot = board.querySelector("footer").getBoundingClientRect();
-    const ceiling = foot.height ? Math.min(height - 10, foot.top - origin - 8) : height - 10;
+    const hinge = board.mapHinge;
+    const ceiling = hinge && !hinge.book ? hinge.near :
+      foot.height ? Math.min(height - 10, foot.top - origin - 8) : height - 10;
     const gap = cellRadius(a, overview()) + 8;
     const below = ceiling - (oy + (a.py ?? a.y) + gap);
     const above = oy + (a.py ?? a.y) - gap - floor;
@@ -11146,7 +11251,7 @@ function panTo(x, y) {
 // otherwise makes the browser lay out the whole board multiple times per seek.
 let dockWidth = 0, scrubWidth = 0;
 function camera() {
-  const side = $("dock").hidden || small() ? 0 : (dockWidth ||= $("dock").offsetWidth) + 24;
+  const side = board.hasAttribute('data-map') || $("dock").hidden || small() ? 0 : (dockWidth ||= $("dock").offsetWidth) + 24;
   const w = width - side;
   const root = agents.get("/root") || agents.values().next().value;
   // Initially center the graph, unless that would put the root off screen.
@@ -11165,6 +11270,17 @@ function camera() {
     dy -
     (anchor?.y ?? 0) -
     (macHost && overview() && !anchor ? 22 : 0);
+  // A hinge is an obstacle to the focused node, never a canvas boundary.
+  // Offset the camera origin only. Manual panning retains its full range.
+  const hinge = board.mapHinge;
+  if (hinge?.book) {
+    const target = agents.get(anchorPath) || agents.get(focusId) || root;
+    const x = ox - dx + (target?.x ?? 0);
+    if (x > hinge.near - 56 && x < hinge.far + 56)
+      ox += (x <= (hinge.near + hinge.far) / 2 ? hinge.near - 62 : hinge.far + 62) - x;
+  } else if (hinge) {
+    oy += (hinge.near - height) / 2;
+  }
   if (glideState) {
     glideState.tx = ox;
     glideState.ty = oy;
@@ -12062,7 +12178,7 @@ function directoryItems() {
 function revealNode(path) {
   if (!graph?.representative.has(path)) return;
   $("chooser").hidden = true;
-  if (small()) toggle(true);
+  if (small() && !board.dataset.fold) toggle(true);
   locate(path, true);
   if (glideState) glideState.tip = path;
   else if (agents.has(path)) tips.show(path);
@@ -12516,6 +12632,10 @@ window.flowEnergySaving = (enabled) => {
   refreshMotion();
   return energySaving;
 };
+on(board, "maplayout", () => {
+  if (board.clientWidth !== width || board.clientHeight !== height) return resize();
+  if (!drag) glide(camera);
+});
 installConsole();
 for (const [key,[title]] of harnessCatalog) {
   if (!$("runtime").querySelector('option[value="'+key+'"]')) $("runtime").add(new Option(title,key));
@@ -12662,5 +12782,93 @@ if (document.querySelector("main[data-settings]") && !/RelayCombMac/.test(naviga
   byId("serverCancel").onclick = () => {controller?.abort();dialog.close();};
   form.onsubmit = e => {e.preventDefault();connect();};
 }
+
+// One canvas, one playback clock. Native geometry is viewport-relative in
+// CSS pixels. A wide screen by itself is never evidence of a hinge.
+(() => {
+  const board = document.querySelector("main");
+  const canvas = board?.querySelector("#space");
+  const dock = board?.querySelector("#dock");
+  if (!canvas || !dock || window.flowSetFold) return;
+  let feature, frame = 0, last, autoDock = false, pointer;
+  const touch = matchMedia("(pointer: coarse)");
+
+  function segments() {
+    const areas = window.viewport?.segments || window.visualViewport?.segments;
+    if (areas?.length !== 2) return null;
+    const [a,b] = [...areas].sort((a,b) => a.top-b.top || a.left-b.left);
+    if (a.right <= b.left)
+      return {axis:"vertical", x:a.right, width:b.left-a.right};
+    if (a.bottom <= b.top)
+      return {axis:"horizontal", y:a.bottom, height:b.top-a.bottom};
+    return null;
+  }
+
+  function apply() {
+    frame = 0;
+    const fold = feature === undefined ? segments() : feature;
+    const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
+    const book = fold?.axis === "vertical";
+    const start = book ? fold?.x : fold?.y;
+    const gap = book ? fold?.width : fold?.height;
+    const end = start + gap;
+    const valid = (book || fold?.axis === "horizontal") && Number.isFinite(start) &&
+      Number.isFinite(gap) && gap >= 0 && start > 0 && end < (book ? w : h);
+    const mobile = feature !== undefined || valid || touch.matches;
+    const posture = valid ? (book ? "book" : "table") : "";
+    const key = [mobile,w,h,posture,valid && start,valid && gap].join("/");
+    if (key === last) return;
+    const initial = last === undefined;
+    last = key;
+    if (!mobile && !board.hasAttribute("data-map")) return;
+    const old = board.dataset.fold;
+    board.toggleAttribute("data-map", mobile);
+    if (valid) {
+      // Controls avoid the fold. The map underneath always spans the screen.
+      const near = Math.floor(start)-8, far = Math.ceil(end)+8;
+      const bounds = book ? [near,h,far,0,w-far,h] : [w,near,0,far,w,h-far];
+      ["pane-w","pane-h","control-x","control-y","control-w","control-h"]
+        .forEach((name,i) => board.style.setProperty("--"+name,bounds[i]+"px"));
+      board.dataset.fold = posture;
+      board.mapHinge = {book, near, far};
+    } else {
+      delete board.dataset.fold;
+      board.mapHinge = null;
+    }
+    // Default to a clear map. Only tabletop automatically opens activity.
+    if (old !== posture || initial) {
+      if (autoDock || (initial && mobile && dock.dataset.explicit !== "yes")) {
+        if (!dock.hidden) board.querySelector("#toggle")?.click();
+        autoDock = false;
+      }
+      if (posture === "table" && dock.hidden && h-end >= 220) {
+        board.querySelector("#toggle")?.click();
+        autoDock = true;
+      }
+    }
+    board.dispatchEvent(new Event("maplayout"));
+  }
+
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(apply);
+  }
+  window.flowSetFold = geometry => { feature = geometry ?? null; schedule(); };
+  window.addEventListener("resize", schedule, {passive:true});
+  window.addEventListener("pageshow", schedule);
+  canvas.addEventListener("pointerdown", e => {
+    if (e.isPrimary && board.hasAttribute("data-map")) pointer = [e.pointerId,e.clientX,e.clientY];
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (e.pointerId !== pointer?.[0] || board.classList.contains("mapPan")) return;
+    if (Math.hypot(e.clientX-pointer[1], e.clientY-pointer[2]) > 5) board.classList.add("mapPan");
+  });
+  function stop(e) {
+    if (e.pointerId !== pointer?.[0]) return;
+    pointer = null;
+    board.classList.remove("mapPan");
+  }
+  for (const type of ["pointerup","pointercancel","lostpointercapture"]) canvas.addEventListener(type, stop);
+  schedule();
+})();
 
 </script></html>

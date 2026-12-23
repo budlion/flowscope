@@ -1,6 +1,8 @@
 # RelayComb
 
-**5.4.0** · [改动记录](CHANGELOG.md#540)。点「定位节点」，用名称或工具搜索，按状态筛选。方向键浏览，回车定位并查看交互，Esc 退出。折叠分支也能查到，回放时只查当前时刻已出现的节点。[在手机或平板上测量交互](CONTRIBUTING.md#offline-device-probe)。
+**[下载 Android 正式版](https://github.com/budlion/relaycomb/releases/download/v5.5.0/RelayComb-5.5.0-android.apk)** · [安装与配对](android/README.md#中文) · [离线体验折叠屏](https://github.com/budlion/relaycomb/releases/download/v5.5.0/Foldable.html)。展开后原画布延伸到内屏，保留当前任务和回放位置。
+
+**5.5.0** · [改动记录](CHANGELOG.md#550)。点「定位节点」，用名称或工具搜索，按状态筛选。方向键浏览，回车定位并查看交互，Esc 退出。折叠分支也能查到，回放时只查当前时刻已出现的节点。[在手机或平板上测量交互](CONTRIBUTING.md#offline-device-probe)。
 
 在上报机运行[本机索引](docs/Service.md)可查看实时窗口之外的任务。在「协作中心 → 复盘」中可按需加载历史指标。
 
@@ -12,7 +14,7 @@
 
 打开 `Demo.html` 即可看到发言节点旁的会话气泡。悬停或轻点蜂窝可回看最近的消息。进入「协作中心 → 复盘」，选择「开发」对比模拟任务。点击关键路径上的节点可回放交接时刻。
 
-**[5.4.0 源码](CHANGELOG.md#540)** · [配对与升级](docs/Pairing.zh-CN.md) · [下载 5.4.0](https://github.com/budlion/relaycomb/releases/tag/v5.4.0) · [旧版 5.2.0](https://github.com/budlion/relaycomb/releases/tag/v5.2.0)
+**[5.5.0 源码](CHANGELOG.md#550)** · [配对与升级](docs/Pairing.zh-CN.md) · [下载 5.5.0](https://github.com/budlion/relaycomb/releases/tag/v5.5.0) · [旧版 5.4.0](https://github.com/budlion/relaycomb/releases/tag/v5.4.0)
 
 [协作中心](docs/Operations.zh-CN.md) · [移动端推送](docs/Push.zh-CN.md)
 
@@ -22,9 +24,9 @@
 
 **追踪一个任务里 Agent 和工具之间的调用，查看谁发起、谁已返回、谁还在等待。**
 
-[跨工具接入指南](docs/Harness.zh-CN.md)介绍了跨工具调用图、19 个具名来源、自定义接入和可选额度提醒。可按来源选择原生日志、导入事件流或主动追踪。[下载跨工具离线演示](https://github.com/budlion/relaycomb/releases/download/v5.4.0/Harness.html)，打开后可直接回放。
+[跨工具接入指南](docs/Harness.zh-CN.md)介绍了跨工具调用图、19 个具名来源、自定义接入和可选额度提醒。可按来源选择原生日志、导入事件流或主动追踪。[下载跨工具离线演示](https://github.com/budlion/relaycomb/releases/download/v5.5.0/Harness.html)，打开后可直接回放。
 
-[English](README.md) · [下载最新版](https://github.com/budlion/relaycomb/releases/tag/v5.4.0) · [详细使用手册](docs/GUIDE.zh-CN.md) · [参与开发](CONTRIBUTING.md)
+[English](README.md) · [下载最新版](https://github.com/budlion/relaycomb/releases/tag/v5.5.0) · [详细使用手册](docs/GUIDE.zh-CN.md) · [参与开发](CONTRIBUTING.md)
 
 在电脑上直接读取本地会话，或连接私有服务器，从 Mac、iPhone、iPad 和浏览器查看多台设备的实时协作图。下面的预览使用模拟数据。
 
@@ -32,7 +34,7 @@
 
 ## 快速体验
 
-下载 [离线演示](https://github.com/budlion/relaycomb/releases/download/v5.4.0/Demo.html)，用浏览器打开。演示包含虚构的搜索与音频预览开发任务，不会读取本机日志。按空格回放，拖动或滚动画布平移，按住 Shift 滚轮横移。蜂窝节点始终保持默认尺寸。
+下载 [离线演示](https://github.com/budlion/relaycomb/releases/download/v5.5.0/Demo.html)，用浏览器打开。演示包含虚构的搜索与音频预览开发任务，不会读取本机日志。按空格回放，拖动或滚动画布平移，按住 Shift 滚轮横移。蜂窝节点始终保持默认尺寸。
 
 ## 我离开之后
 
@@ -84,7 +86,7 @@ Mac 版使用原生工具栏和「总览 / 对话 / 检查器」分段控件。�
 
 ## 本地安装
 
-[下载已公证的 Mac 版](https://github.com/budlion/relaycomb/releases/download/v5.4.0/RelayComb-5.4.0-macos-arm64-notarized.dmg) · [下载源码](https://github.com/budlion/relaycomb/releases/download/v5.4.0/RelayComb-5.4.0-source.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
+[下载已公证的 Mac 版](https://github.com/budlion/relaycomb/releases/download/v5.5.0/RelayComb-5.5.0-macos-arm64-notarized.dmg) · [下载源码](https://github.com/budlion/relaycomb/releases/download/v5.5.0/RelayComb-5.5.0-source.zip) · [安装和卸载说明](INSTALL.zh-CN.md)
 
 退出旧版，解压后将 **RelayComb.app** 拖入 `~/Applications`，再打开应用。未配置同步时，默认读取本机 Codex 与 Claude Code 两种来源。在左上角选择「全部来源」切换。查看本地日志无需 MCP。如需在 Claude Code 中调用 RelayComb 工具，可运行源码包中的 `Install-Claude.command`。
 
@@ -102,13 +104,14 @@ python3 -I -B src/monitor.py
 
 | 入口 | 使用方式 |
 | --- | --- |
-| macOS | [下载 Apple Silicon 版](https://github.com/budlion/relaycomb/releases/download/v5.4.0/RelayComb-5.4.0-macos-arm64-notarized.dmg)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
-| iPhone 和 iPad | [真机构建步骤](iPad/README.md) · [Apple Silicon 模拟器包](https://github.com/budlion/relaycomb/releases/download/v5.4.0/RelayComb-5.4.0-ios-simulator-arm64.zip)。需 iOS 或 iPadOS 17+，SwiftUI 连接页和 WebKit 画布，真机需用 Xcode 签名 |
+| macOS | [下载 Apple Silicon 版](https://github.com/budlion/relaycomb/releases/download/v5.5.0/RelayComb-5.5.0-macos-arm64-notarized.dmg)。需要 macOS 14+ 和 Python 3.10+，提供 WebKit 画布及 SwiftUI 原生检查器 |
+| Android 8.0 及以上 | [签名 APK](https://github.com/budlion/relaycomb/releases/download/v5.5.0/RelayComb-5.5.0-android.apk) · [连接与离线使用](android/README.md#中文) |
+| iPhone 和 iPad | [真机构建步骤](iPad/README.md) · [Apple Silicon 模拟器包](https://github.com/budlion/relaycomb/releases/download/v5.5.0/RelayComb-5.5.0-ios-simulator-arm64.zip)。需 iOS 或 iPadOS 17+，SwiftUI 连接页和 WebKit 画布，真机需用 Xcode 签名 |
 | Web | 执行上方命令，或在 Mac 双击 Web.command |
 | Codex | 保留完整源码目录，执行 Install-Plugin.command。新开对话输入「使用 RelayComb 查看最新任务，项目选 all」。宿主需支持 MCP Apps 才能显示内嵌画布 |
 | 远程 | 在已建立 SSH 信任的机器之间按[远程指南](docs/REMOTE.md)配置。默认不开公网端口 |
 
-上方 Mac 下载提供 Developer ID 签名的应用，已通过 Apple 公证并装订票据。[下载 SHA-256 校验文件](https://github.com/budlion/relaycomb/releases/download/v5.4.0/RelayComb-5.4.0-macos-arm64-notarized.dmg.sha256)。从源码运行 `./build.command` 仍使用本机临时签名。
+上方 Mac 下载提供 Developer ID 签名的应用，已通过 Apple 公证并装订票据。[下载 SHA-256 校验文件](https://github.com/budlion/relaycomb/releases/download/v5.5.0/RelayComb-5.5.0-macos-arm64-notarized.dmg.sha256)。从源码运行 `./build.command` 仍使用本机临时签名。
 
 ## 画布与回放
 

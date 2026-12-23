@@ -166,7 +166,7 @@ function panTo(x, y) {
 // otherwise makes the browser lay out the whole board multiple times per seek.
 let dockWidth = 0, scrubWidth = 0;
 function camera() {
-  const side = $("dock").hidden || small() ? 0 : (dockWidth ||= $("dock").offsetWidth) + 24;
+  const side = board.hasAttribute('data-map') || $("dock").hidden || small() ? 0 : (dockWidth ||= $("dock").offsetWidth) + 24;
   const w = width - side;
   const root = agents.get("/root") || agents.values().next().value;
   // Initially center the graph, unless that would put the root off screen.
@@ -185,6 +185,17 @@ function camera() {
     dy -
     (anchor?.y ?? 0) -
     (macHost && overview() && !anchor ? 22 : 0);
+  // A hinge is an obstacle to the focused node, never a canvas boundary.
+  // Offset the camera origin only. Manual panning retains its full range.
+  const hinge = board.mapHinge;
+  if (hinge?.book) {
+    const target = agents.get(anchorPath) || agents.get(focusId) || root;
+    const x = ox - dx + (target?.x ?? 0);
+    if (x > hinge.near - 56 && x < hinge.far + 56)
+      ox += (x <= (hinge.near + hinge.far) / 2 ? hinge.near - 62 : hinge.far + 62) - x;
+  } else if (hinge) {
+    oy += (hinge.near - height) / 2;
+  }
   if (glideState) {
     glideState.tx = ox;
     glideState.ty = oy;
@@ -1082,7 +1093,7 @@ function directoryItems() {
 function revealNode(path) {
   if (!graph?.representative.has(path)) return;
   $("chooser").hidden = true;
-  if (small()) toggle(true);
+  if (small() && !board.dataset.fold) toggle(true);
   locate(path, true);
   if (glideState) glideState.tip = path;
   else if (agents.has(path)) tips.show(path);
@@ -1536,6 +1547,10 @@ window.flowEnergySaving = (enabled) => {
   refreshMotion();
   return energySaving;
 };
+on(board, "maplayout", () => {
+  if (board.clientWidth !== width || board.clientHeight !== height) return resize();
+  if (!drag) glide(camera);
+});
 installConsole();
 for (const [key,[title]] of harnessCatalog) {
   if (!$("runtime").querySelector('option[value="'+key+'"]')) $("runtime").add(new Option(title,key));
