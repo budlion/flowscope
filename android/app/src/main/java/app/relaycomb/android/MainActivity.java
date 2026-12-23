@@ -117,6 +117,9 @@ public class MainActivity extends ComponentActivity {
     private EditText hostField;
     private EditText portField;
     private TextView pickerError;
+    private TextView updateEntry, updateBadge;
+    private Updates updates;
+    private boolean foreground;
     private LinearLayout viewer;
     private TextView viewerTitle;
     private ProgressBar progress;
@@ -151,6 +154,7 @@ public class MainActivity extends ComponentActivity {
         root.setBackgroundColor(colorBg);
         buildPicker();
         buildViewer();
+        updates = new Updates(this, updateEntry, updateBadge);
         setContentView(root);
 
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
@@ -234,12 +238,21 @@ public class MainActivity extends ComponentActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        foreground = true;
         webView.onResume();
         if (resumeScan) startScan();
+        updateAvailability();
+    }
+
+    private void updateAvailability() {
+        if (updates != null) updates.foreground(foreground, mode == MODE_SERVER && loadedOnce
+                && errorPanel.getVisibility() != View.VISIBLE);
     }
 
     @Override
     protected void onPause() {
+        foreground = false;
+        updateAvailability();
         closeScan();
         if (confirmation != null) confirmation.dismiss();
         webView.onPause();
@@ -249,6 +262,7 @@ public class MainActivity extends ComponentActivity {
     @Override
     protected void onDestroy() {
         pending = null;
+        if (updates != null) updates.close();
         destroyWebView();
         super.onDestroy();
     }
@@ -352,6 +366,7 @@ public class MainActivity extends ComponentActivity {
         lastFoldScript = null;
         clearHistoryPending = true;
         loadedOnce = false;
+        updateAvailability();
         viewerTitle.setText(newMode == MODE_DEMO ? "离线演示" : address.authority());
         errorPanel.setVisibility(View.GONE);
         webView.setVisibility(View.VISIBLE);
@@ -364,6 +379,7 @@ public class MainActivity extends ComponentActivity {
     private void showPicker(String message) {
         pending = null;
         mode = MODE_PICKER;
+        updateAvailability();
         server = null;
         pageGeneration++;
         pageReady = false;
@@ -381,6 +397,7 @@ public class MainActivity extends ComponentActivity {
         pending = null;
         errorText.setText(message);
         errorPanel.setVisibility(View.VISIBLE);
+        updateAvailability();
         webView.setVisibility(View.INVISIBLE);
         progress.setVisibility(View.INVISIBLE);
     }
@@ -489,6 +506,7 @@ public class MainActivity extends ComponentActivity {
                 view.clearHistory();
             }
             loadedOnce = true;
+            updateAvailability();
             final int generation = pageGeneration;
             view.evaluateJavascript("typeof window.flowSetFold===\"function\"", value -> {
                 if (view != webView || generation != pageGeneration || mode == MODE_PICKER) return;
@@ -849,6 +867,11 @@ public class MainActivity extends ComponentActivity {
 
         form.addView(label("仅通过 HTTPS 连接；证书无效或跳转到其他站点时会停止。离线演示不访问网络。",
                 13, colorMuted), row(dp(20)));
+        updateEntry = label("检查更新", 14, colorAccent);
+        updateEntry.setGravity(Gravity.CENTER);
+        updateEntry.setMinHeight(dp(48));
+        updateEntry.setFocusable(true);
+        form.addView(updateEntry, row(dp(4)));
 
         FrameLayout center = new FrameLayout(this);
         center.addView(form, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -878,6 +901,14 @@ public class MainActivity extends ComponentActivity {
         viewerTitle.setSingleLine(true);
         viewerTitle.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         bar.addView(viewerTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        updateBadge = label("更新", 14, colorAccent);
+        updateBadge.setVisibility(View.GONE);
+        updateBadge.setFocusable(true);
+        updateBadge.setGravity(Gravity.CENTER);
+        updateBadge.setMinWidth(dp(48));
+        updateBadge.setMinHeight(dp(48));
+        updateBadge.setContentDescription("应用有新版本，查看更新");
+        bar.addView(updateBadge);
         TextView switchServer = label("切换服务器", 15, colorAccent);
         switchServer.setGravity(Gravity.CENTER);
         switchServer.setMinHeight(dp(48));

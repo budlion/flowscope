@@ -8,8 +8,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
-    MARKETING_VERSION: 5.6.0
-    CURRENT_PROJECT_VERSION: 35
+    MARKETING_VERSION: 5.7.0
+    CURRENT_PROJECT_VERSION: 36
 targets:
   RelayComb:
     type: application

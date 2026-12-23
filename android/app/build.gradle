@@ -10,8 +10,8 @@ android {
         applicationId 'app.relaycomb'
         minSdk 26
         targetSdk 36
-        versionCode 35
-        versionName '5.6.0'
+        versionCode 36
+        versionName '5.7.0'
     }
     buildTypes {
         debug { applicationIdSuffix '.preview'; versionNameSuffix '-debug' }
@@ -42,4 +42,5 @@ dependencies {
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
     implementation 'com.google.zxing:core:3.5.3'
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
 }
