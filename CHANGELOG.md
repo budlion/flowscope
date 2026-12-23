@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.0.6
+
+Build 29 · Follow a batch of assignments
+
+- Select pending calls from one parent and follow the same set through completion. Jump to a reply from the batch, including on narrow screens. Optional foreground sounds are off by default.
+- Review the two most urgent items first. A retry shows cost or usage only when the measurements belong to those calls.
+- Turn selected replies into a local decision brief. Save a reusable assignment template after confirming acceptance. No automatic dispatch.
+- Recognize parallel Claude Code and Antigravity calls in supported literal command groups. Missing or ambiguous returns stay unconfirmed. Update the reporter as well as the viewer.
+
+构建号 29 · 批次跟进与决策记录
+
+- 从同一主控勾选待回传分支，锁定本批进度，点按可定位回复。窄屏可直接定位，前台提示音默认关闭。
+- 回顾优先展示两项待处理事项。连续失败时，仅在用量可归属到具体调用时展示消耗。
+- 从选定的回传生成本地决策简报。确认验收后可保存分工模板，不自动派工。
+- 支持识别并行命令中以字面量发起的 Claude Code 和 Antigravity 调用。缺少明确返回证据时保留待核对状态。请同步更新上报端和查看端。
+
 ## 5.0.5
 
 Mac build 28 · GitHub and signed Mac updates

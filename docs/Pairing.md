@@ -1,4 +1,4 @@
-# RelayComb 5.0.5 · Device pairing
+# RelayComb 5.0.6 · Device pairing
 
 [中文](Pairing.zh-CN.md)
 
