@@ -29,6 +29,8 @@ For server data, press `⌘,`, enter a host and port, import `reader.json` and t
 
 ## Android
 
+Versions through 5.6.0 require one manual upgrade to a signed APK that includes [automatic updates](../android/README.md#automatic-updates). Then use **检查更新** on the picker or **更新** above the canvas. Android asks for confirmation before installation.
+
 Tap **扫码登录** and scan the invitation from **设备与授权 → 添加设备**. Confirm the HTTPS address and match both six-digit numbers before approval. Camera access is optional.
 
 [Download the signed APK](https://github.com/budlion/relaycomb/releases/download/v5.6.0/RelayComb-5.6.0-android.apk) on an Android 8.0+ device. Compare its SHA-256 with the linked checksum list before installing. Open the file and authorize this installer if prompted. Keep the release app `app.relaycomb` for future updates. The debug app `app.relaycomb.preview` uses a separate profile. Pair the release app with a trusted HTTPS relay or try offline playback. [Android guide](../android/README.md) · [Simulate posture changes](https://github.com/budlion/relaycomb/releases/download/v5.6.0/Foldable.html)

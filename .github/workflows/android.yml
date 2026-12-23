@@ -30,6 +30,15 @@ jobs:
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
           release=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$aapt" dump permissions "$apk" > "$RUNNER_TEMP/debug-permissions"
+          "$aapt" dump permissions "$release" > "$RUNNER_TEMP/release-permissions"
+          grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' "$RUNNER_TEMP/release-permissions"
+          grep -F 'android.permission.ACCESS_NETWORK_STATE' "$RUNNER_TEMP/release-permissions"
+          if grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' "$RUNNER_TEMP/debug-permissions"; then
+            echo "Preview builds must not request app installation."
+            exit 1
+          fi
           for file in "$apk" "$release"; do
             unzip -p "$file" assets/Demo.html | cmp Demo.html -
             unzip -p "$file" assets/fold.js | cmp ui/fold.js -

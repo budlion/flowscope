@@ -6,6 +6,8 @@ The current 2.x release line receives fixes. There is no guaranteed response tim
 
 ## Access boundaries
 
+- Android release builds with the updater check the public GitHub Releases API in the foreground after a server connection. GitHub receives normal network request metadata, including the IP address. The updater does not send relay addresses, pairing codes, viewer credentials or task data. Disable checks under **检查更新**. Automatic downloads use unmetered connections. The app verifies the release asset digest and the installed signing identity before offering an APK to the Android installer. Installation requires confirmation.
+
 - By default the collector reads local Codex sessions and Claude Code project transcripts. Set RELAYCOMB_RUNTIME to codex or claude to restrict collection at startup. It does not change the session logs. The optional installers write plugin configuration or copy scripts to the chosen SSH host.
 - The local Web viewer binds to loopback with an unpredictable URL path. Treat the address as a secret. Do not forward it through a shared proxy.
 - A trusted viewer or MCP client can retrieve data across projects. Display filters are not authorization boundaries. Use dedicated CODEX_HOME and CLAUDE_CONFIG_DIR directories for isolation. Optional Install-Claude.command registers a Claude-only server at user scope.

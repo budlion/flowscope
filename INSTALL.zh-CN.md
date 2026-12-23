@@ -28,6 +28,8 @@ Mac 发行版默认每天从 GitHub 检查稳定版，自动下载并验签，�
 
 ## Android
 
+5.6.0 及更早版本需要先手动覆盖安装包含[自动更新](android/README.md#自动更新)的新版签名 APK。之后可在连接页点「检查更新」，或在画布上方点「更新」。安装需要系统确认。
+
 点「扫码登录」扫描管理端「设备与授权 → 添加设备」中的二维码。确认 HTTPS 地址并核对两端的六位数字后批准。未授权相机也可手动配对。
 
 在 Android 8.0 及以上设备[下载签名 APK](https://github.com/budlion/relaycomb/releases/download/v5.6.0/RelayComb-5.6.0-android.apk)，与上面的总校验清单核对 SHA-256。打开文件，按系统提示为当前安装来源授权。正式包 `app.relaycomb` 与调试包 `app.relaycomb.preview` 独立安装，需要重新配对。也可先使用离线演示。[Android 指南](android/README.md#中文) · [模拟折叠与展开](https://github.com/budlion/relaycomb/releases/download/v5.6.0/Foldable.html)
