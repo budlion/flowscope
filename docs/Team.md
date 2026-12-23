@@ -2,7 +2,7 @@
 
 [English](#english)
 
-适合在一台机器上协调多个 Git 项目和多条需求。超级节点负责派工和转达，图上的连线表示工作之间的交付关系。工作台可用独立 Mac 测试版或从源码启动。5.9.0 客户端、上报服务、远程网页和 MCP 插件没有执行入口。
+在主机上协调多个 Git 项目和多条需求，也可从另一台 Mac 接入已托管的项目。超级节点负责派工和转达，图上的连线表示工作之间的交付关系。工作台可用独立 Mac 测试版或从源码启动。5.9.0 客户端、上报服务、远程网页和 MCP 插件没有执行入口。
 
 ## 从 Mac 测试版开始
 
@@ -15,6 +15,25 @@
 5. 节点的成员和模板均可针对单条需求或项目默认配置。已交付或运行中的节点仅可更改默认值。每位成员的英文名可改。通过成员列表查状态，在代问框用 @名字 或 @角色 指定对象。群组按序讨论。选择两个工具时可并行征询独立意见。审批和集成决策仍由你确认。
 6. 调用默认关闭。先确认材料允许对外分享，保存输入，再用「开启调用」设定上限。更改调用开关会重启这个项目。真实项目与源码模式共用本机记录。初次升级保存原数据库，旧需求沿用原工具分配。
 7. [查看本次迭代的分工和进度](https://github.com/budlion/relaycomb/issues/10)。
+
+## 用中文操作
+
+打开项目后先检查本机工具、提交、角色和工作流。进入「项目检查」查看清单。GitHub 联网检查与本地检查独立，需要主机已登录 gh。使用默认 Git 发布模板时，确认页面显示目标仓库和影响。只有主机用户确认才会启用 Actions，并重新检查。不会替你触发发布。
+
+在超级节点输入中文，或用 macOS 系统听写。若系统菜单不可用，请使用已设置的听写快捷键。先核对识别文字，再确认计划。
+
+- 「创建需求，支持深色模式」生成草案。项目模板优先，未自定义时可依据平台建议角色。
+- 「给界面开发配置 iOS 开发者，用 Claude 和 Antigravity 并行」展示配置预览。工具调用由主机的开关和额度控制。
+- 「查看测试进度」打开节点检查器，优先显示交付。点「角色库」查看 Apple、Google、微软设计师和各平台开发者的职责、建议工具、交付物和参考来源。内置模板为项目编写，不下载或执行第三方技能脚本。工具清单不会额外授予系统权限。
+- 「@设计师 以后优先用系统控件」可在代问时产生待复核的经验。主机从对单个角色的纠正和返工中提取，角色经验页支持编辑、采纳和删除。可选旁路模型提炼会占调用次数。每个项目独立，只有已采纳的最近五条会用于该角色的后续工作。旧记录不重写，不训练模型。
+
+## 两台 Mac 协作
+
+1. 在项目所在的 Mac mini 打开项目。需要执行时请先开启调用并设定额度，再从工具栏选择「远程托管」。另一台 Mac 在项目总览选择「连接远程开发」。两端选择同一方式，用安全渠道传递邀请。两端本地需能使用同一端口。
+2. 选择 **SSH** 时，双方各用已有 SSH 别名连接同一可信中转机，预先验证主机指纹并配置非交互登录。只允许回环转发，服务端需限制 GatewayPorts 为 no，并允许双向 TCP 转发。
+3. 选择 **TLS 中继** 时，准备可信服务器与两端都信任的证书。使用源码中的独立服务，示例命令为 `python3 -ISB src/fs_team_tunnel.py serve --listen 0.0.0.0:8443 --cert fullchain.pem --key privkey.pem`。两端填写相同的主机名和端口。使用独立 TCP 端口，不复用监控 Web 入口。
+4. 两种中转都需要信任服务器及管理员。连接在中转机解密，管理员可能读取材料和邀请令牌。受邀端能看到本项目的内容、发起任务并消耗主机额度。仅托管可分享项目，勿在聊天或问题单粘贴邀请。文件选择、审核和发布决策由主机完成。
+5. 切换页面和控制端离开不结束主机任务。完成后在主机停止托管以撤销邀请。重新托管请发新邀请。
 
 ## 先试工作法
 
@@ -55,6 +74,10 @@
 - SQLite 在 `~/.config/relaycomb/teams/<项目路径摘要>/team.sqlite3`，支持 `RELAYCOMB_CONFIG_DIR`。本地明文记录包含选定文件、交接材料、模型输入输出及审核记录，工作台不会将这些记录推送到同步服务器。「记忆」显示最近 100 条本需求事件、活动调用及全项目最近 150 条调用。服务仅监听 `127.0.0.1`。`--no-open` 打印本次私有操作链接，`--viewer-url` 额外打印只读链接，后者也能阅读项目内容和补丁。请勿转发、截图或公开代理两种链接。重启会换发链接。
 
 ## English
+
+The project check inspects local prerequisites first. GitHub Actions changes require a separate host confirmation for the displayed repository. Use the coordinator with typed Chinese or macOS Dictation. Review changes before confirming. Browse role templates and review suggested practices on the host. Only the latest five accepted practices for that role and project inform future requests.
+
+To share a project, enable calls first if needed, then use the Mac hosting menu. On a second Mac, connect from project home. Both ends need the same free local port and a trusted SSH jump host with loopback-only forwarding or the standalone TLS service described above. The relay terminates connections and may read project data and authorization headers. Share invitations privately. Remote work uses the host budget. Stop hosting to revoke access. The regular viewer and reporting service remain separate.
 
 The [standalone Mac beta](https://github.com/budlion/relaycomb/releases/tag/v6.0.0-beta.2) runs on Apple silicon with macOS 14+, Git and Python 3 (3.10+ recommended). Drag **RelayComb Team Preview** to Applications alongside RelayComb 5.9.0. It has no automatic update feed. Choose the offline sample for two simulated requests. It resets on close or exit. Use ⌘O for trusted Git roots, ⌘K for the queue, ⌘0 for Home and ⌘2 / ⌘1 for monitoring and returning. Each project has an independent host, budget and document. Navigation preserves work and drafts. Closing a project stops its host. Calls are off until you explicitly opt in with **开启调用** and set a limit. This restarts the session. The app shares local project records with the source workbench. Quit to stop the host. Removing the app leaves those records intact.
 

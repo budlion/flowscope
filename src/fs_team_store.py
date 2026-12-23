@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import json
 from pathlib import Path
+import re
 import sqlite3
 import threading
 import time
@@ -11,6 +12,8 @@ import uuid
 
 from fs_team_model import dependencies, dry_run, parse_policy, ready, validate_paths
 import fs_team_profiles as prof
+import fs_team_learning as learning
+import fs_team_skills as skills
 from fs_team_scope import plan
 from fs_team_worker import TOOLS, checked_diff, head, output_for, source
 
@@ -337,6 +340,12 @@ class Store:
                 self.flow(t, "approve", stage, "通过", t["done"]["approve"]["text"], member)
             elif not sources and not ctx.get("role_deliveries"):
                 self.flow(t, "lead", stage, "派发", t["title"], member)
+        target = role or stage
+        template = t.get("templates", {}).get(target, {})
+        ctx["role_skill"] = skills.briefing(skills.for_role(target,template))
+        guidance = learning.active(self.db,target)
+        if guidance:
+            ctx["reviewed_practices"] = guidance
         ctx["node_template"] = prof.instructions(t, role or stage, tool)
         seat = "chat" if stage == "chat" else "change" if stage in ("impact", "art") and not paired else tool
         run = uuid.uuid4().hex
@@ -413,6 +422,11 @@ class Store:
             batch={},
             choices={},
         )
+        platform = skills.infer_platform(t["goal"])
+        if platform:
+            for node, chosen in (("ui", platform), ("design", skills.PLATFORM[platform])):
+                if t["templates"][node] == prof.template(node):
+                    t["templates"][node]["skill"] = chosen
         self.schedule(t)
         self.log(t, "超级节点已登记需求", dict(items=t["items"], base=base, flow=t["flow"]))
         return t["id"]
@@ -434,9 +448,22 @@ class Store:
             if prior:
                 return json.loads(prior[0])
             require(execute or not p.get("auto"), "请在本机明确开启执行")
-            if op == "addRole":
+            if op == "learn":
+                role, src = clean(p.get("role"), 50), clean(p.get("source"), 40)
+                scope = self.get(src) if src != prof.TEAM else prof.config(self.db)
+                require(role in prof.GUIDES or role in scope.get("templates", {}))
+                require(learning.suggest(self.db, role, clean(p.get("text"),160),src),
+                        "请填写 4–160 字不重复的做法，移除敏感信息、链接与命令。每个角色最多 30 条。")
+                result = "learn"
+            elif op == "learnReview":
+                require(learning.decide(self.db,p.get("key"),p.get("action")), "这条经验已发生变化")
+                result = "learnReview"
+            elif op == "assign" and p.get("id") is None:
+                self.assign(None,p)
+                result = "assign"
+            elif op == "addRole":
                 tools = team(dict(step="lead", tools=p.get("tools")))[1]
-                row, spec = prof.add_role(self.db, p.get("role"), tools)
+                row, spec = prof.add_role(self.db, p.get("role"), tools,p.get("skill"))
                 result = row["id"]
                 if p.get("id"):
                     t = self.get(clean(p["id"], 30))
@@ -493,13 +520,32 @@ class Store:
             self.db.execute("INSERT INTO requests VALUES(?,?)", (request, encode(result)))
             return result
 
+    def assign(self, t, p):
+        node = p.get("step")
+        templates = (t or prof.config(self.db))["templates"]
+        require(isinstance(node,str) and node in templates and (p.get("skill") or p.get("tools")))
+        if p.get("skill"):
+            spec = dict(templates[node],skill=p["skill"])
+            if t:
+                self.edit(t,dict(op="template",step=node,template=spec),False)
+            else:
+                prof.patch_template(self.db,None,node,spec,self.root,head(self.root))
+        if p.get("tools"):
+            _, tools = team(p, templates)
+            if t:
+                self.edit(t,dict(op="agents",step=node,tools=tools),False)
+            else:
+                self.db.execute("INSERT OR REPLACE INTO agents VALUES(?,?)", (node, encode(tools)))
+
     def edit(self, t, p, execute):
         op, step = p.get("op"), p.get("step")
         if step is not None:
             require(isinstance(step, str))
         done, key = t["done"], t["id"]
         options = allowed(t)
-        if op == "auto":
+        if op == "assign":
+            self.assign(t,p)
+        elif op == "auto":
             require(execute)
             t["auto"] = p.get("auto") is True
             if not t["auto"]:
@@ -522,6 +568,9 @@ class Store:
             if independent:
                 require(len(members) == 2 and len({m.split(".")[0] for m in members}) == 1,
                         "并行征询需要同一节点的两名不同成员")
+            addressed = {m.split(".")[0] for m in members}
+            if len(addressed) == 1:
+                learning.observe(self.db, next(iter(addressed)), re.sub(r"^[@＠][\w-]+\s*", "", question), key)
             for member in members:
                 role, tool = member.split(".")
                 require(tool in self.available, "未找到所选成员的工具")
@@ -691,6 +740,7 @@ class Store:
             else:
                 lane = p.get("lane")
                 require(lane in DEVELOPMENT and all(r["stage"] == "chat" for r in self.live(key)))
+                learning.observe(self.db, lane, clean(p.get("instruction")),key)
                 self.flow(t, step, lane, "退回", clean(p.get("instruction")))
                 self.log(t, "退回 " + lane, dict(evidence=evidence, done=done))
                 t.setdefault("rework", {})[lane] = dict(
@@ -937,6 +987,8 @@ class Store:
             ]
             return dict(
                 project=self.root.name,
+                learning=learning.items(self.db),
+                skills=skills.catalog(),
                 defaults=self.defaults(),
                 extra=settings.get("extra", []),
                 people=settings["people"], templates=settings["templates"], discussion=discussion,

@@ -11,16 +11,24 @@ from pathlib import Path
 import secrets
 import threading
 import webbrowser
+from fs_team_control import Control, SPECIAL, remote_allowed
 
 from fs_sync import config_dir
 from fs_team_store import Store, clean, encode, require
 from fs_team_worker import Transport, git, head
 from fs_team_scope import catalog
+from fs_team_skills import suggest
 from fs_team_roles import preview as preview_role
 from fs_team_profiles import workflows
 
 UI = Path(__file__).resolve().parents[1] / "ui" / "team"
 ASSETS = {
+    "/setup.css": ("setup.css", "text/css"),
+    "/setup.js": ("setup.js", "text/javascript"),
+    "/learning.css": ("learning.css", "text/css"),
+    "/learning.js": ("learning.js", "text/javascript"),
+    "/command.css": ("command.css", "text/css"),
+    "/command.js": ("command.js", "text/javascript"),
     "/": ("page.html", "text/html"),
     "/client.js": ("client.js", "text/javascript"),
     "/graph.js": ("graph.js", "text/javascript"),
@@ -37,6 +45,7 @@ class Host:
 
     def __init__(self, store, transport=None, calls=0):
         self.store = store
+        self.control = Control(self)
         self.transport = transport
         if hasattr(transport, "bins"):
             store.available = {tool for tool, binary in transport.bins.items() if binary}
@@ -54,6 +63,8 @@ class Host:
 
     def close(self):
         self.closed.set()
+        if self.control.worker:
+            self.control.worker.join()
         self.wake.set()
         if self.thread.is_alive():
             self.thread.join()
@@ -114,8 +125,12 @@ class Host:
                 thread.start()
             self.wake.wait(1)
 
-    def command(self, p):
-        require(isinstance(p, dict))
+    def command(self, p, remote=False):
+        require(isinstance(p,dict) and isinstance(p.get("op"),str))
+        if remote:
+            require(remote_allowed(p),"请在项目主机执行这项操作")
+        if p["op"] in SPECIAL:
+            return self.control.command(p,remote)
         if p.get("op") in ("catalog", "workflows"):
             root = self.store.root
             base = head(root)
@@ -126,7 +141,8 @@ class Host:
             clean(p.get("text"), 1200)
             tool = p.get("tool")
             if not tool:
-                return dict(role=preview_role(p.get("text"), None, None))
+                role=preview_role(p.get("text"), None, None)
+                return dict(role=role,suggested=suggest(role["title"]))
             require(self.planning.acquire(blocking=False), "已有角色解析进行中")
             try:
                 with self.store.lock:
@@ -134,12 +150,21 @@ class Host:
                             and getattr(self, "preview", "") != "sample", "请开启调用或使用本地提取")
                     self.remaining -= 1
                     self.store.version = secrets.token_hex(16)
-                return dict(role=preview_role(p.get("text"), tool, self.transport, self.closed))
+                role=preview_role(p.get("text"), tool, self.transport, self.closed)
+                return dict(role=role,suggested=suggest(role["title"]))
             finally:
                 self.planning.release()
         if p.get("op") == "trial":
             return self.store.trial(p.get("text"))
-        result = self.store.change(p, self.transport is not None)
+        if not remote and self.control.engines and p["op"] in ("ask", "reject"):
+            from fs_team_learning import items
+            with self.store.lock:
+                known={x["id"] for x in items(self.store.db)}
+                result=self.store.change(p,self.transport is not None)
+                self.wake.set()
+                self.control.inspect_new(known)
+        else:
+            result = self.store.change(p, self.transport is not None)
         self.wake.set()
         return dict(id=result)
 
@@ -179,7 +204,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     content = content.replace(b"<!--symbols-->", (UI / "marks.svg").read_bytes())
                 return self.answer(200, content, mime)
             token = self.headers.get("Authorization", "")
-            owner = secrets.compare_digest(token, "Bearer " + s.owner)
+            if not token.isascii():
+                return self.answer(403, {})
+            remote = s.host.control.remote(token)
+            owner = remote or secrets.compare_digest(token, "Bearer " + s.owner)
             if not owner and not secrets.compare_digest(token, "Bearer " + s.viewer):
                 return self.answer(403, {})
             host = s.host
@@ -198,8 +226,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not 0 < size <= 65536:
                     return self.answer(413, {})
                 payload = json.loads(self.rfile.read(size))
-                return self.answer(200, host.command(payload))
+                if remote and not host.control.remote(token):
+                    return self.answer(403, {})
+                return self.answer(200, host.command(payload,remote=True) if remote else host.command(payload))
             if self.path.startswith("/archive/"):
+                if remote:
+                    return self.answer(403, {})
                 seq = int(self.path[len("/archive/") :])
                 return self.answer(200, dict(patch=host.store.archived_patch(seq)))
             if self.path == "/summary":
@@ -213,7 +245,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     result = host.store.view()
                     if hasattr(host, "preview"):
                         result["preview"] = host.preview
-                    result.update(writable=owner, execute=bool(host.transport), remaining=host.remaining)
+                    if owner and not remote:
+                        result["engines"]=dict(host.control.engines)
+                    if remote or not owner:
+                        result.pop("learning",None)
+                    result.update(writable=owner, remote=remote, execute=bool(host.transport), remaining=host.remaining)
                 return self.answer(200, result)
             return self.answer(404, {})
         except (ValueError, TypeError, KeyError, RecursionError) as exc:

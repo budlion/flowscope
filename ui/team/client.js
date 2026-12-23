@@ -1,3 +1,6 @@
+import { createSetup } from './setup.js';
+import { createCommand } from './command.js';
+import { createLearning } from './learning.js';
 import { brief } from './brief.js';
 import { drawGraph } from './graph.js';
 const svg = (id, size = 20, cls = '') =>
@@ -72,6 +75,7 @@ const btn = (act, body, cls = '', label = '', extra = '') =>
 const press = (v) => 'aria-pressed="' + Boolean(v) + '"';
 
 Object.assign(paths, {
+  mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3',
   plus: 'M5 12h14M12 5v14',
   back: 'm15 5-7 7 7 7',
   menu: 'M4 6h16M4 12h16M4 18h12',
@@ -270,9 +274,63 @@ function memberStatus(t, key) {
   );
   return prev ? statuses[prev.status] : data.execute && !data.available.includes(tool) ? '未安装' : '待命';
 }
+const extras = { api, openBox, modal, esc, ic, getData: () => data, getTask: () => task(), refresh, titles };
+const { openSetup, skillPicker, bindSkillPicker, openLibrary: showLibrary } = createSetup(extras);
+const { openLearning, learningRow } = createLearning(extras);
+function roleDraft(text, skill) {
+  const preset = data.skills[skill];
+  if (!text && preset) {
+    const before = [
+      'ios',
+      'windows',
+      'macos',
+      'android',
+      'frontend',
+      'apple',
+      'fluent',
+      'material',
+      'design',
+    ].includes(skill)
+      ? 'ui'
+      : ['security', 'devops', 'qa', 'review', 'release'].includes(skill)
+        ? 'release'
+        : 'core';
+    return confirmRole(
+      task(),
+      { title: preset.name, before, instructions: preset.definition },
+      skill,
+      'local',
+    );
+  }
+  return api({ op: 'rolePreview', text })
+    .then(({ role, suggested }) => {
+      if (!modal.open) confirmRole(task(), role, suggested || skill, 'local');
+    })
+    .catch((e) => flash(e.message));
+}
+function openLibrary() {
+  showLibrary((id) => roleDraft('', id));
+}
+const { openCommand } = createCommand({
+  ...extras,
+  submit,
+  focus,
+  openSetup,
+  openLibrary,
+  roleDraft,
+  ask: (k, text) => {
+    directory(task(), 'chat', k);
+    const field = modal.querySelector('textarea');
+    if (field) {
+      field.value = text;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  },
+});
+let setupLabel = '项目检查';
 function configPanel(t, k) {
   const spec = specOf(t, k);
-  const kind = kinds[spec.kind] || spec.name;
+  const kind = kinds[spec.kind] || data.skills[spec.skill || k]?.name || spec.name;
   const status = t ? state(t, k) : '项目默认';
   const manual = !providers[k];
   return (
@@ -281,6 +339,14 @@ function configPanel(t, k) {
     heading(titles[k]) +
     badge(status) +
     '</div>' +
+    (t?.done[k]
+      ? detail(
+          '交付记录' +
+            (t.done[k].revision && t.done[k].revision !== t.rev ? ' · 沿用 r' + t.done[k].revision : ''),
+          t.done[k].text,
+          true,
+        )
+      : '') +
     '<div class="config">' +
     '<div class="split"><h4>' +
     (manual ? '协作顾问' : '执行成员') +
@@ -318,12 +384,14 @@ function configPanel(t, k) {
         )
       : note(kind)) +
     '</div>' +
+    (!data.remote && data.writable ? learningRow(k) : '') +
     (members(t, k).length === 2 && data.writable
       ? ctl('consult:' + k, '分别征询两位成员', 'group', 'text')
       : '') +
     (k === 'lead' && data.writable
       ? '<div class="wrap">' +
         ctl('addRole', '添加角色', 'plus', 'tinted') +
+        ctl('library', '角色库', 'memory', 'text') +
         ctl('roster', '成员状态', 'group', 'text') +
         '</div>'
       : '') +
@@ -398,6 +466,7 @@ function configure(t, k, isTemplate, workflows = []) {
       op: 'template',
       template: {
         kind,
+        skill: input('skill').value,
         name: input('title').value.trim(),
         instructions: input('instructions').value.trim(),
         target: kind === 'git' ? input('workflow').value : input('target')?.value.trim() || '',
@@ -437,12 +506,14 @@ function configure(t, k, isTemplate, workflows = []) {
           esc(s.kind === 'git' ? '' : s.target) +
           '"></label>'
         : '') +
+      skillPicker(s.skill || (data.skills[k] ? k : 'advisor')) +
       field('instructions', '职责与交付要求', s.instructions) +
       note(
         release
           ? '从当前提交中选择工作流。模板仅生成交接内容，不会发起推送或运行脚本。'
           : '在节点执行或代问时使用。模板不会改变工具权限。',
       );
+    bindSkillPicker(box);
     input('title').maxLength = 36;
     input('instructions').maxLength = 1200;
     if (release) {
@@ -468,7 +539,7 @@ function configure(t, k, isTemplate, workflows = []) {
   draw();
 }
 function addRole(t) {
-  const enabled = data.execute && data.remaining && data.preview !== 'sample';
+  const enabled = !data.remote && data.execute && data.remaining && data.preview !== 'sample';
   const engines = {
     ...Object.fromEntries((enabled ? data.available : []).map((k) => [k, tools[k] + ' · 1 次调用'])),
     local: '本地提取 · 不调用模型',
@@ -488,43 +559,49 @@ function addRole(t) {
       const text = modal.querySelector('[name=instruction]').value.trim();
       const tool = modal.querySelector('[name=engine]').value;
       if (!text) throw Error('请填写角色或职责。');
-      const { role } = await api({
+      const { role, suggested } = await api({
         op: 'rolePreview',
         text,
         tool: tool === 'local' ? null : tool,
       });
       if (!modal.open) return;
       modal.close();
-      const anchors = ['pm', 'design', 'tech', 'core', 'ui', 'integrate', 'qa', 'review', 'release'];
-      const current = t && !t.auto && !t.draft && !t.done.release;
-      openBox(
-        '确认新角色',
-        field('name', '角色名称', role.title, true) +
-          '<label>作为哪一步的前置？<select name="before">' +
-          options(Object.fromEntries(anchors.map((x) => [x, titles[x]])), role.before) +
-          '</select></label>' +
-          field('instructions', '职责与交付要求', role.instructions) +
-          toolPicker([tool === 'local' ? data.available[0] || 'claude' : tool]) +
-          (current ? check('now', '同时加入当前需求的未启动步骤', !locked(t, role.before)) : '') +
-          note('保存到项目流程。该角色先交付建议，后续节点才能继续。不会自动批准或发布。'),
-        '加入团队',
-        async () => {
-          const value = (k) => modal.querySelector('[name="' + k + '"]').value.trim();
-          const now = modal.querySelector('[name=now]')?.checked;
-          await submit({
-            op: 'addRole',
-            role: {
-              title: value('name'),
-              before: value('before'),
-              instructions: value('instructions'),
-            },
-            tools: pickedTools(),
-            ...(now ? identity(t) : {}),
-          });
-        },
-      );
+      confirmRole(t, role, suggested, tool);
     },
   );
+}
+function confirmRole(t, role, skill, tool) {
+  const anchors = ['pm', 'design', 'tech', 'core', 'ui', 'integrate', 'qa', 'review', 'release'];
+  const current = t && !t.auto && !t.draft && !t.done.release;
+  openBox(
+    '确认新角色',
+    field('name', '角色名称', role.title, true) +
+      '<label>作为哪一步的前置？<select name="before">' +
+      options(Object.fromEntries(anchors.map((x) => [x, titles[x]])), role.before) +
+      '</select></label>' +
+      field('instructions', '职责与交付要求', role.instructions) +
+      skillPicker(skill || 'advisor') +
+      toolPicker([tool === 'local' ? data.available[0] || 'claude' : tool]) +
+      (current ? check('now', '同时加入当前需求的未启动步骤', !locked(t, role.before)) : '') +
+      note('保存到项目流程。该角色先交付建议，后续节点才能继续。不会自动批准或发布。'),
+    '加入团队',
+    async () => {
+      const value = (k) => modal.querySelector('[name="' + k + '"]').value.trim();
+      const now = modal.querySelector('[name=now]')?.checked;
+      await submit({
+        op: 'addRole',
+        skill: value('skill'),
+        role: {
+          title: value('name'),
+          before: value('before'),
+          instructions: value('instructions'),
+        },
+        tools: pickedTools(),
+        ...(now ? identity(t) : {}),
+      });
+    },
+  );
+  bindSkillPicker(modal);
 }
 function directory(t, op, k) {
   const roster = Object.keys(t?.agents || data.defaults).flatMap((role) => peopleFor(t, role));
@@ -726,15 +803,17 @@ function chrome(t) {
   rail.innerHTML = `<div class="brand">${svg('logo', 32)}<div>RelayComb<small>${esc(data.project)}</small></div></div>
  <div class="split"><h4>项目需求　${data.tasks.length}</h4>${data.writable ? tiny('new', '新建需求', 'plus') : ''}</div>
  <div class="tickets">${tickets()}</div><details class="resource" ${open ? 'open' : ''}><summary>执行席位　${count} / 4</summary>${seats()}</details>
- <div class="railfoot">${ctl('tab:recipe', '项目工作法 v' + data.policy.version, 'fork', 'text')}</div>`;
+ <div class="railfoot">${data.writable ? ctl('initialize', setupLabel, 'inspect', 'text') + ctl('library', '角色库', 'memory', 'text') : ''}${ctl('tab:recipe', '项目工作法 v' + data.policy.version, 'fork', 'text')}</div>`;
   rail.querySelector('.tickets').scrollTop = offset;
   const access = !data.writable
     ? '只读'
-    : data.preview === 'sample'
-      ? '离线模拟'
-      : data.execute
-        ? '余 ' + data.remaining + ' 次'
-        : '执行关闭';
+    : data.remote
+      ? '远程 · ' + data.remaining + ' 次'
+      : data.preview === 'sample'
+        ? '离线模拟'
+        : data.execute
+          ? '余 ' + data.remaining + ' 次'
+          : '执行关闭';
   $('#top').innerHTML =
     `<div class="toolbar"><div class="title">${tiny('tasks', '选择需求', 'menu')}<div><h1>${esc(t?.title || '团队工作台')}</h1><small>${t ? t.id + ' · r' + t.rev + ' · 工作法 v' + t.flow : esc(data.project)}</small></div></div>
  <div class="switch">${[
@@ -747,15 +826,9 @@ function chrome(t) {
  <div class="tools">${badge(access, data.execute ? '' : 'dim')}${data.writable ? tiny('new', '向超级节点提需求', 'plus') : ''}${tiny('theme', '切换外观', 'moon')}</div></div>`;
   $('#dock').hidden = tab === 'recipe' || !data.writable;
   $('#dock').innerHTML =
-    btn(
-      'chat',
-      svg('logo', 25) +
-        '<span>请超级节点代问' +
-        esc(selected && selected !== 'lead' ? titles[selected] || '' : '，输入 @成员') +
-        '…</span>' +
-        ic('chat', 17),
-      'composer',
-    ) +
+    btn('command', svg('logo', 25) + '<span>告诉超级节点你想做什么…</span>', 'composer', '与超级节点对话') +
+    btn('dictate', ic('mic', 19), 'dictate', '语音输入', 'data-team-dictate') +
+    tiny('chat', '向成员提问', 'chat') +
     btn('meet', ic('group') + '讨论', 'talk') +
     tiny('roster', '查看全部成员与状态', 'inspect');
 }
@@ -830,7 +903,7 @@ function changePanel(t) {
 function inspect(t, k) {
   if (k === 'change' && t?.draft) return changePanel(t);
   if (!specOf(t, k)) return '';
-  let body = configPanel(t, k);
+  let body = configPanel(t, k) + (t && k !== 'lead' ? execution(t, k) : '');
   const recent = (t || data.discussion).messages.filter((m) => m.role === k).slice(-2);
   if (recent.length)
     body += detail(
@@ -869,7 +942,7 @@ function inspect(t, k) {
     ...(anchor === 'review' && t.mode === 'serial' ? ['integrate', 'qa'] : upstream[anchor] || []),
     ...(t.extra || []).filter((x) => x.before === k).map((x) => x.id),
   ];
-  body += execution(t, k);
+
   if (selected === k && edgeSelection) {
     const { from, label } = edgeSelection;
     body += detail(
@@ -890,11 +963,6 @@ function inspect(t, k) {
       t.rework[k].feedback,
       true,
     );
-  if (t.done[k]) {
-    const version = t.done[k].revision;
-    const source = version && version !== t.rev ? ' · 沿用 r' + version : '';
-    body += detail('交付记录' + source, t.done[k].text, true);
-  }
   if (t.ready.includes(k) && data.writable) {
     if (k === 'approve') body += main('approve', '评审并批准方案', 'inspect') + ctl('revise', '退回修改');
     if (k === 'integrate') body += main('integrate', '组装候选补丁', 'nodes');
@@ -1190,9 +1258,21 @@ async function refresh(force = false) {
     data &&
     (data.discussion.seq !== next.discussion.seq ||
       data.remaining !== next.remaining ||
-      JSON.stringify([data.people, data.defaults, data.templates]) !==
-        JSON.stringify([next.people, next.defaults, next.templates]));
+      JSON.stringify([data.people, data.defaults, data.templates, data.learning]) !==
+        JSON.stringify([next.people, next.defaults, next.templates, next.learning]));
+  const firstLoad = !data;
   data = next;
+  if (firstLoad && data.writable && !data.remote && data.preview !== 'sample') {
+    api({ op: 'initialize' })
+      .then((result) => {
+        const issues = result.checks.filter((c) => c.status === 'blocked').length;
+        setupLabel = issues ? '项目检查 · ' + issues + ' 项待处理' : '项目检查 · 就绪';
+        if (!modal.open) chrome(task());
+      })
+      .catch(() => {
+        setupLabel = '重新检查项目';
+      });
+  }
   for (const role of data.extra) {
     titles[role.id] = role.title;
     icons[role.id] = 'product';
@@ -1253,7 +1333,7 @@ function dialogFor(op, k) {
   const checked = (name) => modal.querySelector('[name="' + name + '"]')?.checked === true;
   const items = () => lines(value('items'));
   const requirements = () => field('items', '验收要求 · 每行一项', t.items.join('\n'));
-  if (op === 'new') return brief({ api, submit, openBox, esc, ic, flow });
+  if (op === 'new') return brief({ api, submit, openBox, esc, ic, flow, remote: data.remote });
   if (op === 'addRole') return addRole(t);
   if (op === 'setup') return configure(t, k, false);
   if (op === 'rename')
@@ -1439,6 +1519,7 @@ async function submit(body) {
       policy: '工作法已更新',
       ask: '已交给超级节点',
       agents: '成员配置已保存',
+      assign: '配置已应用',
       template: '模板已保存',
       rename: '名字已更新',
       addRole: body.id ? '新角色已加入流程' : '新角色已加入默认流程',
@@ -1467,6 +1548,10 @@ document.addEventListener('click', async (e) => {
       await action();
       return;
     }
+    if (op === 'learning') return openLearning(k);
+    if (op === 'command' || op === 'dictate') return openCommand(selected || 'lead', op === 'dictate');
+    if (op === 'library') return openLibrary();
+    if (op === 'initialize') return openSetup();
     if (op === 'template') {
       const current = task();
       const result = k === 'release' ? await api({ op: 'workflows' }) : {};
@@ -1484,7 +1569,16 @@ document.addEventListener('click', async (e) => {
       return;
     }
     if (op === 'tasks')
-      return openBox('项目需求', '<div class="listing">' + tickets() + '</div>' + group(seats()));
+      return openBox(
+        '项目需求',
+        (data.writable
+          ? ctl('initialize', setupLabel, 'inspect', 'text') + ctl('library', '角色库', 'memory', 'text')
+          : '') +
+          '<div class="listing">' +
+          tickets() +
+          '</div>' +
+          group(seats()),
+      );
     if (op === 'switch') {
       remember();
       const saved = views.get(k);
@@ -1576,3 +1670,10 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) poll();
 });
 poll();
+
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.isComposing && !modal.open && data?.writable) {
+    e.preventDefault();
+    openCommand(selected || 'lead');
+  }
+});

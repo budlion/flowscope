@@ -1,5 +1,5 @@
 // The default brief never requests a catalogue or sends existing file paths.
-export function brief({ api, submit, openBox, esc, ic, flow }) {
+export function brief({ api, submit, openBox, esc, ic, flow, remote = false }) {
   const selected = new Map();
   let base;
   const section = (name, icon, title, hint, body) => `
@@ -22,16 +22,20 @@ export function brief({ api, submit, openBox, esc, ic, flow }) {
           '可选',
           '<textarea name="items" rows="2" aria-label="验收标准，每行一条" placeholder="每行一条，例如，清空搜索后显示全部任务"></textarea>',
         )}
-        ${section(
-          'scope',
-          'fork',
-          '选择已有文件',
-          '默认新建',
-          `<p>只读取你选中的源码，每个开发节点最多选 10 个文件。未选择的节点会自动新建文件。</p>
+        ${
+          remote
+            ? '<p>远程需求默认新建文件。若要选择已有源码，请在主机创建。</p>'
+            : section(
+                'scope',
+                'fork',
+                '选择已有文件',
+                '默认新建',
+                `<p>只读取你选中的源码，每个开发节点最多选 10 个文件。未选择的节点会自动新建文件。</p>
           <input type="search" maxlength="180" aria-label="搜索文件" placeholder="搜索文件名" spellcheck="false" autocomplete="off">
           <div class="brief-status"><span role="status"></span><button type="button" hidden>清空选择</button></div>
           <div class="brief-files"></div>`,
-        )}
+              )
+        }
       </div>
       <p class="brief-note">${ic('lock', 15)}<span>创建后不会自动执行。仅在开启调用并启动任务后，才会将需求和所选文件内容交给相应的 CLI。</span></p>
     </div>`,
@@ -54,7 +58,7 @@ export function brief({ api, submit, openBox, esc, ic, flow }) {
       }
       const picks = { core: [], ui: [] };
       for (const [file, lane] of selected) picks[lane].push(file);
-      return submit({ op: 'create', goal, items, picks, base: selected.size ? base : undefined, flow });
+      return submit({ op: 'create', goal, items, ...(selected.size ? { picks, base } : {}), flow });
     },
   );
 
@@ -81,6 +85,7 @@ export function brief({ api, submit, openBox, esc, ic, flow }) {
     }
   });
 
+  if (remote) return;
   const scope = find('.brief-scope');
   const search = find('input[type=search]');
   const list = find('.brief-files');

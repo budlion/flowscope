@@ -11,8 +11,10 @@ private struct ProjectSummary: Decodable, Equatable {
 private final class SummaryReader: NSObject, URLSessionTaskDelegate {
     private let request: URLRequest
     private let client: URLSession
+    private let port: Int
 
     init(port: Int, bearer: String) {
+        self.port = port
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpCookieStorage = nil
@@ -36,6 +38,25 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
         return try? JSONDecoder().decode(ProjectSummary.self, from: data)
     }
 
+    // Only the local host can grant a separate, revocable invitation.
+    func share(_ enable: Bool) async throws -> RelayInvite? {
+        var command = request
+        let origin = "http://127.0.0.1:\(port)"
+        command.url = URL(string: origin + "/command")
+        command.httpMethod = "POST"
+        command.setValue(origin, forHTTPHeaderField: "Origin")
+        command.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        command.httpBody = try JSONEncoder().encode(["op": enable ? "shareStart" : "shareStop"])
+        guard let (body, response) = try? await client.data(for: command, delegate: self),
+              (response as? HTTPURLResponse)?.statusCode == 200, body.count < 4096 else { throw RelayFailure.grant }
+        if !enable { return nil }
+        struct Grant: Decodable { let token: String }
+        guard let grant = try? JSONDecoder().decode(Grant.self, from: body),
+              request.value(forHTTPHeaderField: "Authorization") != "Bearer " + grant.token,
+              let invite = RelayInvite(port: port, token: grant.token) else { throw RelayFailure.grant }
+        return invite
+    }
+
     func stop() { client.invalidateAndCancel() }
 }
 
@@ -43,7 +64,14 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
 @MainActor private final class Session: ObservableObject, Identifiable {
     let id = UUID()
     let project: URL?
-    var name: String { project?.lastPathComponent ?? "离线示例" }
+    let remoteName: String?
+    var remote: Bool { remoteName != nil }
+    var sample: Bool { project == nil && !remote }
+    var name: String { remoteName ?? project?.lastPathComponent ?? "离线示例" }
+    @Published private(set) var hosting = false
+    @Published private(set) var relay: ProjectRelay?
+    @Published var relayNotice = ""
+    private var invitationStamp: Int?
     @Published private(set) var browser: Workbench.Browser?
     @Published private(set) var error = ""
     @Published private(set) var calls = 0
@@ -54,7 +82,10 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
     private var parentPipe: Pipe?
     private let runner = DispatchQueue(label: "app.relaycomb.team.host", qos: .userInitiated)
 
-    init(project: URL?) { self.project = project }
+    init(project: URL?, remoteName: String? = nil) {
+        self.project = project
+        self.remoteName = remoteName
+    }
 
     var sampleProcess: Process? { checkingSample ? child : nil }
 
@@ -67,12 +98,93 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
     }
 
     private func clearHost() {
+        clearInvitation()
         reader?.stop()
         reader = nil
-        browser?.view.stopLoading()
+        browser?.shutdown()
         browser = nil
+        relay?.stop()
+        relay = nil
+        hosting = false
         summary = nil
         unavailable = false
+    }
+
+    func host(_ tunnel: ProjectRelay) async throws -> RelayInvite {
+        guard project != nil, !remote, !checkingSample, tunnel.hosting, relay == nil,
+              let reader, child?.isRunning == true else { throw RelayFailure.grant }
+        relay = tunnel
+        relayNotice = ""
+        do {
+            guard let invite = try await reader.share(true), relay === tunnel else { throw RelayFailure.grant }
+            try await tunnel.start(invite)
+            guard relay === tunnel else { tunnel.stop(); throw RelayFailure.grant }
+            hosting = true
+            tunnel.onDisconnect = { [weak self] in Task { await self?.stopHosting(lost: true) } }
+            return invite
+        } catch {
+            if relay === tunnel { await stopHosting() }
+            throw error
+        }
+    }
+
+    func stopHosting(lost: Bool = false) async {
+        guard !remote, let relay, let reader else { return }
+        clearInvitation()
+        relay.stop()
+        hosting = false
+        var notice = lost ? "中继断开，邀请已失效。本机任务仍在运行。" : ""
+        do { _ = try await reader.share(false) }
+        catch {
+            guard self.relay === relay else { return }
+            do { _ = try await reader.share(false) }
+            catch { notice = "通道已关闭，但未能确认撤销邀请。请关闭此项目以终止本机授权。" }
+        }
+        guard self.relay === relay else { return }
+        self.relay = nil
+        relayNotice = notice
+    }
+
+    func copyInvitation(_ invite: RelayInvite) -> Bool {
+        guard hosting, project != nil else { return false }
+        let board = NSPasteboard.general
+        board.prepareForNewContents(with: .currentHostOnly)
+        let item = NSPasteboardItem()
+        item.setString(invite.value, forType: .string)
+        item.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+        guard board.writeObjects([item]) else { return false }
+        let stamp = board.changeCount
+        invitationStamp = stamp
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
+            if self?.invitationStamp == stamp { self?.clearInvitation() }
+        }
+        return true
+    }
+
+    private func clearInvitation() {
+        guard let stamp = invitationStamp else { return }
+        invitationStamp = nil
+        let board = NSPasteboard.general
+        if board.changeCount == stamp { board.clearContents() }
+    }
+
+    func join(_ tunnel: ProjectRelay, invite: RelayInvite) async throws {
+        guard remote, !tunnel.hosting, !checkingSample else { throw RelayFailure.invite }
+        relay = tunnel
+        try await tunnel.start(invite)
+        guard relay === tunnel else { tunnel.stop(); throw RelayFailure.invite }
+        tunnel.onDisconnect = { [weak self] in
+            self?.clearHost()
+            self?.error = "与主机的连接已断开。请回到项目总览重新连接。"
+        }
+        let reader = SummaryReader(port: invite.port, bearer: invite.token)
+        self.reader = reader
+        guard let summary = await reader.read(), relay === tunnel,
+              let url = URL(string: "http://127.0.0.1:\(invite.port)/#\(invite.token)") else {
+            throw RelayFailure.invite
+        }
+        self.summary = summary
+        browser = Workbench.Browser(endpoint: url, port: invite.port)
     }
 
     func stop() {
@@ -83,7 +195,7 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
     }
 
     func open(budget: Int = 0) {
-        guard !checkingSample || (project == nil && budget == 0) else { return }
+        guard !remote, !checkingSample || (project == nil && budget == 0) else { return }
         stop()
         calls = budget
         error = ""
@@ -143,8 +255,24 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
     @Published private(set) var sessions: [Session] = []
     @Published private(set) var current: Session?
     @Published var picking = false
-    var projects: [Session] { sessions.filter { $0.project != nil } }
-    var sample: Session? { sessions.first { $0.project == nil } }
+    private var connecting: Session?
+    var projects: [Session] { sessions.filter { !$0.sample } }
+
+    func join(_ tunnel: ProjectRelay, invite: RelayInvite) async throws {
+        guard connecting == nil, !checkingSample else { throw RelayFailure.invite }
+        let session = Session(project: nil, remoteName: "远程 · \(tunnel.target) · \(invite.port)")
+        connecting = session
+        defer { connecting = nil }
+        do {
+            try await session.join(tunnel, invite: invite)
+            guard connecting === session else { throw RelayFailure.invite }
+            sessions.append(session)
+            show(session)
+        } catch {
+            session.stop()
+            throw error
+        }
+    }
 
     func show(_ session: Session?) {
         picking = false
@@ -155,6 +283,7 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
         guard !checkingSample || directory == nil else { return }
         let root = directory?.standardizedFileURL.resolvingSymlinksInPath()
         if !(checkingSample && secondSample), let existing = sessions.first(where: {
+            if $0.remote { return false }
             if $0.project?.path == root?.path { return true }
             guard let root, let url = $0.project else { return false }
             // File identities also deduplicate case variants on case-insensitive volumes.
@@ -191,6 +320,8 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
     }
 
     func stopAll() {
+        connecting?.stop()
+        connecting = nil
         for session in sessions { session.stop() }
         sessions.removeAll()
         current = nil
@@ -200,6 +331,8 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
 // Keep WebKit under the translucent titlebar and reserve its actual height in CSS.
 final class TeamWebView: WKWebView {
     static let barHeight: CGFloat = 52
+    var reportWindowMode: ((Bool) -> Void)?
+    private var reportedWindowMode: Bool?
     var minimumInset: CGFloat = 0 {
         didSet { if oldValue != minimumInset { updateInset() } }
     }
@@ -207,13 +340,31 @@ final class TeamWebView: WKWebView {
 
     override func layout() {
         super.layout()
+        syncWindowMode()
         updateInset()
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         // Returning from the monitor may reattach the same view without a resize.
+        reportedWindowMode = nil
+        syncWindowMode()
         updateInset()
+    }
+
+    private func syncWindowMode() {
+        // AppKit can reparent the hosting view during its full-screen transition.
+        // Reconcile the live window after layout if a notification was missed.
+        guard let window, reportWindowMode != nil else { return }
+        let mode = window.styleMask.contains(.fullScreen)
+        guard mode != reportedWindowMode else { return }
+        reportedWindowMode = mode
+        DispatchQueue.main.async { [weak self, weak window] in
+            guard let self, let window, self.window === window,
+                  window.styleMask.contains(.fullScreen) == mode else { return }
+            self.reportWindowMode?(mode)
+            self.updateInset()
+        }
     }
 
     func documentReady() {
@@ -231,11 +382,91 @@ final class TeamWebView: WKWebView {
     }
 }
 
+// Let the OS dictate directly into the focused field. No microphone access,
+// shortcut emulation, or transcript forwarding is needed in the native app.
+@MainActor private final class TeamDictation: NSObject, WKScriptMessageHandler {
+    weak var view: TeamWebView?
+    private let port: Int
+
+    init(port: Int, controller: WKUserContentController) {
+        self.port = port
+        super.init()
+        // The main page can request dictation, but cannot manufacture or reuse
+        // the trusted click kept in WebKit's isolated client world.
+        controller.addUserScript(WKUserScript(source: """
+            (() => {
+                let click = -Infinity;
+                document.addEventListener('click', event => {
+                    if (event.isTrusted && event.target.closest?.('[data-team-dictate]'))
+                        click = performance.now();
+                }, true);
+                window.takeTeamDictationClick = () => {
+                    const recent = performance.now() - click <= 1000;
+                    click = -Infinity;
+                    const field = document.activeElement;
+                    return recent && document.hasFocus() && document.visibilityState === 'visible'
+                        && field instanceof HTMLTextAreaElement && !field.disabled
+                        && !field.readOnly && field.getClientRects().length > 0;
+                };
+            })();
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        controller.add(self, name: "teamDictate")
+    }
+
+    private func active(_ web: TeamWebView) -> Bool {
+        guard NSApp.isActive, let window = web.window, window.isKeyWindow,
+              window.attachedSheet == nil, !web.isHiddenOrHasHiddenAncestor,
+              !web.isLoading, let url = web.url else { return false }
+        return url.scheme == "http" && url.host == "127.0.0.1" && url.port == port && url.path == "/"
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        let origin = message.frameInfo.securityOrigin
+        guard message.name == "teamDictate", message.body as? String == "start",
+              message.frameInfo.isMainFrame, origin.protocol == "http", origin.host == "127.0.0.1",
+              origin.port == port, let web = view, message.webView === web, active(web) else { return }
+        web.evaluateJavaScript("window.takeTeamDictationClick?.()", in: nil, in: .defaultClient) {
+            [weak self, weak web] result in
+            guard let self, let web, self.active(web) else { return }
+            guard !checkingSample, (try? result.get()) as? Bool == true,
+                  let focus = web.window?.firstResponder as? NSView,
+                  focus === web || focus.isDescendant(of: web),
+                  self.startFromEditMenu() else {
+                web.evaluateJavaScript("window.teamDictationHelp?.()")
+                return
+            }
+        }
+    }
+
+    private func startFromEditMenu() -> Bool {
+        // AppKit exposes this system command in Edit, without a public
+        // start-dictation selector. Only dispatch the exact enabled menu item.
+        guard let edit = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: {
+            $0.items.contains { $0.action == #selector(NSText.copy(_:)) } ||
+                ["Edit", "编辑", "編輯"].contains($0.title)
+        }) else { return false }
+        edit.update()
+        guard let item = edit.items.first(where: {
+            let title = $0.title.trimmingCharacters(in: CharacterSet(charactersIn: "… ."))
+            return ["Start Dictation", "开始听写", "開始聽寫"].contains(title)
+        }), item.isEnabled, !item.isHidden, let action = item.action else { return false }
+        return NSApp.sendAction(action, to: item.target, from: item)
+    }
+}
+
 struct Workbench: NSViewRepresentable {
     let browser: Browser
-    let minimumInset: CGFloat
+    @Binding var fullScreen: Bool
     func makeNSView(context: Context) -> TeamWebView { browser.view }
-    func updateNSView(_ view: TeamWebView, context: Context) { view.minimumInset = minimumInset }
+    func updateNSView(_ view: TeamWebView, context: Context) {
+        view.reportWindowMode = { [mode = $fullScreen] enabled in
+            if mode.wrappedValue != enabled { mode.wrappedValue = enabled }
+        }
+        view.minimumInset = fullScreen ? TeamWebView.barHeight : 0
+    }
+    static func dismantleNSView(_ view: TeamWebView, coordinator: ()) {
+        view.reportWindowMode = nil
+    }
 
     @MainActor final class Browser: NSObject, WKNavigationDelegate, WKDownloadDelegate {
         let view: TeamWebView
@@ -245,12 +476,14 @@ struct Workbench: NSViewRepresentable {
             self.port = port
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()
+            let dictation = TeamDictation(port: port, controller: config.userContentController)
             config.userContentController.addUserScript(WKUserScript(source: """
                 document.documentElement.classList.add('native-team');
                 document.documentElement.style.setProperty('--team-inset','\(Int(TeamWebView.barHeight))px');
                 """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             view = TeamWebView(frame: .zero, configuration: config)
             super.init()
+            dictation.view = view
             view.navigationDelegate = self
             view.underPageBackgroundColor = .windowBackgroundColor
             view.load(URLRequest(url: endpoint))
@@ -259,6 +492,12 @@ struct Workbench: NSViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             view.documentReady()
             if checkingSample { print("PASS · WebKit document loaded") }
+        }
+        func shutdown() {
+            view.configuration.userContentController.removeScriptMessageHandler(forName: "teamDictate")
+            view.navigationDelegate = nil
+            view.stopLoading()
+            view.loadHTMLString("", baseURL: nil)
         }
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -339,6 +578,115 @@ private struct CallBudget: View {
     }
 }
 
+private struct RelaySheet: View {
+    @ObservedObject var workspace: TeamWorkspace
+    let project: Session?
+    @Environment(\.dismiss) private var dismiss
+    @State private var kind: RelayKind = .ssh
+    @State private var target = ""
+    @State private var entered = ""
+    @State private var granted: RelayInvite?
+    @State private var consent = false
+    @State private var copied = false
+    @State private var busy = false
+    @State private var failure = ""
+
+    private var valid: Bool {
+        !checkingSample && !busy && consent && kind.accepts(target) &&
+            (project != nil || RelayInvite(entered) != nil)
+    }
+
+    private func connect() {
+        guard valid else { return }
+        let tunnel = ProjectRelay(kind: kind, target: target, hosting: project != nil)
+        let invite = RelayInvite(entered)
+        busy = true
+        failure = ""
+        entered = ""
+        Task {
+            defer { busy = false }
+            do {
+                if let project {
+                    granted = try await project.host(tunnel)
+                } else if let invite {
+                    try await workspace.join(tunnel, invite: invite)
+                    dismiss()
+                }
+            } catch {
+                let failed = (error as? RelayFailure) ?? (tunnel.kind == .tls ? .tls : .connection)
+                failure = failed.rawValue
+            }
+        }
+    }
+
+    @ViewBuilder private var settings: some View {
+        Picker("中转方式", selection: $kind) {
+            ForEach(RelayKind.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
+        }.pickerStyle(.segmented).labelsHidden()
+        .onChange(of: kind) { target = ""; consent = false; failure = "" }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(kind == .ssh ? "受信任的 SSH 别名" : "受信任的 TLS 中继地址").font(.headline)
+            TextField(kind == .ssh ? "示例  home-relay" : "server.example.com:443", text: $target)
+                .autocorrectionDisabled().onChange(of: target) { consent = false }
+            if !target.isEmpty && !kind.accepts(target) {
+                Text(kind == .ssh ? "别名须以英文字母开头，可含数字、点、下划线和短横线，最长 63 个字符。" :
+                        "请填写主机名与端口，例如 server.example.com:443。")
+                    .foregroundStyle(.orange).font(.callout)
+            }
+            Text(kind == .ssh
+                 ? "请先配好 SSH 免交互登录并核验主机密钥。中转机须设置 GatewayPorts=no，只监听回环。"
+                 : "TLS 在中继服务器解密。中继管理员在技术上能读取项目内容和邀请令牌，并可使用该令牌在授权范围内写入工作台、触发模型调用。")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if project == nil {
+            SecureField("粘贴主机发来的邀请", text: $entered).onChange(of: entered) { consent = false }
+            if !entered.isEmpty && RelayInvite(entered) == nil {
+                Text("邀请格式不正确，请重新复制完整邀请。").foregroundStyle(.orange)
+            }
+        }
+        Toggle(isOn: $consent) {
+            Text(project == nil
+                 ? "我信任这台中转机和项目主机。将通过本机同端口访问远程项目，断开后主机任务继续运行。"
+                 : "我信任这台中转机，允许持有邀请的人查看项目内容、修改工作台并触发已授权的模型调用，可能产生费用。")
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if !failure.isEmpty { Text(failure).foregroundStyle(.orange) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Label(project == nil ? "连接远程开发" : "远程托管 · " + (project?.name ?? ""),
+                  systemImage: "network").font(.title2.weight(.semibold)).lineLimit(1)
+            if let granted {
+                Label("托管已开启", systemImage: "checkmark.shield.fill").foregroundStyle(.teal)
+                Text("请通过安全渠道把邀请交给受信任的控制端，并单独告知中转地址。关闭此面板后无法再次查看邀请。停止托管或主机中继断开后，邀请失效。")
+                Text("本机剪贴板中的本次复制将于两分钟后清除。")
+                    .foregroundStyle(.secondary).font(.callout)
+                HStack {
+                    Spacer()
+                    Button(copied ? "再次复制邀请" : "复制邀请") {
+                        copied = project?.copyInvitation(granted) == true
+                    }
+                    Button("完成") { dismiss() }.buttonStyle(.borderedProminent).tint(.teal)
+                }
+            } else {
+                settings.disabled(busy)
+                HStack {
+                    if busy { ProgressView().controlSize(.small); Text("正在连接…") }
+                    Spacer()
+                    Button("取消") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
+                    Button(project == nil ? "连接" : "授权并托管", action: connect)
+                        .buttonStyle(.borderedProminent).tint(.teal).disabled(!valid)
+                }
+            }
+        }
+        .controlSize(.large).buttonBorderShape(.capsule)
+        .padding(24).frame(width: 466).presentationBackground(.ultraThinMaterial)
+        .interactiveDismissDisabled(busy)
+    }
+}
+
 private struct ProjectRow: View {
     @ObservedObject var session: Session
     let selected: Bool
@@ -369,14 +717,18 @@ private struct ProjectRow: View {
     }
 
     private var detail: String {
-        if session.project == nil { return "模拟回复 · 关闭后重置" }
+        if session.sample { return "模拟回复 · 关闭后重置" }
         var info = [String]()
+        if session.hosting { info.append("远程托管中") }
+        if session.remote { info.append("远程控制") }
         if let parentName { info.append(parentName) }
         if let summary = session.summary {
             info.append("\(summary.total) 项需求")
             if summary.paused > 0 { info.append("\(summary.paused) 项暂停") }
         }
-        if session.calls == 0 {
+        if session.remote {
+            if let summary = session.summary { info.append("余 \(summary.remaining) 次") }
+        } else if session.calls == 0 {
             info.append("调用已关闭")
         } else if let summary = session.summary {
             info.append("余 \(summary.remaining) / \(session.calls) 次")
@@ -388,7 +740,7 @@ private struct ProjectRow: View {
         HStack(spacing: 12) {
             Button(action: choose) {
                 HStack(spacing: 14) {
-                    Image(systemName: session.project == nil ? "play.rectangle.fill" : "folder.fill")
+                    Image(systemName: session.remote ? "network" : session.sample ? "play.rectangle.fill" : "folder.fill")
                         .font(.title2).foregroundStyle(.teal.gradient)
                         .frame(width: 38, height: 38)
                         .background(.teal.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
@@ -418,7 +770,8 @@ private struct ProjectRow: View {
             Button("取消", role: .cancel) {}
             Button("关闭", role: .destructive, action: close)
         } message: {
-            Text(session.project == nil ? "此示例的任务与草稿会清空。" :
+            Text(session.remote ? "只断开本机连接，主机上的任务会继续运行。" :
+                session.sample ? "此示例的任务与草稿会清空。" :
                 "这个项目正在执行的任务会停止，未提交的输入会丢失。已登记的需求和其他项目不受影响。")
         }
         .task(id: session.browser.map(ObjectIdentifier.init)) {
@@ -518,6 +871,7 @@ private struct QueueButton: View {
 private struct ProjectHome: View {
     @ObservedObject var workspace: TeamWorkspace
     let showMonitor: () -> Void
+    @State private var joining = false
 
     var body: some View {
         ScrollView {
@@ -532,6 +886,8 @@ private struct ProjectHome: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
+                    Button("连接远程开发", systemImage: "network") { joining = true }
+                        .teamBarButtons().disabled(checkingSample)
                     Button("离线示例", systemImage: "play.rectangle") { workspace.open() }
                         .teamBarButtons()
                     Button("打开项目…", systemImage: "folder.badge.plus") { workspace.choose() }
@@ -564,6 +920,7 @@ private struct ProjectHome: View {
         .frame(minWidth: 820, minHeight: 580)
         .navigationTitle("RelayComb Team")
         .navigationSubtitle("本机项目")
+        .sheet(isPresented: $joining) { RelaySheet(workspace: workspace, project: nil) }
         .toolbarBackground(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .navigation) {
@@ -582,12 +939,16 @@ private struct TeamSurface: View {
     @State private var fullScreen = false
     @State private var budget = false
     @State private var disabling = false
+    @State private var sharing = false
+    @State private var disconnecting = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var title: String { session.project?.lastPathComponent ?? "离线示例 · 模拟回复" }
+    private var title: String { session.sample ? "离线示例 · 模拟回复" : session.name }
     private var subtitle: String {
-        session.project == nil ? "RelayComb Team β · 关闭后重置" : "RelayComb Team β · 本机项目"
+        if session.remote { return "RelayComb Team β · 远程控制" }
+        if session.hosting { return "RelayComb Team β · 远程托管中" }
+        return session.sample ? "RelayComb Team β · 关闭后重置" : "RelayComb Team β · 本机项目"
     }
 
     @ViewBuilder private var navigationButtons: some View {
@@ -602,7 +963,21 @@ private struct TeamSurface: View {
 
     @ViewBuilder private var projectButtons: some View {
         QueueButton(workspace: workspace)
+        if session.remote {
+            Button("断开", systemImage: "network.slash") { disconnecting = true }
+                .labelStyle(.titleAndIcon)
+        }
         if session.project != nil {
+            Menu {
+                if session.hosting {
+                    Button("停止托管", systemImage: "stop.circle") { Task { await session.stopHosting() } }
+                } else {
+                    Button("远程托管…", systemImage: "network") { sharing = true }
+                        .disabled(session.browser == nil || session.relay != nil)
+                }
+            } label: {
+                Label(session.hosting ? "托管中" : "远程", systemImage: "network")
+            }.labelStyle(.titleAndIcon)
             Button(session.calls == 0 ? "开启调用…" : "关闭调用",
                    systemImage: session.calls == 0 ? "bolt" : "bolt.fill") {
                 if session.calls == 0 { budget = true } else { disabling = true }
@@ -654,14 +1029,18 @@ private struct TeamSurface: View {
     var body: some View {
         ZStack {
             if let browser = session.browser {
-                Workbench(browser: browser, minimumInset: fullScreen ? TeamWebView.barHeight : 0)
+                Workbench(browser: browser, fullScreen: $fullScreen)
                     .id(ObjectIdentifier(browser))
                     .ignoresSafeArea(.container, edges: .top)
             } else if !session.error.isEmpty {
                 ContentUnavailableView {
                     Label("工作台未能打开", systemImage: "exclamationmark.triangle")
                 } description: { Text(session.error) } actions: {
-                    Button("重试") { session.open() }
+                    if session.remote {
+                        Button("回到项目总览") { workspace.close(session) }
+                    } else {
+                        Button("重试") { session.open() }
+                    }
                 }
             } else {
                 ProgressView("正在打开团队工作台…")
@@ -688,6 +1067,15 @@ private struct TeamSurface: View {
         .sheet(isPresented: $budget) {
             CallBudget(projectName: session.name) { limit in session.open(budget: limit) }
         }
+        .sheet(isPresented: $sharing) { RelaySheet(workspace: workspace, project: session) }
+        .onChange(of: session.hosting) { if !session.hosting { sharing = false } }
+        .alert("断开与远程项目的连接？", isPresented: $disconnecting) {
+            Button("取消", role: .cancel) {}
+            Button("断开", role: .destructive) { workspace.close(session) }
+        } message: { Text("仅断开本机的通道，主机上的任务会继续运行。") }
+        .alert("远程托管", isPresented: Binding(
+            get: { !session.relayNotice.isEmpty }, set: { if !$0 { session.relayNotice = "" } }
+        )) { Button("知道了") {} } message: { Text(session.relayNotice) }
         .alert("关闭「\(session.name)」的模型调用？", isPresented: $disabling) {
             Button("取消", role: .cancel) {}
             Button("关闭调用", role: .destructive) { session.open() }
@@ -742,7 +1130,7 @@ private struct TeamWindow: View {
         .sheet(isPresented: $workspace.picking) { ProjectPicker(workspace: workspace) }
         .task {
             if checkingSample {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 40) { exit(1) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 65) { exit(1) }
                 await checkSample()
             }
         }
@@ -753,14 +1141,15 @@ private struct TeamWindow: View {
     }
 
     private func checkSample() async {
-        func verify(_ message: String, _ check: () async -> Bool) async {
-            for _ in 0..<70 {
+        func verify(_ message: String, attempts: Int = 70, _ check: () async -> Bool) async {
+            for _ in 0..<attempts {
                 if await check() { print("PASS · \(message)"); return }
                 try? await Task.sleep(for: .milliseconds(100))
             }
             print("FAIL · \(message)")
             exit(1)
         }
+        await verify("offline invitation validation, loopback SSH and TLS launch options") { ProjectRelay.checkOffline() }
         workspace.open()
         guard let session = workspace.current else { exit(1) }
         await verify("sample tasks and team graph rendered in WKWebView") {
@@ -768,6 +1157,7 @@ private struct TeamWindow: View {
             return (try? await view.evaluateJavaScript("""
                 document.querySelectorAll('.ticket').length === 2 &&
                 !!document.querySelector('#canvas .rc6g-port') &&
+                typeof window.webkit?.messageHandlers?.teamDictate?.postMessage === 'function' &&
                 document.querySelector('#rail').textContent.includes('离线示例')
                 """)) as? Bool == true
         }
@@ -779,32 +1169,76 @@ private struct TeamWindow: View {
             exit(1)
         }
         let view = browser.view
-        await verify("team content clears the native title bar") {
-            let overlap = view.convert(view.bounds, to: nil).maxY - window.contentLayoutRect.maxY
-            let top = Int(max(overlap, view.safeAreaInsets.top, view.minimumInset).rounded(.up))
-            guard top > 0 else { return false }
-            return (try? await view.evaluateJavaScript("""
-                document.documentElement.classList.contains('native-team') &&
-                parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--team-inset')) === \(top) &&
-                document.querySelector('#top').getBoundingClientRect().top >= \(top) - 1
-                """)) as? Bool == true
-        }
-        if CommandLine.arguments.contains("--check-fullscreen") {
-            window.toggleFullScreen(nil)
-            await verify("full-screen controls clear the workbench") {
-                guard window.styleMask.contains(.fullScreen), view.minimumInset >= TeamWebView.barHeight
-                    else { return false }
-                return (try? await view.evaluateJavaScript("""
-                    document.querySelector('#top').getBoundingClientRect().top >= 51 &&
-                    getComputedStyle(document.body).backgroundColor === 'rgba(0, 0, 0, 0)'
-                    """)) as? Bool == true
+        func verifyChrome(_ message: String, fullScreen: Bool) async {
+            var stable = 0
+            var last = ""
+            await verify(message, attempts: 140) {
+                let full = window.styleMask.contains(.fullScreen)
+                let overlap = view.convert(view.bounds, to: nil).maxY - window.contentLayoutRect.maxY
+                let top = Int(max(overlap, view.safeAreaInsets.top, view.minimumInset).rounded(.up))
+                let metrics = try? await view.evaluateJavaScript("""
+                    (() => {
+                        const bg = getComputedStyle(document.body).backgroundColor;
+                        const y = document.querySelector('#top').getBoundingClientRect().top;
+                        const inset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--team-inset'));
+                        return {
+                            ok: document.documentElement.classList.contains('native-team') &&
+                                inset === \(top) && y >= \(top) - 1 &&
+                                bg === 'rgba(0, 0, 0, 0)',
+                            details: [innerWidth, innerHeight, inset, y, bg].join(' / ')
+                        };
+                    })()
+                    """) as? [String: Any]
+                let details = metrics?["details"] as? String ?? "no DOM"
+                let current = "full=\(full) visible=\(window.isVisible) active=\(NSApp.isActive) key=\(window.isKeyWindow) " +
+                    "min=\(view.minimumInset) top=\(top) web=\(details)"
+                if current != last {
+                    print("QA · \(current)")
+                    stable = 0
+                    last = current
+                }
+                guard view.window === window, window.isVisible, full == fullScreen,
+                      fullScreen ? view.minimumInset >= TeamWebView.barHeight : view.minimumInset == 0,
+                      top > 0, metrics?["ok"] as? Bool == true else {
+                    stable = 0
+                    return false
+                }
+                stable += 1
+                return stable >= 5
             }
+        }
+        let testFullScreen = CommandLine.arguments.contains("--check-fullscreen")
+        var observers: [NSObjectProtocol] = []
+        defer { for observer in observers { NotificationCenter.default.removeObserver(observer) } }
+        if testFullScreen {
+            for name in [NSWindow.willEnterFullScreenNotification, NSWindow.didEnterFullScreenNotification,
+                         NSWindow.willExitFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+                observers.append(NotificationCenter.default.addObserver(
+                    forName: name, object: window, queue: .main
+                ) { event in print("QA · \(event.name.rawValue)") })
+            }
+            // A direct command-line launch can create a visible background window.
+            // AppKit can roll a Space transition back before didEnter in this state.
+            // Normal launches never take focus programmatically.
+            if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            await verify("foreground QA window ready for Space transition") {
+                NSApp.isActive && window.isKeyWindow && window.isVisible && !window.inLiveResize
+            }
+            if window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+        }
+        await verifyChrome("team content clears the native title bar",
+                           fullScreen: !testFullScreen && window.styleMask.contains(.fullScreen))
+        if testFullScreen {
+            window.toggleFullScreen(nil)
+            await verifyChrome("full-screen controls clear the workbench", fullScreen: true)
+            // Wait for the AppKit space transition to finish before reversing it.
             try? await Task.sleep(for: .milliseconds(1250))
             window.toggleFullScreen(nil)
-            await verify("window restored after full screen") {
-                !window.styleMask.contains(.fullScreen) && view.minimumInset == 0
-            }
+            await verifyChrome("window restored after full screen", fullScreen: false)
         }
+
         await verify("unsent workbench draft") {
             (try? await view.evaluateJavaScript("""
                 (() => {

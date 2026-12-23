@@ -2,6 +2,7 @@
 import json
 import re
 import secrets
+import fs_team_skills as skills
 from fs_team_worker import TOOLS, git
 
 GUIDES = {
@@ -80,6 +81,9 @@ def patch_template(db, task, step, data, root, base):
         raise ValueError("请选择已支持的节点类型")
     if values["kind"] == "git" and values["target"] and not re.fullmatch(r"[\w. -]{1,150}\.ya?ml", values["target"]):
         raise ValueError("请从已提交的工作流中选择")
+    if "skill" in data:
+        skills.briefing(data["skill"])
+        values["skill"] = data["skill"]
     check_workflow(root, base, values)
     if task:
         task.setdefault("templates", {})[step] = values
@@ -144,7 +148,7 @@ def handoff(task):
                 state="manual_handoff", published=False)
 
 
-def add_role(db, spec, tools):
+def add_role(db, spec, tools, skill=None):
     import uuid
     from fs_team_roles import validate
 
@@ -158,6 +162,9 @@ def add_role(db, spec, tools):
     row = dict(id=key, title=spec["title"], before=spec["before"])
     extra.append(row)
     settings["templates"][key] = dict(name=spec["title"], instructions=spec["instructions"], kind="role", target="")
+    if skill:
+        skills.briefing(skill)
+        settings["templates"][key]["skill"] = skill
     taken = {v.lower() for v in settings["people"].values()}
     reserve = [v for v in PEOPLE if v.lower() not in taken]
     for tool in TOOLS_AVAILABLE:
