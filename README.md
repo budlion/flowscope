@@ -1,6 +1,8 @@
 # RelayComb
 
-**5.0.6** · [TestFlight channel for macOS, iPhone and iPad](macOS/README.md) · [History and critical paths](docs/Operations.md) · [Trace evidence](docs/Harness.md) · [Mobile delivery](docs/Push.md)
+The source preview prioritizes active tasks, then projects and recent tasks. See [reporter compatibility](docs/Service.md) or run `relaycomb service status`.
+
+**5.1.0** · [TestFlight channel for macOS, iPhone and iPad](macOS/README.md) · [History and critical paths](docs/Operations.md) · [Trace evidence](docs/Harness.md) · [Mobile delivery](docs/Push.md)
 
 Open `Demo.html` to watch messages move between agents. Hover over a cell to revisit the latest exchange. For a longer review, choose **协作中心 → 复盘** and select **开发** to compare synthetic runs. Select a handoff on the critical path to replay it.
 
@@ -10,7 +12,7 @@ Switching to RelayComb requires a one-time [manual Mac install](docs/INSTALL.md#
 
 Open the Operations sheet from the toolbar menu or press Shift+O. Trace a branch with Spotlight, scrub across tracks, review attention signals, compare measured outcomes and resume tasks on another viewer. The Mac menu bar, iPhone Live Activities and iPad follow controls keep a task in view. Sharing engineering evidence and sending notifications require explicit opt-in.
 
-**[5.0.6 source](CHANGELOG.md#506)** · [Pair a viewer](docs/Pairing.md) · [Download 5.0.6](https://github.com/budlion/relaycomb/releases/tag/v5.0.6) · [Previous release 5.0.4](https://github.com/budlion/relaycomb/releases/tag/v5.0.4)
+**[5.1.0 source](CHANGELOG.md#510)** · [Pair a viewer](docs/Pairing.md) · [Download 5.0.6](https://github.com/budlion/relaycomb/releases/tag/v5.0.6) · [Previous release 5.0.4](https://github.com/budlion/relaycomb/releases/tag/v5.0.4)
 
 [![CI](https://github.com/budlion/relaycomb/actions/workflows/ci.yml/badge.svg)](https://github.com/budlion/relaycomb/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/budlion/relaycomb)](https://github.com/budlion/relaycomb/releases/tag/v5.0.6)

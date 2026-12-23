@@ -1,4 +1,5 @@
 """RelayComb sync client. No I/O on import. A local viewer needs no credentials."""
+import gzip
 import hashlib
 import http.client
 import json
@@ -30,7 +31,9 @@ def write_config(name, value):
     with tempfile.NamedTemporaryFile('w', dir=root, delete=False) as f:
         tmp = Path(f.name)
         try:
-            json.dump(value, f, ensure_ascii=False)
+            # Reporter state can contain a 2 MiB pending snapshot. Avoid the
+            # per-token writes of dump() while preserving the atomic fsync.
+            f.write(json.dumps(value, ensure_ascii=False, separators=(',', ':')))
             f.flush()
             os.fsync(f.fileno())
             os.replace(tmp, root / (name + '.json'))
@@ -164,11 +167,15 @@ def pair_request(host,port,action,param):
         conn.close()
 
 
+class UploadSession(dict):
+    """One reporter's configuration. The negotiated origin is never serialized."""
+    gzip_origin = None
+
+
 def exchange(config, payload=None, etag='', *, rename=None, continuity=False, history=False):
     """No redirects or proxy environment. Never give a renderer credentials."""
     u = urlsplit(validate('reporter' if payload is not None else 'reader', config)['url'])
     typ = http.client.HTTPSConnection if u.scheme == 'https' else http.client.HTTPConnection
-    conn = typ(u.hostname, u.port, timeout=5)
     headers = {'Authorization': 'Bearer '+config['token'], 'Accept': 'application/json'}
     body = None
     path = '/v1/snapshots'
@@ -191,21 +198,43 @@ def exchange(config, payload=None, etag='', *, rename=None, continuity=False, hi
         headers['Content-Type'] = 'application/json'
     elif etag:
         headers['If-None-Match'] = etag
-    try:
-        conn.request('POST' if body else 'GET', path, body, headers)
-        response = conn.getresponse()
-        status = response.status
-        raw = response.read(MAX_RESPONSE+1)
-        if len(raw) > MAX_RESPONSE:
-            raise ValueError('Response limit exceeded')
-        data = json.loads(raw) if raw and status in (200,409) else {}
-        if not isinstance(data, dict):
-            raise ValueError('Invalid snapshot')
-        return status, data, response.getheader('ETag', '')
-    except (http.client.HTTPException, RecursionError) as err:
-        raise OSError('Sync transport error') from err
-    finally:
-        conn.close()
+    upload = isinstance(config, UploadSession) and path == '/v1/snapshots' and body is not None
+    wire = body
+    if upload:
+        enabled = config.gzip_origin == config['url']
+        config.gzip_origin = None  # Any failed negotiation reverts to plain JSON.
+        if enabled and len(body) >= 4096:
+            compressed = gzip.compress(body, compresslevel=1, mtime=0)
+            if len(compressed) < len(body):
+                headers['Content-Encoding'] = 'gzip'
+                wire = compressed
+    while True:
+        conn = typ(u.hostname, u.port, timeout=5)
+        try:
+            conn.request('POST' if body else 'GET', path, wire, headers)
+            response = conn.getresponse()
+            status = response.status
+            raw = response.read(MAX_RESPONSE+1)
+            if len(raw) > MAX_RESPONSE:
+                raise ValueError('Response limit exceeded')
+            if status in (400, 415) and 'Content-Encoding' in headers:
+                # A downgraded hub may reject gzip as invalid JSON. Retry the
+                # identical sequence once before applying legacy schema fallback.
+                del headers['Content-Encoding']
+                wire = body
+                continue
+            data = json.loads(raw) if raw and status in (200,409) else {}
+            if not isinstance(data, dict):
+                raise ValueError('Invalid snapshot')
+            if (upload and status == 200 and type(data.get('seq')) is int
+                    and data['seq'] == payload.get('seq')
+                    and response.getheader('Accept-Encoding', '').strip().lower() == 'gzip'):
+                config.gzip_origin = config['url']
+            return status, data, response.getheader('ETag', '')
+        except (http.client.HTTPException, RecursionError) as err:
+            raise OSError('Sync transport error') from err
+        finally:
+            conn.close()
 
 
 class Devices(dict):

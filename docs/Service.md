@@ -4,6 +4,12 @@
 
 [中文](#使用方法) · [English](#usage)
 
+## 上报性能
+
+从 5.1 起，运行中的上报端只在内存里复用相同输入的元数据和短摘要结果。缓存最多保留 128 项，编码后内容总量上限为 8 MiB，实际进程内存另含对象开销。全文模式跳过缓存。项目范围、事件窗口和截断位置每轮重新检查。
+
+上报进程启动时先发送普通 JSON。服务器确认同一序号并返回 `Accept-Encoding: gzip` 后，后续至少 4096 字节且压缩有收益的快照才会使用 gzip。旧服务器无需配置。若回滚后服务器返回 400 或 415，上报端用原序号重试一次普通 JSON。服务器对传输和解压后的正文均限制为 2 MiB。心跳、脱敏和重试队列保持原有规则。
+
 ## 使用方法
 
 尚未配置上报时，可以用 `./relaycomb client local` 和 `./relaycomb web` 只看本机。配置目录中有 `reporter.json` 时，Mac、本地 Web 和 Codex 插件只从服务器读取已上报的数据，还需配置 `reader.json`。暂停或卸载服务会保留配置。要恢复本机直读，请参考[同步指南](Sync.zh-CN.md)。
@@ -39,6 +45,12 @@
 - macOS 使用当前图形登录会话的 LaunchAgent。启用自启后，定义保存在 `~/Library/LaunchAgents/local.relaycomb.reporter.plist`。若系统限制后台活动，请检查登录项和后台活动设置。退出登录会结束此用户会话。
 - Linux 使用 `systemctl --user` 和 `relaycomb-reporter.service`，要求运行中的用户级 systemd 管理器。服务随用户管理器启动。RelayComb 不修改系统级开机策略。
 - 系统服务记录 Python、入口文件、配置和两种日志目录的绝对路径及 `RELAYCOMB_RUNTIME`。使用自定义环境时，每次管理服务请保留相同设置。移动源码包或切换 Python 后，在新位置执行 `./relaycomb service restart`。请将配置和状态文件保存在当前账户的私有目录中。
+
+## Reporter performance
+
+Starting in 5.1, a running reporter reuses metadata and short summary projections for identical inputs. It keeps up to 128 entries in memory with an 8 MiB encoded payload budget plus object overhead. Full content bypasses this cache. Each scan checks scope, event windows and available space again.
+
+Each process starts with plain JSON. After the server acknowledges the same sequence with `Accept-Encoding: gzip`, subsequent snapshots of at least 4096 bytes use gzip when smaller. Older hubs need no changes. After a downgrade, HTTP 400 or 415 triggers one plain retry with the same sequence. The hub limits both transmitted and decoded bodies to 2 MiB. Heartbeats, redaction and the retry queue retain their existing behavior.
 
 ## Usage
 

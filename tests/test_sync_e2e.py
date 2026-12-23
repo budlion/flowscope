@@ -14,6 +14,7 @@ from unittest.mock import patch
 SRC = Path(__file__).resolve().parents[1] / 'src'
 sys.path.insert(0, str(SRC))
 import fs_server
+import fs_reporter
 import fs_sync
 import monitor
 
@@ -92,6 +93,39 @@ class SyncJourney(unittest.TestCase):
             self.cli(machine, 'configure', self.hub / f'reporter-{machine}.json', '--url', self.url)
             self.cli(machine, 'report', '--once')
         self.cli('desk', 'client', 'hybrid', '--reader', self.hub / 'reader.json', '--url', self.url)
+
+    def test_long_lived_reporter_uploads_compressed_heartbeats_after_ack(self):
+        # Observe actual HTTP requests rather than assuming compression from size.
+        with (self.base / 'desk/codex/sessions/rollout-root.jsonl').open('a') as f:
+            for i in range(80):
+                f.write(event('message', role='assistant',
+                              content=[dict(text=f'PRIVATE test design {i}')]))
+        config = json.loads((self.hub / 'reporter-desk.json').read_text())
+        config.update(url=self.url, summaries=True)
+        home = self.base / 'desk'
+        observed = []
+        receive = fs_server.Handler.json_body
+
+        def sniff(handler, *args, **kwargs):
+            result = receive(handler, *args, **kwargs)
+            observed.append((handler.headers.get('Content-Encoding'),
+                             int(handler.headers['Content-Length']), result[1]))
+            return result
+
+        with patch.dict(os.environ, self.env('desk')), \
+             patch.multiple(monitor, HOME=home/'codex', CLAUDE_HOME=home/'claude', RUNTIME='all'), \
+             patch.object(fs_server.Handler, 'json_body', sniff):
+            fs_sync.write_config('reporter', config)
+            client = fs_reporter.Reporter(config)
+            self.assertTrue(client.tick(0))
+            self.assertTrue(client.tick(16))
+            self.assertTrue(fs_reporter.Reporter(config).tick(32))
+        self.assertEqual([item[0] for item in observed], [None, 'gzip', None])
+        self.assertLess(observed[1][1], observed[0][1] // 2)
+        self.assertEqual([json.loads(item[2])['seq'] for item in observed], [1, 2, 3])
+        for _, _, raw in observed:
+            self.assertNotIn(b'PRIVATE', raw)
+            self.assertNotIn(b'coverage', raw)
 
     def test_mcp_source_selection_and_redaction(self):
         local_id = 'session_turn'

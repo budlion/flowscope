@@ -13,6 +13,7 @@ import secrets
 import sqlite3
 import threading
 import time
+import zlib
 
 
 if __name__ == "__main__":
@@ -191,6 +192,23 @@ def unique_object(pairs):
     return obj
 
 
+def inflate(raw, limit):
+    """Decode exactly one complete gzip member into at most limit bytes."""
+    # 16 + MAX_WBITS accepts the gzip wrapper only and verifies its CRC and length.
+    decoder = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
+    try:
+        # One byte beyond the limit separates an oversized stream from a full
+        # one. Never call flush(): it has no output bound.
+        data = decoder.decompress(raw, limit + 1)
+    except zlib.error:
+        raise ValueError("Invalid gzip body") from None
+    if len(data) > limit:
+        return 413, None
+    # A truncated stream, bytes after the trailer or a second member.
+    require(decoder.eof and not decoder.unused_data and not decoder.unconsumed_tail)
+    return None, data
+
+
 def publish(db, device, key, raw, history_days=0):
     snapshot = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
     if not isinstance(snapshot, dict) or snapshot.get("device") != device:
@@ -360,11 +378,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def reply(self, status, body=None, etag=None):
+    def reply(self, status, body=None, etag=None, *, headers=()):
         if isinstance(body, dict):
             body = encode(body)
         self.send_response(status)
         self.send_header("Cache-Control", "private, no-store")
+        for name, value in headers:
+            self.send_header(name, value)
         if etag:
             self.send_header("ETag", etag)
         if status != 304:
@@ -374,8 +394,20 @@ class Handler(BaseHTTPRequestHandler):
         if body:
             self.wfile.write(body)
 
-    def json_body(self, limit):
+    def content_coding(self):
+        """Return None for an unknown, repeated or chained content coding."""
+        values = self.headers.get_all("Content-Encoding")
+        if values is None:
+            return "identity"  # Reporters that predate compression send no header.
+        coding = values[0].strip().lower() if len(values) == 1 else ""
+        return coding if coding in ("identity", "gzip") else None
+
+    def json_body(self, limit, gzip=False):
+        """Read one bounded JSON body. Callers authenticate and rate limit first."""
         if len(self.headers.get_all("Content-Type", [])) != 1 or self.headers.get_content_type() != "application/json":
+            return 415, None
+        coding = self.content_coding()
+        if coding is None or (coding == "gzip" and not gzip):
             return 415, None
         lengths = self.headers.get_all("Content-Length", [])
         if len(lengths) != 1 or not re.fullmatch("[0-9]{1,12}", lengths[0]):
@@ -385,7 +417,8 @@ class Handler(BaseHTTPRequestHandler):
             return 413, None
         raw = self.rfile.read(size)
         require(len(raw) == size)
-        return None, raw
+        # The same limit applies to the bytes on the wire and to the decoded JSON.
+        return inflate(raw, limit) if coding == "gzip" else (None, raw)
 
     def rename(self, db, key):
         if not self.server.allow_renaming:
@@ -411,7 +444,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(403)
             with closing(connect(self.server.database)) as db:
                 pairing=bool(db.execute("SELECT 1 FROM pairing_owner WHERE id=1").fetchone())
-            return self.reply(200,dict(product="RelayComb",version="5.0.6",pairing=pairing))
+            return self.reply(200,dict(product="RelayComb",version="5.1.0",pairing=pairing))
         if self.path not in (PATH, NAME_PATH, '/v1/continuity','/v1/history'):
             return self.server.web.route(self, connect, self.server.read_all)
         if "Origin" in self.headers or "Transfer-Encoding" in self.headers:
@@ -445,13 +478,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(429)
             if not writing:
                 return self.reply(*self.server.read_all(db, key, self.headers.get("If-None-Match")))
-            error, raw = self.json_body(MAX_BODY)
+            # Only snapshot uploads may be compressed. raw is always the plain
+            # JSON, so the digest, sequence, push and history ignore the coding.
+            error, raw = self.json_body(MAX_BODY, gzip=True)
             if error:
                 return self.reply(error)
             status,result=publish(db, device, key, raw, self.server.history_days)
             if status==200 and self.server.web.push.enabled:
                 self.server.web.push.updated(device,json.loads(raw),self.server.active)
-            return self.reply(status,result)
+            # Advertise only to a reporter whose upload was accepted. Older reporters ignore it.
+            return self.reply(status,result,headers=(("Accept-Encoding","gzip"),) if status==200 else ())
 
     def do_GET(self):
         try:

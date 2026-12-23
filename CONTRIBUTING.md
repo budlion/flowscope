@@ -48,6 +48,12 @@ node tests/delivery.cjs
 node tests/review.cjs "$CHROMIUM"
 ```
 
+## Measure reporter performance
+
+Run `python3 -IB tests/reporter_perf.py` with synthetic data. It compares each of 20 updates with a full projection, checks identical bytes and validates the snapshot. It prints cold and warm projection timings and the upload sizes before and after compression. Disk scanning and network latency are outside this measurement.
+
+执行 `python3 -IB tests/reporter_perf.py`，在模拟数据上逐字节核对 20 轮更新，检查快照有效性，输出首次和后续快照生成耗时及压缩前后大小。测量不含磁盘扫描和网络延时。
+
 ## Reproduce startup and interaction measurements
 
 Build the UI first. Set `CHROMIUM` to the browser executable and make Playwright available to Node. Each run creates a temporary home with 320 synthetic tasks, starts a fresh collector and opens a new browser context. An optional baseline is a second, already built checkout. The browser process is shared, so these results do not include launching Chrome.

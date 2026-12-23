@@ -1,5 +1,19 @@
 # Changelog
 
+## 5.1.0
+
+Build 30 · Reporter performance · Source preview
+
+- Prioritize active tasks and represent more projects within the existing 2 MiB ceiling. Check selection and omission counts locally with `relaycomb service status`.
+- Reuse unchanged metadata and summary projections. Recalculate the available space on each scan so changed tasks can claim more of it.
+- Negotiate compressed snapshot uploads after the first successful request. Existing clients, servers and queued snapshots still work.
+
+构建号 30 · 上报性能 · 源码预览
+
+- 在原有 2 MiB 限制内优先覆盖活跃任务和更多项目，可用 `relaycomb service status` 在本机查看入选和遗漏数量。
+- 复用未变化的元数据和脱敏摘要。每轮重新分配空间，给变化的任务留出余量。
+- 首次上报成功后协商压缩，兼容已有客户端、旧服务器和离线队列。
+
 ## 5.0.6
 
 Build 29 · Follow a batch of assignments
