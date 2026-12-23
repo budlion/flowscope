@@ -17,7 +17,7 @@ fi
 [[ "$aliasname" =~ '^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$' ]] || exit 1
 opts=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=6)
 ssh "$opts[@]" "$aliasname" 'set -e; python3 -V; if test -e RelayComb-v5.2.0; then test -f RelayComb-v5.2.0/src/monitor.py && test -f RelayComb-v5.2.0/src/index.html; else umask 077; mkdir -p RelayComb-v5.2.0/src; echo new; fi' > /dev/null
-for f in monitor.py fs_harness.py fs_extra.py fs_usage.py fs_sync.py fs_ops.py fs_engineering.py bridge.js index.html remote_mcp.py; do
+for f in monitor.py fs_harness.py fs_extra.py fs_usage.py fs_sync.py fs_ops.py fs_engineering.py fs_history.py bridge.js index.html remote_mcp.py; do
  ssh "$opts[@]" "$aliasname" "set -e; cd RelayComb-v5.2.0/src; if test -e $f; then cmp -s - $f; else set -C; cat > $f; fi" <"src/$f" || { echo "远端文件版本不同或无法写入，未覆盖。";exit 1; }
 done
 mkdir -p "$dir"

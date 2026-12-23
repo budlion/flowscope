@@ -81,6 +81,13 @@ class SharedState(unittest.TestCase):
         self.assertEqual(code,200)
         self.assertNotIn('PRIVATE',json.dumps(info))
         record,=info['samples']
+        paged=fs_sync.exchange(config,history=True,history_query='limit=1')
+        self.assertEqual(paged[:2],(200,dict(info,nextCursor=None)))
+        self.assertEqual(self.call(path+'?limit=0',None,self.reader)[0],400)
+        self.assertEqual(self.call(path+'?limit=1',None,self.writer)[0],401)
+        self.assertEqual(self.call(path+'?limit=1',{},self.reader)[0],405)
+        with self.assertRaises(ValueError):
+            fs_sync.exchange(config,history=True,history_query='limit=1&other=bad')
         self.assertEqual(record['live'],'sync.test.sample_a')
         self.assertEqual(record['ops']['cost'],3)
         self.assertEqual(self.call(path,{},self.reader)[0],405)

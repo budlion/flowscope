@@ -521,7 +521,11 @@ class Reporter:
                 if type(old['seq']) is not int or not 1 <= old['seq'] <= MAX_SEQ:
                     raise ValueError("Invalid sequence")
                 self.state = old
-        self.store = monitor.Store(harnesses=config.get("harnesses") is True)
+        extras=config.get("harnesses") is True
+        agy=config.get("antigravity",False)
+        if type(agy) is not bool or agy and (extras or self.include_content):
+            raise ValueError("Antigravity-only collection requires metadata or summaries and no other extras")
+        self.store = monitor.Store(harnesses=extras,antigravity=agy)
         self.current = None
         # Full content is never cached. Policy and budgets are applied on every scan.
         self.projections = None if self.include_content else ProjectionCache()
@@ -570,6 +574,8 @@ class Reporter:
                 if stripped and now >= self.legacy_until:
                     self.legacy_until=now+300
                 self.state.update(pending=None, last_success=int(time.time()))
+                if self.config.last_transfer is not None:
+                    self.state['transfer'] = self.config.last_transfer
                 write_config('reporter-state', self.state)
                 self.heartbeat_at = now + HEARTBEAT
                 self.backoff = 1

@@ -52,7 +52,15 @@ async function scenario(browser, hosted, width, height) {
     }
     if(hosted && url.origin===origin && req.headers()["x-relaycomb"]==="operations") {
       if(url.pathname==="/view/history" && req.method()==="GET"){
-        return route.fulfill({json:{days:30,limitPerDevice:512,samples:[
+        assert.equal(url.searchParams.get("limit"),"50");
+        const cursor = url.searchParams.get("cursor");
+        if(cursor){
+          assert.equal(cursor, "C".repeat(32));
+          return route.fulfill({json:{days:30,limitPerDevice:512,nextCursor:null,samples:[
+            {key:"a".repeat(32),project:"b".repeat(32),runtime:"claude",last:now-9*86400000,ops:{cost:4,currency:"USD"}}
+          ]}});
+        }
+        return route.fulfill({json:{days:30,limitPerDevice:512,nextCursor:"C".repeat(32),samples:[
           {key:"a".repeat(32),project:"b".repeat(32),runtime:"claude",last:now-9*86400000,ops:{cost:4,currency:"USD"}},
           {key:"c".repeat(32),project:"b".repeat(32),runtime:"codex",last:now,live:id,ops:{cost:99,currency:"USD"}}
         ]}});
@@ -107,6 +115,17 @@ async function scenario(browser, hosted, width, height) {
     await fit("insights");
     if(hosted){
       await p.waitForFunction(()=>document.querySelector("#opContent").innerText.includes("保留 30 天"));
+      assert.equal(await p.locator(".opBudget input").count(),0);
+      await tab("history");
+      const more=p.getByRole("button",{name:"加载更多",exact:true});
+      await more.waitFor({state:"visible"});
+      assert.equal(await p.locator(".opCompare").count(),0);
+      await fit("partial");
+      await more.focus();
+      await p.keyboard.press("Enter");
+      await p.waitForSelector(".opCompare");
+      assert.equal(await p.evaluate(()=>document.activeElement.dataset.paging),"status");
+      await tab("insights");
       await p.fill(".opBudget input","1");
       await click(".opBudget button");
       assert.match(await content(),/已达预算/);

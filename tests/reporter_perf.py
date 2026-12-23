@@ -1,5 +1,6 @@
 """Run python3 -IB tests/reporter_perf.py. No real logs, configuration or network."""
 import gzip
+import hashlib
 import math
 from pathlib import Path
 import statistics
@@ -10,6 +11,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import fs_reporter
 import fs_server
+import fs_sync
 import monitor
 
 
@@ -45,6 +47,8 @@ def main():
     data = fixture()
     cache = fs_reporter.ProjectionCache()
     timings = {'uncached': [], 'incremental': []}
+    base, previous = None, None
+    transfers = []
     for turn in range(21):
         for row in data.rows:
             if row['active']:
@@ -63,10 +67,25 @@ def main():
             results.append(raw)
         assert results[0] == results[1] and b'fixture-' not in raw
         assert len(packet['rows']) == 128 and omitted == 308 and len(raw) <= fs_reporter.MAX_BYTES
-        fs_server.validate(dict(packet, seq=turn + 1))
+        payload = dict(packet, seq=turn + 1)
+        fs_server.validate(payload)
+        marks = fs_sync._marks(payload)
+        if turn:
+            delta = fs_sync._delta(payload, base, marks)
+            assert delta and fs_server.rebuild(delta, previous) == payload
+            sizes = [len(gzip.compress(b, compresslevel=1, mtime=0))
+                     for b in (raw, fs_reporter.encoded(delta))]
+            transfers.append((*sizes, len(delta['reuse'])))
+        previous = fs_server.encode(payload)
+        offer = '1;base=' + hashlib.sha256(previous).hexdigest()
+        base = fs_sync._acknowledged('fixture', payload, marks, offer)
+        assert base
     for name, samples in timings.items():
         report(name, samples)
     print('JSON bytes', len(raw), 'gzip bytes', len(gzip.compress(raw, compresslevel=1, mtime=0)))
+    full, delta, reused = map(statistics.median, zip(*transfers))
+    print(f'20 updates, median gzip bytes full={full:g} delta={delta:g}, reused={reused:g}/128')
+    assert delta < full
 
 
 if __name__ == '__main__':

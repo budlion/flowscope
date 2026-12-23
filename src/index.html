@@ -1966,6 +1966,11 @@ main:has(:is(.joinBanner.show,#watchNotice:not([hidden]),#barMenu:not([hidden]),
 .opChart{height:72px;display:flex;align-items:end;gap:4px;justify-content:space-evenly;background:var(--opWash);padding:12px 10px;border-radius:16px}
 .opChart span{width:min(10%,24px);border-radius:4px;background:linear-gradient(#41caad,var(--opAccent))}
 #operations .opForget{font-size:12px;opacity:.7;padding:6px 0}
+.opHistory{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.opHistory:focus-visible{outline:2px solid var(--opAccent);outline-offset:2px}
+#operations .opHistory .opAction{margin:0;min-height:44px}
+#operations .opHistory .opAction[aria-disabled=true]{opacity:.72}
+#opContent .opHistory h3,.opHistory .opNote{flex:1 1 148px;overflow-wrap:anywhere;margin:0}
 .opCompare{display:grid;grid-template-columns:minmax(0,1.2fr) repeat(2,minmax(0,1fr));padding:10px 14px;border:1px solid var(--opHair);background:var(--opWash);border-radius:18px;font-variant-numeric:tabular-nums}
 .opCompare>*{padding:7px 0;overflow-wrap:anywhere;font-size:13px;text-align:right}
 .opCompare>:nth-child(3n+1){text-align:left}
@@ -2635,16 +2640,16 @@ function callObservation(node, index, end, live) {
   const linked = node.role.startsWith("cli-linked:") && (live || lane?.local[0] < end);
   const status = result?.kind === "调用中断" ? "中断" : result?.kind === "调用失败" ? "失败" :
     result ? "已返回" : live && ["已返回", "失败", "中断"].includes(node.state) ? node.state : "已请求";
-  return {request, result, linked, status, reason:live ? node.trace : ""};
+  return {request, result, linked, status, reason:live ? node.trace : "", ...(live && node.trace==="filtered" ? {runtime:cliRole(node.role)} : {})};
 }
 const callReasons = new Map([
   ["no-id","未见明确的子会话 ID。可用带标识的日志或追踪包装器。"],
   ["directory","缺少同一绝对工作目录的证据。请检查启动目录。"],
-  ["interval","缺少可靠时间戳，或子会话不在调用时段内。"],
+  ["interval","无法核对调用时段。请检查子会话的起止时间。"],
   ["waiting","尚未收到调用结果，暂不能确定会话时段。"],
   ["ambiguous","有多个候选会话或调用方，无法唯一关联。"],
   ["missing","同目录未找到匹配会话。请检查子会话日志或导入文件。"],
-  ["filtered","子会话来源未开启。请检查采集来源和上报范围。"],
+  ["filtered","未采集此来源，请检查上报范围。"],
   ["unsupported","此来源需要追踪包装器或 Hook 才能查看下游。"],
   ["limit","已到展开边界。可在原始任务中继续查看。"],
   ["span","追踪记录提供了明确的父子关系。"],
@@ -2652,15 +2657,28 @@ const callReasons = new Map([
   ["explicit","启动参数中的会话 ID、目录和时段匹配。"],
   ["output","结构化输出中的会话 ID、目录和时段匹配。"],
 ]);
+function callReasonDetail(obs, reason) {
+  if (reason === "filtered" && obs.runtime)
+    return obs.runtime === "antigravity" ? "未采集 Antigravity 内部步骤。可在上报端单独开启。" :
+      harnessName(obs.runtime) + " 不在当前采集范围。";
+  return callReasons.get(reason) || "";
+}
 function callDescription(obs, live) {
+  const reason = live ? obs.reason : "";
   const returned = obs.status !== "已请求";
-  const label = obs.linked ? "已关联子会话" : obs.reason === "span" ? "已记录父子调用" :
-    obs.result && !obs.request ? "仅见返回" : returned ? "仅返回结果" : "已见调用";
-  const detail = callReasons.get(obs.reason) || (obs.linked ? "已见子会话活动。" :
+  const response = obs.status === "失败" ? "调用失败" :
+    obs.status === "中断" ? "调用中断" :
+    returned ? "已收到返回" : "未见返回";
+  const association = obs.linked ? "已关联子会话" :
+    reason === "span" ? "已记录父子调用（未关联）" : "未关联子会话";
+  const label = obs.linked ? "已关联子会话" : reason === "span" ? "已记录父子调用" :
+    obs.result && !obs.request ? "仅见返回" : obs.status === "已返回" ? "仅返回结果" :
+    returned ? response : "已见调用";
+  const detail = callReasonDetail(obs, reason) || (obs.linked ? "已见子会话活动。" :
     live ? "快照未提供关联依据。" : "当前回放位置未见子会话活动。");
   const gap = !obs.request && obs.result ? "当前节选缺少请求事件。" :
-    !returned && obs.reason !== "waiting" ? "尚未见返回。" : "";
-  return {label, detail:detail + gap};
+    !returned && reason !== "waiting" ? "尚未见返回。" : "";
+  return {response, association, label, detail:detail + gap};
 }
 function projectGraph(
   nodes,
@@ -3493,6 +3511,7 @@ function animateEvents(batch, since) {
     for (const e of burst) packets.push({e, start:motion});
   }
 }
+let locatePaths = [], locateLabels = [];
 let layoutTime = 0,
   scrubbing = false,
   snapLayout = false,
@@ -3583,17 +3602,19 @@ function layout() {
     )
       a.status = "静默";
   }
-  const picker = $("locate"),
-    paths = [...graph.representative.keys()];
-  if (
-    picker.length !== paths.length + 1 ||
-    paths.some((p, i) => picker.options[i + 1]?.value !== p)
-  )
-    picker.replaceChildren(
-      new Option(width < 651 ? "定位" : "定位节点", ""),
-      ...paths.map((p) => new Option(prettyPath(p), p)),
-    );
-  picker.value = "";
+  const picker = $("locate"), paths = [...graph.representative.keys()];
+  // A seek may visit hundreds of agents without changing the picker. Compare
+  // paths in JS and keep the common prefix when crossing dispatch boundaries.
+  let keep = 0;
+  const labels = paths.map(prettyPath);
+  while (keep < paths.length && paths[keep] === locatePaths[keep] &&
+         labels[keep] === locateLabels[keep]) keep++;
+  if (!picker.length) picker.add(new Option(width < 651 ? "定位" : "定位节点", ""));
+  if (keep !== locatePaths.length) picker.length = keep + 1;
+  if (keep < paths.length) picker.append(...paths.slice(keep).map((p, i) => new Option(labels[keep+i], p)));
+  locatePaths = paths;
+  locateLabels = labels;
+  if (picker.selectedIndex !== 0) picker.selectedIndex = 0;
   camera();
 }
 function locate(path, withTip = false) {
@@ -4271,9 +4292,19 @@ function traceCurve(target, p) {
   for (let j = 2; j < p.length; j += 6)
     target.bezierCurveTo(p[j], p[j+1], p[j+2], p[j+3], p[j+4], p[j+5]);
 }
-function settledCorridor(a, b, compact) {
-  const key = [a.px, a.py, b.px, b.py, b.hiveQ-a.hiveQ, b.hiveR-a.hiveR,
-    cellRadius(a, compact), cellRadius(b, compact), compact].join(",");
+function settledCorridor(a, b, compact, edge) {
+  // A live edge may be drawn for hundreds of frames. Memoize just its lookup
+  // key, not a second Path2D reference that could outlive cache eviction.
+  const q = b.hiveQ-a.hiveQ, r = b.hiveR-a.hiveR;
+  const ra = cellRadius(a, compact), rb = cellRadius(b, compact);
+  let memo = edge?.corridorKey;
+  if (!memo || memo.x !== a.px || memo.y !== a.py || memo.u !== b.px || memo.v !== b.py ||
+      memo.q !== q || memo.r !== r || memo.ra !== ra || memo.rb !== rb || memo.compact !== compact) {
+    memo = {x:a.px, y:a.py, u:b.px, v:b.py, q, r, ra, rb, compact,
+      key:[a.px, a.py, b.px, b.py, q, r, ra, rb, compact].join(",")};
+    if (edge) edge.corridorKey = memo;
+  }
+  const {key} = memo;
   let value = corridors.get(key);
   if (value) return value;
   const points = route(a, b);
@@ -4307,7 +4338,8 @@ function paint(t) {
     a.px = a.fromX + (a.x - a.fromX) * f;
     a.py = a.fromY + (a.y - a.fromY) * f;
   }
-  if (overview()) paintGroups();
+  const compact = overview();
+  if (compact) paintGroups();
   const {accents, links} = activityAt(t);
   const hot = hover || focusId;
   // Focus on a busy coordinator should highlight the exchanges in its
@@ -4316,8 +4348,8 @@ function paint(t) {
   const cutoff = lane ? lane[before(lane, endIndex) - 3] : undefined;
   for (const edge of edges) {
     const { a, b, e, tree, count } = edge;
-    const distance = Math.hypot(b.px - a.px, b.py - a.py);
-    if (distance < (overview() ? 86 : 142)) continue;
+    const dx = b.px - a.px, dy = b.py - a.py, dist2 = dx * dx + dy * dy;
+    if (dist2 < (compact ? 86 * 86 : 142 * 142)) continue;
     if (a.packed || graph.hive || Math.abs(a.depth - b.depth) <= 1) {
       const pad = graph.hive || a.packed ? 210 : 170;
       if (
@@ -4329,7 +4361,7 @@ function paint(t) {
         continue;
     }
     const signal = links.get(a)?.get(b);
-    const distant = a.dense && distance > (overview() ? 135 : 224);
+    const distant = a.dense && dist2 > (compact ? 135 * 135 : 224 * 224);
     const relevant = !distant || cutoff === undefined || edge.latest >= cutoff;
     const lit = spotlight.active
       ? spotlight.includes(a.path) && spotlight.includes(b.path)
@@ -4340,7 +4372,7 @@ function paint(t) {
     const settled = a.x === a.px && a.y === a.py && b.x === b.px && b.y === b.py;
     const corridor = distant && settled && a.cluster === b.cluster &&
       Number.isFinite(a.hiveQ) && Number.isFinite(b.hiveQ)
-      ? settledCorridor(a, b, overview()) : null;
+      ? settledCorridor(a, b, compact, edge) : null;
     const p = corridor ? corridor.points : route(a, b);
     const col = e ? color(e) : rack ? "#93a29c" : "#74869d";
     const faint = (spotlight.active || hot) && !lit;
@@ -4357,7 +4389,7 @@ function paint(t) {
     if (!tree) c.setLineDash([]);
     if (signal) flowStroke(p, signal, faint);
     if (e && (!distant || lit || signal)) {
-      const tight = overview() && distance < 150;
+      const tight = compact && dist2 < 150 * 150;
       const arrow = tight ? 0.56 : 0.76;
       const [x, y] = point(p, arrow),
         [u, v] = point(p, arrow - 0.01);
@@ -5336,7 +5368,8 @@ function installTips(canvas) {
       tipState: cellState(a),
       tipTask: (group ? group.letter + " · " : "") + row.title,
       tipCaller: a.invoker ? "来自 " + a.invoker : "",
-      tipMeta: [relation?.label || roleOf(a), source({runtime}),
+      tipMeta: [relation ? relation.response : roleOf(a),
+        relation ? relation.association : "", source({runtime}),
         !a.cli && a.model !== source({runtime}) ? a.model : "",
         a.cli && !a.linked ? "" : "工具 " + a.calls + " 次", usage, row.stale ? "上次快照" : ""].filter(Boolean).join(" · "),
       tipEvidence: relation ? relation.detail + " 追踪 ›" : "",
@@ -5519,7 +5552,7 @@ function installCallInspector() {
     if (!sheet.open) return;
     const live = cursor === null;
     const items = [];
-    let linked = 0, pending = 0, partial = false;
+    let linked = 0, returned = 0, failed = 0, pending = 0, partial = false;
     const current = rows.find(r => r.id === id);
     for (const n of nodes) {
       if (!cliRole(n.role) || !graph?.representative.has(n.path)) continue;
@@ -5529,6 +5562,8 @@ function installCallInspector() {
       partial ||= !!(group?.partial || row.truncated);
       if (obs.linked) linked++;
       if (obs.status === "已请求") pending++;
+      else if (obs.status === "已返回") returned++;
+      else failed++;
       const parent = n.path.slice(0,n.path.lastIndexOf("/"));
       const from = parent.endsWith("/root") ? source(row) : name(parent);
       const label = (group ? group.letter + " · " : "") + from + " → " + name(n.path);
@@ -5546,10 +5581,16 @@ function installCallInspector() {
       page.pop();
       page.unshift(target);
     }
-    const key = JSON.stringify([page,items.length,shown.length,linked,pending,partial,live,filter.value,selectedPath]);
+    const key = JSON.stringify([page,items.length,shown.length,linked,returned,failed,pending,partial,live,filter.value,selectedPath]);
     if (key === previous) return;
     previous = key;
-    $("callsSummary").textContent = items.length + " 次调用 · " + linked + " 已关联 · " + pending + " 未见返回";
+    $("callsSummary").textContent = [
+      items.length + " 次调用",
+      returned + " 已收到返回",
+      failed ? failed + " 失败/中断" : "",
+      pending + " 未见返回",
+      linked + " 已关联",
+    ].filter(Boolean).join(" · ");
     $("callsNote").textContent = (live ? "当前画布" : "当前回放位置") +
       (partial ? " · 记录有节选" : "") + "。选择一行定位调用。子会话结束不代表调用方已收到返回。";
     const focused = list.contains(scope.activeElement) ? scope.activeElement.dataset.path : "";
@@ -5564,10 +5605,10 @@ function installCallInspector() {
       button.className = "callRow";
       if (path === selectedPath) button.setAttribute("aria-current","true");
       const head = make("b",label);
-      const status = make("span",obs.status + " ↗");
+      const status = make("span",copy.response + " ↗");
       if (["失败","中断"].includes(obs.status)) status.className = "callError";
       button.append(status,head,make("small",[
-        time ? clock(time) : "",copy.label,stale ? "上次快照" : ""
+        time ? clock(time) : "",copy.association,stale ? "上次快照" : ""
       ].filter(Boolean).join(" · ")),make("small",copy.detail));
       button.onclick = () => {
         sheet.close();
@@ -8407,7 +8448,12 @@ function installOperations() {
   const go=r=>()=>focus(r.id);
   function renderAttention(){
     const m=metrics(), issues=m.alerts, low=budgets.low();
-    const warnings=ledger.warnings(mergeHistory(rows,past)), count=issues.length+low.length+warnings.length;
+    const warnings=partialPast()?[]:ledger.warnings(mergeHistory(rows,past));
+    const count=issues.length+low.length+warnings.length;
+    if(ledger.configured()){
+      renderPast();
+      if(partialPast())note("历史尚未读完，暂不判断月度预算。");
+    }
     heading(count ? "需要留意 · "+count:"当前没有待处理事项");
     if(!count)note("画布上的分支暂无异常。任务结束不代表已通过验收。");
     for(const x of low)line(x.provider+" · 额度偏低",x.label||x.device,usageAmount(x),null,"warn");
@@ -8430,6 +8476,8 @@ function installOperations() {
     s.value=value;s.onchange=()=>{change(s.value);render();};return s;
   }
   function renderInsights(){
+    renderPast();
+    if(partialPast())note("仅统计已加载的任务。读完历史后可查看月度账本、预算和分工建议。");
     const options=make("div","opOptions");
     const available=mergeHistory(rows,past);
     const projects=[...new Set(available.map(r=>r.project).filter(Boolean))];
@@ -8442,7 +8490,7 @@ function installOperations() {
     const now=window.demo?Math.max(...rows.map(r=>Date.parse(r.last)||0)):Date.now();
     const m=workInsights(available,category,period*86400000,now,currency,project);
     const cost=n=>usageAmount({unit:currency,value:n});
-    heading("任务消费 · "+(m.costs?cost(m.cost):"暂无金额记录"));
+    heading((partialPast()?"已加载样本消费 · ":"任务消费 · ")+(m.costs?cost(m.cost):"暂无金额记录"));
     if(m.costs){
       const chart=make("div","opChart"), max=Math.max(...m.buckets.values(),.01);
       for(const start of m.starts){
@@ -8454,15 +8502,15 @@ function installOperations() {
       for(const [name,total] of [...m.units].sort((a,b)=>b[1]-a[1]).slice(0,8))
         line(name||"未标注项目","按任务最后活动日归集",cost(total));
     }
-    ledger.draw(available,now,currency,project,category);
-    if(sourceHint)note(sourceHint);
+    if(!partialPast())ledger.draw(available,now,currency,project,category);
     heading("工具表现");
     for(const g of m.entries){
       const rate=g.decided?Math.round(g.accepted/g.decided*100)+"% 通过":"未验收";
       const sub=[g.all+" 个任务",g.decided+" 次验收",g.timed?"平均 "+span(g.duration/g.timed):"",g.priced?"均价 "+cost(g.cost/g.priced):""];
       line(source({runtime:g.tool})||g.tool,sub.filter(Boolean).join(" · "),rate);
     }
-    if(!m.entries.length)note("这段时间没有匹配的任务。");
+    if(!m.entries.length)note(partialPast()?"已加载的样本中没有匹配的任务。":"这段时间没有匹配的任务。");
+    if(partialPast())return;
     heading("分工建议");
     if(category && m.ranked.length>=2){
       const [a,b]=m.ranked;
@@ -8600,39 +8648,108 @@ function installOperations() {
     if(!shared.items.length)note("还没有共享的任务。");
   }
   let past=null, reading=null, sourceHint="", days=7, historyProject="", historyKind="", historicalUnit="USD";
+  const pageSize=50, maxHistory=4096, seenCursors=new Set();
+  let retryPast=false, pageStart=0;
+  const partialPast=()=>!!(reading||retryPast||past?.nextCursor);
   function clearPast(){
     reading?.abort();reading=null;past=null;sourceHint="";
+    seenCursors.clear();retryPast=false;pageStart=0;
   }
-  async function loadPast(){
+  async function loadPast(manual=false){
     if(window.demo){
       past=window.demoHistory;
       sourceHint="模拟任务 · 按最后活动时间比较相邻周期";
       return;
     }
-    if(reading||!syncInfo||!connected()||signal.aborted)return;
+    if(reading||!syncInfo||!connected()||signal.aborted||!sheet.open||(!manual&&past))return;
+    const after=past?.nextCursor;
     const ctrl=reading=new AbortController(), timeout=setTimeout(()=>ctrl.abort(),8000);
-    sourceHint="正在读取保留的指标…";
+    const options={headers:{"X-RelayComb":"operations"},cache:"no-store",redirect:"error",signal:ctrl.signal};
+    retryPast=false;sourceHint="正在读取保留的指标…";
+    if(manual){status.textContent=sourceHint;render();}
     try{
-      const response=await fetch("history",{headers:{"X-RelayComb":"operations"},cache:"no-store",
-        redirect:"error",signal:ctrl.signal});
+      let response=await fetch("history?limit="+pageSize+(after?"&cursor="+after:""),options);
+      // Older relays match only the exact route. Never retry an auth failure or
+      // splice an unpaged legacy response into a partially loaded result.
+      if(!after&&response.status===404&&reading===ctrl)response=await fetch("history",options);
       if(!response.ok)throw Error(String(response.status));
       const result=await response.json();
       if(reading!==ctrl||signal.aborted)return;
-      if(!Array.isArray(result.samples)||result.samples.length>4096||
-          !Number.isInteger(result.days)||result.days<1||result.days>90)throw Error();
-      past=result;
-      sourceHint="保留 "+past.days+" 天 · 每台上报机最多 512 项 · 每项只计最新记录";
+      const next=result.nextCursor, paged=next!==undefined;
+      // Never combine pages from different retention policies or an older server.
+      if(after&&(!paged||past.days!==result.days))throw Error("409");
+      if(!Array.isArray(result.samples)||result.samples.length>(paged?pageSize:maxHistory)||
+          !Number.isInteger(result.days)||result.days<1||result.days>90||
+          (paged&&next!==null&&(typeof next!=="string"||!/^[A-Za-z0-9_-]{32}$/.test(next)||
+            seenCursors.has(next)||seenCursors.size>=maxHistory)))throw Error();
+      const samples=new Map((past?.samples||[]).map(item=>[item.key,item]));
+      for(const item of result.samples){
+        if(typeof item?.key!=="string"||!/^[a-f0-9]{32}$/.test(item.key)||
+            typeof item.project!=="string"||!/^[a-f0-9]{32}$/.test(item.project)||
+            typeof item.runtime!=="string"||!Number.isFinite(item.last)||Math.abs(item.last)>8.64e15)throw Error();
+        if(!samples.has(item.key))samples.set(item.key,item);
+      }
+      if(samples.size>maxHistory)throw Error();
+      if(next)seenCursors.add(next);
+      pageStart=after&&samples.size?Math.floor((samples.size-1)/pageSize)*pageSize:0;
+      past={days:result.days,samples:[...samples.values()],nextCursor:next};
+      sourceHint="保留 "+past.days+" 天 · 每台上报机最多 512 项 · "+
+        (next?"还有更早的记录":"已读完可用记录");
     }catch(e){
       if(reading!==ctrl)return;
-      past=null;
-      sourceHint=e.message==="404"?"服务器未开启历史保留，当前仅比较已加载任务。":"历史暂不可用，当前仅比较已加载任务。";
+      if(["400","401","403","404","409"].includes(e.message)){
+        past=null;seenCursors.clear();pageStart=0;
+      }
+      retryPast=e.message!=="404";
+      sourceHint=!retryPast?"服务器未开启历史保留，当前仅比较已加载任务。":
+        past?"读取失败，已保留上次加载的记录。":"历史暂不可用，请稍后重试。";
     }finally{
       clearTimeout(timeout);
       if(reading===ctrl){
         reading=null;
-        if(sheet.open&&["history","insights","attention"].includes(tab)&&
-           !content.querySelector(".opBudget input:focus"))render();
+        if(sheet.open&&(tab==="history"||tab==="insights"||tab==="attention"&&ledger.configured())&&
+           !content.querySelector(".opBudget input:focus")){
+          if(manual)status.textContent=retryPast||!past?sourceHint:"已加载 "+past.samples.length+" 项历史记录";
+          render();
+        }
       }
+    }
+  }
+  function historyStatus(){
+    return (past&&!window.demo?"已加载 "+past.samples.length+" 项 · ":"")+sourceHint;
+  }
+  function renderPast(){
+    if(!sourceHint)return;
+    const box=make("div","opHistory");
+    box.tabIndex=-1;box.dataset.paging="status";
+    box.setAttribute("aria-busy",String(!!reading));
+    box.append(make("span","opNote",historyStatus()));
+    if(partialPast()){
+      const more=button(reading?"读取中…":retryPast?"重试":"加载更多",()=>loadPast(true));
+      more.dataset.paging="more";
+      more.setAttribute("aria-disabled",String(!!reading));
+      box.append(more);
+    }
+    content.append(box);
+  }
+  function renderSamples(){
+    if(!past?.samples.length||window.demo)return;
+    const end=Math.min(pageStart+pageSize,past.samples.length);
+    const nav=make("div","opHistory");
+    nav.tabIndex=-1;nav.dataset.paging="range";
+    nav.append(make("h3","","历史记录 · "+(pageStart+1)+"–"+end));
+    for(const [step,label] of [[-1,"上一页"],[1,"下一页"]]){
+      const start=pageStart+step*pageSize;
+      if(start<0||start>=past.samples.length)continue;
+      const move=button(label,()=>{pageStart=start;render();});
+      move.dataset.paging=String(step);
+      nav.append(move);
+    }
+    content.append(nav);
+    for(const item of past.samples.slice(pageStart,end)){
+      const flags=[item.failed?"失败或中断":"",item.waiting?"等待确认":"",item.partial?"节选":""];
+      line(source(item)+" · "+item.key.slice(0,6),[fmtTime(item.last),...flags].filter(Boolean).join(" · "),
+        Number.isInteger(item.calls)?item.calls+" 次调用":"");
     }
   }
   function renderPath(){
@@ -8674,6 +8791,11 @@ function installOperations() {
     if(group)content.append(button("打开完整任务",go(r)));
   }
   function renderHistory(){
+    renderPast();
+    if(partialPast()){
+      note("读完历史后可比较相邻周期，查看分工建议。");
+      renderPath();renderSamples();return;
+    }
     const data=mergeHistory(rows,past);
     const now=window.demo?Math.max(...rows.map(r=>Date.parse(r.last)||0)):Date.now();
     const projects=[...new Set(data.map(r=>r.project).filter(Boolean))];
@@ -8699,7 +8821,7 @@ function installOperations() {
     summary("耗时中位数",g=>g.median===null?"—":span(g.median));
     summary("已记录费用",g=>g.priced?cash(g.cost):"—");
     content.append(table);
-    note(sourceHint||"按已加载任务的最后活动时间比较相邻周期。未写入本机历史。");
+    if(!sourceHint)note("按已加载任务的最后活动时间比较相邻周期。未写入本机历史。");
     if(past&&past.days<2*days)note("保留期限短于两个对比周期，上期数据可能不足。");
     note("本期有 "+recent.decided+" 项已验收、"+recent.priced+" 项有同币种费用、"+recent.partial+" 项为节选或不完整。");
     if(historyKind&&ranked.length>=2){
@@ -8712,10 +8834,14 @@ function installOperations() {
       }
     }else note("选定职责后，每种工具至少需要 3 次明确验收，满足条件的工具达到两种时提供建议。");
     renderPath();
+    renderSamples();
   }
   function render(){
     if(!sheet.open)return;
     const scroll=content.scrollTop;
+    const active=scope.activeElement;
+    const paging=active?.dataset?.paging;
+    const filter=active?.tagName==="SELECT"&&content.contains(active)&&active.getAttribute("aria-label");
     content.replaceChildren();
     for(const b of $("opTabs").children)b.setAttribute("aria-pressed",String(b.dataset.tab===tab));
     if(cursor!==null&&tab!=="continuity"){
@@ -8725,6 +8851,15 @@ function installOperations() {
     }else ({attention:renderAttention,insights:renderInsights,history:renderHistory,devices:renderDevices,delivery:renderDelivery,continuity:renderContinuity})[tab]();
     if(loading&&tab==="continuity")for(const b of content.querySelectorAll("button"))b.disabled=true;
     content.scrollTop=scroll;
+    if(paging){
+      const targets=[...content.querySelectorAll("[data-paging]")];
+      const fallback=paging==="more"?"status":"range";
+      const target=targets.find(n=>n.dataset.paging===paging)||targets.find(n=>n.dataset.paging===fallback);
+      target?.focus({preventScroll:true});
+    }else if(filter){
+      const target=[...content.querySelectorAll("select")].find(n=>n.getAttribute("aria-label")===filter);
+      target?.focus({preventScroll:true});
+    }
   }
   function open(next){
     if(review.station)return false;
@@ -9429,8 +9564,9 @@ function toggle(v) {
   if (!v && board.classList.contains("station")) return;
   if ($("dock").hidden === v) return;
   $("dock").hidden = v;
+  // Drop rows as soon as the inspector closes, even when the stream is idle.
+  feed();
   if (!v) {
-    feed();
     reveal($("dock"));
   }
   glide(camera);
@@ -10282,7 +10418,7 @@ function update() {
   }
   $("heading").title = r?.title || "";
   $("start").title = r?.stale ? "上次上报 " + date(r.seen * 1000) : "";
-  $("start").textContent = r
+  const startLabel = r
     ? source(r) +
       (r.origin || window.demo ? "  /  " + machine(r) : "") +
       "  /  " +
@@ -10290,9 +10426,10 @@ function update() {
       "  /  " +
       (cursor === null ? "当前进度" : "历史回放")
     : "";
+  if ($("start").textContent !== startLabel) $("start").textContent = startLabel;
   $("source").hidden = !!(r?.origin || window.demo);
   $("empty").hidden = !!nodes.length;
-  $("empty").textContent = r
+  const emptyLabel = r
     ? "正在载入任务…"
     : syncInfo?.mode === "server" && syncInfo.state !== "已同步"
       ? syncInfo.state === "连接中" ? "正在读取服务器快照…" : syncInfo.state
@@ -10301,6 +10438,7 @@ function update() {
         : macHost
           ? "暂无会话，按 ⌘K 选择对话"
           : "暂无会话，点击左上角选择对话";
+  if ($("empty").textContent !== emptyLabel) $("empty").textContent = emptyLabel;
   layout();
   spotlight.refresh();
   tips.refresh();

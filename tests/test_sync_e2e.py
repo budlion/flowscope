@@ -119,8 +119,12 @@ class SyncJourney(unittest.TestCase):
             client = fs_reporter.Reporter(config)
             self.assertTrue(client.tick(0))
             self.assertTrue(client.tick(16))
+            transfer = client.state['transfer']
             self.assertTrue(fs_reporter.Reporter(config).tick(32))
         self.assertEqual([item[0] for item in observed], [None, 'gzip', None])
+        self.assertEqual(transfer, dict(delta=True, gzip=True, full=observed[0][1], sent=observed[1][1]))
+        self.assertEqual(json.loads(observed[1][2])['details'],{})
+        self.assertNotIn('base',json.loads(observed[2][2]))
         self.assertLess(observed[1][1], observed[0][1] // 2)
         self.assertEqual([json.loads(item[2])['seq'] for item in observed], [1, 2, 3])
         for _, _, raw in observed:

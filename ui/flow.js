@@ -261,8 +261,9 @@ function toggle(v) {
   if (!v && board.classList.contains("station")) return;
   if ($("dock").hidden === v) return;
   $("dock").hidden = v;
+  // Drop rows as soon as the inspector closes, even when the stream is idle.
+  feed();
   if (!v) {
-    feed();
     reveal($("dock"));
   }
   glide(camera);
@@ -1114,7 +1115,7 @@ function update() {
   }
   $("heading").title = r?.title || "";
   $("start").title = r?.stale ? "上次上报 " + date(r.seen * 1000) : "";
-  $("start").textContent = r
+  const startLabel = r
     ? source(r) +
       (r.origin || window.demo ? "  /  " + machine(r) : "") +
       "  /  " +
@@ -1122,9 +1123,10 @@ function update() {
       "  /  " +
       (cursor === null ? "当前进度" : "历史回放")
     : "";
+  if ($("start").textContent !== startLabel) $("start").textContent = startLabel;
   $("source").hidden = !!(r?.origin || window.demo);
   $("empty").hidden = !!nodes.length;
-  $("empty").textContent = r
+  const emptyLabel = r
     ? "正在载入任务…"
     : syncInfo?.mode === "server" && syncInfo.state !== "已同步"
       ? syncInfo.state === "连接中" ? "正在读取服务器快照…" : syncInfo.state
@@ -1133,6 +1135,7 @@ function update() {
         : macHost
           ? "暂无会话，按 ⌘K 选择对话"
           : "暂无会话，点击左上角选择对话";
+  if ($("empty").textContent !== emptyLabel) $("empty").textContent = emptyLabel;
   layout();
   spotlight.refresh();
   tips.refresh();

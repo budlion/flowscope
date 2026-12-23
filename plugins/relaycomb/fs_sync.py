@@ -168,20 +168,80 @@ def pair_request(host,port,action,param):
 
 
 class UploadSession(dict):
-    """One reporter's configuration. The negotiated origin is never serialized."""
+    """One reporter's configuration. Negotiated state is never serialized."""
     gzip_origin = None
+    # (origin, seq, digest, {task: detail digest}) of the last snapshot the relay
+    # acknowledged. Digests only, in memory only. A restart sends a full snapshot.
+    delta_base = None
+    last_transfer = None
 
 
-def exchange(config, payload=None, etag='', *, rename=None, continuity=False, history=False):
+DELTA = 'RelayComb-Delta'
+
+
+def _canonical(obj):
+    # Byte for byte the relay's canonical form, so both sides derive one digest.
+    return json.dumps(obj, ensure_ascii=False, separators=(',', ':'),
+                      sort_keys=True, allow_nan=False).encode()
+
+
+def _marks(payload):
+    """A digest per task detail, or None for a payload that cannot use a delta."""
+    details = payload.get('details') if isinstance(payload, dict) else None
+    if (not isinstance(details, dict) or not isinstance(payload.get('rows'), list) or
+            type(payload.get('seq')) is not int or {'base','reuse','deleted'} & payload.keys() or
+            not all(isinstance(uid, str) for uid in details)):
+        return None
+    try:
+        return {uid: hashlib.sha256(_canonical(item)).hexdigest() for uid, item in details.items()}
+    except (TypeError, ValueError, RecursionError):
+        return None
+
+
+def _delta(payload, base, marks):
+    """Complete ordered rows, changed details, and a manifest of what the relay keeps."""
+    _, seq, digest, old = base
+    if marks is None or payload['seq'] <= seq:
+        return None
+    reuse = {uid: mark for uid, mark in marks.items() if old.get(uid) == mark}
+    if not reuse:
+        return None
+    delta = {name: value for name, value in payload.items() if name != 'details'}
+    delta.update(base=dict(seq=seq, digest=digest), reuse=reuse,
+                 details={uid: item for uid, item in payload['details'].items() if uid not in reuse},
+                 deleted=sorted(old.keys() - marks.keys()))
+    return delta
+
+
+def _acknowledged(origin, payload, marks, offer):
+    """A base exists only if the relay stored exactly the snapshot digested here."""
+    match = re.fullmatch('1;base=([0-9a-f]{64})', offer.strip()) if isinstance(offer, str) else None
+    if not match:
+        return None
+    if marks is None:
+        marks = _marks(payload)
+    try:
+        if marks is None or hashlib.sha256(_canonical(payload)).hexdigest() != match[1]:
+            return None
+    except (TypeError, ValueError, RecursionError):
+        return None
+    return origin, payload['seq'], match[1], marks
+
+
+def exchange(config, payload=None, etag='', *, rename=None, continuity=False, history=False, history_query=''):
     """No redirects or proxy environment. Never give a renderer credentials."""
     u = urlsplit(validate('reporter' if payload is not None else 'reader', config)['url'])
     typ = http.client.HTTPSConnection if u.scheme == 'https' else http.client.HTTPConnection
     headers = {'Authorization': 'Bearer '+config['token'], 'Accept': 'application/json'}
     body = None
     path = '/v1/snapshots'
+    if history_query and not history:raise ValueError('Query requires history')
     if history:
         if payload is not None or rename is not None or continuity:raise ValueError('History is read only')
         path='/v1/history'
+        if history_query:
+            import fs_history
+            path+='?'+fs_history.normalize_query(history_query)
     elif continuity:
         if payload is not None:raise ValueError('Reporter cannot share a checkpoint')
         path='/v1/continuity'
@@ -199,15 +259,34 @@ def exchange(config, payload=None, etag='', *, rename=None, continuity=False, hi
     elif etag:
         headers['If-None-Match'] = etag
     upload = isinstance(config, UploadSession) and path == '/v1/snapshots' and body is not None
-    wire = body
+    # body stays the complete snapshot. current is what this attempt transfers.
+    current, marks, squeeze = body, None, False
     if upload:
-        enabled = config.gzip_origin == config['url']
+        config.last_transfer = None
+        squeeze = config.gzip_origin == config['url']
         config.gzip_origin = None  # Any failed negotiation reverts to plain JSON.
-        if enabled and len(body) >= 4096:
-            compressed = gzip.compress(body, compresslevel=1, mtime=0)
-            if len(compressed) < len(body):
+        base, config.delta_base = config.delta_base, None  # And to a complete snapshot.
+        if base and base[0] == config['url']:
+            marks = _marks(payload)
+            delta = _delta(payload, base, marks)
+            if delta is not None:
+                small = json.dumps(delta, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
+                if len(small) < len(body):
+                    current = small
+
+    def coded(data):
+        headers.pop('Content-Encoding', None)
+        # Preserve compression for a large projection even when reuse shrinks
+        # its manifest below the normal gzip threshold.
+        if squeeze and len(body) >= 4096:
+            compressed = gzip.compress(data, compresslevel=1, mtime=0)
+            if len(compressed) < len(data):
                 headers['Content-Encoding'] = 'gzip'
-                wire = compressed
+                return compressed
+        return data
+
+    wire = coded(current)
+    # At most three requests: a delta, the full snapshot, the full snapshot uncompressed.
     while True:
         conn = typ(u.hostname, u.port, timeout=5)
         try:
@@ -217,19 +296,31 @@ def exchange(config, payload=None, etag='', *, rename=None, continuity=False, hi
             raw = response.read(MAX_RESPONSE+1)
             if len(raw) > MAX_RESPONSE:
                 raise ValueError('Response limit exceeded')
+            if current is not body and status in (400, 412, 415):
+                # The relay no longer holds that base (412) or was downgraded.
+                # Resend the complete snapshot once under the identical sequence.
+                # Only a relay that understood the delta is known to accept gzip.
+                current = body
+                squeeze = squeeze and status == 412
+                wire = coded(current)
+                continue
             if status in (400, 415) and 'Content-Encoding' in headers:
                 # A downgraded hub may reject gzip as invalid JSON. Retry the
                 # identical sequence once before applying legacy schema fallback.
                 del headers['Content-Encoding']
-                wire = body
+                wire = current
                 continue
             data = json.loads(raw) if raw and status in (200,409) else {}
             if not isinstance(data, dict):
                 raise ValueError('Invalid snapshot')
             if (upload and status == 200 and type(data.get('seq')) is int
-                    and data['seq'] == payload.get('seq')
-                    and response.getheader('Accept-Encoding', '').strip().lower() == 'gzip'):
-                config.gzip_origin = config['url']
+                    and data['seq'] == payload.get('seq')):
+                if response.getheader('Accept-Encoding', '').strip().lower() == 'gzip':
+                    config.gzip_origin = config['url']
+                config.delta_base = _acknowledged(config['url'], payload, marks,
+                                                  response.getheader(DELTA, ''))
+                config.last_transfer = dict(full=len(body), sent=len(wire), delta=current is not body,
+                                            gzip='Content-Encoding' in headers)
             return status, data, response.getheader('ETag', '')
         except (http.client.HTTPException, RecursionError) as err:
             raise OSError('Sync transport error') from err

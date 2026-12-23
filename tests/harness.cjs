@@ -95,10 +95,10 @@ const probe=`
     await p.click("#barMore");
     await p.click("#callsOpen");
     assert.equal(await p.locator(".callRow").count(),4);
-    assert.match(await p.innerText("#callsSummary"),/4 次调用.*1 已关联.*1 未见返回/);
+    assert.match(await p.innerText("#callsSummary"),/4 次调用.*已收到返回.*1 未见返回.*1 已关联/);
     assert.match(await p.innerText("#callsList"),/Claude Code → Antigravity/);
     assert.match(await p.innerText("#callsList"),/未见明确的子会话 ID/);
-    assert.match(await p.innerText("#callsList"),/仅返回结果/);
+    assert.match(await p.innerText("#callsList"),/未关联子会话/);
     assert.ok(await p.locator("#callInspector").evaluate(el=>el.scrollWidth<=el.clientWidth));
     await snap("calls");
     await p.selectOption("#callsFilter","pending");
@@ -120,7 +120,7 @@ const probe=`
     await p.click("#barMore");
     await p.click("#callsOpen");
     assert.equal(await p.locator(".callRow").count(),1);
-    assert.doesNotMatch(await p.innerText("#callsList"),/已关联子会话|已返回|Antigravity|启动参数/);
+    assert.doesNotMatch(await p.innerText("#callsList"),/已关联子会话|已收到返回|已返回|Antigravity|启动参数/);
     await p.click("#callsClose");
     // Early replay shows the assignment only; later progress and replies must not leak.
     await seek(3);

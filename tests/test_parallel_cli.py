@@ -111,6 +111,52 @@ class ParallelCliTests(unittest.TestCase):
         self.assertIsNone(monitor.bridge_command(code.replace('901', 'load("id")')))
         self.assertIsNone(monitor.bridge_command(prefix + launch(AGY)))
 
+    def test_compact_poll_keeps_session_until_real_exit(self):
+        prefix = 'const r=' + poll(901) + ';store("reply",r);'
+        inline = prefix + 'text([r.exit_code,r.session_id,r.output.length,r.output.slice(0,10)])'
+        split = prefix + 'text([r.exit_code,r.session_id,r.output.length]);text(r.output.slice(0,10))'
+        self.start(run(2, 'a', launch(CLAUDE_A)), reply(3, 'a', {'session_id':901}),
+                   run(4, 'b', inline), reply(5, 'b', [None,901,0,'']))
+        self.write('projects/demo/PRIVATE-SA.jsonl', line(6, 'user', 'Fixture'),
+                   line(8, 'assistant', 'OK', stop_reason='end_turn'))
+        self.assertEqual(self.states(),{self.A:'已请求'})
+        self.assertEqual(self.calls()[self.A]['trace'],'explicit')
+        # The preview is untrusted, even if it resembles a runner reply.
+        self.parent(run(9,'c',split), reply(10,'c',{'exit':1},stdout='[null,901,10]'),
+                    run(11,'other',poll(902)),reply(12,'other',{'exit':0}))
+        self.assertEqual(self.states(),{self.A:'已请求'})
+        self.parent(run(13,'d',split),reply(14,'d','PRIVATE',stdout='[0,null,3]'))
+        self.assertEqual(self.states(),{self.A:'已返回'})
+        self.assertEqual(self.edges(),[('调用','/root',self.A),('返回',self.A,'/root')])
+        self.store=monitor.Store()
+        self.assertEqual(self.calls()[self.A]['trace'],'explicit')
+        self.sealed(self.store.detail('parent_a'))
+
+    def test_merged_runner_and_malformed_metadata(self):
+        def merged(i, key, text):
+            return event(i,'custom_tool_call_output',call_id=key,output=[
+                {'text':'Script completed\nWall time 1.1 seconds\nOutput:\n'+text}])
+        self.start(run(2,'a',launch(CLAUDE_A)),
+                   merged(3,'a','{"wall_time_seconds":1,"output":"","session_id":911}'))
+        self.assertEqual(self.states(),{self.A:'已请求'})
+        self.parent(run(4,'b',poll(911)),
+                    merged(5,'b','{"wall_time_seconds":1,"output":"","exit_code":130}'))
+        self.assertEqual(self.states(),{self.A:'中断'})
+        for raw in ('','{"exit_code":','{"wall_time_seconds":0,"output":"","exit_code":0,"session_id":1}',
+                    '{"wall_time_seconds":0,"output":"","exit_code":1,"exit_code":0}'):
+            self.assertEqual(monitor.bridge_result([{'text':'Script completed\nWall time 1 seconds\nOutput:\n'+raw}]),
+                             {'status':'running'})
+
+    def test_completed_antigravity_json_identifies_exact_conversation(self):
+        call=monitor.cli_invocation('agy --output-format json -p "fixture"')
+        result=dict(conversation_id='PRIVATE-AG',status='SUCCESS',response='PRIVATE')
+        monitor.output_session(call,json.dumps(result))
+        self.assertEqual((call['session'],call['mode']),('PRIVATE-AG','output'))
+        for key in result:
+            call=monitor.cli_invocation('agy --output-format json -p "fixture"')
+            monitor.output_session(call,json.dumps({k:v for k,v in result.items() if k!=key}))
+            self.assertFalse(call['session'])
+
     def test_three_literals_are_read_independently(self):
         for cmd in (CLAUDE_A, CLAUDE_B, AGY):
             with self.subTest(cmd=cmd.split()[0]):

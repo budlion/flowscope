@@ -54,6 +54,10 @@ Run `python3 -IB tests/reporter_perf.py` with synthetic data. It compares each o
 
 执行 `python3 -IB tests/reporter_perf.py`，在模拟数据上逐字节核对 20 轮更新，检查快照有效性，输出首次和后续快照生成耗时及压缩前后大小。测量不含磁盘扫描和网络延时。
 
+The probe also reconstructs each of 20 incremental uploads against its acknowledged base and compares median gzip body sizes with full snapshots. This is a synthetic transport comparison.
+
+基准还会按已确认的基线逐次重建 20 个增量包，验证与全量快照一致并比较 gzip 请求体大小的中位数。结果来自模拟负载。
+
 ## Reproduce startup and interaction measurements
 
 Build the UI first. Set `CHROMIUM` to the browser executable and make Playwright available to Node. Each run creates a temporary home with 320 synthetic tasks, starts a fresh collector and opens a new browser context. An optional baseline is a second, already built checkout. The browser process is shared, so these results do not include launching Chrome.
@@ -73,11 +77,16 @@ Run `node tests/hive-reuse.cjs` to compare cold and warm projections during rand
 for n in 7 19 100 256 512; do
   CHROME="$CHROMIUM" node tests/fluidity.cjs Demo.html "$n"
 done
+CHROME="$CHROMIUM" node tests/soak.cjs Demo.html 512 600
 ```
 
 The offline browser test covers live bursts, replay, pan, scrubbing, inspector visibility, idle redraws and reduced motion. Compare frame intervals separately from seek and paint costs. Synthetic graphs exercise the renderer independently of reporter limits.
 
 执行上面的离线测试，可检查实时突发更新、回放、平移、拖动、检查器开合、空闲重绘和减少动态效果。分别比较帧间隔、定位耗时和绘制耗时。大图模拟数据只用于验证渲染器，上报容量不变。
+
+The ten-minute soak samples JS heap after forced GC between rounds, DOM counts, event listeners and frame intervals. It checks cleanup after cancellation. These counters cannot establish physical frame presentation or native and GPU memory use.
+
+十分钟长测在轮次之间主动回收垃圾，记录 JS 堆内存、DOM 数量、事件监听器和帧间隔，并检查取消后的清理。结果不代表真机显示帧率、原生进程或 GPU 内存。
 
 ## macOS
 

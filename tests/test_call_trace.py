@@ -125,6 +125,26 @@ class CallTraceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fs_server.validate(payload)
 
+    def test_antigravity_only_does_not_enable_dsh_or_arbitrary_spans(self):
+        self.chain()
+        config = dict(device='fixture',antigravity=True,summaries=True)
+        limited=fs_reporter.Reporter(config).store
+        limited.scan()
+        self.assertEqual({r['runtime'] for r in limited.rows},{'codex','claude','antigravity'})
+        data=limited.detail('parent_a',summarize=fs_reporter.event_summary)
+        self.assertEqual([n.get('trace') for n in data['nodes']], [None,'output','output','filtered'])
+        self.assertNotIn('PRIVATE',json.dumps(data))
+        with self.assertRaises(ValueError):
+            fs_reporter.Reporter(dict(config,harnesses=True))
+        with self.assertRaises(ValueError):
+            fs_reporter.Reporter(dict(config,summaries=False,include_content=True))
+        with self.assertRaises(ValueError):
+            fs_reporter.Reporter(dict(config,antigravity=1))
+        disabled=fs_reporter.Reporter(dict(config,antigravity=False)).store
+        disabled.scan()
+        self.assertNotIn('antigravity',{r['runtime'] for r in disabled.rows})
+        self.assertEqual(disabled.detail('parent_a')['nodes'][2]['trace'],'filtered')
+
     def test_missing_timestamps_cannot_link_even_with_convenient_mtime(self):
         self.chain(timestamps=False)
         ag=self.root/'imports/antigravity/one.jsonl'

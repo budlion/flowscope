@@ -21,6 +21,6 @@ const page = fs
   .replace("/*USAGE*/", () => fs.readFileSync("usage.js", "utf8"))
   .replace("/*FLOW*/", () => ["spotlight.js","flow.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n"));
 fs.writeFileSync("../src/index.html", page);
-for (const f of ["monitor.py", "fs_sync.py", "fs_harness.py", "fs_extra.py", "fs_usage.py", "fs_engineering.py", "fs_ops.py", "index.html", "bridge.js"])
+for (const f of ["monitor.py", "fs_sync.py", "fs_harness.py", "fs_extra.py", "fs_usage.py", "fs_engineering.py", "fs_ops.py", "fs_history.py", "index.html", "bridge.js"])
   fs.copyFileSync("../src/" + f, "../plugins/relaycomb/" + f);
 fs.copyFileSync("NOTICE.txt", "../plugins/relaycomb/legal/NOTICE.txt");

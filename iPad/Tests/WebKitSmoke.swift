@@ -126,8 +126,13 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         _ = try await phone.evaluateJavaScript("""
             void window.flowFocusNotice('sync.fixture.demo','/root/review')
             """)
-        try await wait(phone, "document.querySelector('#context').textContent.includes('示例审查')", step: "specific notification node")
         try await wait(phone, "document.querySelector('#heading').textContent === '示例任务' && !document.querySelector('#renameTask').hidden", step: "open task")
+        // On a phone the inspector starts collapsed and deliberately has no event DOM.
+        // Open it without selecting a node so this verifies the notification's selection.
+        _ = try await phone.evaluateJavaScript("if (document.querySelector('#dock').hidden) document.querySelector('#toggle').click()")
+        try await wait(phone, "!document.querySelector('#dock').hidden && document.querySelector('#context').textContent.includes('示例审查')", step: "specific notification node")
+        _ = try await phone.evaluateJavaScript("document.querySelector('#toggle').click()")
+        try await wait(phone, "!document.querySelector('#context').textContent", step: "discard hidden inspector")
         // Opening the sheet must not publish. An explicit action shares the exact node.
         _ = try await phone.evaluateJavaScript("window.flowOperationsOpen('continuity')")
         try await wait(phone, "!!document.querySelector('#opContent .opLine:enabled') && !document.querySelector('.opForget')", step: "handoff opt-in")

@@ -56,11 +56,17 @@ const {settledCorridor, corridors} = new Function('Path2D', 'overview',
 const a = {dense:true, px:0, py:0, hiveQ:0, hiveR:0};
 const b = {dense:true, px:564, py:0, hiveQ:3, hiveR:0, depth:1};
 const first = settledCorridor(a, b, false);
+const edge = {};
+assert.equal(settledCorridor(a, b, false, edge), first);
+const memo = edge.corridorKey;
+assert.equal(settledCorridor(a, b, false, edge), first);
+assert.equal(edge.corridorKey, memo);
 assert.deepEqual(first.path.points, gutterRoute(a, b, false));
 assert.equal(first, settledCorridor({...a}, {...b}, false));
 for (const start of [{...a, px:1}, {...a, hiveR:1}, {...a, cli:true}]) {
   const changed = settledCorridor(start, b, false);
   assert.notEqual(first, changed);
+  assert.equal(settledCorridor(start, b, false, edge), changed);
   assert.deepEqual(changed.path.points, gutterRoute(start, b, false));
 }
 compact = true;
@@ -71,3 +77,4 @@ for (let i=1; i<=1100; i++) settledCorridor({...a, py:i}, {...b, py:i}, true);
 assert.equal(corridors.size, 1024);
 compact = false;
 assert.notEqual(first, settledCorridor(a, b, false));
+assert.notEqual(first, settledCorridor(a, b, false, edge));
