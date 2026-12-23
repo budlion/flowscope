@@ -495,6 +495,7 @@ function choose(v) {
   glideState = null;
   folded.clear();
   packets = [];
+  resetDrag();
   pendingSeek = null;
   pending = null;
   id = v;
@@ -646,6 +647,7 @@ async function poll() {
       tips.close();
       selected = null;
       focusId = "";
+      resetDrag();
       pendingSeek = null;
       pending = null;
       cursor = null;
@@ -747,7 +749,19 @@ function suspend() {
   lastFrame = 0;
 }
 signal.addEventListener("abort", suspend, {once:true});
-let pendingSeek = null;
+const dragPauseMs = 140, previewRows = 3;
+let pendingSeek = null, lastDragInput = -Infinity, restoreFeed = null;
+function resetDrag() {
+  clearTimeout(restoreFeed);
+  restoreFeed = null;
+  lastDragInput = -Infinity;
+}
+function finishDrag() {
+  resetDrag();
+  flushSeek();
+  if (feedState.preview) feed();
+}
+signal.addEventListener("abort", resetDrag, {once:true});
 function flushSeek() {
   if (pendingSeek !== null) {
     const v = pendingSeek;
@@ -925,17 +939,21 @@ function feed() {
   }
   const list = historyIndex.paths.get(focusId)?.[panel] || [];
   const count = before(list, endIndex);
+  // During a dense slider drag, project just the newest three rows at the
+  // current cursor. Never leave future messages on screen while moving back.
+  const preview = scrubbing && restoreFeed !== null && count > previewRows;
+  const visibleLimit = preview ? previewRows : limit;
   const focus = agents.get(focusId);
   const note = focus ? roleOf(focus) + " · " + focus.status : "";
   if (
     feedState.list === list &&
     feedState.count === count &&
     feedState.note === note &&
-    feedState.limit === limit &&
+    feedState.limit === visibleLimit &&
     feedState.selected === selected
   )
     return;
-  feedState = { list, count, limit, selected, note };
+  feedState = { list, count, limit: visibleLimit, selected, note, preview };
   scope
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("on", b.textContent === panel));
@@ -945,7 +963,8 @@ function feed() {
     " · " +
     count +
     ' 条</span><span class="space"></span>' +
-    (focusId ? "<button>清除 ×</button>" : "<small>最新在前</small>");
+    (focusId ? "<button>清除 ×</button>" :
+      preview ? "<small>预览最近 " + previewRows + " 条</small>" : "<small>最新在前</small>");
   if (focusId)
     $("context").querySelector("button").onclick = () => {
       focusId = "";
@@ -953,7 +972,7 @@ function feed() {
       update();
     };
   const container = $("feed");
-  const offsets = list.slice(Math.max(0, count - limit), count).reverse();
+  const offsets = list.slice(Math.max(0, count - visibleLimit), count).reverse();
   if (selected) {
     const i = events.indexOf(selected);
     if (
@@ -1021,7 +1040,7 @@ function feed() {
   }
   if (!count)
     container.innerHTML = '<p class="sub">暂无记录，试试「全部」。</p>';
-  if (count > limit) {
+  if (!preview && count > limit) {
     const more = document.createElement("button");
     more.textContent = "加载更多";
     more.onclick = () => {
@@ -1225,13 +1244,21 @@ function advancePlayback(ts) {
 }
 $("tick").oninput = (e) => {
   stopGlide();
+  const now = performance.now();
+  if (nodes.length >= 100 && !$("dock").hidden && !reduced.matches && now - lastDragInput < dragPauseMs) {
+    clearTimeout(restoreFeed);
+    restoreFeed = setTimeout(finishDrag, dragPauseMs);
+  }
+  lastDragInput = now;
   pendingSeek = +e.target.value;
   playing = false;
   invalidate();
   $("head").style.left =
     (100 * pendingSeek) / Math.max(1, events.length - 1) + "%";
 };
-$("tick").onchange = flushSeek;
+$("tick").onchange = finishDrag;
+on($("tick"), "pointercancel", finishDrag);
+on($("tick"), "blur", finishDrag);
 $("live").onclick = () => {
   spotlight.follow(false);
   if (cursor === null && events.length) {

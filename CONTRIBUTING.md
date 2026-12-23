@@ -88,6 +88,10 @@ The ten-minute soak samples JS heap after forced GC between rounds, DOM counts, 
 
 十分钟长测在轮次之间主动回收垃圾，记录 JS 堆内存、DOM 数量、事件监听器和帧间隔，并检查取消后的清理。结果不代表真机显示帧率、原生进程或 GPU 内存。
 
+For 100 or more nodes, continuous slider input temporarily limits the open inspector to three entries at the cursor. Release, cancellation, focus loss or a 140 ms pause restores the previous limit. Check backwards motion for future data. Single seeks and reduced motion keep normal rendering.
+
+当节点达到 100 个时，连续拖动时间轴会临时预览当前位置最近的 3 条记录。松手、取消、失焦或停顿 140 毫秒后恢复原有显示数量。倒放时应检查列表没有后续事件。单次定位和减少动态效果模式仍按原数量显示。
+
 ## macOS
 
 Build on an Apple Silicon Mac with Xcode 16 or later and its command-line tools.

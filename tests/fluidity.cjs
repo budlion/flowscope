@@ -125,6 +125,7 @@ function install(size) {
     scrub.seekMsP95 = percentile(seeks, .95);
     tick.dispatchEvent(new Event("change"));
     if (cursor !== +tick.value) throw Error("Final seek lost");
+    if (restoreFeed !== null || feedState.preview) throw Error("Preview survived release");
     seeks.length = 0;
     await sleep(500);
     paints = [];
@@ -154,6 +155,28 @@ function install(size) {
     retained.open = true;
     seek(firstExchange+21);
     if (!retained.isConnected || !retained.open) throw Error("Lost expanded row");
+    if (size >= 100) {
+      move(firstExchange+22);
+      move(firstExchange+20);
+      await frameTime();
+      const preview = [...feed.querySelectorAll("details")];
+      if (preview.length !== 3 || preview.some((row,i) => row.event !== events[firstExchange+20-i]))
+        throw Error("Dense preview retained a future event");
+      tick.dispatchEvent(new Event("change"));
+      if (feed.querySelectorAll("details").length !== 24 || restoreFeed !== null)
+        throw Error("Slider release failed to restore history");
+      move(firstExchange+16);
+      move(firstExchange+15);
+      tick.dispatchEvent(new Event("pointercancel"));
+      if (cursor !== firstExchange+15 || feedState.preview || restoreFeed !== null)
+        throw Error("Pointer cancellation lost the final position");
+      move(firstExchange+18);
+      move(firstExchange+17);
+      await sleep(260);
+      if (feed.querySelectorAll("details").length !== 24 || restoreFeed !== null ||
+          feed.querySelector("details")?.event !== events[firstExchange+17])
+        throw Error("Missing change event left an incomplete inspector");
+    }
     toggle(true);
     if (feed.childElementCount || $("context").textContent) throw Error("Closed inspector kept content");
     const picker = $("locate"), rootOption = picker.options[1];
