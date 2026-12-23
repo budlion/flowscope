@@ -34,6 +34,11 @@ MAX_NAMES = 512  # Per device. Keep active rows first when dropping old aliases.
 # Task-level incremental uploads, offered in the reply to an accepted snapshot.
 DELTA = "RelayComb-Delta"
 DELTA_FIELDS = {"device", "seq", "rows", "details", "base", "reuse", "deleted"}
+# Ordered row patches, offered apart from the v1 delta so its offer stays byte-identical.
+# A patch replaces "rows" with "order". Off: never offered and rejected as an unknown field.
+ROWS = "RelayComb-Rows"
+ROW_PATCHES = True
+PATCH_FIELDS = DELTA_FIELDS - {"rows"} | {"order"}
 HEX = re.compile("[0-9a-f]{64}")
 
 # The empty device ID is reserved for the reader credential.
@@ -213,14 +218,41 @@ def inflate(raw, limit):
     return None, data
 
 
+def order_shape(order):
+    """Rows of a patch in order: a new row, a base position, or a [start, count] run."""
+    require(isinstance(order, list) and len(order) <= 128)
+    total = used = 0
+    for item in order:
+        if isinstance(item, dict):
+            total += 1
+            continue
+        if type(item) is int:
+            start, count = item, 1
+        else:
+            require(type(item) is list and len(item) == 2 and
+                    type(item[0]) is int and type(item[1]) is int and item[1] >= 2)
+            start, count = item
+        require(start >= 0 and start + count <= 128)
+        span = ((1 << count) - 1) << start
+        require(not used & span)  # A base row is referenced at most once.
+        used |= span
+        total += count
+    require(total <= 128)
+
+
 def delta_shape(delta):
-    """Envelope of an incremental upload. Its rows are always complete and ordered."""
-    require(set(delta) - {"usage"} == DELTA_FIELDS)
+    """Envelope of an incremental upload. Its rows are complete and ordered, or an ordered patch."""
+    names = set(delta) - {"usage"}
+    patch = ROW_PATCHES and names == PATCH_FIELDS
+    require(patch or names == DELTA_FIELDS)
     base, reuse, deleted = delta["base"], delta["reuse"], delta["deleted"]
     require(isinstance(base, dict) and set(base) == {"seq", "digest"})
     require(type(base["seq"]) is int and 1 <= base["seq"] <= MAX_SEQ)
     require(isinstance(base["digest"], str) and HEX.fullmatch(base["digest"]))
-    require(isinstance(delta["rows"], list) and len(delta["rows"]) <= 128)
+    if patch:
+        order_shape(delta["order"])
+    else:
+        require(isinstance(delta["rows"], list) and len(delta["rows"]) <= 128)
     require(isinstance(delta["details"], dict))
     require(isinstance(reuse, dict) and len(reuse) <= 128 and
             all(isinstance(mark, str) and HEX.fullmatch(mark) for mark in reuse.values()))
@@ -232,7 +264,8 @@ def delta_shape(delta):
 
 def rebuild(delta, packet):
     """The complete snapshot a delta names, or None if its manifest disagrees with the base."""
-    old = json.loads(packet)["details"]
+    stored = json.loads(packet)
+    old = stored["details"]
     reuse, details = delta["reuse"], dict(delta["details"])
     # Every task of the base is reused, replaced or explicitly deleted.
     if not reuse.keys() <= old.keys() or set(delta["deleted"]) != old.keys() - reuse.keys() - details.keys():
@@ -241,7 +274,19 @@ def rebuild(delta, packet):
         if sha256(encode(old[uid])).hexdigest() != mark:
             return None
         details[uid] = old[uid]
-    snapshot = dict(device=delta["device"], seq=delta["seq"], rows=delta["rows"], details=details)
+    if "order" in delta:
+        kept, rows = stored["rows"], []
+        for item in delta["order"]:
+            if isinstance(item, dict):
+                rows.append(item)
+                continue
+            start, count = (item, 1) if type(item) is int else item
+            if start + count > len(kept):
+                return None  # Not a position of this base.
+            rows.extend(kept[start:start + count])
+    else:
+        rows = delta["rows"]
+    snapshot = dict(device=delta["device"], seq=delta["seq"], rows=rows, details=details)
     if "usage" in delta:
         snapshot["usage"] = delta["usage"]
     return snapshot
@@ -560,8 +605,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.web.push.updated(device,snapshot,self.server.active)
             # Advertise only to a reporter whose upload was accepted. Older reporters
             # ignore both. The digest names the exact base a later delta may reuse.
+            # Row patches are a separate offer, bound to that same base.
             return self.reply(status,result,headers=(("Accept-Encoding","gzip"),
-                                                     (DELTA,"1;base="+digest.hex())))
+                                                     (DELTA,"1;base="+digest.hex()))+
+                              (((ROWS,"1"),) if ROW_PATCHES else ()))
 
     def do_GET(self):
         try:

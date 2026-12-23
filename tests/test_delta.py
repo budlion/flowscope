@@ -247,6 +247,10 @@ class RelayTest(unittest.TestCase):
         self.worker = threading.Thread(target=self.relay.serve_forever, args=(0.02,), daemon=True)
         self.worker.start()
         self.addCleanup(self.stop)
+        # This suite is the v1 contract: a relay without ordered row patches (see test_rows).
+        legacy = patch.object(server, "ROW_PATCHES", False)
+        legacy.start()
+        self.addCleanup(legacy.stop)
         limit = patch.object(self.relay, "allowed", return_value=True)
         limit.start()
         self.addCleanup(limit.stop)
