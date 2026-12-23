@@ -31,6 +31,10 @@ DEVICE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 PATH = "/v1/snapshots"
 NAME_PATH = "/v1/task-name"
 MAX_NAMES = 512  # Per device. Keep active rows first when dropping old aliases.
+# Task-level incremental uploads, offered in the reply to an accepted snapshot.
+DELTA = "RelayComb-Delta"
+DELTA_FIELDS = {"device", "seq", "rows", "details", "base", "reuse", "deleted"}
+HEX = re.compile("[0-9a-f]{64}")
 
 # The empty device ID is reserved for the reader credential.
 SCHEMA = """CREATE TABLE peers(
@@ -209,13 +213,54 @@ def inflate(raw, limit):
     return None, data
 
 
-def publish(db, device, key, raw, history_days=0):
+def delta_shape(delta):
+    """Envelope of an incremental upload. Its rows are always complete and ordered."""
+    require(set(delta) - {"usage"} == DELTA_FIELDS)
+    base, reuse, deleted = delta["base"], delta["reuse"], delta["deleted"]
+    require(isinstance(base, dict) and set(base) == {"seq", "digest"})
+    require(type(base["seq"]) is int and 1 <= base["seq"] <= MAX_SEQ)
+    require(isinstance(base["digest"], str) and HEX.fullmatch(base["digest"]))
+    require(isinstance(delta["rows"], list) and len(delta["rows"]) <= 128)
+    require(isinstance(delta["details"], dict))
+    require(isinstance(reuse, dict) and len(reuse) <= 128 and
+            all(isinstance(mark, str) and HEX.fullmatch(mark) for mark in reuse.values()))
+    require(isinstance(deleted, list) and len(deleted) <= 128 and
+            all(isinstance(uid, str) for uid in deleted) and len(set(deleted)) == len(deleted))
+    present = reuse.keys() | delta["details"].keys()
+    require(len(present) == len(reuse) + len(delta["details"]) and not present & set(deleted))
+
+
+def rebuild(delta, packet):
+    """The complete snapshot a delta names, or None if its manifest disagrees with the base."""
+    old = json.loads(packet)["details"]
+    reuse, details = delta["reuse"], dict(delta["details"])
+    # Every task of the base is reused, replaced or explicitly deleted.
+    if not reuse.keys() <= old.keys() or set(delta["deleted"]) != old.keys() - reuse.keys() - details.keys():
+        return None
+    for uid, mark in reuse.items():
+        if sha256(encode(old[uid])).hexdigest() != mark:
+            return None
+        details[uid] = old[uid]
+    snapshot = dict(device=delta["device"], seq=delta["seq"], rows=delta["rows"], details=details)
+    if "usage" in delta:
+        snapshot["usage"] = delta["usage"]
+    return snapshot
+
+
+def accept(db, device, key, raw, history_days=0):
+    """Store one upload. Returns the status, reply, complete snapshot and its digest.
+
+    A delta is only a transfer coding. The sequence, digest, packet, history
+    and push always see the reconstructed snapshot, as for a full upload."""
     snapshot = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
     if not isinstance(snapshot, dict) or snapshot.get("device") != device:
-        return 403, {}
-    validate(snapshot)
-    digest = sha256(encode(snapshot)).digest()
-    seq = snapshot["seq"]
+        return 403, {}, None, None
+    delta = snapshot if "base" in snapshot else None
+    if delta:
+        delta_shape(delta)
+    else:
+        validate(snapshot)
+        digest = sha256(encode(snapshot)).digest()
     # Serialize the read/compare/write to prevent concurrent requests rolling back a device.
     with db:
         db.execute("BEGIN IMMEDIATE")
@@ -223,15 +268,36 @@ def publish(db, device, key, raw, history_days=0):
         stored = db.execute("SELECT label,seq,digest FROM peers WHERE device=? AND key_hash=?",
                             (device, key)).fetchone()
         if not stored:
-            return 401, {}
+            return 401, {}, None, None
         label, saved, previous = stored
+        if delta:
+            # Only this device's last acknowledged snapshot can be a base. With
+            # writers excluded it cannot change before the result is stored.
+            base = delta["base"]
+            if saved != base["seq"] or previous != bytes.fromhex(base["digest"]):
+                return 412, {}, None, None
+            snapshot = rebuild(delta, db.execute("SELECT packet FROM peers WHERE device=?",
+                                                 (device,)).fetchone()[0])
+            if snapshot is None:
+                return 412, {}, None, None
+            validate(snapshot)
+            plain = encode(snapshot)
+            if len(plain) > MAX_BODY:
+                return 413, {}, None, None
+            digest = sha256(plain).digest()
+        seq = snapshot["seq"]
         if seq <= saved:
-            return (200 if seq == saved and previous == digest else 409), {"seq": saved}
+            same = seq == saved and previous == digest
+            return (200 if same else 409), {"seq": saved}, snapshot, digest
         packet = encode(dict(snapshot, label=label, seen=int(time.time())))
         db.execute("UPDATE peers SET seq=?,digest=?,validator=?,packet=? WHERE device=?",
                    (seq, digest, sha256(packet).digest(), packet, device))
         fs_history.record(db,snapshot,history_days)
-    return 200, {"seq": seq}
+    return 200, {"seq": seq}, snapshot, digest
+
+
+def publish(db, device, key, raw, history_days=0):
+    return accept(db, device, key, raw, history_days)[:2]
 
 
 def rename_task(db, key, raw):
@@ -320,6 +386,7 @@ class SyncServer(ThreadingHTTPServer):
             fs_pair.schema(db)
             db.execute(fs_relay.SCHEMA)
             db.execute(fs_history.SCHEMA)
+            db.execute("CREATE INDEX IF NOT EXISTS task_history_page ON task_history(activity DESC, task)")
             with db:fs_history.expire(db,time.time(),history_days)
         self.pairing = fs_pair.Pairing()
         self.slots = threading.BoundedSemaphore(8)
@@ -445,7 +512,8 @@ class Handler(BaseHTTPRequestHandler):
             with closing(connect(self.server.database)) as db:
                 pairing=bool(db.execute("SELECT 1 FROM pairing_owner WHERE id=1").fetchone())
             return self.reply(200,dict(product="RelayComb",version="5.2.0",pairing=pairing))
-        if self.path not in (PATH, NAME_PATH, '/v1/continuity','/v1/history'):
+        history = self.path.partition('?')[0] == '/v1/history'
+        if not history and self.path not in (PATH, NAME_PATH, '/v1/continuity'):
             return self.server.web.route(self, connect, self.server.read_all)
         if "Origin" in self.headers or "Transfer-Encoding" in self.headers:
             return self.reply(403)
@@ -456,9 +524,9 @@ class Handler(BaseHTTPRequestHandler):
         with closing(connect(self.server.database)) as db:
             key = sha256(auth[0][7:].encode()).digest()
             account = db.execute("SELECT device FROM peers WHERE key_hash=?", (key,)).fetchone()
-            if self.path=='/v1/history':
+            if history:
                 if writing:return self.reply(405)
-                return self.reply(*fs_history.read(self,db,key))
+                return self.reply(*fs_history.read(self,db,key,self.path.partition('?')[2]))
             if self.path=='/v1/continuity':
                 return self.reply(*fs_relay.serve(self,db,key,writing))
             if not account and self.path == PATH and not writing and fs_pair.viewer(db, key):
@@ -483,11 +551,17 @@ class Handler(BaseHTTPRequestHandler):
             error, raw = self.json_body(MAX_BODY, gzip=True)
             if error:
                 return self.reply(error)
-            status,result=publish(db, device, key, raw, self.server.history_days)
-            if status==200 and self.server.web.push.enabled:
-                self.server.web.push.updated(device,json.loads(raw),self.server.active)
-            # Advertise only to a reporter whose upload was accepted. Older reporters ignore it.
-            return self.reply(status,result,headers=(("Accept-Encoding","gzip"),) if status==200 else ())
+            # A delta is rebuilt from this device's stored snapshot. Push gets the
+            # complete result, never the partial request body.
+            status,result,snapshot,digest=accept(db, device, key, raw, self.server.history_days)
+            if status!=200:
+                return self.reply(status,result)
+            if self.server.web.push.enabled:
+                self.server.web.push.updated(device,snapshot,self.server.active)
+            # Advertise only to a reporter whose upload was accepted. Older reporters
+            # ignore both. The digest names the exact base a later delta may reuse.
+            return self.reply(status,result,headers=(("Accept-Encoding","gzip"),
+                                                     (DELTA,"1;base="+digest.hex())))
 
     def do_GET(self):
         try:
