@@ -1,0 +1,64 @@
+<svg width="0" height="0" aria-hidden="true" class="symbols">
+<defs>
+ <linearGradient id="r6-rim" x2=".19" y2="1"><stop stop-color="#fff"/><stop offset=".3" stop-color="#b3cdc8"/><stop offset=".62" stop-color="#d5e0ed"/><stop offset="1" stop-color="#9aaeb6"/></linearGradient>
+ <linearGradient id="r6-jade" x1=".25" y1="0" x2=".71" y2="1"><stop stop-color="#6cffe1"/><stop offset=".19" stop-color="#1ecfba"/><stop offset=".57" stop-color="#008b80"/><stop offset=".93" stop-color="#006057"/><stop offset="1" stop-color="#007f74"/></linearGradient>
+ <linearGradient id="r6-rind" x1=".15" x2=".7" y2="1"><stop stop-color="#dafff5"/><stop offset=".28" stop-color="#77f6dc"/><stop offset=".46" stop-color="#129a94"/><stop offset=".65" stop-color="#25baa1"/><stop offset=".91" stop-color="#024e4a"/><stop offset="1" stop-color="#00756b"/></linearGradient>
+ <linearGradient id="r6-gel" x1=".42" y1=".05" x2=".59" y2="1"><stop stop-color="#0fba9c"/><stop offset=".5" stop-color="#008775"/><stop offset="1" stop-color="#00695f"/></linearGradient>
+ <linearGradient id="r6-bright" x1=".5" y1="0" x2=".5" y2="1"><stop stop-color="white" stop-opacity=".86"/><stop offset=".55" stop-color="white" stop-opacity=".05"/><stop offset="1" stop-color="#98fff2" stop-opacity=".51"/></linearGradient>
+ <linearGradient id="r6-glare" x1=".18" y1="0" x2=".41" y2=".9"><stop stop-color="white" stop-opacity=".61"/><stop offset=".43" stop-color="#dafff9" stop-opacity=".08"/><stop offset=".49" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <path id="r6-hex" d="M44.5 3.1 Q50 .1 55.5 3.1 L92.6 24.5 Q98 27.65 98 34 L98 78.4 Q98 84.65 92.6 87.8 L55.5 109.3 Q50 112.4 44.5 109.3 L7.4 87.8 Q2 84.65 2 78.4 L2 34 Q2 27.65 7.4 24.5Z"/>
+ <symbol id="r6-emblem" viewBox="0 0 48 48">
+  <g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+   <path d="M21 3.5q3-1.6 6 0L40.25 11q2.8 1.6 2.8 4.8v16.3q0 3.2-2.8 4.8L27 44.5q-3 1.6-6 0L7.75 36.9q-2.8-1.6-2.8-4.8V15.8q0-3.2 2.8-4.8Z"/>
+   <path d="M24 3v12m0 0 8 4.5v9L24 33l-8-4.5v-9Z M16 28.5 6.2 34.2m25.8-5.7 9.8 5.7"/>
+  </g>
+  <path d="m24 15 8 4.5-8 4.6-8-4.6Z" fill="currentColor" opacity=".94"/><path d="m24 24.1 8-4.6v9L24 33Z" fill="currentColor" opacity=".35"/><path d="m16 19.5 8 4.6V33l-8-4.5Z" fill="currentColor" opacity=".6"/>
+ </symbol>
+ <symbol id="r6-logo" viewBox="0 0 48 48"><rect x="1" y="1" width="46" height="46" rx="13" fill="url(#r6-rind)"/><rect x="1.6" y="1.6" width="44.8" height="44" rx="12.5" fill="url(#r6-jade)" stroke="#fff7"/><rect x="4" y="4" width="40" height="40" rx="10" fill="url(#r6-gel)" stroke="#dcfff980" stroke-width=".8"/><use href="#r6-emblem" x="7.5" y="7.3" width="33" height="33" color="white"/></symbol>
+ <g id="r6-hub">
+  <use href="#r6-hex" transform="translate(-7 -8) scale(1.14)" fill="#38c9b319" stroke="#15a48c3d" stroke-width=".55"/>
+  <use href="#r6-hex" transform="translate(-4 -4.5) scale(1.08)" fill="#00b59620" stroke="#76ebda72" stroke-width=".7"/>
+  <use href="#r6-hex" y="2.5" fill="#035e59" stroke="#0c8477" stroke-width=".8"/>
+  <use href="#r6-hex" fill="url(#r6-rind)" stroke="#078a7c" stroke-width=".65"/>
+  <use href="#r6-hex" transform="translate(1.1 1.25) scale(.978)" fill="url(#r6-jade)" stroke="url(#r6-bright)" stroke-width="1.35"/>
+  <use href="#r6-hex" transform="translate(3.65 4.1) scale(.927)" fill="url(#r6-gel)" stroke="#003c393d" stroke-width=".85"/>
+  <use href="#r6-hex" transform="translate(4.4 4.95) scale(.912)" fill="url(#r6-glare)" stroke="url(#r6-bright)" stroke-width=".8"/>
+  <path d="M8.5 29.5Q9 28.5 13 26l30-17q6.5-4 13-.65" stroke="#fff9" stroke-width=".72" fill="none" stroke-linecap="round"/>
+ </g>
+ <linearGradient id="r6-purple" x1=".1" x2=".9" y2=".85"><stop stop-color="#c6a8ff"/><stop offset=".56" stop-color="#9466f3"/><stop offset="1" stop-color="#5930bc"/></linearGradient>
+ <linearGradient id="r6-blue" x1=".13" x2=".78" y2="1"><stop stop-color="#74d7ff"/><stop offset=".5" stop-color="#408df8"/><stop offset="1" stop-color="#275ade"/></linearGradient>
+ <linearGradient id="r6-green" x1=".05" x2=".84" y2=".88"><stop stop-color="#54e2c0"/><stop offset=".52" stop-color="#0ac2a3"/><stop offset="1" stop-color="#00847f"/></linearGradient>
+ <linearGradient id="r6-orange" x1=".15" x2=".87" y2="1"><stop stop-color="#ffad69"/><stop offset=".47" stop-color="#ed7744"/><stop offset="1" stop-color="#ca4627"/></linearGradient>
+ <linearGradient id="r6-pink" x1=".05" x2=".85" y2=".8"><stop stop-color="#ffb0c4"/><stop offset=".5" stop-color="#ff5c9b"/><stop offset="1" stop-color="#c92d93"/></linearGradient>
+ <linearGradient id="r6-ag" x1=".14" y1=".85" x2=".73" y2=".17"><stop stop-color="#267efc"/><stop offset=".34" stop-color="#17b8d4"/><stop offset=".6" stop-color="#4cca78"/><stop offset=".81" stop-color="#f8be26"/><stop offset="1" stop-color="#fe5653"/></linearGradient>
+ <linearGradient id="r6-agr" x1=".37" y1=".15" x2=".85" y2=".88"><stop stop-color="#ed4d59"/><stop offset=".39" stop-color="#bc66c5"/><stop offset=".78" stop-color="#4b72fb"/><stop offset="1" stop-color="#2781f8"/></linearGradient>
+ <symbol id="r6-product" viewBox="0 0 40 40">
+  <rect x="4" y="6.5" width="28" height="30" rx="7" fill="#2665de" transform="rotate(-10 18 21.5)"/>
+  <rect x="8" y="3" width="28" height="32" rx="7" fill="url(#r6-blue)" stroke="#eefbff" stroke-width=".8" />
+  <path d="M14 12h13m-13 6h16m-16 6h9" stroke="white" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M10 9Q10 5 16 5h13" stroke="#ffffffe0" fill="none" stroke-linecap="round"/>
+ </symbol>
+ <symbol id="r6-design" viewBox="0 0 40 40">
+  <g stroke="#fff9" stroke-width=".8"><path d="M6 28 20 14l12 12L18 39z" fill="url(#r6-purple)"/>
+  <rect x="6" y="19" width="32" height="16" rx="6.5" fill="url(#r6-blue)"/>
+  <rect x="7" y="19" width="33" height="16" rx="6.5" transform="rotate(-42 15 27)" fill="url(#r6-purple)"/>
+  <rect x="5" y="2" width="16.5" height="33" rx="6" fill="url(#r6-pink)"/></g>
+  <path d="M8 12V8Q8 5 12 5h3" fill="none" stroke="#ffc5de" stroke-linecap="round" stroke-width="1.2"/><circle cx="13.3" cy="27" r="2.7" fill="white"/>
+ </symbol>
+ <symbol id="r6-tech" viewBox="0 0 40 40">
+  <g stroke="#f5f3ff" stroke-width=".9" stroke-linejoin="round"><path d="m4 25 14-7q2-1 4 0l14 7q4 2 0 4L22 36q-2 1-4 0L4 29q-4-2 0-4Z" fill="#5f36c3"/><path d="m4 18 14-7q2-1 4 0l14 7q4 2 0 4L22 29q-2 1-4 0L4 22q-4-2 0-4Z" fill="url(#r6-purple)"/><path d="m4 11 14-7q2-1 4 0l14 7q4 2 0 4L22 22q-2 1-4 0L4 15q-4-2 0-4Z" fill="url(#r6-purple)"/></g><path d="m12 13 8-4 8 4-8 4z" fill="#fff" opacity=".9"/>
+ </symbol>
+ <symbol id="r6-qa" viewBox="0 0 40 40">
+  <path d="M20 2 35 8v11q0 12-15 19Q5 31 5 19V8Z" fill="url(#r6-green)" stroke="#06957b" stroke-width=".6"/>
+  <path d="M20 4 33 9.3V19q0 10.5-13 17Q7 29.5 7 19V9.3Z" fill="url(#r6-glare)" stroke="#fff8" stroke-width=".8"/>
+  <path d="m12.5 19.8 5 5 10-11" stroke-width="3.4" stroke="white" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+ </symbol>
+ <symbol id="r6-claude" viewBox="0 0 40 40">
+  <path fill="url(#r6-orange)" d="m17.3 1.2 3.2-.3 1.1 12.6 6.9-10.4 3 1.8-6.2 11.2 11.6-5.2 1.7 3.1-11.3 6.1 12 2.4-.6 3.7-12.9-1.7 8 9.6-2.8 2.2-9.1-9.7.2 12.9-3.7.1-.9-13.2-6.8 11.4-3-1.9 6.2-11.1L2.6 30 .9 26.5l11.8-6.2L.6 18l.8-3.6 12.2 1.5-8.4-9 2.9-2.6 9.8 9.4Z"/>
+ </symbol>
+ <symbol id="r6-agy" viewBox="0 0 40 40">
+  <path fill="url(#r6-ag)" d="M1 32C10 32 6 4 19.9 4q5.6 0 8 6L21 22c-9-1-9.5 13-19 13Z"/>
+  <path fill="url(#r6-agr)" d="M20 4c14 0 10 28 19 28l-1 3c-9.5 0-10-14-19-13L16 12Z"/>
+  <path fill="#fff2" d="M14 12q6-10 12-1l-5 10Z"/>
+ </symbol>
+</defs></svg>

@@ -12,7 +12,8 @@
   --rc6g-shade: light-dark(#2944541a, #00000044);
   --rc6g-tint: light-dark(#0a827813, #4be6c321);
   --rc6g-amber-glow: light-dark(#fcb65166, #f6bb4655);
-  --rc6g-elev: inset 0 0 0 1px var(--rc6g-glint), 0 2px 4px -2px var(--rc6g-shade), 0 10px 28px -12px var(--rc6g-shade);
+  --rc6g-elev:
+    inset 0 0 0 1px var(--rc6g-glint), 0 2px 4px -2px var(--rc6g-shade), 0 10px 28px -12px var(--rc6g-shade);
   --rc6g-wire-ready: light-dark(#499d99, #73c7bb);
   --rc6g-wire-later: light-dark(#99adb7, #8295a5);
   --rc6g-wire-warn: #e59935;
@@ -23,7 +24,9 @@
   gap: 8px;
   min-width: 0;
   color: var(--rc6g-ink);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft Yahei", system-ui, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft Yahei', system-ui,
+    sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
@@ -39,7 +42,7 @@
   overflow: visible;
 }
 
-.rc6g button {
+:where(.rc6g) button {
   font: inherit;
   color: inherit;
   border: 0;
@@ -47,7 +50,11 @@
   margin: 0;
   padding: 0;
   cursor: pointer;
-  transition: color 0.17s, background-color 0.17s, box-shadow 0.17s, opacity 0.17s;
+  transition:
+    color 0.17s,
+    background-color 0.17s,
+    box-shadow 0.17s,
+    opacity 0.17s;
 }
 
 .rc6g button:active {
@@ -180,7 +187,9 @@
 
 .rc6g-slot:hover {
   background: var(--rc6g-clear);
-  box-shadow: 0 0 0 1px var(--rc6g-teal), var(--rc6g-elev);
+  box-shadow:
+    0 0 0 1px var(--rc6g-teal),
+    var(--rc6g-elev);
 }
 
 .rc6g-slot.rc6g-later {
@@ -194,10 +203,13 @@
 
 .rc6g-slot.rc6g-impact {
   color: var(--rc6g-amber);
-  box-shadow: 0 0 0 1.5px var(--rc6g-wire-warn), 0 0 12px var(--rc6g-amber-glow), var(--rc6g-elev);
+  box-shadow:
+    0 0 0 1.5px var(--rc6g-wire-warn),
+    0 0 12px var(--rc6g-amber-glow),
+    var(--rc6g-elev);
 }
 
-.rc6g-slot[aria-pressed="true"] {
+.rc6g-slot[aria-pressed='true'] {
   outline: 1.5px solid currentColor;
   outline-offset: 3px;
 }
@@ -402,17 +414,17 @@
 }
 
 .rc6g-node:hover .rc6g-gem,
-.rc6g-node[aria-pressed="true"] .rc6g-gem {
+.rc6g-node[aria-pressed='true'] .rc6g-gem {
   filter: drop-shadow(0 1px 2px #05b9a8aa) drop-shadow(0 6px 9px var(--rc6g-shade));
 }
 
-.rc6g-node.rc6g-urgent[aria-pressed="true"] .rc6g-gem,
-.rc6g-node.rc6g-impact[aria-pressed="true"] .rc6g-gem {
+.rc6g-node.rc6g-urgent[aria-pressed='true'] .rc6g-gem,
+.rc6g-node.rc6g-impact[aria-pressed='true'] .rc6g-gem {
   filter: drop-shadow(0 1px 2px #f1ad4d99) drop-shadow(0 6px 8px var(--rc6g-shade));
 }
 
-.rc6g-node[aria-pressed="true"]::after {
-  content: "";
+.rc6g-node[aria-pressed='true']::after {
+  content: '';
   position: absolute;
   bottom: 8px;
   width: 22px;
@@ -421,7 +433,7 @@
   background: var(--rc6g-teal);
 }
 
-.rc6g-node.rc6g-master[aria-pressed="true"]::after {
+.rc6g-node.rc6g-master[aria-pressed='true']::after {
   background: #a2fff3;
 }
 
@@ -444,37 +456,124 @@
 }
 
 /* Fixed stage coordinates (760 x 924 canvas) */
-.rc6g-pos-lead { left: 380px; top: 66px; }
-.rc6g-pos-pm { left: 204px; top: 220px; }
-.rc6g-pos-design { left: 556px; top: 220px; }
-.rc6g-pos-approve { left: 380px; top: 310px; }
-.rc6g-pos-tech { left: 204px; top: 428px; }
-.rc6g-pos-handoff { left: 556px; top: 428px; }
-.rc6g-pos-core { left: 204px; top: 584px; }
-.rc6g-pos-ui { left: 556px; top: 584px; }
-.rc6g-pos-integrate { left: 380px; top: 674px; }
-.rc6g-pos-qa { left: 204px; top: 794px; }
-.rc6g-pos-review { left: 556px; top: 794px; }
-.rc6g-pos-release { left: 380px; top: 884px; }
+.rc6g-pos-lead {
+  left: 380px;
+  top: 66px;
+}
+.rc6g-pos-pm {
+  left: 204px;
+  top: 220px;
+}
+.rc6g-pos-design {
+  left: 556px;
+  top: 220px;
+}
+.rc6g-pos-approve {
+  left: 380px;
+  top: 310px;
+}
+.rc6g-pos-tech {
+  left: 204px;
+  top: 428px;
+}
+.rc6g-pos-handoff {
+  left: 556px;
+  top: 428px;
+}
+.rc6g-pos-core {
+  left: 204px;
+  top: 584px;
+}
+.rc6g-pos-ui {
+  left: 556px;
+  top: 584px;
+}
+.rc6g-pos-integrate {
+  left: 380px;
+  top: 674px;
+}
+.rc6g-pos-qa {
+  left: 204px;
+  top: 794px;
+}
+.rc6g-pos-review {
+  left: 556px;
+  top: 794px;
+}
+.rc6g-pos-release {
+  left: 380px;
+  top: 884px;
+}
 
 /* Fixed edge tag coordinates */
-.rc6g-tag-lead-pm { left: 292px; top: 148px; }
-.rc6g-tag-pm-design { left: 380px; top: 220px; }
-.rc6g-tag-pm-approve { left: 248px; top: 310px; }
-.rc6g-tag-design-approve { left: 512px; top: 310px; }
-.rc6g-tag-approve-tech { left: 284px; top: 354px; }
-.rc6g-tag-approve-handoff { left: 476px; top: 354px; }
-.rc6g-tag-design-handoff { left: 690px; top: 324px; }
-.rc6g-tag-tech-handoff { left: 366px; top: 428px; }
-.rc6g-tag-tech-core { left: 204px; top: 502px; }
-.rc6g-tag-handoff-ui { left: 556px; top: 488px; }
-.rc6g-tag-core-integrate { left: 248px; top: 674px; }
-.rc6g-tag-ui-integrate { left: 512px; top: 674px; }
-.rc6g-tag-integrate-qa { left: 284px; top: 719px; }
-.rc6g-tag-integrate-review { left: 476px; top: 719px; }
-.rc6g-tag-qa-review { left: 380px; top: 794px; }
-.rc6g-tag-qa-release { left: 248px; top: 884px; }
-.rc6g-tag-review-release { left: 512px; top: 884px; }
+.rc6g-tag-lead-pm {
+  left: 292px;
+  top: 148px;
+}
+.rc6g-tag-pm-design {
+  left: 380px;
+  top: 220px;
+}
+.rc6g-tag-pm-approve {
+  left: 248px;
+  top: 310px;
+}
+.rc6g-tag-design-approve {
+  left: 512px;
+  top: 310px;
+}
+.rc6g-tag-approve-tech {
+  left: 284px;
+  top: 354px;
+}
+.rc6g-tag-approve-handoff {
+  left: 476px;
+  top: 354px;
+}
+.rc6g-tag-design-handoff {
+  left: 690px;
+  top: 324px;
+}
+.rc6g-tag-tech-handoff {
+  left: 366px;
+  top: 428px;
+}
+.rc6g-tag-tech-core {
+  left: 204px;
+  top: 502px;
+}
+.rc6g-tag-handoff-ui {
+  left: 556px;
+  top: 488px;
+}
+.rc6g-tag-core-integrate {
+  left: 248px;
+  top: 674px;
+}
+.rc6g-tag-ui-integrate {
+  left: 512px;
+  top: 674px;
+}
+.rc6g-tag-integrate-qa {
+  left: 284px;
+  top: 719px;
+}
+.rc6g-tag-integrate-review {
+  left: 476px;
+  top: 719px;
+}
+.rc6g-tag-qa-review {
+  left: 380px;
+  top: 794px;
+}
+.rc6g-tag-qa-release {
+  left: 248px;
+  top: 884px;
+}
+.rc6g-tag-review-release {
+  left: 512px;
+  top: 884px;
+}
 
 /* Compact mode & wire legend */
 .rc6g-legend {
@@ -553,8 +652,69 @@
 
 @media (pointer: coarse) {
   .rc6g-tag::before {
-    content: "";
+    content: '';
     position: absolute;
     inset: -9px -2px;
+  }
+}
+
+/* Compact flow routes around a pair of fixed-size nodes. */
+.rc6g-compact .rc6g-slot {
+  width: 104px;
+  padding: 6px 10px;
+  gap: 4px;
+}
+.rc6g-compact .rc6g-slot-next {
+  display: none;
+}
+.rc6g-compact .rc6g-tag {
+  font-size: 11px;
+  padding: 5px;
+}
+.rc6g-compact :is(.rc6g-pos-pm, .rc6g-pos-core, .rc6g-pos-qa, .rc6g-pos-tech, .rc6g-tag-tech-core) {
+  left: 288px;
+}
+.rc6g-compact
+  :is(.rc6g-pos-design, .rc6g-pos-handoff, .rc6g-pos-ui, .rc6g-pos-review, .rc6g-tag-handoff-ui) {
+  left: 472px;
+}
+.rc6g-compact :is(.rc6g-tag-pm-approve, .rc6g-tag-core-integrate, .rc6g-tag-qa-release) {
+  left: 274px;
+}
+.rc6g-compact :is(.rc6g-tag-design-approve, .rc6g-tag-ui-integrate, .rc6g-tag-review-release) {
+  left: 486px;
+}
+.rc6g-compact :is(.rc6g-tag-lead-pm, .rc6g-tag-approve-tech, .rc6g-tag-integrate-qa) {
+  left: 324px;
+}
+.rc6g-compact :is(.rc6g-tag-approve-handoff, .rc6g-tag-integrate-review) {
+  left: 436px;
+}
+.rc6g-compact .rc6g-tag-design-handoff {
+  left: 539px;
+  top: 357px;
+  writing-mode: vertical-rl;
+}
+.rc6g-compact .rc6g-tag-tech-handoff {
+  left: 376px;
+}
+
+@keyframes rc6g-progress {
+  from {
+    opacity: 0.15;
+    transform: translateY(3px);
+  }
+}
+@keyframes rc6g-listening {
+  to {
+    opacity: 0.63;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rc6g-updated :is(.rc6g-node-status, .rc6g-slot-status) {
+    animation: rc6g-progress 0.2s ease-out;
+  }
+  .rc6g [data-status='执行中'] :is(.rc6g-glyph, .rc6g-slot-ic) {
+    animation: rc6g-listening 1.4s ease-in-out infinite alternate;
   }
 }

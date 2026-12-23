@@ -33,6 +33,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --check ui/team/client.js && node --check ui/team/graph.js
       - run: node --check ui/console.js && node --check ui/flow.js && node --check src/bridge.js
       - run: node --check ui/navigator.js && node --check tests/navigator.cjs && node --check tests/device-probe-test.cjs
       - run: node tests/ledger.cjs && node tests/mobile-alerts.cjs && node tests/history.cjs

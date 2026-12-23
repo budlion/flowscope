@@ -7,17 +7,18 @@ const ICON_PATHS = {
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2',
   next: 'm9 5 7 7-7 7',
   route: 'M5 12h14m-5-5 5 5-5 5',
-  nodes: 'm8 6 4 1.7m3.5 3 .7 4M8 8l5 8M8.5 6A2.5 2.5 0 1 1 3.5 6a2.5 2.5 0 1 1 5 0Zm9.5 3a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm1 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
+  nodes:
+    'm8 6 4 1.7m3.5 3 .7 4M8 8l5 8M8.5 6A2.5 2.5 0 1 1 3.5 6a2.5 2.5 0 1 1 5 0Zm9.5 3a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm1 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
   inspect: 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0Zm-2 5L21 21M8 11l1.6 1.6 3.7-4',
   play: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM10 8.5v7l5.5-3.5Z',
 };
 
 const STAGES = [
   { id: 'lead', title: '超级节点', kind: 'master', symbol: 'r6-emblem' },
-  { id: 'pm', title: '产品', kind: 'hex', symbol: 'r6-product' },
-  { id: 'design', title: '设计', kind: 'hex', symbol: 'r6-design' },
+  { id: 'pm', title: '产品经理', kind: 'hex', symbol: 'r6-product' },
+  { id: 'design', title: '设计师', kind: 'hex', symbol: 'r6-design' },
   { id: 'approve', title: '方案批准', kind: 'slot', icon: 'checkCircle' },
-  { id: 'tech', title: '技术', kind: 'hex', symbol: 'r6-tech' },
+  { id: 'tech', title: '技术负责人', kind: 'hex', symbol: 'r6-tech' },
   { id: 'handoff', title: '界面交接', kind: 'slot', icon: 'route' },
   { id: 'core', title: '核心开发', kind: 'hex', symbol: 'r6-claude' },
   { id: 'ui', title: '界面开发', kind: 'hex', symbol: 'r6-agy' },
@@ -182,10 +183,35 @@ const SERIAL_EDGES = [
   },
 ];
 
-const URGENT_RE = /需返工|返工|失败|驳回|阻断|阻塞|异常|冲突|待你|待确认|待签收|等回执|待决定/;
-const ACTIVE_RE = /进行中|开发中|执行中|处理中|评审中|复核中|验收中|测试中|运行中|监听中|工作中|已就绪|可集成/;
-const DONE_RE = /已通过|已批准|已完成|已交付|已确认|已签收|已发布|已合并|已集成|已定义|已归档|方案|Codex|通过|完成/;
-const LATER_RE = /^$|未开始|待开始|待触发|待上游|待前置|待设计|待批准|待出稿|待集成|待核对|待发布|待验收|待复核|准备中|排队中|等待/;
+// Narrow paths preserve fixed-size targets and the same dependency IDs.
+const COMPACT = {
+  'lead-pm': ['M380 126 V136 Q380 148 368 148 H300 Q288 148 288 164', 288, 163, 90],
+  'pm-design': ['M335 220 H422', 421, 220, 0],
+  'pm-approve': ['M288 273 V298 Q288 310 300 310 H324', 323, 310, 0],
+  'design-approve': ['M472 273 V298 Q472 310 460 310 H436', 437, 310, 180],
+  'approve-tech': ['M362 333 V342 Q362 354 350 354 H300 Q288 354 288 372', 288, 371, 90],
+  'approve-handoff': ['M398 333 V342 Q398 354 410 354 H460 Q472 354 472 402', 472, 401, 90],
+  'design-handoff': ['M519 220 Q539 220 539 238 V406 Q539 428 528 428', 530, 428, 180],
+  'tech-handoff': ['M335 428 H416', 415, 428, 0],
+  'tech-core': ['M288 481 V528', 288, 527, 90],
+  'handoff-ui': ['M472 451 V528', 472, 527, 90],
+  'core-integrate': ['M288 637 V662 Q288 674 300 674 H324', 323, 674, 0],
+  'ui-integrate': ['M472 637 V662 Q472 674 460 674 H436', 437, 674, 180],
+  'integrate-qa': ['M362 697 V707 Q362 719 350 719 H300 Q288 719 288 738', 288, 737, 90],
+  'integrate-review': ['M398 697 V707 Q398 719 410 719 H460 Q472 719 472 738', 472, 737, 90],
+  'qa-review': ['M335 794 H422', 421, 794, 0],
+  'qa-release': ['M288 847 V872 Q288 884 300 884 H324', 323, 884, 0],
+  'review-release': ['M472 847 V872 Q472 884 460 884 H436', 437, 884, 180],
+};
+
+const URGENT_RE =
+  /需核对|待核实|需返工|返工|失败|驳回|阻断|阻塞|异常|冲突|待你|待确认|待签收|等回执|待决定/;
+const ACTIVE_RE =
+  /进行中|开发中|执行中|处理中|评审中|复核中|验收中|测试中|运行中|监听中|工作中|已就绪|可集成/;
+const DONE_RE =
+  /已通过|已批准|已完成|已交付|已确认|已签收|已发布|已合并|已集成|已定义|已归档|方案|Codex|通过|完成/;
+const LATER_RE =
+  /^$|未开始|待开始|待触发|待上游|待前置|待设计|待批准|待出稿|待集成|待核对|待发布|待验收|待复核|准备中|排队中|等待/;
 
 const hostIds = new WeakMap();
 let nextHostId = 1;
@@ -360,7 +386,8 @@ function attachPan(port) {
 
   port.addEventListener('pointerdown', (event) => {
     if (event.pointerType !== 'mouse' || event.button !== 0) return;
-    if (event.target && typeof event.target.closest === 'function' && event.target.closest('button')) return;
+    if (event.target && typeof event.target.closest === 'function' && event.target.closest('button'))
+      return;
     activePointer = event.pointerId;
     startX = event.clientX;
     startY = event.clientY;
@@ -441,9 +468,7 @@ export function drawGraph(host, states, selected, impacted, select) {
   const prevScrollTop = prevPort ? prevPort.scrollTop : 0;
   const activeEl = doc.activeElement;
   const prevFocusKey =
-    activeEl && host.contains(activeEl) && activeEl.dataset
-      ? activeEl.dataset.focusKey || ''
-      : '';
+    activeEl && host.contains(activeEl) && activeEl.dataset ? activeEl.dataset.focusKey || '' : '';
 
   const labels = {};
   const tones = {};
@@ -467,6 +492,8 @@ export function drawGraph(host, states, selected, impacted, select) {
   attachPan(port);
 
   const canvas = el(doc, 'div', 'rc6g-canvas');
+  const compact = host.clientWidth < 680;
+  root.classList.toggle('rc6g-compact', compact);
 
   const wireSvg = svgEl(doc, 'svg', {
     class: 'rc6g-wires',
@@ -486,11 +513,11 @@ export function drawGraph(host, states, selected, impacted, select) {
     wireSvg.appendChild(
       svgEl(doc, 'path', {
         class: `rc6g-wire ${stateClasses}`,
-        d: edge.d,
+        d: compact ? COMPACT[edge.id][0] : edge.d,
       }),
     );
 
-    const [tx, ty, angle] = edge.tip;
+    const [tx, ty, angle] = compact ? COMPACT[edge.id].slice(1) : edge.tip;
     const transform = angle ? `translate(${tx} ${ty}) rotate(${angle})` : `translate(${tx} ${ty})`;
     wireSvg.appendChild(
       svgEl(doc, 'polygon', {
@@ -513,7 +540,7 @@ export function drawGraph(host, states, selected, impacted, select) {
     tagBtn.title = depText;
     tagBtn.setAttribute('aria-label', `${depText}，选择${toName}`);
     tagBtn.addEventListener('click', () => {
-      if (onSelect) onSelect(edge.to);
+      if (onSelect) onSelect(edge.to, { from: edge.from, label: edge.label });
     });
     tagFrag.appendChild(tagBtn);
   }
@@ -523,6 +550,12 @@ export function drawGraph(host, states, selected, impacted, select) {
 
   for (const stage of STAGES) {
     const statusText = labels[stage.id];
+    const changed =
+      prevPort && prevPort.querySelector('[data-stage="' + stage.id + '"]')?.dataset.status !== statusText;
+    function markProgress(button) {
+      button.dataset.status = statusText;
+      if (changed) button.classList.add('rc6g-updated');
+    }
     const tone = tones[stage.id];
     const isSelected = selectedStage === stage.id;
     const isImpacted = impactedSet.has(stage.id);
@@ -544,13 +577,13 @@ export function drawGraph(host, states, selected, impacted, select) {
       const btn = el(doc, 'button', classes.join(' '));
       btn.type = 'button';
       btn.dataset.stage = stage.id;
+      markProgress(btn);
       btn.dataset.focusKey = `stage:${stage.id}`;
       btn.setAttribute('aria-pressed', String(isSelected));
       btn.setAttribute('aria-label', summaryText);
       btn.title = summaryText;
 
-      const slotIconKey =
-        stage.id === 'approve' && (isUrgent || isLater) ? 'clock' : stage.icon;
+      const slotIconKey = stage.id === 'approve' && (isUrgent || isLater) ? 'clock' : stage.icon;
       btn.appendChild(makeStrokeIcon(doc, slotIconKey, 15, 'rc6g-slot-ic'));
 
       const body = el(doc, 'span', 'rc6g-slot-body');
@@ -578,6 +611,7 @@ export function drawGraph(host, states, selected, impacted, select) {
     const btn = el(doc, 'button', classes.join(' '));
     btn.type = 'button';
     btn.dataset.stage = stage.id;
+    markProgress(btn);
     btn.dataset.focusKey = `stage:${stage.id}`;
     btn.setAttribute('aria-pressed', String(isSelected));
     btn.setAttribute('aria-label', summaryText);

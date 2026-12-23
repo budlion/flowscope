@@ -1,5 +1,7 @@
 # RelayComb
 
+**Source preview** · [Team workbench](docs/Team.md#english). In a source checkout, use `./relaycomb team --project .` to plan local Git tasks and inspect handoffs. Calling Claude Code and Antigravity requires explicit opt-in and a call budget. The existing viewer and reporter stay separate.
+
 **[Download Android](https://github.com/budlion/relaycomb/releases/download/v5.9.0/RelayComb-5.9.0-android.apk)** · [Automatic updates](android/README.md#automatic-updates) · [Scan to sign in](android/README.md#scan-to-sign-in) · [Try the offline foldable map](https://github.com/budlion/relaycomb/releases/download/v5.9.0/Foldable.html). Open the screen during replay to see more nodes without losing the selected task or playback position.
 
 **On Android 5.6.0 or earlier, install 5.9.0 over the existing app once to enable updates.**

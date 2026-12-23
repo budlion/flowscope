@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>RelayComb · 团队工作台</title>
+    <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/graph.css" />
+    <script type="module" src="/client.js"></script>
+  </head>
+  <body>
+    <!--symbols-->
+    <div class="shell">
+      <aside id="rail" aria-label="项目需求与席位"></aside>
+      <header id="top"></header>
+      <main id="stage">
+        <div class="maptop" id="maptop"></div>
+        <div id="canvas"></div>
+        <div id="document" hidden></div>
+      </main>
+      <aside id="lens" class="lens" aria-label="工作详情"></aside>
+      <div id="dock"></div>
+    </div>
+    <dialog id="modal" aria-labelledby="modalTitle"></dialog>
+    <div role="status" aria-live="polite" id="flash"></div>
+  </body>
+</html>

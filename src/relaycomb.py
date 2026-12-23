@@ -124,7 +124,7 @@ def join(args):
 
 def main(args):
     if not args or args[0] in ('--help','-h'):
-        print('relaycomb {server,configure,service,report,client,pair,trace,web} ...\n'
+        print('relaycomb {server,configure,service,report,client,pair,trace,web,team} ...\n'
               '  server init|add-device|serve    Manage a private sync server and hosted Web UI\n'
               '  server pairing-owner --web-origin URL  Issue an operator credential\n'
               '  server rotate-reader|revoke-device   Revoke access\n'
@@ -136,9 +136,13 @@ def main(args):
               '  client local|server|hybrid|ssh     Select sources for all viewers\n'
               '  evidence --list | --task KEY  Record opt-in delivery and cost evidence\n'
               '  trace RUNTIME -- COMMAND [ARGS]   Record a harness call without its arguments or output\n'
+              '  team --project DIR             Open a separate local team workbench (execution off by default)\n'
               '  web                            Open the local Web viewer')
         return 0
     cmd, rest = args[0], args[1:]
+    if cmd == 'team':
+        import fs_team
+        return fs_team.main(rest)
     if cmd == 'evidence':
         import fs_ops
         return fs_ops.main(rest)
