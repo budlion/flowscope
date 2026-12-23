@@ -2,7 +2,7 @@
 
 [中文说明](#中文) · [Interaction checks](../docs/Foldables.md)
 
-[Install the signed 5.6.0 APK](https://github.com/budlion/relaycomb/releases/download/v5.6.0/RelayComb-5.6.0-android.apk) from the GitHub release. The application ID is `app.relaycomb`. Keep the same signed app for updates. Pair again if you previously used a debug build.
+[Install the signed 5.7.0 APK](https://github.com/budlion/relaycomb/releases/download/v5.7.0/RelayComb-5.7.0-android.apk) from the GitHub release. The application ID is `app.relaycomb`. Keep the same signed app for updates. Pair again if you previously used a debug build.
 
 ### Scan to sign in
 
@@ -14,7 +14,7 @@ The invitation expires after two minutes. This opens the same temporary viewer s
 
 ### Automatic updates
 
-The APK updater is new in this branch. **5.6.0 and earlier need one manual upgrade** to a newer signed release that contains it. Install over the existing app without uninstalling.
+The APK updater is included from 5.7.0. **5.6.0 and earlier need one manual upgrade** to a newer signed release that contains it. Install over the existing app without uninstalling.
 
 In the release app, tap **检查更新** at the bottom of the server picker. You can turn off automatic checks or automatic downloads separately. While a server view is open in the foreground, RelayComb checks GitHub for stable releases once a day and waits an hour after a failed check. Automatic downloads use unmetered connections only. Preview builds and the offline demo never check for updates.
 
@@ -50,7 +50,7 @@ The app stores the last host and port. Server sessions use WebView cookies. Use 
 
 ### 自动更新
 
-此分支新增了应用内更新。**5.6.0 及更早版本需要先手动覆盖安装一次**包含更新器的新版签名 APK。请保留旧应用，直接覆盖安装。
+5.7.0 起支持应用内更新。**5.6.0 及更早版本需要先手动覆盖安装一次**包含更新器的新版签名 APK。请保留旧应用，直接覆盖安装。
 
 正式版连接服务器并停留在前台时，每天向 GitHub 检查一次稳定版，检查失败一小时后重试。默认只在非计费网络自动下载安装包。在连接页底部点「检查更新」，可以手动检查，也可分别关闭自动检查或自动下载。调试版和离线演示不会自动检查。
 
@@ -60,7 +60,7 @@ The app stores the last host and port. Server sessions use WebView cookies. Use 
 
 ### 安装
 
-[下载 5.6.0 签名 APK](https://github.com/budlion/relaycomb/releases/download/v5.6.0/RelayComb-5.6.0-android.apk)。正式版标识为 `app.relaycomb`，与调试版可同时安装，首次使用需单独配对。
+[下载 5.7.0 签名 APK](https://github.com/budlion/relaycomb/releases/download/v5.7.0/RelayComb-5.7.0-android.apk)。正式版标识为 `app.relaycomb`，与调试版可同时安装，首次使用需单独配对。
 
 支持 Android 8.0 及以上，需使用较新的 Android System WebView。用 Android Studio 打开本目录，安装 SDK 36、Build Tools 35.0.0，选择 JDK 17 或 21。也可在仓库根目录运行上面的构建命令。安装生成的调试 APK 即可体验，签名不同的调试包需要先卸载旧调试包，会清空应用内本地数据。
 

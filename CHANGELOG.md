@@ -1,5 +1,19 @@
 # Changelog
 
+## 5.7.0
+
+Build 36 · Android automatic updates
+
+- Install the signed 5.7.0 APK over 5.6.0 or earlier once. The app then checks GitHub for stable releases daily while the server view is in the foreground. Automatic downloads use unmetered connections.
+- Tap **检查更新** on the connection screen for settings. Tap **更新** in the toolbar to review and install an available update. Verify the system prompt when ready.
+- The updater checks size, SHA-256, package identity, version, increasing build number and matching signing certificate. Preview builds and the offline demo do not check for updates.
+
+构建号 36 · Android 自动更新
+
+- 5.6.0 及更早版本请先手动覆盖安装一次 5.7.0 签名 APK。之后在服务器画布处于前台时每天检查 GitHub 正式版，仅在非计费网络自动下载。
+- 在连接页点「检查更新」调整设置，发现新版时点工具栏的「更新」，准备好后在系统窗口确认安装。
+- 安装前核对大小、SHA-256、应用标识、版本、递增构建号和签名证书。预览版和离线演示不会检查更新。
+
 ## 5.6.0
 
 Build 35 · Android QR sign-in and iOS foreground recovery
