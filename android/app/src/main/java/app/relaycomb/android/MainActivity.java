@@ -15,6 +15,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.http.SslError;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.InputFilter;
@@ -51,12 +52,15 @@ import android.widget.Toast;
 import androidx.activity.ComponentActivity;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.SystemBarStyle;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.util.Consumer;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.window.java.layout.WindowInfoTrackerCallbackAdapter;
 import androidx.window.layout.DisplayFeature;
@@ -72,6 +76,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Server picker plus a single locked-down WebView that shows either the bundled offline demo
@@ -87,6 +92,7 @@ public class MainActivity extends ComponentActivity {
     private static final String KEY_MODE = "mode";
     private static final String KEY_HOST = "host";
     private static final String KEY_PORT = "port";
+    private static final String KEY_RESUME = "lastDashboardOrigin";
 
     // Read by WebView worker threads in shouldInterceptRequest.
     private volatile int mode = MODE_PICKER;
@@ -121,6 +127,11 @@ public class MainActivity extends ComponentActivity {
     private Updates updates;
     private boolean foreground;
     private LinearLayout viewer;
+    private LinearLayout connectionBar;
+    private Insets bars = Insets.NONE;
+    private int keyboardBottom;
+    private boolean dashboard;
+    private String viewerScript;
     private TextView viewerTitle;
     private ProgressBar progress;
     private FrameLayout webContainer;
@@ -145,8 +156,13 @@ public class MainActivity extends ComponentActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        EdgeToEdge.enable(this);
+        SystemBarStyle clear = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT);
+        EdgeToEdge.enable(this, clear, clear);
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= 29) {
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         initPalette();
 
@@ -154,14 +170,14 @@ public class MainActivity extends ComponentActivity {
         root.setBackgroundColor(colorBg);
         buildPicker();
         buildViewer();
-        updates = new Updates(this, updateEntry, updateBadge);
+        updates = new Updates(this, updateEntry, updateBadge, this::pushFold);
         setContentView(root);
 
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            Insets bars = insets.getInsets(
+            bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
-            v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+            keyboardBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+            applyInsets();
             return WindowInsetsCompat.CONSUMED;
         });
         root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
@@ -195,11 +211,16 @@ public class MainActivity extends ComponentActivity {
         SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         hostField.setText(prefs.getString(KEY_HOST, ""));
         portField.setText(prefs.getString(KEY_PORT, ""));
-        restore(savedInstanceState);
+        if (savedInstanceState == null) {
+            // A previously typed host alone is not permission to reconnect.
+            ServerAddress last = ServerResume.restore(prefs.getString(KEY_RESUME, null));
+            if (last != null) open(MODE_SERVER, last);
+        } else {
+            restore(savedInstanceState);
+        }
     }
 
     private void restore(Bundle state) {
-        if (state == null) return;
         int savedMode = state.getInt(KEY_MODE, MODE_PICKER);
         if (savedMode == MODE_DEMO) {
             open(MODE_DEMO, null);
@@ -344,6 +365,7 @@ public class MainActivity extends ComponentActivity {
 
     private void connectTo(ServerAddress address) {
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .remove(KEY_RESUME)
                 .putString(KEY_HOST, address.host)
                 .putString(KEY_PORT, address.port == ServerAddress.DEFAULT_PORT ? "" : String.valueOf(address.port))
                 .apply();
@@ -373,12 +395,38 @@ public class MainActivity extends ComponentActivity {
         picker.setVisibility(View.GONE);
         viewer.setVisibility(View.VISIBLE);
         backCallback.setEnabled(true);
-        webView.loadUrl(newMode == MODE_DEMO ? DEMO_URL : address.rootUrl());
+        boolean resume = address != null && address.origin().equals(
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_RESUME, null));
+        webView.loadUrl(newMode == MODE_DEMO ? DEMO_URL
+                : ServerResume.startUrl(address, resume, pending != null));
+    }
+
+    private void rememberDashboard(String url) {
+        if (mode != MODE_SERVER || server == null) return;
+        String origin = ServerResume.remember(server, url, dashboard);
+        SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (origin != null) {
+            prefs.edit().putString(KEY_RESUME, origin).apply();
+        } else if (server.rootUrl().equals(url)) {
+            // Logout and expired/revoked sessions return to the sign-in page.
+            prefs.edit().remove(KEY_RESUME).apply();
+        } else {
+            return;
+        }
+        // Keep HttpOnly cookies in WebView, including their server-defined expiry.
+        CookieManager cookies = CookieManager.getInstance();
+        CompletableFuture.runAsync(cookies::flush);
+    }
+
+    private void switchServer() {
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_RESUME).apply();
+        showPicker(null);
     }
 
     private void showPicker(String message) {
         pending = null;
         mode = MODE_PICKER;
+        setDashboard(false, false);
         updateAvailability();
         server = null;
         pageGeneration++;
@@ -395,6 +443,9 @@ public class MainActivity extends ComponentActivity {
 
     private void showError(String message) {
         pending = null;
+        pageGeneration++;
+        pageReady = false;
+        setDashboard(false, false);
         errorText.setText(message);
         errorPanel.setVisibility(View.VISIBLE);
         updateAvailability();
@@ -470,7 +521,32 @@ public class MainActivity extends ComponentActivity {
     private final class Client extends WebViewClient {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            if (navigationAllowed(request.getUrl().toString())) return false;
+            String url = request.getUrl().toString();
+            if (navigationAllowed(url)) return false;
+            // Consume these local links here. No intent, external navigation or JS interface.
+            if (url.startsWith("relaycomb:")) {
+                String source = view.getUrl();
+                ViewerAction action = ViewerAction.resolve(url,
+                        view == webView && dashboard && pageReady && foreground
+                                && source != null && navigationAllowed(source),
+                        request.isForMainFrame(), request.hasGesture(), request.isRedirect(),
+                        updateBadge.getVisibility() == View.VISIBLE);
+                int generation = pageGeneration;
+                if (action != ViewerAction.NONE) view.post(() -> {
+                    if (view != webView || generation != pageGeneration || !dashboard || !foreground) return;
+                    if (action == ViewerAction.SWITCH) switchServer();
+                    if (action == ViewerAction.UPDATES && updateBadge.getVisibility() == View.VISIBLE) {
+                        updateBadge.performClick(); // Only opens the native version sheet.
+                    }
+                    if (action == ViewerAction.THEME) {
+                        view.evaluateJavascript("document.body.classList.contains('rack')", light -> {
+                            if (view == webView && generation == pageGeneration && dashboard)
+                                setBarAppearance("true".equals(light));
+                        });
+                    }
+                });
+                return true;
+            }
             // Never handed to another app: cross-origin links and redirects simply stop here.
             if (request.isForMainFrame() && mode != MODE_PICKER) {
                 if (loadedOnce) {
@@ -490,14 +566,17 @@ public class MainActivity extends ComponentActivity {
         @Override
         public void onPageStarted(WebView view, String url, Bitmap favicon) {
             if (view != webView || mode == MODE_PICKER) return;
+            pageGeneration++;
             pageReady = false;
+            setDashboard(false, false);
             lastFoldScript = null;
             progress.setVisibility(View.VISIBLE);
         }
 
         @Override
         public void onPageFinished(WebView view, String url) {
-            if (view != webView || mode == MODE_PICKER || "about:blank".equals(url)) return;
+            if (view != webView || mode == MODE_PICKER || !navigationAllowed(url)
+                    || !url.equals(view.getUrl())) return;
             submitInvitation(view, url);
             if (errorPanel.getVisibility() == View.VISIBLE) return;
             progress.setVisibility(View.INVISIBLE);
@@ -508,9 +587,11 @@ public class MainActivity extends ComponentActivity {
             loadedOnce = true;
             updateAvailability();
             final int generation = pageGeneration;
-            view.evaluateJavascript("typeof window.flowSetFold===\"function\"", value -> {
+            view.evaluateJavascript(viewerSetup(), value -> {
                 if (view != webView || generation != pageGeneration || mode == MODE_PICKER) return;
-                if (!"true".equals(value)) injectFoldFallback();
+                if ("null".equals(value) || value == null) injectFoldFallback();
+                setDashboard("\"light\"".equals(value) || "\"dark\"".equals(value), "\"light\"".equals(value));
+                rememberDashboard(url);
                 pageReady = true;
                 lastFoldScript = null;
                 pushFold();
@@ -552,6 +633,41 @@ public class MainActivity extends ComponentActivity {
             }
             return true;
         }
+    }
+
+    // Only enhance a compatible canvas. Login, errors and older servers retain native controls.
+    private String viewerSetup() {
+        if (viewerScript == null) {
+            String js = readAsset("viewer.js");
+            String css = readAsset("viewer.css");
+            viewerScript = js == null || css == null ? "null"
+                    : "(" + js + ")(" + JSONObject.quote(css) + ")";
+        }
+        return viewerScript;
+    }
+
+    private void setDashboard(boolean active, boolean light) {
+        if (!dashboard && !active) return;
+        dashboard = active;
+        connectionBar.setVisibility(active ? View.GONE : View.VISIBLE);
+        progress.setVisibility(active ? View.GONE : View.INVISIBLE);
+        setBarAppearance(active ? light : Color.luminance(colorBg) > 0.5);
+        applyInsets();
+    }
+
+    private void setBarAppearance(boolean light) {
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), root);
+        controller.setAppearanceLightStatusBars(light);
+        controller.setAppearanceLightNavigationBars(light);
+        root.setBackgroundColor(dashboard ? (light ? 0xfff7f8f6 : 0xff101720) : colorBg);
+    }
+
+    private void applyInsets() {
+        // Retain lateral cutouts in native coordinates (including the fold's origin).
+        // The map itself extends under the status bar and gesture handle.
+        root.setPadding(bars.left, dashboard ? 0 : bars.top, bars.right,
+                dashboard ? keyboardBottom : Math.max(bars.bottom, keyboardBottom));
+        pushFold();
     }
 
     // ---------------------------------------------------------------- fold reporting
@@ -600,15 +716,21 @@ public class MainActivity extends ComponentActivity {
     private void pushFold() {
         if (webView == null || mode == MODE_PICKER || !pageReady) return;
         FoldGeometry.Fold fold = null;
+        float scale = cssScale > 0f ? cssScale : getResources().getDisplayMetrics().density;
         Rect bounds = foldBounds;
         if (bounds != null) {
             int[] location = new int[2];
             webView.getLocationInWindow(location);
-            float scale = cssScale > 0f ? cssScale : getResources().getDisplayMetrics().density;
             fold = FoldGeometry.compute(bounds.left, bounds.top, bounds.right, bounds.bottom, foldVertical,
                     location[0], location[1], webView.getWidth(), webView.getHeight(), scale);
         }
         String script = FoldGeometry.script(fold);
+        if (dashboard) {
+            int top = (int) Math.ceil(bars.top / scale);
+            int bottom = (int) Math.ceil(Math.max(0, bars.bottom - keyboardBottom) / scale);
+            script += "window.relaycombInsets?.(" + top + "," + bottom + ","
+                    + (updateBadge.getVisibility() == View.VISIBLE) + ");";
+        }
         if (script.equals(lastFoldScript)) return;
         lastFoldScript = script;
         webView.evaluateJavascript(script, null);
@@ -893,6 +1015,7 @@ public class MainActivity extends ComponentActivity {
         viewer.setVisibility(View.GONE);
 
         LinearLayout bar = new LinearLayout(this);
+        connectionBar = bar;
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(colorSurface);
@@ -919,7 +1042,7 @@ public class MainActivity extends ComponentActivity {
         mask.setCornerRadius(dp(10));
         mask.setColor(Color.WHITE);
         switchServer.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33808080), null, mask));
-        switchServer.setOnClickListener(v -> showPicker(null));
+        switchServer.setOnClickListener(v -> switchServer());
         bar.addView(switchServer, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         viewer.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
@@ -955,7 +1078,7 @@ public class MainActivity extends ComponentActivity {
         retryParams.topMargin = dp(20);
         errorPanel.addView(retry, retryParams);
         Button back = button("返回服务器选择", false);
-        back.setOnClickListener(v -> showPicker(null));
+        back.setOnClickListener(v -> switchServer());
         LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(dp(220),
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         backParams.topMargin = dp(12);

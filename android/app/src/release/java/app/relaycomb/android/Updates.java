@@ -29,6 +29,7 @@ final class Updates {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Activity activity;
     private final TextView picker, badge;
+    private final Runnable badgeChanged;
     private final UpdateInstaller installer;
     private final ConnectivityManager network;
     private final SharedPreferences prefs;
@@ -44,7 +45,8 @@ final class Updates {
     private AlertDialog dialog;
     private TextView status;
 
-    Updates(Activity activity, TextView picker, TextView badge) {
+    Updates(Activity activity, TextView picker, TextView badge, Runnable badgeChanged) {
+        this.badgeChanged = badgeChanged;
         this.activity = activity;
         this.picker = picker;
         this.badge = badge;
@@ -262,7 +264,11 @@ final class Updates {
     private void render() {
         String entry = available == null ? "检查更新  ·  " + installer.version() : "更新至 " + available.version;
         if (!entry.contentEquals(picker.getText())) picker.setText(entry);
-        badge.setVisibility(online && available != null ? View.VISIBLE : View.GONE);
+        int visibility = online && available != null ? View.VISIBLE : View.GONE;
+        if (badge.getVisibility() != visibility) {
+            badge.setVisibility(visibility);
+            badgeChanged.run();
+        }
         if (dialog == null) return;
         String title = "当前版本 " + installer.version();
         if (available != null) title += "  →  " + available.version + "  ·  "

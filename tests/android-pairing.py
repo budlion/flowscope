@@ -63,4 +63,4 @@ public class Submission {
         finally:
             server.shutdown()
             worker.join()
-print("PASS Android invitation, page origin, owner approval, session, single use")
+print("PASS Android invitation, approval, session restore, toolbar, logout and single use")
