@@ -177,6 +177,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         self.end_headers()
                         return
                     result = host.store.view()
+                    if hasattr(host, "preview"):
+                        result["preview"] = host.preview
                     result.update(writable=owner, execute=bool(host.transport), remaining=host.remaining)
                 return self.answer(200, result)
             return self.answer(404, {})

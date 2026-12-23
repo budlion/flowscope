@@ -273,7 +273,8 @@ function chrome(t) {
  <div class="tickets">${tickets()}</div><div class="resource"><h4>执行席位</h4>${seats()}</div>
  <div class="railfoot">${ctl('tab:recipe', '项目工作法 v' + data.policy.version, 'fork', 'text')}</div>`;
   rail.querySelector('.tickets').scrollTop = offset;
-  const access = !data.writable ? '只读' : data.execute ? '余 ' + data.remaining + ' 次' : '执行关闭';
+  const access = !data.writable ? '只读' : data.preview === 'sample' ? '离线模拟' :
+    data.execute ? '余 ' + data.remaining + ' 次' : '执行关闭';
   $('#top').innerHTML =
     `<div class="toolbar"><div class="title">${tiny('tasks', '选择需求', 'menu')}<div><h1>${esc(t?.title || '团队工作台')}</h1><small>${t ? t.id + ' · r' + t.rev + ' · 工作法 v' + t.flow : esc(data.project)}</small></div></div>
  <div class="switch">${[
@@ -579,7 +580,8 @@ function render() {
       : inspect(t, k) +
         (t && data.execute && !data.remaining ? note('本次调用额度用尽。队列已保留。', 'amber') : '') +
         (t && !data.execute
-          ? note('工具执行已关闭。在本机启动工作台时使用 --execute 和 --max-calls 开启。')
+          ? note(data.preview === 'project' ? '工具执行已关闭。点窗口工具栏的「开启调用」设置本次上限。' :
+            '工具执行已关闭。在本机启动工作台时使用 --execute 和 --max-calls 开启。')
           : '') +
         (data.execute && t && data.writable && !t.done.release
           ? ctl('auto', t.auto ? '暂停自动领取' : '开启自动领取', 'play', 'text')
@@ -636,7 +638,10 @@ function taskSafe() {
   return data && task();
 }
 async function poll() {
-  if (!busy && !document.hidden) {
+  if (polling) return;
+  polling = true;
+  // A newly created Mac window can be occluded before its first paint.
+  if (!busy && (!document.hidden || !data)) {
     try {
       await refresh();
       if ($('#flash').textContent.startsWith('连接中断')) $('#flash').classList.remove('open');
@@ -644,7 +649,8 @@ async function poll() {
       flash('连接中断 · ' + e.message, true);
     }
   }
-  setTimeout(poll, document.hidden ? 7000 : 1800);
+  polling = false;
+  if (!document.hidden) timerForPoll = setTimeout(poll, 1800);
 }
 const field = (name, label, value = '', short = false) =>
   `<label>${label}${short ? ' <input name="' + name + '" maxlength="120" value="' + esc(value) + '">' : '<textarea name="' + name + '" maxlength="3000">' + esc(value) + '</textarea>'}</label>`;
@@ -974,5 +980,10 @@ document.addEventListener('click', async (e) => {
     busy = false;
     b.disabled = false;
   }
+});
+let timerForPoll, polling = false;
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(timerForPoll);
+  if (!document.hidden) poll();
 });
 poll();

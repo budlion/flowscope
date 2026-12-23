@@ -1,6 +1,6 @@
 # RelayComb
 
-**源码预览** · [团队工作台](docs/Team.md)。在源码目录执行 `./relaycomb team --project .`，用依赖图跟踪多个需求的交接。调用 Claude Code 和 Antigravity 要单独开启并指定次数上限。原查看器和上报服务保持独立。
+**[团队工作台 · Mac Beta 1](https://github.com/budlion/relaycomb/releases/tag/v6.0.0-beta.1)** · [体验离线示例](docs/Team.md)，或在源码目录执行 `./relaycomb team --project .`。调用 Claude Code 和 Antigravity 要单独开启并指定次数上限。原查看器和上报服务保持独立。
 
 **[下载 Android 正式版](https://github.com/budlion/relaycomb/releases/download/v5.9.0/RelayComb-5.9.0-android.apk)** · [自动更新](android/README.md#自动更新) · [扫码登录](android/README.md#扫码登录) · [离线体验折叠屏](https://github.com/budlion/relaycomb/releases/download/v5.9.0/Foldable.html)。展开后原画布延伸到内屏，保留当前任务和回放位置。
 

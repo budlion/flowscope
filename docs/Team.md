@@ -1,8 +1,16 @@
-# 团队工作台 · 源码预览
+# 团队工作台 · 6.0.0 Beta 1
 
 [English](#english)
 
-适合在一台机器上协调同一个 Git 项目的多条需求。超级节点负责派工和转达，图上的连线表示工作之间的交付关系。当前仅从源码启动，5.9.0 客户端、上报服务、远程网页和 MCP 插件没有执行入口。
+适合在一台机器上协调同一个 Git 项目的多条需求。超级节点负责派工和转达，图上的连线表示工作之间的交付关系。工作台可用独立 Mac 测试版或从源码启动。5.9.0 客户端、上报服务、远程网页和 MCP 插件没有执行入口。
+
+## 从 Mac 测试版开始
+
+适用于 Apple 芯片 Mac、macOS 14 及以上。需已安装 Git、Python 3（建议 3.10 及以上）。打开 [Beta 1 安装盘](https://github.com/budlion/relaycomb/releases/tag/v6.0.0-beta.1)，将 **RelayComb Team Preview** 拖入「应用程序」。可与 RelayComb 5.9.0 共存，手动更新。
+
+1. 启动后进入「离线示例 · 书架」。两条需求会分别收到模拟的产品与设计回复。先批准其中一项，观察它的技术交接和两个开发节点，再切回另一项。可尝试代问、讨论及组装示例补丁。回复和补丁均为预设示例，退出或切换项目后重置。
+2. 点击「打开项目」选择有提交的可信 Git 根目录。工具执行默认关闭。在「编排」试跑复核顺序，或用加号登记需求。工作台与源码模式共用本机项目记录，同一项目同时只能打开一次。
+3. 需要真实调用时，先确认所选材料允许对外分享，保存未提交的输入，再点「开启调用」。设置本次上限并确认，重新打开会话后手动领取。请先阅读下方数据范围。关闭窗口会停止本机服务，重新打开默认回到示例。移除测试应用后，本地项目记录仍会保留。
 
 ## 先试工作法
 
@@ -44,7 +52,9 @@
 
 ## English
 
-This source-only workbench coordinates multiple requests in one local Git project. Use macOS or Linux, Python 3.10+, Git and a modern browser. From a checkout run `./relaycomb team --project .` or pass another trusted Git root with an initial commit. On macOS, open [Team.command](../Team.command) and leave the call limit blank. The interface is in Chinese. Use **编排** to try “design and QA review in parallel” or “QA then design review”. Confirming a policy affects new requests only. **新建需求** registers a title, acceptance items and two disjoint lists of repository-relative paths. Untracked files cannot be overwritten. The selected committed UTF-8 files must fit within 48,000 bytes in total, with 1–10 files per lane. New paths are supported.
+The [standalone Mac beta](https://github.com/budlion/relaycomb/releases/tag/v6.0.0-beta.1) runs on Apple silicon with macOS 14+, Git and Python 3 (3.10+ recommended). Drag **RelayComb Team Preview** to Applications alongside RelayComb 5.9.0. It has no automatic update feed. On launch, approve one of the two simulated requests and watch the handoffs. This offline sample resets on exit or project switch. Use **打开项目** to select a trusted Git root. Calls are off until you explicitly opt in with **开启调用** and set a limit. This restarts the session. The app shares local project records with the source workbench. Quit to stop the host. Removing the app leaves those records intact.
+
+To run from source, use macOS or Linux, Python 3.10+, Git and a modern browser. From a checkout run `./relaycomb team --project .` or pass another trusted Git root with an initial commit. On macOS, open [Team.command](../Team.command) and leave the call limit blank. The interface is in Chinese. Use **编排** to try “design and QA review in parallel” or “QA then design review”. Confirming a policy affects new requests only. **新建需求** registers a title, acceptance items and two disjoint lists of repository-relative paths. Untracked files cannot be overwritten. The selected committed UTF-8 files must fit within 48,000 bytes in total, with 1–10 files per lane. New paths are supported.
 
 With both CLIs configured and signed in, `./relaycomb team --project . --execute --max-calls 12` enables up to 12 attempts for that host session. Failed attempts count. This is a call limit, not a spending limit. Dispatch manually or enable automatic work per request. The coordinator presents the product brief and design for approval, then schedules the interface contract. Claude Code works on core changes while Antigravity acknowledges the exact handoff before UI implementation. Two additional queues allow discussion and impact checks during development. Up to four calls may run concurrently. Roles retain their inbox while idle. Each actual call starts a fresh process.
 

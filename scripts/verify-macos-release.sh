@@ -1,8 +1,13 @@
 #!/bin/bash
 # Run on the full release before uploading and again on the GitHub download.
 set -euo pipefail
+preview=0
+if [[ ${1:-} == --team-preview ]]; then
+  preview=1
+  shift
+fi
 if [[ $# != 1 || ! -d "$1" ]]; then
-  echo "Usage: $0 /path/to/release-directory | /path/to/RelayComb.app" >&2
+  echo "Usage: $0 [--team-preview] /path/to/release-directory-or-app" >&2
   exit 2
 fi
 app="$(cd "$1" && pwd -P)"
@@ -16,8 +21,13 @@ if [[ ! -d "$app/Contents" ]]; then
   fi
   archive=${archives[0]}
   checksum=$(shasum -a 256 "$archive")
-  if [[ $(cat "$archive.sha256") != "$checksum" || $(grep -i 'macos.*\.dmg' SHA256SUMS.txt) != "$checksum" ||
-        $(shasum -a 256 appcast.xml) != "$(grep '  appcast.xml$' SHA256SUMS.txt)" ]]; then
+  if [[ $(cat "$archive.sha256") != "$checksum" || $(grep -i 'macos.*\.dmg' SHA256SUMS.txt) != "$checksum" ]]; then
+    echo "Mac checksum missing, stale or ambiguous" >&2
+    exit 1
+  fi
+  if [[ $preview == 1 ]]; then
+    [[ ! -e appcast.xml && $(cat SHA256SUMS.txt) == "$checksum" ]]
+  elif [[ $(shasum -a 256 appcast.xml) != "$(grep '  appcast.xml$' SHA256SUMS.txt)" ]]; then
     echo "Mac checksum missing, stale or ambiguous" >&2
     exit 1
   fi
@@ -29,9 +39,13 @@ if [[ ! -d "$app/Contents" ]]; then
   hdiutil attach -quiet -readonly -nobrowse -mountpoint "$scratch" "$archive"
   [[ $(readlink "$scratch/Applications") == /Applications ]]
   app="$scratch/RelayComb.app"
+  if [[ $preview == 1 ]]; then app="$scratch/RelayComb Team Preview.app"; fi
   [[ -d "$app" && ! -L "$app" ]]
 fi
 requirement='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and identifier "app.relaycomb.macos"'
+if [[ $preview == 1 ]]; then
+  requirement='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and identifier "app.relaycomb.team.preview"'
+fi
 codesign --verify --strict --deep -R="$requirement" "$app"
 info="$(LC_ALL=C codesign -d --verbose=4 "$app" 2>&1)"
 if ! grep -Eq '^CodeDirectory .*flags=.*\([^)]*runtime' <<<"$info" ||
@@ -43,7 +57,13 @@ xcrun stapler validate "$app"
 spctl --assess --type execute "$app"
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
 build=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Contents/Info.plist")
-if [[ -n ${archive:-} ]]; then
+if [[ $preview == 1 ]]; then
+  [[ ! -d "$app/Contents/Frameworks/Sparkle.framework" ]]
+  if /usr/libexec/PlistBuddy -c 'Print SUFeedURL' "$app/Contents/Info.plist" &>/dev/null; then exit 1; fi
+  [[ -z ${archive:-} || $archive == "RelayComb-Team-$version-beta.$build-macos-arm64-notarized.dmg" ]]
+  [[ -f "$app/Contents/Resources/src/fs_team_preview.py" && -f "$app/Contents/Resources/ui/team/page.html" ]]
+  [[ $(lipo -archs "$app/Contents/MacOS/RelayCombTeam") == arm64 ]]
+elif [[ -n ${archive:-} ]]; then
   [[ "$archive" == "RelayComb-$version-macos-arm64-notarized.dmg" ]]
   [[ -d "$app/Contents/Frameworks/Sparkle.framework" ]]
   python3 -IB - "$app/Contents/Info.plist" "$archive" <<'PY'
