@@ -556,7 +556,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(403)
             with closing(connect(self.server.database)) as db:
                 pairing=bool(db.execute("SELECT 1 FROM pairing_owner WHERE id=1").fetchone())
-            return self.reply(200,dict(product="RelayComb",version="5.5.0",pairing=pairing))
+            return self.reply(200,dict(product="RelayComb",version="5.6.0",pairing=pairing))
         history = self.path.partition('?')[0] == '/v1/history'
         if not history and self.path not in (PATH, NAME_PATH, '/v1/continuity'):
             return self.server.web.route(self, connect, self.server.read_all)

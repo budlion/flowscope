@@ -1,6 +1,8 @@
-# RelayComb 5.5.0 · Device pairing
+# RelayComb 5.6.0 · Device pairing
 
 [中文](Pairing.zh-CN.md)
+
+Android viewers can [scan the same QR](../android/README.md#scan-to-sign-in) or enter the eight-digit code. Confirm the server and compare the six digits before approval. Android uses a temporary web session and cannot approve other devices.
 
 If you already paired devices in Preview 1, retain the database and the existing management key. Skip key issuance during the upgrade.
 
