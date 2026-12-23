@@ -95,6 +95,12 @@ async function runScenario(browser, { name, viewport, hasTouch = false, reducedM
     const rows = p.locator("#batchSheet .batchRow");
     assert.equal(await rows.count(), 6, `${name}: expected 6 batch candidates`);
     assert.equal(await p.locator("#batchSheet .batchManual").count(), 0, `${name}: manual mark buttons should be removed`);
+    const aligned = await rows.evaluateAll(list => list.every(row => {
+      const pick = row.querySelector(".batchPick").getBoundingClientRect();
+      const locate = row.querySelector(".batchLocate").getBoundingClientRect();
+      return Math.abs((pick.top + pick.bottom - locate.top - locate.bottom) / 2) <= 1;
+    }));
+    assert.ok(aligned, `${name}: each locate button must stay beside its checkbox`);
     const initial = await rows.evaluateAll(list => list.map(r => ({
       checked: !!r.querySelector('input[type="checkbox"]')?.checked,
       state: r.querySelector(".batchState")?.textContent || "",

@@ -25,7 +25,7 @@
   border-color:#fff; box-shadow:0 10px 34px #163d3218,0 2px 6px #14383114;
 }
 #batchSheet {
-  width:min(460px, calc(100vw - 28px)); max-width:none; max-height:min(78dvh,680px);
+  width:min(512px, calc(100vw - 28px)); max-width:none; max-height:min(78dvh,680px);
   border-radius:28px; padding:18px 20px 12px; overflow:hidden;
 }
 #batchSheet[open] { display:flex; flex-direction:column }
@@ -47,7 +47,7 @@
 .batchWarn { color:var(--warn) }
 .batchEmpty { text-align:center; padding:30px 0 }
 .batchRow {
-  display:flex; align-items:center; flex-wrap:wrap; gap:2px 8px;
+  display:grid; grid-template-columns:minmax(108px,1fr) minmax(0,auto) auto; align-items:center; gap:2px 8px;
   padding:3px 0; border-top:1px solid var(--hairline);
 }
 .batchPick { display:flex; align-items:center; gap:9px; min-height:44px; min-width:0; flex:1 1 130px; cursor:pointer }
@@ -83,7 +83,8 @@
 @keyframes batchRise { from { opacity:0; transform:translate(-50%, 8px) } }
 @media (max-width:520px) {
   #batchSheet { width:calc(100vw - 16px); padding:16px 14px 10px; border-radius:24px; max-height:86dvh }
-  .batchState { flex:1 1 100%; order:3; padding-bottom:6px }
+  .batchRow { grid-template-columns:minmax(0,1fr) auto }
+  .batchState { grid-column:1 / -1; order:3; padding-bottom:6px }
   .batchFoot { justify-content:space-between }
   .batchTones { flex:1 1 100%; margin:0 }
 }
