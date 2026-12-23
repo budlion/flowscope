@@ -88,6 +88,6 @@ python3 -I scripts/agents.py sync
 | Workflow only | Lead, role sources, routes, templates and generator | Profile sync check, route tests, matching names, no permissions or runtime changes |
 | Delivery | Release manager | Version consistency, clean revision, archive contents, signatures, hashes, downloaded package and previous working build |
 
-Run the full local suite with `python3 -B -m unittest discover -s tests -v`. Use [CI](../.github/workflows/ci.yml) to inspect collector, agent workflow, bundle and Mac results. A job does not create branch protection. Record unavailable checks separately.
+Run the full local suite with `python3 -B -m unittest discover -s tests -v`. Use [the commit checks](../CONTRIBUTING.md#continuous-integration) to inspect collector, agent workflow, bundle and Mac results. A job does not create branch protection. Record unavailable checks separately.
 
 P0 covers immediate privacy exposure, data loss or unauthorized external effects. P1 covers broken key flows, false attribution or silent loss of events. Both block integration until a fix and a matching recheck. P2 covers bounded degraded behaviour and P3 covers minor polish. Record an owner and disposition for any remaining issue.

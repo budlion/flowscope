@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: relaycomb-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  # The private Mac mini reports the separate required mac status.
   collector:
     runs-on: ubuntu-latest
     strategy:
@@ -53,27 +57,6 @@ jobs:
           python3 -I -B src/fs_server.py init --device example
           python3 -I -B src/fs_server.py pairing-owner --web-origin https://sync.example.org
           python3 -I -B src/fs_server.py serve --help
-  mac:
-    # Keep the distribution build targeting arm64 while hosted Apple silicon capacity is limited.
-    runs-on: macos-15-intel
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: ./build.command
-      - run: codesign --verify --strict --deep RelayComb.app
-      - name: Build with the release updater
-        run: |
-          swiftc -typecheck scripts/ReleaseSigner.swift
-          ./scripts/get-sparkle.sh "$RUNNER_TEMP/sparkle"
-          SPARKLE_DIR="$RUNNER_TEMP/sparkle" ./build.command
-          otool -L RelayComb.app/Contents/MacOS/RelayComb | grep -F '@rpath/Sparkle.framework/'
-      - run: ./iPad/Tests/check.sh
-      - run: xcodebuild -project iPad/RelayComb.xcodeproj -scheme RelayComb -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
-      - name: Build the sandboxed Mac TestFlight target
-        run: |
-          xcodebuild -project macOS/RelayCombStore.xcodeproj -scheme RelayComb -configuration Release -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/macstore" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
-          python3 -B macOS/preflight.py "$RUNNER_TEMP/macstore/Build/Products/Release/RelayComb.app"
   agent-workflow:
     runs-on: ubuntu-latest
     steps:
