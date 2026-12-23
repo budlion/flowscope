@@ -335,10 +335,11 @@ class Hosted:
         with closing(connect(req.server.database)) as db:
             if write and req.path == "/login":
                 return self.login(req, db, sid)
-            if req.path == '/view/history' and not write:
+            path, has_query, query = req.path.partition("?")
+            if path == '/view/history' and not write:
                 if h.get_all('X-RelayComb',[])!=['operations']:return self.reply(req,403)
                 import fs_history
-                status,out=fs_history.read(req,db,self.session(sid))
+                status,out=fs_history.read(req,db,self.session(sid),query)
                 return self.reply(req,status,json.dumps(out).encode())
             if (req.path == '/view/operations' and not write) or (req.path == '/view/continuity' and write):
                 if h.get_all('X-RelayComb',[])!=['operations']:
@@ -373,13 +374,12 @@ class Hosted:
                 if h.get_all("X-RelayComb") != ["rename"]:
                     return self.reply(req, 403)
                 return self.reply(req, req.rename(db, self.session(sid)), b"{}")
-            path, query, uid = req.path.partition("?")
             if write or path != "/view/":
                 return self.reply(req, 404)
             key = self.session(sid)
             if key and not req.server.allowed("web:read"):
                 return self.reply(req, 429)
-            if not query:
+            if not has_query:
                 # Authenticate before serving the shell. Delay decoding the
                 # project snapshots until the first actual data request.
                 if not key or not fs_pair.reader(db, key):
@@ -394,4 +394,4 @@ class Hosted:
             tag = f'"{snapshot.rev}"'
             if h.get("If-None-Match") == tag:
                 return self.reply(req, 304, etag=tag)
-            return self.reply(req, 200, monitor.dashboard(snapshot, unquote(uid)), etag=tag)
+            return self.reply(req, 200, monitor.dashboard(snapshot, unquote(query)), etag=tag)
