@@ -1,19 +1,19 @@
 # Local installation
 
-Switching from a previous app identity requires a [one-time manual install](Migration.md) of **RelayComb 5.7.0**. For direct SSH, run `Remote.command` again from the matching sources.
+Switching from a previous app identity requires a [one-time manual install](Migration.md) of **RelayComb 5.9.0**. For direct SSH, run `Remote.command` again from the matching sources.
 
-See [harness setup and quota alerts](Harness.md) for the new opt-in reporting options. Pairing requires the new server. Start with the [upgrade and permissions guide](Pairing.md). Download the [Linux hub package](https://github.com/budlion/relaycomb/releases/download/v5.7.0/RelayComb-5.7.0-server.tar.gz) for Docker Compose. From the full source tree, `python3 -B scripts/package-server.py hub.tar.gz` creates the same file layout. The server archive has its own UPGRADE.md and hub script. Keep an existing server's data directory and configuration intact.
+See [harness setup and quota alerts](Harness.md) for the new opt-in reporting options. Pairing requires the new server. Start with the [upgrade and permissions guide](Pairing.md). Download the [Linux hub package](https://github.com/budlion/relaycomb/releases/download/v5.9.0/RelayComb-5.9.0-server.tar.gz) for Docker Compose. From the full source tree, `python3 -B scripts/package-server.py hub.tar.gz` creates the same file layout. The server archive has its own UPGRADE.md and hub script. Keep an existing server's data directory and configuration intact.
 
-The [checksum list](https://github.com/budlion/relaycomb/releases/download/v5.7.0/SHA256SUMS.txt) covers all eight downloads and the signed update feed, including the single notarized Mac app. For the Mac DMG alone, use the individual checksum below.
+The [checksum list](https://github.com/budlion/relaycomb/releases/download/v5.9.0/SHA256SUMS.txt) covers all eight downloads and the signed update feed, including the single notarized Mac app. For the Mac DMG alone, use the individual checksum below.
 
 ## Mac
 
 You need Apple Silicon, macOS 14+ and Python 3.10+ in `/opt/homebrew/bin`, `/usr/local/bin` or `/usr/bin`.
 
-1. Download the [notarized Mac DMG](https://github.com/budlion/relaycomb/releases/download/v5.7.0/RelayComb-5.7.0-macos-arm64-notarized.dmg) and [its checksum](https://github.com/budlion/relaycomb/releases/download/v5.7.0/RelayComb-5.7.0-macos-arm64-notarized.dmg.sha256) to the same directory. Run the following command there and check for `OK` before opening the disk image.
+1. Download the [notarized Mac DMG](https://github.com/budlion/relaycomb/releases/download/v5.9.0/RelayComb-5.9.0-macos-arm64-notarized.dmg) and [its checksum](https://github.com/budlion/relaycomb/releases/download/v5.9.0/RelayComb-5.9.0-macos-arm64-notarized.dmg.sha256) to the same directory. Run the following command there and check for `OK` before opening the disk image.
 
    ```sh
-   shasum -a 256 -c RelayComb-5.7.0-macos-arm64-notarized.dmg.sha256
+   shasum -a 256 -c RelayComb-5.9.0-macos-arm64-notarized.dmg.sha256
    ```
 
 2. Quit any running copy. Back up the previous version if you want to keep it. Open the DMG and drag **RelayComb.app** to Applications. If you installed in `~/Applications`, replace it there. Eject the disk image. The app is signed with Developer ID and includes a stapled Apple notarization ticket.
@@ -33,12 +33,12 @@ Versions through 5.6.0 require one manual upgrade to a signed APK that includes 
 
 Tap **扫码登录** and scan the invitation from **设备与授权 → 添加设备**. Confirm the HTTPS address and match both six-digit numbers before approval. Camera access is optional.
 
-[Download the signed APK](https://github.com/budlion/relaycomb/releases/download/v5.7.0/RelayComb-5.7.0-android.apk) on an Android 8.0+ device. Compare its SHA-256 with the linked checksum list before installing. Open the file and authorize this installer if prompted. Keep the release app `app.relaycomb` for future updates. The debug app `app.relaycomb.preview` uses a separate profile. Pair the release app with a trusted HTTPS relay or try offline playback. [Android guide](../android/README.md) · [Simulate posture changes](https://github.com/budlion/relaycomb/releases/download/v5.7.0/Foldable.html)
+[Download the signed APK](https://github.com/budlion/relaycomb/releases/download/v5.9.0/RelayComb-5.9.0-android.apk) on an Android 8.0+ device. Compare its SHA-256 with the linked checksum list before installing. Open the file and authorize this installer if prompted. Keep the release app `app.relaycomb` for future updates. The debug app `app.relaycomb.preview` uses a separate profile. Pair the release app with a trusted HTTPS relay or try offline playback. [Android guide](../android/README.md) · [Simulate posture changes](https://github.com/budlion/relaycomb/releases/download/v5.9.0/Foldable.html)
 
 ## iPhone and iPad
 
-- **On a device** with iOS or iPadOS 17+, unpack the [source archive](https://github.com/budlion/relaycomb/releases/download/v5.7.0/RelayComb-5.7.0-source.zip) and open `iPad/RelayComb.xcodeproj` in Xcode 16 or newer. Select the RelayComb target, choose your Team in Signing & Capabilities, set a unique bundle identifier, select your device and run.
-- **In Simulator** on Apple Silicon, use the [iOS simulator ZIP](https://github.com/budlion/relaycomb/releases/download/v5.7.0/RelayComb-5.7.0-ios-simulator-arm64.zip) with a compatible iOS runtime. This build runs only in Simulator. TestFlight uses a separate Apple distribution channel. The ZIP cannot be installed on a physical device.
+- **On a device** with iOS or iPadOS 17+, unpack the [source archive](https://github.com/budlion/relaycomb/releases/download/v5.9.0/RelayComb-5.9.0-source.zip) and open `iPad/RelayComb.xcodeproj` in Xcode 16 or newer. Select the RelayComb target, choose your Team in Signing & Capabilities, set a unique bundle identifier, select your device and run.
+- **In Simulator** on Apple Silicon, use the [iOS simulator ZIP](https://github.com/budlion/relaycomb/releases/download/v5.9.0/RelayComb-5.9.0-ios-simulator-arm64.zip) with a compatible iOS runtime. This build runs only in Simulator. TestFlight uses a separate Apple distribution channel. The ZIP cannot be installed on a physical device.
 - **In a mobile browser**, open the server's hosted page and sign in with the reader credential. The app offers the same dashboard plus a bundled offline demo. Use HTTPS or the mobile device's own loopback tunnel. See the [mobile guide](../iPad/README.md).
 
 ## Optional Claude Code integration

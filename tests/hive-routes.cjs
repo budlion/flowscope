@@ -48,10 +48,10 @@ class Trace {
   bezierCurveTo(...curve) { this.points.push(...curve); }
 }
 let compact = false;
-const {settledCorridor, corridors} = new Function('Path2D', 'overview',
+const {settledCorridor, corridors, beginCorridorFrame} = new Function('Path2D', 'overview',
   canvas.slice(canvas.indexOf('function hiveSeam('),canvas.indexOf('function dot('))
   + canvas.slice(canvas.indexOf('const corridors ='),canvas.indexOf('function paint('))
-  + ';const overviewRadius = 50; return {settledCorridor, corridors}'
+  + ';const overviewRadius = 50; return {settledCorridor, corridors, beginCorridorFrame}'
 )(Trace, () => compact);
 const a = {dense:true, px:0, py:0, hiveQ:0, hiveR:0};
 const b = {dense:true, px:564, py:0, hiveQ:3, hiveR:0, depth:1};
@@ -78,3 +78,13 @@ assert.equal(corridors.size, 1024);
 compact = false;
 assert.notEqual(first, settledCorridor(a, b, false));
 assert.notEqual(first, settledCorridor(a, b, false, edge));
+// More routes than slots must not evict an entire frame every time.
+corridors.clear();
+function pass() {
+  beginCorridorFrame();
+  return Array.from({length:1200}, (_,py) => settledCorridor({...a,py}, {...b,py}, false));
+}
+const cold = pass(), warm = pass();
+assert.equal(warm.filter((route,i) => cold[i] === route).length, 1024);
+assert.equal(corridors.size,1024);
+for (let i=0;i<warm.length;i++) assert.deepEqual(cold[i].path.points, warm[i].path.points);

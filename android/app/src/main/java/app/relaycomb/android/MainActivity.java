@@ -41,6 +41,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -108,6 +109,16 @@ public class MainActivity extends ComponentActivity {
     private PairInvitation pending;
     private long scannedAt;
     private boolean resumeScan;
+    private CheckBox trustedLogin, backgroundAlerts;
+    private final ActivityResultLauncher<String> alertPermission = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (!granted) {
+                    backgroundAlerts.setChecked(false);
+                    Toast.makeText(this, "未允许通知，仍可正常查看任务。", Toast.LENGTH_SHORT).show();
+                }
+                applyAlerts();
+            });
     private final ActivityResultLauncher<String> cameraPermission = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), granted -> {
                 if (mode != MODE_PICKER || isFinishing() || isDestroyed()) return;
@@ -364,6 +375,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void connectTo(ServerAddress address) {
+        AlertJob.enable(this, false);
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .remove(KEY_RESUME)
                 .putString(KEY_HOST, address.host)
@@ -401,15 +413,24 @@ public class MainActivity extends ComponentActivity {
                 : ServerResume.startUrl(address, resume, pending != null));
     }
 
+    private void applyAlerts() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        boolean enabled = backgroundAlerts.isChecked() && prefs.contains(KEY_RESUME);
+        prefs.edit().putBoolean("alerts", enabled).apply();
+        AlertJob.enable(this, enabled);
+    }
+
     private void rememberDashboard(String url) {
         if (mode != MODE_SERVER || server == null) return;
         String origin = ServerResume.remember(server, url, dashboard);
         SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         if (origin != null) {
             prefs.edit().putString(KEY_RESUME, origin).apply();
+            applyAlerts();
         } else if (server.rootUrl().equals(url)) {
             // Logout and expired/revoked sessions return to the sign-in page.
             prefs.edit().remove(KEY_RESUME).apply();
+            AlertJob.enable(this, false);
         } else {
             return;
         }
@@ -419,11 +440,14 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void switchServer() {
-        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_RESUME).apply();
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_RESUME).remove("alerts").apply();
+        AlertJob.enable(this, false);
+        backgroundAlerts.setChecked(false);
         showPicker(null);
     }
 
     private void showPicker(String message) {
+        trustedLogin.setChecked(false);
         pending = null;
         mode = MODE_PICKER;
         setDashboard(false, false);
@@ -577,6 +601,12 @@ public class MainActivity extends ComponentActivity {
         public void onPageFinished(WebView view, String url) {
             if (view != webView || mode == MODE_PICKER || !navigationAllowed(url)
                     || !url.equals(view.getUrl())) return;
+            if (mode == MODE_SERVER && server != null && server.rootUrl().equals(url)
+                    && trustedLogin.isChecked()) {
+                trustedLogin.setChecked(false);
+                view.evaluateJavascript("(()=>{const box=document.getElementById('remember');"
+                        + "if(box && box.type==='checkbox')box.checked=true})()", null);
+            }
             submitInvitation(view, url);
             if (errorPanel.getVisibility() == View.VISIBLE) return;
             progress.setVisibility(View.INVISIBLE);
@@ -974,6 +1004,24 @@ public class MainActivity extends ComponentActivity {
         pickerError.setVisibility(View.GONE);
         pickerError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         form.addView(pickerError, row(dp(12)));
+
+        trustedLogin = new CheckBox(this);
+        trustedLogin.setText(R.string.trust_device);
+        trustedLogin.setTextColor(colorText);
+        form.addView(trustedLogin, row(dp(12)));
+        backgroundAlerts = new CheckBox(this);
+        backgroundAlerts.setText("后台提醒 · 待确认、异常和完成");
+        backgroundAlerts.setTextColor(colorText);
+        backgroundAlerts.setChecked(getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("alerts", false));
+        backgroundAlerts.setOnClickListener(v -> {
+            if (backgroundAlerts.isChecked() && Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                alertPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
+            } else applyAlerts();
+        });
+        form.addView(backgroundAlerts, row(0));
+        form.addView(label("默认登录 30 分钟。后台约每 15 分钟检查一次，系统省电时可能延迟。通知只含状态和数量。",
+                13, colorMuted), row(dp(4)));
 
         Button scan = button("扫码登录", true);
         scan.setOnClickListener(v -> requestScan());

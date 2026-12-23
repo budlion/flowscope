@@ -438,7 +438,7 @@ class SyncServer(ThreadingHTTPServer):
         self.lock = threading.Lock()
         self.requests = {}
         super().__init__(("127.0.0.1", port), Handler)
-        self.web = Hosted(self.server_port, origin)
+        self.web = Hosted(self.server_port, origin, partial(connect, database))
 
     def service_actions(self):
         if time.monotonic()<self.next_expiry:return
@@ -446,6 +446,7 @@ class SyncServer(ThreadingHTTPServer):
         try:
             with closing(connect(self.database)) as db, db:
                 fs_history.expire(db,time.time())
+                db.execute("DELETE FROM browser_sessions WHERE expires<=?", (int(time.time()),))
         except sqlite3.OperationalError:
             self.next_expiry=time.monotonic()+60
 
@@ -556,7 +557,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(403)
             with closing(connect(self.server.database)) as db:
                 pairing=bool(db.execute("SELECT 1 FROM pairing_owner WHERE id=1").fetchone())
-            return self.reply(200,dict(product="RelayComb",version="5.7.0",pairing=pairing))
+            return self.reply(200,dict(product="RelayComb",version="5.9.0",pairing=pairing))
         history = self.path.partition('?')[0] == '/v1/history'
         if not history and self.path not in (PATH, NAME_PATH, '/v1/continuity'):
             return self.server.web.route(self, connect, self.server.read_all)
