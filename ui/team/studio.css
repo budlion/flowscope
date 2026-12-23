@@ -1,0 +1,222 @@
+/* Keep the inspector and the canvas on one material plane. */
+.config {
+  padding: 9px 12px;
+  border-radius: 17px;
+  background: var(--paper);
+  box-shadow: var(--surface-edge);
+}
+.config h4 {
+  margin: 0;
+}
+.config .ctrl.text {
+  font-size: 12px;
+  padding: 4px 6px;
+  min-height: 28px;
+}
+.node-title,
+.config .person,
+.spec,
+.lookup,
+.pickers label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.node-title {
+  min-height: 40px;
+  padding: 0 2px;
+}
+.node-title h2 {
+  font-size: 19px;
+  line-height: 1.32;
+  overflow-wrap: anywhere;
+}
+.node-title > .badge {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.config .person {
+  padding: 10px 0;
+  gap: 7px;
+}
+.config .person div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.config .person b {
+  font-weight: 600;
+  font-size: 13px;
+}
+.config .person small {
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.config .person .icon {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  flex: none;
+  color: var(--teal);
+  background: var(--tint);
+  box-shadow: none;
+}
+.config .person button:first-of-type {
+  color: var(--soft);
+  background: transparent;
+}
+.config .person .icon svg {
+  width: 15px;
+}
+.spec {
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  padding: 10px 0 3px;
+  font-size: 12px;
+  width: 100%;
+  color: var(--dim);
+}
+.spec strong {
+  font-weight: 500;
+  text-align: right;
+  margin-left: auto;
+  color: var(--teal);
+  overflow-wrap: anywhere;
+}
+.config-form,
+.pickers,
+.roster {
+  display: grid;
+  gap: 12px;
+}
+.pickers {
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+}
+.pickers label,
+.lookup {
+  font-size: 13px;
+  font-weight: 500;
+  padding: 10px;
+  border-radius: 14px;
+  min-width: 0;
+  cursor: pointer;
+}
+.lookup {
+  text-align: left;
+  justify-content: flex-start;
+}
+.lookup span {
+  overflow-wrap: anywhere;
+}
+.pickers input,
+.lookup input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--teal);
+  margin: 0;
+}
+.pickers label {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.pickers label:has(:checked),
+.lookup:has(:checked) {
+  color: var(--teal);
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 36%, transparent);
+}
+.roster {
+  gap: 3px;
+  max-height: clamp(155px, 31vh, 360px);
+  overflow: auto;
+}
+.lookup small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+#modal [hidden] {
+  display: none;
+}
+#dock .composer span,
+.ticket b,
+.ticket > small {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  min-width: 0;
+}
+.ticket > small {
+  display: block;
+}
+#rail .resource summary {
+  font-size: 12px;
+  color: var(--dim);
+}
+#rail .resource {
+  padding: 12px 4px;
+}
+#maptop {
+  padding: 0;
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+#maptop > .ctrl {
+  flex: none;
+  white-space: nowrap;
+}
+#maptop .wrap {
+  min-width: 0;
+  justify-content: center;
+}
+#maptop .status {
+  white-space: normal;
+}
+#maptop > .ctrl.text {
+  padding: 5px 8px;
+}
+#maptop > .ctrl:hover,
+.lookup:hover {
+  background: var(--tint);
+}
+@container canvas (max-width: 510px) {
+  #maptop .wrap .status {
+    display: none;
+  }
+  #maptop .wrap:empty {
+    display: none;
+  }
+}
+@media (min-width: 1201px) {
+  .shell.expanded {
+    grid-template-columns: 206px minmax(0, 1fr) min(44vw, 610px);
+  }
+}
+@media (min-width: 800px) and (max-width: 1200px) {
+  .shell.expanded {
+    grid-template-columns: minmax(0, 1fr) min(48vw, 525px);
+  }
+}
+@media (min-width: 800px) and (prefers-reduced-motion: no-preference) {
+  .shell {
+    transition: grid-template-columns 0.23s cubic-bezier(0.22, 0.7, 0.2, 1);
+  }
+  .node-title {
+    animation: rcReveal 0.2s ease-out;
+  }
+  @keyframes rcReveal {
+    from {
+      opacity: 0.55;
+      transform: translateY(3px);
+    }
+  }
+}
+@media (max-width: 799px) {
+  .sidecap [data-act="expand"] {
+    display: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .config {
+    background: var(--base);
+  }
+}

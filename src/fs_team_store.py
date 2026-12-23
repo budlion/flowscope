@@ -10,6 +10,8 @@ import time
 import uuid
 
 from fs_team_model import dependencies, dry_run, parse_policy, ready, validate_paths
+import fs_team_profiles as prof
+from fs_team_scope import plan
 from fs_team_worker import TOOLS, checked_diff, head, output_for, source
 
 ACTIVE = ("reserved", "running", "stopping", "unknown")
@@ -17,6 +19,8 @@ DEVELOPMENT = ("core", "ui")
 ROLES = ("pm", "design", "tech", "core", "ui", "qa")
 MODEL_STEPS = ("pm", "design", "tech", "core", "handoff", "ui")
 REVIEW = ("qa", "review")
+SUPPORTED = tuple(sorted(set(TOOLS.values())))
+UNFINISHED = ("failed", "cancelled", "stale")
 
 
 def require(ok, reason="当前条件已改变，请刷新后核对"):
@@ -47,6 +51,25 @@ def fingerprint(value):
     return hashlib.sha256(encode(value).encode()).hexdigest()
 
 
+def team(p, valid=prof.GUIDES):
+    step, names = p.get("step"), p.get("tools")
+    require(
+        isinstance(step, str)
+        and step in valid
+        and isinstance(names, list)
+        and 1 <= len(names) <= 2
+        and all(isinstance(n, str) and n in SUPPORTED for n in names)
+        and len(set(names)) == len(names),
+        "每个节点选择 1–2 个不同的可用工具",
+    )
+    return step, names
+
+
+def assigned(t, step):
+    """Records created before per-node agents keep the built-in tool."""
+    return (t.get("agents") or {}).get(step) or [TOOLS.get(step, "claude")]
+
+
 def obligations(t):
     done = t["done"]
     return dict(
@@ -64,6 +87,18 @@ def snapshot(t, stage, role=None, question=None):
         requirements=t["items"],
         materials={k: v["text"] for k, v in t["done"].items() if k in ("pm", "design", "tech")},
     )
+    deliveries = {x["id"]: t["done"][x["id"]]["text"][:3000] for x in t.get("extra", [])
+                  if x["before"] == stage and x["id"] in t["done"]}
+    if deliveries:
+        data["role_deliveries"] = deliveries
+    if stage.startswith("role_"):
+        data["role"] = t["templates"][stage]["name"]
+        data["before"] = next(x["before"] for x in t["extra"] if x["id"] == stage)
+        if t["candidate"]:
+            data["candidate"] = t["candidate"]
+            data["patch"] = t["done"]["integrate"]["patch"]
+    if t.get("goal"):
+        data["goal"] = t["goal"]
     if stage == "pm" and t.get("feedback"):
         data["feedback"] = t["feedback"]
     if stage == "chat":
@@ -91,6 +126,7 @@ def chat_history(t, run):
     messages = t["messages"]
     current = next(m for m in messages if m["id"] == run)
     members = [m["role"] for m in messages if m["group"] == current["group"]]
+    speakers = [m.get("speaker", m["role"]) for m in messages if m["group"] == current["group"]]
     history = []
     for m in messages:
         if m == current:
@@ -98,29 +134,40 @@ def chat_history(t, run):
         if m["rev"] != current["rev"]:
             continue
         if m["group"] == current["group"]:
-            history.append(dict(role=m["role"], question=m["question"], answer=m.get("answer")))
+            history.append(dict(role=m["role"], speaker=m.get("speaker", m["role"]), question=m["question"], answer=m.get("answer")))
         elif (
-            len(members) == 1 and not m.get("meeting") and m["role"] == current["role"] and m.get("answer")
+            len(members) == 1 and not m.get("meeting") and m["role"] == current["role"]
+            and m.get("member") == current.get("member") and m.get("answer")
         ):
-            history.append(dict(role=m["role"], question=m["question"], answer=m["answer"]))
-    return dict(members=members, history=history[-len(ROLES) :])
+            history.append(dict(role=m["role"], speaker=m.get("speaker", m["role"]), question=m["question"], answer=m["answer"]))
+    return dict(members=members, speakers=speakers, history=history[-max(len(members), len(ROLES)):])
 
 
 def invalidate(t, stages):
+    stages = list(stages) + [x["id"] for x in t.get("extra", []) if x["before"] in stages]
     for k in stages:
         t["done"].pop(k, None)
         t["problems"].pop(k, None)
+        t.get("batch", {}).pop(k, None)
+        t.get("choices", {}).pop(k, None)
     if "integrate" in stages:
         t["candidate"] = ""
         t["opinions"] = {}
 
 
 def allowed(t):
-    steps = ready(t["mode"], list(t["done"]))
+    if t["id"] == prof.TEAM:
+        return []
+    steps = ready(t["mode"], [k for k in t["done"] if not k.startswith("role_")])
     if t["draft"]:
         steps = [k for k in steps if k not in ("integrate", "qa", "review", "release")]
         steps.extend(k for k in ("impact", "art") if k not in t["draft"])
-    return steps
+    # Custom workers gate their named stage only, preserving other parallel lanes.
+    pending = {}
+    for x in t.get("extra", []):
+        if x["id"] not in t["done"]:
+            pending.setdefault(x["before"], []).append(x["id"])
+    return [node for step in steps for node in pending.get(step, [step])]
 
 
 class Store:
@@ -147,7 +194,11 @@ class Store:
             CREATE UNIQUE INDEX IF NOT EXISTS seats ON runs(seat)
                 WHERE status IN ('reserved','running','stopping','unknown');
             CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, result TEXT);
+            CREATE TABLE IF NOT EXISTS agents(step TEXT PRIMARY KEY, tools TEXT NOT NULL);
         """)
+        with self.db:
+            prof.config(self.db)
+        self.available = set(SUPPORTED)
         self.version = uuid.uuid4().hex
 
     @contextlib.contextmanager
@@ -198,7 +249,63 @@ class Store:
             if stage is None or r["stage"] == stage
         ]
 
-    def queue(self, t, stage, role=None, question=None):
+    def defaults(self):
+        out = {**{k: [v] for k, v in TOOLS.items()}, **prof.config(self.db)["advisors"]}
+        if len(self.available) == 1:
+            out = {k: sorted(self.available) for k in out}
+        for r in self.db.execute("SELECT step,tools FROM agents").fetchall():
+            if r["step"] in out:
+                out[r["step"]] = json.loads(r["tools"])
+        return out
+
+    def launch(self, t, step):
+        """One job per assigned tool. Siblings stay tracked until every one has settled."""
+        names = assigned(t, step)
+        t.setdefault("choices", {}).pop(step, None)
+        batch = t.setdefault("batch", {})
+        batch.pop(step, None)
+        if len(names) == 1:
+            self.queue(t, step)
+        else:
+            batch[step] = {tool: self.queue(t, step, tool=tool) for tool in names}
+
+    def settle(self, t, step):
+        """Publish candidates only after every sibling stopped. Results stay in runs."""
+        batch = t.get("batch", {}).get(step)
+        if not batch or self.live(t["id"], step):
+            return
+        found = []
+        for tool, run in batch.items():
+            r = self.db.execute("SELECT status,result FROM runs WHERE id=?", (run,)).fetchone()
+            if r and r["status"] == "returned":
+                result = json.loads(r["result"])
+                found.append(dict(id=run, tool=tool, text=result["text"], hash=fingerprint(result)))
+        t.setdefault("choices", {})[step] = found
+        if len(found) == len(batch):
+            t["problems"].pop(step, None)
+        else:
+            t["problems"].setdefault(step, "部分执行未完成，可重试该工具或选用已返回结果")
+
+    def accept(self, t, stage, rev, result):
+        if stage in ("impact", "art"):
+            t["draft"][stage] = result
+        elif stage in REVIEW:
+            t["opinions"][stage] = result["text"]
+        else:
+            result["revision"] = rev
+            t["done"][stage] = result
+            t.get("rework", {}).pop(stage, None)
+        t["problems"].pop(stage, None)
+
+    def flow(self, t, src, dest, label, text, member=None):
+        if not text:
+            return
+        event = dict(id=uuid.uuid4().hex, rev=t["rev"], at=int(time.time()), label=label,
+                     text=" ".join(text.split())[:180], member=member, to=dest)
+        event["from"] = src
+        t["flows"] = (t.get("flows", []) + [event])[-60:]
+
+    def queue(self, t, stage, role=None, question=None, tool=None):
         ctx = snapshot(t, stage, role, question)
         if stage == "chat":
             # Freeze the role's progress at send time, even if the reply lands in a later revision.
@@ -209,8 +316,29 @@ class Store:
                 "candidate": t["candidate"],
                 "change_pending": bool(t["draft"]),
             }
-        tool = TOOLS[role or stage]
-        seat = "chat" if stage == "chat" else "change" if stage in ("impact", "art") else tool
+        paired = tool is not None
+        tool = tool or assigned(t, role or stage)[0]
+        member = (role or stage) + "." + tool
+        ctx["worker"] = prof.config(self.db)["people"][member]
+        if stage == "chat":
+            self.flow(t, "lead", role, "代问", question, member)
+        else:
+            parents = dependencies(t["mode"]).get(stage, [])
+            sources = [k for k in parents if k in ctx["materials"]]
+            for k in sources:
+                self.flow(t, k, stage, "交接", ctx["materials"][k], member)
+            for k, value in ctx.get("role_deliveries", {}).items():
+                self.flow(t, k, stage, "交接", value, member)
+            if stage in REVIEW:
+                self.flow(t, "integrate", stage, "复核", "候选 " + t["candidate"][:12] + " · " + t["title"], member)
+            elif stage == "ui":
+                self.flow(t, "handoff", stage, "签收", t["done"]["handoff"]["text"], member)
+            elif stage == "tech":
+                self.flow(t, "approve", stage, "通过", t["done"]["approve"]["text"], member)
+            elif not sources and not ctx.get("role_deliveries"):
+                self.flow(t, "lead", stage, "派发", t["title"], member)
+        ctx["node_template"] = prof.instructions(t, role or stage, tool)
+        seat = "chat" if stage == "chat" else "change" if stage in ("impact", "art") and not paired else tool
         run = uuid.uuid4().hex
         self.db.execute(
             """INSERT INTO runs(id,task,stage,rev,base,tool,seat,status,queued,input)
@@ -224,16 +352,30 @@ class Store:
             return
         for step in allowed(t):
             if (
-                step in (*MODEL_STEPS, "impact", "art")
+                (step in (*MODEL_STEPS, "impact", "art") or step.startswith("role_"))
                 and not self.live(t["id"], step)
                 and step not in t["problems"]
+                and step not in t.get("batch", {})
             ):
-                self.queue(t, step)
+                if set(assigned(t, step)) <= self.available:
+                    self.launch(t, step)
+                else:
+                    t["problems"][step] = "未找到所选工具，请调整节点成员。"
 
     def create(self, p):
         policy = self.policy()
         require(p.get("flow") == policy["version"])
+        n = self.db.execute("SELECT COUNT(*) FROM tasks WHERE id!=?", (prof.TEAM,)).fetchone()[0] + 1
+        base = head(self.root)
         paths = {k: p.get(k) for k in DEVELOPMENT}
+        if "goal" in p:
+            goal = clean(p["goal"])
+            require(not any(k in p for k in DEVELOPMENT))
+            require(isinstance(p.get("picks", {}), dict))
+            if p.get("picks") and any(p["picks"].values()):
+                require(p.get("base") == base, "项目提交已变化，请重新选择文件")
+            paths = plan(self.root, base, "T-" + str(n), goal, p.get("picks"))
+            p = dict(p, title=goal.splitlines()[0][:60], items=p.get("items") or [goal[:300]])
         require(
             all(
                 isinstance(v, list) and 1 <= len(v) <= 10 and all(isinstance(i, str) for i in v)
@@ -242,9 +384,8 @@ class Store:
             "每个分支选择 1–10 个文件",
         )
         validate_paths(paths["core"], paths["ui"])
-        base = head(self.root)
         before = source(self.root, base, paths["core"] + paths["ui"])
-        n = self.db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] + 1
+
         t = dict(
             id="T-" + str(n),
             title=clean(p.get("title"), 120),
@@ -265,10 +406,25 @@ class Store:
             auto=p.get("auto") is True,
             carry=None,
             feedback="",
+            agents=self.defaults(),
+            templates=prof.config(self.db)["templates"],
+            extra=prof.config(self.db).get("extra", []),
+            goal=p.get("goal", "").strip(),
+            batch={},
+            choices={},
         )
         self.schedule(t)
         self.log(t, "超级节点已登记需求", dict(items=t["items"], base=base, flow=t["flow"]))
         return t["id"]
+
+    def project_chat(self):
+        row = self.db.execute("SELECT data FROM tasks WHERE id=?", (prof.TEAM,)).fetchone()
+        t = json.loads(row[0]) if row else dict(
+            id=prof.TEAM, title="项目讨论", base=head(self.root), rev=1, seq=0, items=[], done={},
+            draft=None, problems={}, messages=[], before={}, auto=False, candidate="", opinions={}
+        )
+        settings = prof.config(self.db)
+        return dict(t, agents=self.defaults(), templates=settings["templates"], extra=settings.get("extra", []))
 
     def change(self, p, execute):
         op = p.get("op")
@@ -278,7 +434,29 @@ class Store:
             if prior:
                 return json.loads(prior[0])
             require(execute or not p.get("auto"), "请在本机明确开启执行")
-            if op == "create":
+            if op == "addRole":
+                tools = team(dict(step="lead", tools=p.get("tools")))[1]
+                row, spec = prof.add_role(self.db, p.get("role"), tools)
+                result = row["id"]
+                if p.get("id"):
+                    t = self.get(clean(p["id"], 30))
+                    before = row["before"]
+                    require(t["id"] != prof.TEAM and t["seq"] == p.get("seq") and t["rev"] == p.get("rev")
+                            and before not in t["done"] and not self.live(t["id"], before)
+                            and before not in t.get("batch", {}) and before not in t["opinions"]
+                            and not t.get("draft") and not t["auto"],
+                            "该步骤已启动或处于自动模式，请仅应用于后续需求。")
+                    t.setdefault("extra", []).append(row)
+                    t.setdefault("templates", {})[result] = spec
+                    t.setdefault("agents", {})[result] = tools
+                    self.log(t, "增加角色 · " + row["title"])
+            elif op == "rename":
+                prof.rename(self.db, p.get("member"), p.get("name"))
+                result = "rename"
+            elif op == "template" and p.get("id") is None:
+                prof.patch_template(self.db, None, p.get("step"), p.get("template"), self.root, head(self.root))
+                result = "template"
+            elif op == "create":
                 result = self.create(p)
             elif op == "policy":
                 words = clean(p.get("text"), 240)
@@ -291,12 +469,22 @@ class Store:
                 )
                 self.db.execute("INSERT INTO policy VALUES(?,?,?)", (current["version"] + 1, mode, words))
                 result = "policy"
+            elif op == "agents" and p.get("id") is None:
+                step, names = team(p, prof.config(self.db)["templates"])
+                self.db.execute("INSERT OR REPLACE INTO agents VALUES(?,?)", (step, encode(names)))
+                result = "agents"
             else:
-                t = self.get(clean(p.get("id"), 30))
+                if p.get("id") == prof.TEAM:
+                    require(op in ("ask", "stop", "resume", "reconcile"))
+                    t = self.project_chat()
+                else:
+                    t = self.get(clean(p.get("id"), 30))
                 require(
                     t["rev"] == p.get("rev") and (op == "ask" or t["seq"] == p.get("seq")),
                     "任务已更新，请核对最新版本",
                 )
+                if t["id"] != prof.TEAM:
+                    t.setdefault("templates", {k: prof.template(k) for k in prof.GUIDES})
                 self.edit(t, p, execute)
                 if execute:
                     self.schedule(t)
@@ -326,39 +514,104 @@ class Store:
                 )
             self.log(t, "已允许自动领取" if t["auto"] else "暂停新领取，运行中任务继续")
         elif op == "ask":
-            members = p.get("roles")
-            require(execute and isinstance(members, list) and 1 <= len(members) <= len(ROLES))
-            require(all(k in ROLES for k in members) and len(set(members)) == len(members))
+            members = prof.recipients(t, p)
+            require(execute, "请先开启调用")
             question = clean(p.get("text"), 900)
             group = uuid.uuid4().hex
-            for role in members:
-                run = self.queue(t, "chat", role, question)
+            independent = p.get("parallel") is True
+            if independent:
+                require(len(members) == 2 and len({m.split(".")[0] for m in members}) == 1,
+                        "并行征询需要同一节点的两名不同成员")
+            for member in members:
+                role, tool = member.split(".")
+                require(tool in self.available, "未找到所选成员的工具")
+                run = self.queue(t, "chat", role, question, tool)
+                if independent:
+                    self.db.execute("UPDATE runs SET seat=? WHERE id=?", (tool, run))
                 t["messages"].append(
                     dict(
-                        group=group,
+                        group=uuid.uuid4().hex if independent else group,
+                        parallel=independent,
                         meeting=len(members) > 1,
                         role=role,
+                        member=member,
+                        speaker=prof.config(self.db)["people"][member],
                         question=question,
                         id=run,
                         rev=t["rev"],
                     )
                 )
-            self.log(t, "超级节点召集讨论" if len(members) > 1 else "超级节点代问", members)
+            self.log(t, "超级节点并行征询" if independent else
+                     "超级节点召集讨论" if len(members) > 1 else "超级节点代问", members)
         elif op == "run":
-            require(execute and step in options and step in TOOLS and not self.live(key, step))
+            require(execute and step in options and (step in TOOLS or step.startswith("role_")) and not self.live(key, step))
+            require(set(assigned(t, step)) <= self.available, "请先选择已安装的工具")
             require(step not in t["opinions"])
+            require(not t.get("choices", {}).get(step), "请先选用候选结果或重试未完成的工具")
             t["problems"].pop(step, None)
-            self.queue(t, step)
+            self.launch(t, step)
             self.log(t, "等待席位 · " + step)
+        elif op == "template":
+            require(not self.live(key, step) and step not in t.get("batch", {}) and step not in (t["draft"] or {}))
+            prof.patch_template(self.db, t, step, p.get("template"), self.root, t["base"])
+            self.log(t, "调整节点模板 · " + step)
+        elif op == "agents":
+            step, names = team(p, t.get("templates", prof.GUIDES))
+            require(
+                not self.live(key, step)
+                and step not in done
+                and step not in t["opinions"]
+                and step not in (t["draft"] or {})
+                and step not in t.get("batch", {}),
+                "该节点已有运行或结果，无法调整工具",
+            )
+            t["agents"] = {**{k: [v] for k, v in TOOLS.items()}, **t.get("agents", {}), step: names}
+            self.log(t, "调整节点工具 · " + step, names)
+        elif op == "choose":
+            batch = t.get("batch", {}).get(step, {})
+            entry = next((c for c in t.get("choices", {}).get(step, []) if c["id"] == p.get("run")), None)
+            require(entry and step in options and not self.live(key, step), "候选尚未全部返回或已失效")
+            r = self.db.execute(
+                "SELECT * FROM runs WHERE id=? AND task=? AND stage=? AND status='returned'",
+                (entry["id"], key, step),
+            ).fetchone()
+            require(r and batch.get(r["tool"]) == r["id"], "候选尚未全部返回或已失效")
+            result = json.loads(r["result"])
+            require(
+                fingerprint(result) == entry["hash"]
+                and r["base"] == t["base"]
+                and self.on_baseline(t["base"])
+                and (r["rev"] == t["rev"] or (step == "core" and r["id"] in t.get("carried", [])))
+                and (step not in REVIEW or json.loads(r["input"])["candidate"] == t["candidate"]),
+                "候选已过期，请重新运行",
+            )
+            self.accept(t, step, r["rev"], result)
+            t["batch"].pop(step, None)
+            t["choices"].pop(step, None)
+            self.log(t, "已选用候选 · " + step + " · " + r["tool"], r["id"])
+        elif op == "retry":
+            batch = t.get("batch", {}).get(step, {})
+            tool = p.get("tool")
+            require(execute and step in options and isinstance(tool, str) and tool in batch)
+            old = self.db.execute("SELECT status FROM runs WHERE id=?", (batch[tool],)).fetchone()
+            require(tool in self.available, "未找到所选工具")
+            require(old and old["status"] in UNFINISHED, "仅可重试未成功的工具")
+            t["choices"].pop(step, None)
+            t["problems"].pop(step, None)
+            batch[tool] = self.queue(t, step, tool=tool)
+            self.log(t, "重试 · " + step + " · " + tool, batch[tool])
         elif op == "approve":
             require("approve" in options)
             done["approve"] = {"text": "r" + str(t["rev"]) + " 已批准"}
+            for step in ("pm", "design"):
+                self.flow(t, step, "approve", "评审通过", done[step]["text"])
             self.log(t, "用户批准方案，未授权发布", t["items"])
         elif op == "revise":
             require("approve" in options and not self.live(key, "design"))
             new = checks(p.get("items"))
             self.log(t, "退回修改", dict(items=t["items"], done=done))
             t.update(rev=t["rev"] + 1, items=new, feedback=clean(p.get("text")), done={}, problems={})
+            t.update(batch={}, choices={})
             self.log(t, "修订需求，重新准备方案", new)
         elif op == "proposal":
             require("tech" in done and not t["draft"] and not t["candidate"])
@@ -379,6 +632,8 @@ class Store:
                 )
                 self.log(t, "存档旧方案与交付记录", dict(items=t["items"], done=done))
                 t["carry"] = next((r["id"] for r in self.live(key, "core")), None) if keep else None
+                siblings = t.get("batch", {}).get("core", {})
+                t["carried"] = [r["id"] for r in self.live(key, "core")] + list(siblings.values()) if keep else []
                 t["rev"] += 1
                 t["items"] = draft["items"]
                 invalidate(
@@ -397,8 +652,7 @@ class Store:
             else:
                 self.log(t, "搁置提案，保留当前版本", draft)
             t["draft"] = None
-            for k in ("impact", "art"):
-                t["problems"].pop(k, None)
+            invalidate(t, ["impact", "art"])
         elif op == "integrate":
             require(
                 "integrate" in options and head(self.root) == t["base"],
@@ -410,6 +664,8 @@ class Store:
             t["round"] += 1
             t["candidate"] = fingerprint([t["base"], t["rev"], t["round"], patch])
             done["integrate"] = {"text": "c" + str(t["round"]), "patch": patch}
+            for lane in DEVELOPMENT:
+                self.flow(t, lane, "integrate", "集成", done[lane]["text"])
             self.log(t, "已组装候选 " + done["integrate"]["text"], t["candidate"])
         elif op in ("pass", "reject"):
             require(self.on_baseline(t["base"]), "Git 基线已改变")
@@ -419,7 +675,7 @@ class Store:
                 and t["candidate"]
                 and t["candidate"] == p.get("candidate")
             )
-            require(not self.live(key, step), "复核任务尚未返回")
+            require(not self.live(key, step) and (op == "reject" or not t.get("choices", {}).get(step)), "请先完成复核并选择候选")
             evidence = dict(
                 text=clean(p.get("text")), candidate=t["candidate"], reviewer=clean(p.get("reviewer"), 80)
             )
@@ -430,10 +686,12 @@ class Store:
                     "请由另一位复核人提供独立证据",
                 )
                 done[step] = evidence
+                self.flow(t, step, "release", "验收通过", evidence["text"])
                 self.log(t, "登记人工复核通过 · " + step, evidence)
             else:
                 lane = p.get("lane")
                 require(lane in DEVELOPMENT and all(r["stage"] == "chat" for r in self.live(key)))
+                self.flow(t, step, lane, "退回", clean(p.get("instruction")))
                 self.log(t, "退回 " + lane, dict(evidence=evidence, done=done))
                 t.setdefault("rework", {})[lane] = dict(
                     files=done[lane]["files"],
@@ -447,7 +705,10 @@ class Store:
                 and p.get("candidate") == t["candidate"]
                 and head(self.root) == t["base"]
             )
+            prof.check_workflow(self.root, t["base"], t["templates"]["release"])
             done["release"] = {"text": clean(p.get("text"), 300)}
+            done["release"]["handoff"] = prof.handoff(t)
+            self.flow(t, "release", "lead", "决定已记录", done["release"]["text"])
             self.log(t, "记录用户决定，未触发发布", done["release"])
         elif op in ("stop", "reconcile", "resume"):
             r = self.db.execute(
@@ -469,6 +730,7 @@ class Store:
                         same = m["group"] == current["group"] or (
                             not current.get("meeting")
                             and not m.get("meeting")
+                            and m.get("member") == current.get("member")
                             and m["role"] == current["role"]
                             and m["rev"] == current["rev"]
                         )
@@ -485,6 +747,8 @@ class Store:
             )
             if state == "cancelled" and r["stage"] != "chat":
                 t["problems"][r["stage"]] = "已取消，等待明确重试"
+                if t.get("batch", {}).get(r["stage"], {}).get(r["tool"]) == r["id"]:
+                    self.settle(t, r["stage"])
             self.log(t, "处置执行记录 · " + state, r["id"])
         else:
             raise ValueError("未知操作")
@@ -534,6 +798,8 @@ class Store:
             ctx = json.loads(r["input"])
             state = "returned"
             result = {}
+            member = t.get("batch", {}).get(stage, {}).get(r["tool"]) == run
+            kept = stage == "core" and (t["carry"] == run or run in t.get("carried", []))
             if r["status"] == "stopping":
                 state = "cancelled"
             elif error or r["status"] != "running":
@@ -544,7 +810,7 @@ class Store:
             elif stage != "chat" and (
                 stage not in allowed(t)
                 or r["base"] != t["base"]
-                or (r["rev"] != t["rev"] and not (stage == "core" and t["carry"] == run))
+                or (r["rev"] != t["rev"] and not kept)
                 or (stage in REVIEW and ctx["candidate"] != t["candidate"])
             ):
                 state = "stale"
@@ -563,15 +829,9 @@ class Store:
                     for msg in t["messages"]:
                         if msg["id"] == run:
                             msg["answer"] = result["text"]
-                elif stage in ("impact", "art"):
-                    t["draft"][stage] = result
-                elif stage in REVIEW:
-                    t["opinions"][stage] = result["text"]
-                else:
-                    result["revision"] = r["rev"]
-                    t["done"][stage] = result
-                    t.get("rework", {}).pop(stage, None)
-                t["problems"].pop(stage, None)
+                elif not member:
+                    self.accept(t, stage, r["rev"], result)
+                # A sibling's result waits in runs until all have settled and the user chooses.
             elif state != "stale" and stage != "chat":
                 result = {}
                 t["problems"][stage] = error or "已取消"
@@ -579,6 +839,15 @@ class Store:
                 "UPDATE runs SET status=?,ended=?,session=?,result=? WHERE id=?",
                 (state, int(time.time()), session, encode(result), run),
             )
+            if member:
+                self.settle(t, stage)
+            if state == "returned":
+                if stage == "chat":
+                    msg = next(m for m in t["messages"] if m["id"] == run)
+                    self.flow(t, msg["role"], "lead", "回复", result["text"], msg.get("member"))
+                else:
+                    self.flow(t, stage, "lead", "候选返回" if member else "已返回", result["text"], stage + "." + r["tool"])
+            self.schedule(t)
             self.log(
                 t,
                 {
@@ -593,16 +862,51 @@ class Store:
                 + str(r["rev"]),
                 {"id": run, "error": error},
             )
-            self.schedule(t)
             return state
+
+    def summary(self):
+        """Only counts cross project windows. Cache until the next transaction."""
+        with self.lock:
+            if getattr(self, "_count_version", None) != self.version:
+                counts = dict(self.db.execute(
+                    "SELECT status,COUNT(*) FROM runs WHERE ended IS NULL GROUP BY status"
+                ).fetchall())
+                total = waiting = 0
+                busy = {r[0] for r in self.db.execute(
+                    "SELECT DISTINCT task FROM runs WHERE ended IS NULL AND stage!='chat'"
+                )}
+                for row in self.db.execute("SELECT id,data FROM tasks WHERE id!=?", (prof.TEAM,)):
+                    total += 1
+                    task = json.loads(row["data"])
+                    if ("release" not in task["done"] and
+                            (row["id"] not in busy or task["problems"] or task.get("choices"))):
+                        waiting += 1
+                self._counts = dict(
+                    total=total, waiting=waiting, queued=counts.get("queued", 0),
+                    running=sum(counts.get(k, 0) for k in ("running", "reserved", "stopping")),
+                    paused=counts.get("paused", 0) + counts.get("unknown", 0),
+                )
+                self._count_version = self.version
+            return dict(self._counts)
 
     def view(self):
         with self.lock:
             tasks = []
+            settings = prof.config(self.db)
+            discussion = dict(id=prof.TEAM, rev=1, seq=0, messages=[])
             for row in self.db.execute("SELECT data FROM tasks ORDER BY rowid DESC"):
                 t = json.loads(row[0])
+                if t["id"] == prof.TEAM:
+                    discussion = {k: t[k] for k in ("id", "rev", "seq", "messages", "flows") if k in t}
+                    continue
                 t["ready"] = allowed(t)
+                t["templates"] = {**{k: prof.template(k) for k in prof.GUIDES}, **t.get("templates", {})}
                 t.pop("before")
+                t["agents"] = {**{k: [TOOLS.get(k, "claude")] for k in prof.GUIDES}, **t.get("agents", {})}
+                t["choices"] = {
+                    k: [dict(id=c["id"], tool=c["tool"], text=c["text"]) for c in v]
+                    for k, v in t.get("choices", {}).items()
+                }
                 t["rework"] = {
                     k: dict(candidate=v["candidate"], feedback=v["feedback"])
                     for k, v in t.get("rework", {}).items()
@@ -632,7 +936,15 @@ class Store:
                 (SELECT id FROM runs ORDER BY rowid DESC LIMIT 150) ORDER BY rowid DESC""")
             ]
             return dict(
-                project=self.root.name, tasks=tasks, policy=self.policy(), runs=runs, version=self.version
+                project=self.root.name,
+                defaults=self.defaults(),
+                extra=settings.get("extra", []),
+                people=settings["people"], templates=settings["templates"], discussion=discussion,
+                available=sorted(self.available),
+                tasks=tasks,
+                policy=self.policy(),
+                runs=runs,
+                version=self.version,
             )
 
     def archived_patch(self, seq):

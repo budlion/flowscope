@@ -1,6 +1,6 @@
 # RelayComb
 
-**[Team Preview · Mac Beta 1](https://github.com/budlion/relaycomb/releases/tag/v6.0.0-beta.1)** · [Try the offline sample](docs/Team.md#english) or use `./relaycomb team --project .` from source. Calling Claude Code and Antigravity requires explicit opt-in and a call budget. The existing viewer and reporter stay separate.
+**[Team Preview · Mac Beta 2](https://github.com/budlion/relaycomb/releases/tag/v6.0.0-beta.2)** · [Try the offline sample](docs/Team.md#english) or use `./relaycomb team --project .` from source. Calling Claude Code and Antigravity requires explicit opt-in and a call budget. Switch between the original monitor and active projects inside the Mac preview.
 
 **[Download Android](https://github.com/budlion/relaycomb/releases/download/v5.9.0/RelayComb-5.9.0-android.apk)** · [Automatic updates](android/README.md#automatic-updates) · [Scan to sign in](android/README.md#scan-to-sign-in) · [Try the offline foldable map](https://github.com/budlion/relaycomb/releases/download/v5.9.0/Foldable.html). Open the screen during replay to see more nodes without losing the selected task or playback position.
 

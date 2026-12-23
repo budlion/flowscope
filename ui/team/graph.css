@@ -17,6 +17,7 @@
   --rc6g-wire-ready: light-dark(#499d99, #73c7bb);
   --rc6g-wire-later: light-dark(#99adb7, #8295a5);
   --rc6g-wire-warn: #e59935;
+  --legend-clearance: 56px;
 
   position: relative;
   display: flex;
@@ -70,6 +71,14 @@
   position: relative;
   width: 100%;
   overflow: auto;
+  padding-block: 12px var(--legend-clearance);
+  scroll-padding-block: 16px var(--legend-clearance);
+  mask-image: linear-gradient(
+    transparent,
+    black 14px,
+    black calc(100% - var(--legend-clearance)),
+    transparent calc(100% - 4px)
+  );
   overscroll-behavior: contain;
   border-radius: 20px;
   scrollbar-width: thin;
@@ -90,10 +99,14 @@
   isolation: isolate;
 }
 
+.rc6g-canvas > button {
+  margin-left: var(--rail-offset, 0px);
+}
+
 .rc6g-wires {
   position: absolute;
   inset: 0;
-  width: 760px;
+  width: 100%;
   height: 924px;
   pointer-events: none;
 }
@@ -104,6 +117,22 @@
   stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.rc6g-hit {
+  pointer-events: stroke;
+  stroke: transparent;
+  stroke-width: 14;
+  fill: none;
+  cursor: pointer;
+}
+
+.rc6g-tools {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 24px;
 }
 
 .rc6g-tip {
@@ -151,7 +180,7 @@
 }
 
 .rc6g-tag:hover {
-  background: var(--rc6g-tint);
+  background: light-dark(#def3f0, #174541);
   color: var(--rc6g-teal);
 }
 
@@ -409,32 +438,43 @@
   color: var(--rc6g-amber);
 }
 
-.rc6g-node.rc6g-later {
-  opacity: 0.88;
+.rc6g-node.rc6g-later:not([aria-pressed='true']) {
+  opacity: 0.92;
 }
 
 .rc6g-node:hover .rc6g-gem,
 .rc6g-node[aria-pressed='true'] .rc6g-gem {
-  filter: drop-shadow(0 1px 2px #05b9a8aa) drop-shadow(0 6px 9px var(--rc6g-shade));
+  filter: drop-shadow(0 1px 2px var(--rc6g-glow)) drop-shadow(0 7px 8px var(--rc6g-glow));
 }
 
-.rc6g-node.rc6g-urgent[aria-pressed='true'] .rc6g-gem,
-.rc6g-node.rc6g-impact[aria-pressed='true'] .rc6g-gem {
-  filter: drop-shadow(0 1px 2px #f1ad4d99) drop-shadow(0 6px 8px var(--rc6g-shade));
+.rc6g-gem .r6-focus {
+  fill: none;
+  stroke: var(--rc6g-teal);
+  stroke-width: 2.3;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity 0.18s ease-out,
+    stroke 0.18s ease-out;
 }
 
-.rc6g-node[aria-pressed='true']::after {
-  content: '';
-  position: absolute;
-  bottom: 8px;
-  width: 22px;
-  height: 3px;
-  border-radius: 3px;
-  background: var(--rc6g-teal);
+.rc6g-node:hover .r6-focus {
+  opacity: 0.4;
 }
 
-.rc6g-node.rc6g-master[aria-pressed='true']::after {
-  background: #a2fff3;
+.rc6g-node[aria-pressed='true'] .r6-focus {
+  opacity: 1;
+}
+
+.rc6g-node:focus-visible .r6-focus {
+  stroke: var(--rc6g-blue);
+  opacity: 1;
+}
+
+.rc6g-node:has(.r6-focus):focus-visible {
+  outline: none;
 }
 
 .rc6g-bang {
@@ -577,13 +617,27 @@
 
 /* Compact mode & wire legend */
 .rc6g-legend {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 5px;
+  z-index: 5;
+  margin-inline: auto;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  pointer-events: none;
+  border-radius: 22px;
+  background: var(--rc6g-glass);
+  backdrop-filter: blur(20px) saturate(1.35);
+  box-shadow:
+    var(--rc6g-elev),
+    0 0 0 0.5px var(--rc6g-line);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px 14px;
-  padding: 2px 8px;
-  font-size: 11.5px;
+  gap: 4px 13px;
+  padding: 6px 14px 6px 6px;
+  font-size: 12px;
   color: var(--rc6g-dim);
 }
 
@@ -614,6 +668,127 @@
 
 .rc6g-swatch-impact {
   border-top: 2px dashed var(--rc6g-amber);
+}
+
+@container canvas (max-width: 490px) {
+  .rc6g {
+    --legend-clearance: 78px;
+  }
+  .rc6g-legend {
+    padding: 6px 10px 8px;
+    gap: 4px 10px;
+    max-width: min(310px, calc(100% - 10px));
+    border-radius: 18px;
+  }
+  .rc6g-mode-pill {
+    margin-inline: 25%;
+    white-space: nowrap;
+  }
+  .rc6g-legend-item {
+    gap: 4px;
+  }
+  .rc6g-swatch {
+    width: 13px;
+  }
+}
+
+@container canvas (max-width: 288px) {
+  .rc6g {
+    --legend-clearance: 100px;
+  }
+}
+
+/* Small, keyboard-addressable stops on side branches. */
+.rc6g .rc6g-tag.rc6g-joint {
+  height: 11px;
+  width: 11px;
+  padding: 0;
+  background: var(--rc6g-clear);
+  box-shadow: inset 0 0 0 2px var(--rc6g-wire);
+}
+.rc6g-joint::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.rc6g-joint:hover,
+.rc6g-joint.rc6g-marked {
+  color: var(--rc6g-teal);
+}
+.rc6g-tag.rc6g-has-message::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--rc6g-teal);
+  box-shadow: 0 0 0 1.5px var(--rc6g-clear);
+}
+.rc6g-tag[aria-describedby] {
+  color: var(--rc6g-teal);
+  box-shadow: 0 0 0 1.5px var(--rc6g-teal);
+}
+.rc6g-message {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  width: min(286px, calc(100% - 12px));
+  max-height: calc(100% - var(--legend-clearance));
+  padding: 11px 15px 13px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--rc6g-glass) 58%, var(--rc6g-clear));
+  backdrop-filter: blur(22px) saturate(1.3);
+  box-shadow:
+    var(--rc6g-elev),
+    0 6px 20px var(--rc6g-shade),
+    0 0 0 0.5px var(--rc6g-line);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  transition:
+    opacity 150ms ease-out,
+    transform 180ms ease-out,
+    visibility 0s 180ms;
+}
+.rc6g-message.rc6g-visible {
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 0ms;
+}
+.rc6g-message.rc6g-visible.rc6g-resume {
+  transition: none;
+}
+.rc6g-route {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  color: var(--rc6g-teal);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.rc6g-route b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc6g-route time {
+  margin-left: auto;
+  color: var(--rc6g-dim);
+  font-size: 11.5px;
+}
+.rc6g-message p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  color: var(--rc6g-ink);
+  font-size: 13px;
+  line-height: 1.48;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 5px 0 0;
 }
 
 @keyframes rc6g-impact-flow {
@@ -647,6 +822,13 @@
 @media (prefers-reduced-transparency: reduce) {
   .rc6g {
     --rc6g-glass: var(--rc6g-clear);
+  }
+  .rc6g-message,
+  .rc6g-legend {
+    backdrop-filter: none;
+  }
+  .rc6g-port {
+    mask-image: none;
   }
 }
 

@@ -698,6 +698,10 @@ private struct MenuPulse {
     }
 
     func watch(_ address: String, ssh: Bool) {
+        #if TEAM_PREVIEW
+        // The standalone viewer remains the sole owner of the status item and notifications.
+        guard item != nil else { return }
+        #endif
         task?.cancel()
         lastRoute = nil
         pulse = nil
@@ -1143,7 +1147,36 @@ private struct WindowModeReader: NSViewRepresentable {
     func updateNSView(_ view: Reader, context: Context) {}
 }
 
+#if TEAM_PREVIEW
+extension View {
+    func trackTeamFullscreen(_ value: Binding<Bool>) -> some View {
+        background { WindowModeReader(fullScreen: value) }
+    }
+
+    @ViewBuilder func teamBarButtons() -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            buttonStyle(.glass).buttonBorderShape(.capsule)
+        } else {
+            buttonStyle(.bordered).buttonBorderShape(.capsule)
+        }
+        #else
+        buttonStyle(.bordered).buttonBorderShape(.capsule)
+        #endif
+    }
+}
+#endif
+
 struct Studio:View {
+    #if TEAM_PREVIEW
+    let returnToTeam: () -> Void
+    private var workbenchButton: some View {
+        Button("工作台", systemImage: "rectangle.3.group", action: returnToTeam)
+            .labelStyle(.titleAndIcon)
+            .keyboardShortcut("1")
+            .help("返回团队工作台 (⌘1)")
+    }
+    #endif
     @State private var fullScreen = false
     private var canvasBar: Bool { fullScreen && !inspector && !solidBar }
     private let barHeight: CGFloat = 52
@@ -1279,6 +1312,9 @@ struct Studio:View {
             .frame(maxWidth: .infinity, alignment: .leading)
             modePicker.fixedSize().tint(.secondary)
             HStack(spacing: 8) {
+                #if TEAM_PREVIEW
+                workbenchButton.teamBarButtons()
+                #endif
                 recapButton
                 moreMenu.menuStyle(.button)
             }
@@ -1341,6 +1377,9 @@ struct Studio:View {
                     ToolbarItem(placement:.navigation) { navigationButton }
                 }
                 ToolbarItem(placement:.principal) { modePicker }
+                #if TEAM_PREVIEW
+                ToolbarItem(placement:.primaryAction) { workbenchButton }
+                #endif
                 ToolbarItemGroup(placement:.primaryAction) {
                     if !inspector { recapButton }
                     moreMenu
@@ -1348,6 +1387,9 @@ struct Studio:View {
             }
             .sheet(isPresented:$showServer) { ServerForm(monitor:m) }
             .task(id:startupAttempt) { await m.start() }
+            #if TEAM_PREVIEW
+            .onDisappear { m.stop() }
+            #else
             .onAppear {
                 m.menu.open = { [openWindow, bridge] route in
                     NSApp.activate(ignoringOtherApps: true)
@@ -1358,6 +1400,7 @@ struct Studio:View {
             .onDisappear {
                 if !m.menu.stays { m.stop() }
             }
+            #endif
     }
 }
 
@@ -1398,6 +1441,7 @@ struct Studio:View {
 }
 #endif
 
+#if !TEAM_PREVIEW
 @main struct RelayComb: App {
     @NSApplicationDelegateAdaptor(Delegate.self) var delegate
     #if RELAYCOMB_UPDATES
@@ -1421,3 +1465,4 @@ struct Studio:View {
         #endif
     }
 }
+#endif

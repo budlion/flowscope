@@ -40,7 +40,7 @@ class Sample:
                 "art": "保留原来的阅读入口，补齐加载和空白状态。",
                 "chat": "我会围绕「" + context["title"] + "」核对首次使用和进度恢复。可将结论转为变更提案。",
             }
-            result = "模拟回复 · " + notes[stage]
+            result = "模拟回复 · " + (notes[stage] if stage in notes else context["role"] + "已核对模拟需求。")
         return result, "sample"
 
 
@@ -77,7 +77,7 @@ def launch(project=None, calls=0):
             root = Path(project)
             head(root)
             transport = Transport() if calls else None
-            if transport and not all(transport.bins.values()):
+            if transport and not any(transport.bins.values()):
                 print("tools", flush=True)
                 return
         else:
@@ -85,6 +85,10 @@ def launch(project=None, calls=0):
             os.environ["RELAYCOMB_CONFIG_DIR"] = str(parent / "config")
             root, transport, calls = sample_project(parent), Sample(), 100
         store = stack.enter_context(project_store(root))
+        if project and not calls:
+            installed = {k for k, v in Transport().bins.items() if v}
+            if installed:
+                store.available = installed
         host = Host(store, transport, calls)
         host.preview = "project" if project else "sample"
         server = stack.enter_context(serve(host))

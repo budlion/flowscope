@@ -1,0 +1,144 @@
+.brief {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.brief > label {
+  color: var(--ink);
+  font-size: 14px;
+}
+.brief :is(textarea, input) {
+  min-height: 0;
+  max-height: 28dvh;
+  border-radius: 12px;
+  padding: 10px 12px;
+  line-height: 1.55;
+  transition: box-shadow 160ms ease;
+}
+.brief :is(textarea, input):focus {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1.5px var(--teal),
+    0 0 0 3px var(--tint);
+}
+.brief :is(textarea, input)::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+.brief-options {
+  min-width: 0;
+  background: var(--low);
+  padding: 0 12px;
+  border-radius: 15px;
+}
+.brief details + details {
+  border-top: 1px solid var(--line);
+}
+.brief summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  border-radius: 6px;
+  list-style: none;
+}
+.brief summary::-webkit-details-marker {
+  display: none;
+}
+.brief summary small {
+  margin-left: auto;
+}
+.brief summary svg:first-child,
+.brief summary:hover,
+.brief details[open] summary small {
+  color: var(--teal);
+}
+.brief summary svg:last-child {
+  color: var(--soft);
+  transition: transform 180ms ease;
+}
+.brief details[open] summary svg:last-child {
+  transform: rotate(90deg);
+}
+.brief-panel {
+  padding-bottom: 12px;
+}
+.brief-panel textarea {
+  margin-top: 0;
+}
+.brief-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+.brief-note svg {
+  margin-top: 2px;
+}
+.brief-status,
+.brief-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.brief-status {
+  min-height: 32px;
+  color: var(--dim);
+}
+.brief-status button {
+  font-size: inherit;
+  color: var(--teal);
+  min-height: 28px;
+  flex: none;
+}
+.brief-status button[hidden] {
+  display: none;
+}
+.brief-files {
+  max-height: min(30dvh, 240px);
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--paper);
+}
+.brief-file {
+  padding: 6px 9px;
+}
+.brief-file + .brief-file {
+  border-top: 1px solid var(--line);
+}
+.brief-file [role='group'] {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--low);
+}
+.brief-file button {
+  color: var(--dim);
+  border-radius: 8px;
+  min-height: 27px;
+  padding: 0 9px;
+  font-size: inherit;
+}
+.brief-file button[aria-pressed='true'] {
+  color: var(--teal);
+  background: var(--clear);
+  box-shadow: var(--elev);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brief details[open] .brief-panel {
+    animation: brief-in 160ms ease-out;
+  }
+  @keyframes brief-in {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brief * {
+    transition: none;
+  }
+}

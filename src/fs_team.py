@@ -13,8 +13,11 @@ import threading
 import webbrowser
 
 from fs_sync import config_dir
-from fs_team_store import Store, encode, require
-from fs_team_worker import Transport, git
+from fs_team_store import Store, clean, encode, require
+from fs_team_worker import Transport, git, head
+from fs_team_scope import catalog
+from fs_team_roles import preview as preview_role
+from fs_team_profiles import workflows
 
 UI = Path(__file__).resolve().parents[1] / "ui" / "team"
 ASSETS = {
@@ -23,6 +26,9 @@ ASSETS = {
     "/graph.js": ("graph.js", "text/javascript"),
     "/graph.css": ("graph.css", "text/css"),
     "/app.css": ("app.css", "text/css"),
+    "/studio.css": ("studio.css", "text/css"),
+    "/brief.css": ("brief.css", "text/css"),
+    "/brief.js": ("brief.js", "text/javascript"),
 }
 
 
@@ -32,8 +38,11 @@ class Host:
     def __init__(self, store, transport=None, calls=0):
         self.store = store
         self.transport = transport
+        if hasattr(transport, "bins"):
+            store.available = {tool for tool, binary in transport.bins.items() if binary}
         self.remaining = calls
         self.events = {}
+        self.planning = threading.Lock()
         self.closed = threading.Event()
         self.wake = threading.Event()
         self.thread = threading.Thread(target=self.loop, daemon=True)
@@ -93,6 +102,8 @@ class Host:
                         stop.set()
             while self.remaining and not self.closed.is_set():
                 with self.store.lock:
+                    if not self.remaining:
+                        break
                     run = self.store.reserve()
                     if not run:
                         break
@@ -105,6 +116,27 @@ class Host:
 
     def command(self, p):
         require(isinstance(p, dict))
+        if p.get("op") in ("catalog", "workflows"):
+            root = self.store.root
+            base = head(root)
+            if p["op"] == "workflows":
+                return dict(base=base, workflows=workflows(root, base))
+            return dict(files=catalog(root, base, p.get("query", "")), base=base)
+        if p.get("op") == "rolePreview":
+            clean(p.get("text"), 1200)
+            tool = p.get("tool")
+            if not tool:
+                return dict(role=preview_role(p.get("text"), None, None))
+            require(self.planning.acquire(blocking=False), "已有角色解析进行中")
+            try:
+                with self.store.lock:
+                    require(self.transport and self.remaining and tool in self.store.available
+                            and getattr(self, "preview", "") != "sample", "请开启调用或使用本地提取")
+                    self.remaining -= 1
+                    self.store.version = secrets.token_hex(16)
+                return dict(role=preview_role(p.get("text"), tool, self.transport, self.closed))
+            finally:
+                self.planning.release()
         if p.get("op") == "trial":
             return self.store.trial(p.get("text"))
         result = self.store.change(p, self.transport is not None)
@@ -170,6 +202,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.path.startswith("/archive/"):
                 seq = int(self.path[len("/archive/") :])
                 return self.answer(200, dict(patch=host.store.archived_patch(seq)))
+            if self.path == "/summary":
+                return self.answer(200, dict(host.store.summary(), remaining=host.remaining))
             if self.path == "/state":
                 with host.store.lock:
                     if self.headers.get("If-None-Match") == host.store.version:
