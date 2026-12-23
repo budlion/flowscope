@@ -4,8 +4,8 @@
 <key>CFBundleIconFile</key><string>RelayComb</string>
 <key>CFBundleIdentifier</key><string>app.relaycomb.macos</string>
 <key>CFBundleName</key><string>RelayComb</string>
-<key>CFBundleVersion</key><string>29</string>
-<key>CFBundleShortVersionString</key><string>5.0.6</string>
+<key>CFBundleVersion</key><string>31</string>
+<key>CFBundleShortVersionString</key><string>5.2.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>SUFeedURL</key><string>https://github.com/budlion/relaycomb/releases/latest/download/appcast.xml</string>

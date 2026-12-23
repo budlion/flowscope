@@ -1,10 +1,10 @@
-// CHROME=/path/to/chrome node tests/fluidity.cjs [Demo.html] [19|7|100]
+// CHROME=/path/to/chrome node tests/fluidity.cjs [Demo.html] [7|19|100|256|512]
 // Compare like-for-like runs. Timing is diagnostic, not a fixed refresh-rate gate.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
 const count = Number(process.argv[3] || 19);
-assert.ok([7, 19, 100].includes(count));
+assert.ok([7, 19, 100, 256, 512].includes(count));
 const demo = fs.readFileSync(process.argv[2] || "Demo.html", "utf8");
 assert.ok(demo.includes("window.demo=true") && demo.includes("/*CHECK*/"));
 
@@ -39,7 +39,13 @@ function install(size) {
       nodes:workers.map(n => ({...n,last})), events:log.slice()};
   }});
 
-  const draw = paint, stroke = flowStroke;
+  const draw = paint, stroke = flowStroke, originalSeek = seek;
+  const seeks = [];
+  seek = value => {
+    const start = performance.now();
+    originalSeek(value);
+    seeks.push(performance.now() - start);
+  };
   let paints = [], signals = 0;
   flowStroke = (...args) => { signals++; return stroke(...args); };
   paint = t => {
@@ -103,17 +109,44 @@ function install(size) {
     });
     pan.span = Math.round(Math.max(...paints.map(p=>p.dx)) - Math.min(...paints.map(p=>p.dx)));
     const tick = $("tick");
+    seeks.length = 0;
     const scrub = await sample(1200, elapsed => {
       tick.value = firstExchange + Math.round(60*(1-Math.cos(elapsed/180)));
       tick.dispatchEvent(new Event("input"));
     });
     scrub.positions = new Set(paints.map(p=>p.cursor)).size;
+    scrub.seekMsP95 = percentile(seeks, .95);
     tick.dispatchEvent(new Event("change"));
     if (cursor !== +tick.value) throw Error("Final seek lost");
     await sleep(500);
     paints = [];
     await sleep(1000);
     return {live, replay, pan, scrub, idleDraws:paints.length};
+  };
+  window.checkInspector = async () => {
+    const tick = $("tick"), feed = $("feed");
+    const move = value => {
+      tick.value = value;
+      tick.dispatchEvent(new Event("input"));
+    };
+    toggle(false);
+    seek(firstExchange+22);
+    const retained = feed.querySelectorAll("details")[3];
+    if (!retained) throw Error("No feed history");
+    retained.open = true;
+    seek(firstExchange+21);
+    if (!retained.isConnected || !retained.open) throw Error("Lost expanded row");
+    toggle(true);
+    for (let i=0;i<32;i++) move(firstExchange + 90 - i);
+    await frameTime();
+    move(firstExchange+4);
+    tick.dispatchEvent(new Event("change"));
+    if (feed.childElementCount || cursor !== firstExchange+4) throw Error("Hidden panel kept stale results");
+    toggle(false);
+    const rendered = [...feed.querySelectorAll("details")];
+    if (rendered[0]?.event !== events[cursor] ||
+        rendered.some(row => events.indexOf(row.event) > cursor))
+      throw Error("Inspector reopened at wrong position");
   };
   window.checkReduced = async () => {
     if (!reduced.matches) throw Error("Reduced motion inactive");
@@ -142,6 +175,7 @@ function install(size) {
     await page.setContent(demo.replace("/*CHECK*/", () => `(${install})(${count});`));
     await page.waitForFunction(() => window.ready?.());
     const result = await page.evaluate(() => measure());
+    await page.evaluate(() => checkInspector());
     await page.emulateMedia({reducedMotion:"reduce"});
     result.reduced = await page.evaluate(() => checkReduced());
     console.log(JSON.stringify(result));

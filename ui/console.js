@@ -840,6 +840,32 @@ function drawCell(a, t, accent) {
   if (branch)
     hits.push({ x, y: y + foldY, w: 42, h: 32, path: a.path, fold: true });
 }
+// A seek creates fresh edges, although the settled hive corridors are often
+// identical. Keep only geometry in canvas coordinates, never agents or events.
+const corridors = new Map();
+function traceCurve(target, p) {
+  target.moveTo(p[0], p[1]);
+  for (let j = 2; j < p.length; j += 6)
+    target.bezierCurveTo(p[j], p[j+1], p[j+2], p[j+3], p[j+4], p[j+5]);
+}
+function settledCorridor(a, b, compact) {
+  const key = [a.px, a.py, b.px, b.py, b.hiveQ-a.hiveQ, b.hiveR-a.hiveR,
+    cellRadius(a, compact), cellRadius(b, compact), compact].join(",");
+  let value = corridors.get(key);
+  if (value) return value;
+  const points = route(a, b);
+  const path = new Path2D();
+  traceCurve(path, points);
+  value = {points, path};
+  // Long diagonals can contain hundreds of segments. Keep a hard ceiling
+  // on both retained curves and their individual complexity.
+  if (points.length <= 386) {
+    // A 512-node replay may keep both an outward path and a return per child.
+    if (corridors.size >= 1024) corridors.delete(corridors.keys().next().value);
+    corridors.set(key, value);
+  }
+  return value;
+}
 function paint(t) {
   const c = ctx,
     d = cv.width / width;
@@ -889,18 +915,23 @@ function paint(t) {
     // demand, keeping idle ownership visible at the immediate neighbours.
     if (distant && !lit && !signal && (!e || hot || spotlight.active)) continue;
     const settled = a.x === a.px && a.y === a.py && b.x === b.px && b.y === b.py;
-    const p = distant && settled ? (edge.track ??= route(a, b)) : route(a, b);
+    const corridor = distant && settled && a.cluster === b.cluster &&
+      Number.isFinite(a.hiveQ) && Number.isFinite(b.hiveQ)
+      ? settledCorridor(a, b, overview()) : null;
+    const p = corridor ? corridor.points : route(a, b);
     const col = e ? color(e) : rack ? "#93a29c" : "#74869d";
     const faint = (spotlight.active || hot) && !lit;
     c.globalAlpha = lit ? 1 : faint ? 0.18 : distant ? (signal ? 0.64 : 0.12) : tree ? 0.74 : 0.58;
-    c.beginPath();
-    c.moveTo(...p.slice(0, 2));
-    for (let j = 2; j < p.length; j += 6) c.bezierCurveTo(...p.slice(j, j + 6));
     c.strokeStyle = col;
     c.lineWidth = lit ? 3 : distant ? 1.3 : 2;
     if (!tree) c.setLineDash([4, 5]);
-    c.stroke();
-    c.setLineDash([]);
+    if (corridor) c.stroke(corridor.path);
+    else {
+      c.beginPath();
+      traceCurve(c, p);
+      c.stroke();
+    }
+    if (!tree) c.setLineDash([]);
     if (signal) flowStroke(p, signal, faint);
     if (e && (!distant || lit || signal)) {
       const tight = overview() && distance < 150;

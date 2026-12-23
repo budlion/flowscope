@@ -48,6 +48,12 @@ node tests/delivery.cjs
 node tests/review.cjs "$CHROMIUM"
 ```
 
+## Measure reporter performance
+
+Run `python3 -IB tests/reporter_perf.py` with synthetic data. It compares each of 20 updates with a full projection, checks identical bytes and validates the snapshot. It prints cold and warm projection timings and the upload sizes before and after compression. Disk scanning and network latency are outside this measurement.
+
+执行 `python3 -IB tests/reporter_perf.py`，在模拟数据上逐字节核对 20 轮更新，检查快照有效性，输出首次和后续快照生成耗时及压缩前后大小。测量不含磁盘扫描和网络延时。
+
 ## Reproduce startup and interaction measurements
 
 Build the UI first. Set `CHROMIUM` to the browser executable and make Playwright available to Node. Each run creates a temporary home with 320 synthetic tasks, starts a fresh collector and opens a new browser context. An optional baseline is a second, already built checkout. The browser process is shared, so these results do not include launching Chrome.
@@ -58,6 +64,20 @@ RELAYCOMB_RUNS=7 node tests/performance.cjs "$CHROMIUM" /path/to/baseline .
 ```
 
 The comparison alternates the order and prints the median and maximum in milliseconds or counts. `totalMs` starts at collector launch and ends at the first canvas image draw. Browser paint timings start at navigation. The interaction probe batches 96 seek events, counts redraws for 1.25 seconds after settling, then delays a superseded task request by 400 ms. Use the counts to diagnose redundant work. The elapsed times are local observations, not frame rates or release thresholds.
+
+## Exercise large honeycombs
+
+Run `node tests/hive-reuse.cjs` to compare cold and warm projections during random seeks, including folds and a CLI request boundary. Run `node tests/hive-routes.cjs` to check bidirectional paths, size changes and eviction. With Chromium and Playwright available, run the following after rebuilding the demo.
+
+```sh
+for n in 7 19 100 256 512; do
+  CHROME="$CHROMIUM" node tests/fluidity.cjs Demo.html "$n"
+done
+```
+
+The offline browser test covers live bursts, replay, pan, scrubbing, inspector visibility, idle redraws and reduced motion. Compare frame intervals separately from seek and paint costs. Synthetic graphs exercise the renderer independently of reporter limits.
+
+执行上面的离线测试，可检查实时突发更新、回放、平移、拖动、检查器开合、空闲重绘和减少动态效果。分别比较帧间隔、定位耗时和绘制耗时。大图模拟数据只用于验证渲染器，上报容量不变。
 
 ## macOS
 

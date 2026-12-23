@@ -2670,10 +2670,10 @@ function projectGraph(
   index = indexEvents(active),
   end = active.length,
 ) {
-  const all = new Map(
-    nodes.map((n) => [n.path, { ...n, children: [],
-      calls: live && Number.isSafeInteger(n.tools) ? n.tools : 0 }]),
-  );
+  const all = new Map();
+  for (const n of nodes)
+    all.set(n.path, { ...n, children: [],
+      calls: live && Number.isSafeInteger(n.tools) ? n.tools : 0 });
   const last = (indices) => active[indices[before(indices, end) - 1]];
   for (const a of all.values()) {
     const g = index.paths.get(a.path);
@@ -2749,12 +2749,20 @@ function projectGraph(
       a.parentPath = p;
     } else roots.push(a);
   }
-  const hive = roots.length ? packHive(roots, nodes) : null;
-  const pairs = new Map();
+  const hive = roots.length ? layoutHive(roots, nodes, visible, all.size) : null;
+  const pairs = new Map(), edges = [];
   function pair(a, b) {
-    const key = JSON.stringify([a.path, b.path]);
-    if (!pairs.has(key)) pairs.set(key, { a, b, count: 0 });
-    return pairs.get(key);
+    // Each visible representative is unique in this projection. Preserve
+    // first-seen painting order without serializing two long paths per edge.
+    let targets = pairs.get(a);
+    if (!targets) pairs.set(a, targets = new Map());
+    let edge = targets.get(b);
+    if (!edge) {
+      edge = { a, b, count: 0 };
+      targets.set(b, edge);
+      edges.push(edge);
+    }
+    return edge;
   }
   for (const a of visible.values())
     if (a.parentPath) pair(visible.get(a.parentPath), a).tree = true;
@@ -2775,14 +2783,14 @@ function projectGraph(
       }
     }
   }
-  const bypass = [...pairs.values()].some(
+  const bypass = edges.some(
     ({ a, b }) => Math.abs(a.depth - b.depth) > 1,
   );
   return {
     bypass,
     visible,
     representative,
-    edges: [...pairs.values()],
+    edges,
     hive: !!hive,
     w: hive?.w ?? 270,
     h: hive?.h ?? 34,
@@ -2819,6 +2827,95 @@ function hiveRing(radius, dirs) {
   return ring.sort((a, b) => radius2(a) - radius2(b));
 }
 
+const hiveLayoutCache = [];
+const HIVE_LAYOUT_CACHE_LIMIT = 4;
+
+function hiveRoot(roots) {
+  return roots.find((n) =>
+    n.path === "/root" || (n.cluster && n.path === n.cluster + "/root")
+  ) || roots[0];
+}
+
+// Reuse packHive geometry across live updates and replay seeks when the
+// visible topology, parent links and sibling order are unchanged. Only
+// coordinates and bounds are cached; node state and edges are always fresh.
+function layoutHive(roots, nodes, visible, distinct) {
+  // The projection already counted unique paths. Only duplicate paths need
+  // an extra index to reproduce the last-occurrence rank used by packHive.
+  let rank;
+  if (distinct !== nodes.length) {
+    rank = new Map();
+    for (let i = 0; i < nodes.length; i++) rank.set(nodes[i].path, i);
+  }
+  const ordered = [];
+  for (let i = 0; i < nodes.length; i++) {
+    const path = nodes[i].path;
+    if (!rank || rank.get(path) === i) {
+      const node = visible.get(path);
+      if (node) ordered.push(node);
+    }
+  }
+  const rootPath = hiveRoot(roots).path;
+  const n = ordered.length;
+  for (let idx = 0; idx < hiveLayoutCache.length; idx++) {
+    const entry = hiveLayoutCache[idx];
+    if (entry.paths.length !== n || entry.root !== rootPath) continue;
+    let same = true;
+    for (let i = 0; i < n; i++) {
+      const node = ordered[i];
+      if (node.path !== entry.paths[i] || node.parentPath !== entry.parents[i]) {
+        same = false;
+        break;
+      }
+    }
+    if (!same) continue;
+    if (idx > 0) {
+      hiveLayoutCache.splice(idx, 1);
+      hiveLayoutCache.unshift(entry);
+    }
+    for (let i = 0; i < n; i++) {
+      const node = ordered[i];
+      node.hiveQ = entry.hiveQ[i];
+      node.hiveR = entry.hiveR[i];
+      node.dense = entry.dense;
+      node.x = entry.x[i];
+      node.y = entry.y[i];
+    }
+    return { w: entry.w, h: entry.h };
+  }
+  const box = packHive(roots, nodes);
+  const paths = new Array(n);
+  const parents = new Array(n);
+  const hiveQ = new Int32Array(n);
+  const hiveR = new Int32Array(n);
+  const x = new Float64Array(n);
+  const y = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const node = ordered[i];
+    paths[i] = node.path;
+    parents[i] = node.parentPath;
+    hiveQ[i] = node.hiveQ;
+    hiveR[i] = node.hiveR;
+    x[i] = node.x;
+    y[i] = node.y;
+  }
+  hiveLayoutCache.unshift({
+    root: rootPath,
+    paths,
+    parents,
+    hiveQ,
+    hiveR,
+    x,
+    y,
+    dense: ordered[0].dense,
+    w: box.w,
+    h: box.h,
+  });
+  if (hiveLayoutCache.length > HIVE_LAYOUT_CACHE_LIMIT)
+    hiveLayoutCache.length = HIVE_LAYOUT_CACHE_LIMIT;
+  return box;
+}
+
 function packHive(roots, nodes) {
   const dirs = [
     [1, 0],
@@ -2840,9 +2937,7 @@ function packHive(roots, nodes) {
   // Path length orders parents before children in projectGraph. Use input
   // order for seating siblings so a newly appended short name cannot jump ahead.
   const rank = new Map(nodes.map((n, i) => [n.path, i]));
-  const root = roots.find((n) =>
-    n.path === "/root" || (n.cluster && n.path === n.cluster + "/root")
-  ) || roots[0];
+  const root = hiveRoot(roots);
   const rings = [[], dirs], used = new Map(), queue = [];
   let extent = 0, capacity = 1, dense = roots.length > 1;
   function seat(node, q, r) {
@@ -4168,6 +4263,32 @@ function drawCell(a, t, accent) {
   if (branch)
     hits.push({ x, y: y + foldY, w: 42, h: 32, path: a.path, fold: true });
 }
+// A seek creates fresh edges, although the settled hive corridors are often
+// identical. Keep only geometry in canvas coordinates, never agents or events.
+const corridors = new Map();
+function traceCurve(target, p) {
+  target.moveTo(p[0], p[1]);
+  for (let j = 2; j < p.length; j += 6)
+    target.bezierCurveTo(p[j], p[j+1], p[j+2], p[j+3], p[j+4], p[j+5]);
+}
+function settledCorridor(a, b, compact) {
+  const key = [a.px, a.py, b.px, b.py, b.hiveQ-a.hiveQ, b.hiveR-a.hiveR,
+    cellRadius(a, compact), cellRadius(b, compact), compact].join(",");
+  let value = corridors.get(key);
+  if (value) return value;
+  const points = route(a, b);
+  const path = new Path2D();
+  traceCurve(path, points);
+  value = {points, path};
+  // Long diagonals can contain hundreds of segments. Keep a hard ceiling
+  // on both retained curves and their individual complexity.
+  if (points.length <= 386) {
+    // A 512-node replay may keep both an outward path and a return per child.
+    if (corridors.size >= 1024) corridors.delete(corridors.keys().next().value);
+    corridors.set(key, value);
+  }
+  return value;
+}
 function paint(t) {
   const c = ctx,
     d = cv.width / width;
@@ -4217,18 +4338,23 @@ function paint(t) {
     // demand, keeping idle ownership visible at the immediate neighbours.
     if (distant && !lit && !signal && (!e || hot || spotlight.active)) continue;
     const settled = a.x === a.px && a.y === a.py && b.x === b.px && b.y === b.py;
-    const p = distant && settled ? (edge.track ??= route(a, b)) : route(a, b);
+    const corridor = distant && settled && a.cluster === b.cluster &&
+      Number.isFinite(a.hiveQ) && Number.isFinite(b.hiveQ)
+      ? settledCorridor(a, b, overview()) : null;
+    const p = corridor ? corridor.points : route(a, b);
     const col = e ? color(e) : rack ? "#93a29c" : "#74869d";
     const faint = (spotlight.active || hot) && !lit;
     c.globalAlpha = lit ? 1 : faint ? 0.18 : distant ? (signal ? 0.64 : 0.12) : tree ? 0.74 : 0.58;
-    c.beginPath();
-    c.moveTo(...p.slice(0, 2));
-    for (let j = 2; j < p.length; j += 6) c.bezierCurveTo(...p.slice(j, j + 6));
     c.strokeStyle = col;
     c.lineWidth = lit ? 3 : distant ? 1.3 : 2;
     if (!tree) c.setLineDash([4, 5]);
-    c.stroke();
-    c.setLineDash([]);
+    if (corridor) c.stroke(corridor.path);
+    else {
+      c.beginPath();
+      traceCurve(c, p);
+      c.stroke();
+    }
+    if (!tree) c.setLineDash([]);
     if (signal) flowStroke(p, signal, faint);
     if (e && (!distant || lit || signal)) {
       const tight = overview() && distance < 150;
@@ -9303,7 +9429,10 @@ function toggle(v) {
   if (!v && board.classList.contains("station")) return;
   if ($("dock").hidden === v) return;
   $("dock").hidden = v;
-  if (!v) reveal($("dock"));
+  if (!v) {
+    feed();
+    reveal($("dock"));
+  }
   glide(camera);
 }
 $("toggle").onclick = () => {
@@ -9512,6 +9641,11 @@ on(tasks,"click",e=>{
 });
 for (let key of ["machine", "runtime", "multi", "project", "search"])
   $(key).oninput = () => list();
+function clearGeometry() {
+  hiveLayoutCache.length = 0;
+  corridors.clear();
+}
+signal.addEventListener("abort", clearGeometry, {once:true});
 function choose(v) {
   activityTip.clear();
   if (v === id && rev) {
@@ -9532,6 +9666,7 @@ function choose(v) {
   pending = null;
   id = v;
   switchMode(wasOverview);
+  clearGeometry();
   textFrames.clear();
   textUntil = 0;
   rev = 0;
@@ -9940,6 +10075,21 @@ let feedState = {},
   feedScrolled = false;
 on($("feed"), "scroll", e => { feedScrolled = e.target.scrollTop !== 0; }, {passive:true});
 function feed() {
+  // A collapsed inspector has no readers. Discard the old selection and
+  // rows, especially when seeking back across a private event or signing out.
+  if ($("dock").hidden) {
+    if (feedState.list) {
+      for (const row of $("feed").querySelectorAll("details")) {
+        if (row.open) expanded.add(row.event);
+        else expanded.delete(row.event);
+      }
+      $("feed").replaceChildren();
+      $("context").replaceChildren();
+      feedState = {};
+      feedScrolled = false;
+    }
+    return;
+  }
   const list = historyIndex.paths.get(focusId)?.[panel] || [];
   const count = before(list, endIndex);
   const focus = agents.get(focusId);
@@ -9990,10 +10140,14 @@ function feed() {
     feedScrolled = false;
   }
   const pool = new Map();
+  const keep = new Set(offsets.map(i => events[i]));
   for (const row of container.querySelectorAll("details")) {
     if (row.open) expanded.add(row.event);
     else expanded.delete(row.event);
-    pool.set(row.event, row);
+    // Backwards scrubbing drops rows from the front. Remove those first so
+    // the overlapping rows keep their DOM, focus and expanded state.
+    if (keep.has(row.event)) pool.set(row.event, row);
+    else row.remove();
   }
   let anchor = container.firstElementChild;
   for (const i of offsets) {
@@ -10020,7 +10174,7 @@ function feed() {
         reveal(cv);
       };
     }
-    if (e === selected || expanded.has(e)) {
+    if (!row.open && (e === selected || expanded.has(e))) {
       row.open = true;
       row.querySelector("pre").textContent = e.text;
     }

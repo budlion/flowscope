@@ -1,4 +1,4 @@
-# 部署 RelayComb 5.0.6
+# 部署 RelayComb 5.2.0
 
 [English](Migration.md)
 

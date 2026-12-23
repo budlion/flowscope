@@ -15,6 +15,10 @@ LABEL = 'local.relaycomb.reporter'
 UNIT = 'relaycomb-reporter.service'
 MARK = 'Managed by RelayComb reporter'
 ACTIONS = ('install', 'start', 'stop', 'restart', 'enable', 'disable', 'status', 'uninstall')
+COVERAGE_KEYS = ('eligible', 'selected', 'active', 'window', 'limit', 'budget', 'invalid')
+COVERAGE_KEY_SET = frozenset(COVERAGE_KEYS)
+MAX_COVERAGE_SELECTED = 128
+MAX_COUNTER = 2**63
 
 
 def command():
@@ -88,6 +92,20 @@ def managed(path):
     raise ValueError(f'Refusing to change unmanaged file: {path}')
 
 
+def _valid_coverage(state):
+    cov = state.get('coverage')
+    if type(cov) is not dict or cov.keys() != COVERAGE_KEY_SET:
+        return None
+    if any(type(cov[k]) is not int or not 0 <= cov[k] < MAX_COUNTER for k in COVERAGE_KEYS):
+        return None
+    omitted = state['omitted']
+    if (cov['window'] + cov['limit'] + cov['budget'] + cov['invalid'] != omitted or
+            cov['selected'] + omitted != cov['eligible'] or
+            not 0 <= cov['active'] <= cov['selected'] <= MAX_COVERAGE_SELECTED):
+        return None
+    return cov
+
+
 def report_status():
     # The pending snapshot can contain private events. Print only bounded counters.
     from fs_sync import config_dir, load_config
@@ -95,15 +113,19 @@ def report_status():
         device = load_config('reporter')['device']
         with (config_dir() / 'reporter-state.json').open('rb') as file:
             state = json.loads(file.read(3 * 1024 * 1024))
-        if state['device'] != device or any(
-                type(state[k]) is not int or not 0 <= state[k] < 2**63
+        if not isinstance(state, dict) or state['device'] != device or any(
+                type(state[k]) is not int or not 0 <= state[k] < MAX_COUNTER
                 for k in ('seq', 'omitted')):
             raise ValueError()
         last = state['last_success']
         if last is not None:
             last = datetime.fromtimestamp(last, timezone.utc).isoformat(timespec='seconds')
-        print(f"seq={state['seq']} pending={'yes' if state['pending'] is not None else 'no'} "
+        pending = 'yes' if state['pending'] is not None else 'no'
+        cov = _valid_coverage(state)
+        print(f"seq={state['seq']} pending={pending} "
               f"omitted={state['omitted']} last_success={last or 'never'}")
+        if cov is not None:
+            print('coverage ' + ' '.join(f'{k}={cov[k]}' for k in COVERAGE_KEYS))
     except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
         print('report_state=unavailable')
 

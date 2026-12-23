@@ -261,7 +261,10 @@ function toggle(v) {
   if (!v && board.classList.contains("station")) return;
   if ($("dock").hidden === v) return;
   $("dock").hidden = v;
-  if (!v) reveal($("dock"));
+  if (!v) {
+    feed();
+    reveal($("dock"));
+  }
   glide(camera);
 }
 $("toggle").onclick = () => {
@@ -470,6 +473,11 @@ on(tasks,"click",e=>{
 });
 for (let key of ["machine", "runtime", "multi", "project", "search"])
   $(key).oninput = () => list();
+function clearGeometry() {
+  hiveLayoutCache.length = 0;
+  corridors.clear();
+}
+signal.addEventListener("abort", clearGeometry, {once:true});
 function choose(v) {
   activityTip.clear();
   if (v === id && rev) {
@@ -490,6 +498,7 @@ function choose(v) {
   pending = null;
   id = v;
   switchMode(wasOverview);
+  clearGeometry();
   textFrames.clear();
   textUntil = 0;
   rev = 0;
@@ -898,6 +907,21 @@ let feedState = {},
   feedScrolled = false;
 on($("feed"), "scroll", e => { feedScrolled = e.target.scrollTop !== 0; }, {passive:true});
 function feed() {
+  // A collapsed inspector has no readers. Discard the old selection and
+  // rows, especially when seeking back across a private event or signing out.
+  if ($("dock").hidden) {
+    if (feedState.list) {
+      for (const row of $("feed").querySelectorAll("details")) {
+        if (row.open) expanded.add(row.event);
+        else expanded.delete(row.event);
+      }
+      $("feed").replaceChildren();
+      $("context").replaceChildren();
+      feedState = {};
+      feedScrolled = false;
+    }
+    return;
+  }
   const list = historyIndex.paths.get(focusId)?.[panel] || [];
   const count = before(list, endIndex);
   const focus = agents.get(focusId);
@@ -948,10 +972,14 @@ function feed() {
     feedScrolled = false;
   }
   const pool = new Map();
+  const keep = new Set(offsets.map(i => events[i]));
   for (const row of container.querySelectorAll("details")) {
     if (row.open) expanded.add(row.event);
     else expanded.delete(row.event);
-    pool.set(row.event, row);
+    // Backwards scrubbing drops rows from the front. Remove those first so
+    // the overlapping rows keep their DOM, focus and expanded state.
+    if (keep.has(row.event)) pool.set(row.event, row);
+    else row.remove();
   }
   let anchor = container.firstElementChild;
   for (const i of offsets) {
@@ -978,7 +1006,7 @@ function feed() {
         reveal(cv);
       };
     }
-    if (e === selected || expanded.has(e)) {
+    if (!row.open && (e === selected || expanded.has(e))) {
       row.open = true;
       row.querySelector("pre").textContent = e.text;
     }

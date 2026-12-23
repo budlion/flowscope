@@ -1,5 +1,37 @@
 # Changelog
 
+## 5.2.0
+
+Build 31 · Large graph interaction and faster reporting
+
+- Reuse honeycomb positions for unchanged topology while computing agent state and returns at the current cursor. Folding a branch, reordering siblings or entering a new task refreshes the layout as needed.
+- Reuse settled connector paths with bounded storage. Panning keeps the two node sizes fixed.
+- Keep expanded history rows during short backward seeks. The hidden inspector skips rendering and rebuilds from the selected instant when opened.
+
+构建号 31 · 大图交互与上报提速
+
+- 拓扑相同时复用蜂窝坐标，节点状态和回传按当前回放时刻重算。折叠、同级顺序变化和切换任务时按需重排。
+- 限量复用已稳定的连线路径，平移时保持主、子节点各自的固定尺寸。
+- 倒拖时保留仍在可见范围内的展开记录。检查器隐藏期间暂停渲染，重新打开时显示当前时刻的内容。
+
+This release also includes the reporter and server improvements from the 5.1.0 preview. Upgrade both to enable negotiated compression.
+
+本版包含 5.1.0 预览版的上报和服务端优化。升级服务器和上报端后自动协商压缩。
+
+## 5.1.0
+
+Build 30 · Reporter performance · Source preview
+
+- Prioritize active tasks and represent more projects within the existing 2 MiB ceiling. Check selection and omission counts locally with `relaycomb service status`.
+- Reuse unchanged metadata and summary projections. Recalculate the available space on each scan so changed tasks can claim more of it.
+- Negotiate compressed snapshot uploads after the first successful request. Existing clients, servers and queued snapshots still work.
+
+构建号 30 · 上报性能 · 源码预览
+
+- 在原有 2 MiB 限制内优先覆盖活跃任务和更多项目，可用 `relaycomb service status` 在本机查看入选和遗漏数量。
+- 复用未变化的元数据和脱敏摘要。每轮重新分配空间，给变化的任务留出余量。
+- 首次上报成功后协商压缩，兼容已有客户端、旧服务器和离线队列。
+
 ## 5.0.6
 
 Build 29 · Follow a batch of assignments
