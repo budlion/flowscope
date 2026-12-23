@@ -17,9 +17,13 @@ RECENT_ROWS = 20
 MAX_ROWS = 128
 MAX_NODES = 128
 MAX_EVENTS = 300
+BACKFILL_BYTES = 8 * 1024
+BACKFILL_EVENTS = 24
 MAX_BYTES = 2 * 1024 * 1024
 MAX_SEQ = (1 << 63) - 1
 HEARTBEAT = 15
+# Local-only counters. Integers under fixed names, never row or project values.
+COVERAGE = ('eligible', 'selected', 'active', 'window', 'limit', 'budget', 'invalid')
 STATES = {'运行中', '等待确认', '完成', '静默', '失败', '中断', '未知'}
 CLI_ROLES = {prefix + key for key in monitor.CLI_NAMES for prefix in ('cli:', 'cli-linked:')}
 CLI_STATES = {'已请求', '已返回', '失败', '中断'}
@@ -133,7 +137,7 @@ def default_title(row, uid):
     return f'{runtime} · {when} · {uid[:6]}'
 
 
-def task_snapshot(row, detail, include_content, budget, summaries=False):
+def task_snapshot(row, detail, include_content, budget, summaries=False, *, compact=False, summarize=event_summary):
     """Project an allowlist of fields. Labels do not depend on discovery order."""
     uid = task_id(row["id"])
     project = '项目 ' + task_id(row['cwd'])[:8] if row["cwd"] else '未标注项目'
@@ -192,7 +196,8 @@ def task_snapshot(row, detail, include_content, budget, summaries=False):
         return None
 
     # Keep the latest proven cross-tool calls visible even in very chatty tasks.
-    window = monitor.event_window(detail['events'], MAX_EVENTS, 48)
+    window = monitor.event_window(detail['events'], BACKFILL_EVENTS if compact else MAX_EVENTS,
+                                  8 if compact else 48)
     for event in reversed(window):
         kind = event['kind']
         src, dst = event['src'], event['dst']
@@ -210,7 +215,7 @@ def task_snapshot(row, detail, include_content, budget, summaries=False):
             kind = kind if kind in KINDS else '未知'
             raw = event['text']
             if summaries:
-                text = str(raw) if type(raw) is _Digest else event_summary(kind, raw)
+                text = str(raw) if type(raw) is _Digest else summarize(kind, raw)
             else:
                 text = content(raw) if include_content else '正文未同步'
         item = dict(time=stamp(event['time']), kind=kind, src=alias(src), dst=alias(dst), text=text)
@@ -228,46 +233,105 @@ def task_snapshot(row, detail, include_content, budget, summaries=False):
     return out, data
 
 
-def snapshot(store, device, projects, include_content, summaries=False):
+def choose(rows, include_content):
+    """Return row indices and the position where compact backfill begins."""
+    if include_content:
+        recent = list(range(min(len(rows), RECENT_ROWS)))
+        return recent, len(recent)
+    # Store rows are newest first. Bound auxiliary storage even for large histories.
+    chosen = {}
+    for i, row in enumerate(rows):
+        if row['active']:
+            chosen[i] = None
+            if len(chosen) == MAX_ROWS:
+                return list(chosen), MAX_ROWS
+    seen = set()
+    for i, row in enumerate(rows):
+        group = row['runtime'], row['cwd']
+        if group not in seen:
+            seen.add(group)
+            chosen[i] = None
+            if len(chosen) == MAX_ROWS:
+                return list(chosen), MAX_ROWS
+    preferred = len(chosen)
+    for i in range(min(len(rows), MAX_ROWS)):
+        chosen[i] = None
+        if len(chosen) == MAX_ROWS:
+            break
+    return list(chosen), preferred
+
+
+def snapshot(store, device, projects, include_content, summaries=False, *, coverage=None):
+    """Return (packet, omitted). A coverage dict, if given, receives local counters."""
     result = dict(device=device, rows=[], details={})
     left = MAX_BYTES - 256
     rows = [r for r in store.rows if projects is None or os.path.normpath(r["cwd"]) in projects]
-    eligible = len(rows)
-    # Keep the opt-in content window unchanged. In metadata mode, reserve room
-    # for quieter projects and runtimes even when one workspace is very busy.
-    candidates = {}
-    if not include_content:
-        seen = set()
-        for row in rows:
-            group = row['runtime'], row['cwd']
-            if group not in seen:
-                seen.add(group)
-                candidates[row['id']] = row
-        for row in rows:
-            if row['active']:
-                candidates[row['id']] = row
-    for row in rows[:RECENT_ROWS]:
-        candidates[row['id']] = row
-    selected = list(candidates.values())[:MAX_ROWS]
-    for index, row in enumerate(selected):
+    order, preferred = choose(rows, include_content)
+    excluded = len(rows) - len(order)
+    window, limit = (excluded, 0) if include_content else (0, excluded)
+    # Short repeated labels are common. This cache never outlives the projection.
+    labels = {}
+
+    def summarize(kind, raw):
+        if type(raw) is not str or len(raw) > 256:
+            return event_summary(kind, raw)
+        key = (kind, raw)
+        if key in labels:
+            return labels[key]
+        text = event_summary(kind, raw)
+        if len(labels) < 256:
+            labels[key] = text
+        return text
+
+    budget = invalid = 0
+    kept = []
+    for position, index in enumerate(order):
         if left < 2048:
+            budget += len(order) - position
             break
-        reserve = 0 if include_content else 4096 * (len(selected)-index-1)
+        row = rows[index]
+        # Reserve room for later rows, but never starve an earlier, higher
+        # priority row of its own share once the reserve cannot be met.
+        reserve = 0 if include_content else 4096 * (len(order)-position-1)
         try:
             detail = store.detail(row["id"], summarize=_Digest) if summaries else store.detail(row["id"])
+            compact = position >= preferred and index >= RECENT_ROWS
+            cap = BACKFILL_BYTES if compact else 384 * 1024
             task = task_snapshot(row, detail, include_content,
-                                 min(384 * 1024, left - reserve), summaries)
+                                 min(cap, left, max(left - reserve, 4096)), summaries,
+                                 compact=compact, summarize=summarize)
+            # No retained node means either nothing fit or nothing was reportable.
+            malformed = task is None and not any(
+                n['path'] == '/root' or n['path'].startswith('/root/')
+                for n in detail['nodes'][:MAX_NODES])
         except (ValueError, KeyError, TypeError, AttributeError):
             # A malformed task should not prevent others from reporting.
+            invalid += 1
             continue
         if task is None:
+            if malformed:
+                invalid += 1
+            else:
+                budget += 1
             continue
         entry, data = task
-        result['rows'].append(entry)
+        if entry['id'] in result['details']:
+            # A repeated identifier would make the whole packet unacceptable.
+            invalid += 1
+            continue
+        kept.append((index, entry))
         result['details'][entry['id']] = data
         left -= len(encoded(entry)) + len(encoded(data)) + len(entry['id']) + 8
+    # Output order never depends on selection priority.
+    kept.sort(key=lambda item: item[0])
+    result['rows'] = [entry for _, entry in kept]
     result['rows'].sort(key=lambda r:r['last'],reverse=True)
-    return result, eligible - len(result['rows'])
+    if coverage is not None:
+        coverage.clear()
+        coverage.update(eligible=len(rows), selected=len(kept),
+                        active=sum(bool(entry['active']) for _, entry in kept),
+                        window=window, limit=limit, budget=budget, invalid=invalid)
+    return result, window + limit + budget + invalid
 
 
 def legacy_snapshot(snapshot):
@@ -311,7 +375,8 @@ class Reporter:
             if not self.projects:
                 raise ValueError("Requested projects outside configured scope")
         self.path = config_dir() / "reporter-state.json"
-        self.state = dict(device=device, seq=0, last_success=None, pending=None, omitted=0)
+        self.state = dict(device=device, seq=0, last_success=None, pending=None, omitted=0,
+                          coverage=dict.fromkeys(COVERAGE, 0))
         if self.path.exists():
             if self.path.stat().st_size > 4 * MAX_BYTES:
                 raise ValueError("Oversized reporter state")
@@ -394,8 +459,9 @@ class Reporter:
             evidence=fs_ops.records()
         if refresh or self.store.rev != self.revision or evidence!=self.evidence:
             self.evidence=evidence
-            latest, omitted = snapshot(self.store, self.config['device'],
-                                       self.projects, self.include_content, self.summaries)
+            cover = {}
+            latest, omitted = snapshot(self.store, self.config['device'], self.projects,
+                                       self.include_content, self.summaries, coverage=cover)
             if self.usage and len(encoded(latest))+len(encoded(self.usage))+64<MAX_BYTES:
                 latest['usage']=self.usage
             if self.config.get('share_operations') is True:
@@ -411,7 +477,9 @@ class Reporter:
                     if ops and len(encoded(ops))+12<=left:
                         row['ops']=ops
                         left-=len(encoded(ops))+12
-            self.state['omitted'] = omitted
+            # Counters stay in local state. They are never part of an upload.
+            unsaved = self.state.get('omitted') != omitted or self.state.get('coverage') != cover
+            self.state.update(omitted=omitted, coverage=cover)
             if latest != self.current:
                 self.current = latest
                 # Always rebuild from the current privacy scope before retrying.
@@ -421,6 +489,10 @@ class Reporter:
                     self.state['pending'] = candidate
                 else:
                     self.reserve(self.state['seq'])
+                    unsaved = False
+            if unsaved:
+                # Same packet, different coverage: record it without a new sequence.
+                write_config('reporter-state', self.state)
             self.revision = self.store.rev
         if not self.state['pending'] and now >= self.heartbeat_at:
             self.reserve(self.state['seq'])
