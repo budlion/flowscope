@@ -110,6 +110,8 @@ def labels(tasks):
 def plan(route, mode=None, risks=(), contract=False, tasks=(), agy_tasks=(), design=False):
     tasks = labels(tasks)
     agy = labels(agy_tasks)
+    if route == "release" and (design or agy):
+        raise ValueError("Codex alone handles releases. Omit --design, --brainstorm and --agy-task.")
     if agy and route not in CODING:
         raise ValueError("--agy-task requires feature or bugfix")
     if set(tasks).intersection(agy):
@@ -123,7 +125,7 @@ def plan(route, mode=None, risks=(), contract=False, tasks=(), agy_tasks=(), des
     routes = [route]
     if contract and route in ("feature", "bugfix"):
         routes.insert(0, "architecture-review")
-    result = dict(route=route, mode=mode, owner="lead-agent",
+    result = dict(route=route, mode=mode, owner="codex" if route == "release" else "lead-agent",
                   consult=sorted({SPECIALISTS[r] for r in risks}),
                   procedures=[dict(name=r, steps=stages(r)) for r in routes],
                   stop={"research": "analysis", "architecture-review": "decision",
@@ -157,7 +159,7 @@ def main(argv=None):
     sub.add_argument("--risk", action="append", choices=sorted(SPECIALISTS), default=[])
     sub.add_argument("--contract", action="store_true", help="Review boundaries before a change")
     sub.add_argument("--design", "--brainstorm", action="store_true",
-                     help="Plan input from Codex, Claude Code and Antigravity before Codex decides")
+                     help="Plan three-way input outside releases before Codex decides")
     sub.add_argument("--task", action="append", default=[], metavar="LABEL",
                      help="Independent development task; repeat to propose parallel coding")
     sub.add_argument("--agy-task", action="append", default=[], metavar="LABEL",

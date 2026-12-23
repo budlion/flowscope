@@ -20,9 +20,13 @@
 
 每个命令各用一次顶层 `tools.exec_command`，命令写成单行字面量，启动后即可并行发起下一项。每个后台任务使用独立的 `tools.write_stdin` 查询。避免动态封装导致父节点漏掉调用和返回。
 
+## 版本发布
+
+[发布全程由 Codex 独立负责](../AGENTS.md#release-ownership)，包括版本与说明准备、验证、打包、签名、公证、GitHub 发布、自动更新、部署、TestFlight 上传与送审、发布后验收。只执行用户授权的阶段和渠道。发布过程中不调用 Antigravity 或 Claude Code。遇到阻塞时保留候选版本并报告。在 `plan release` 中，任务标签只用于列出 Codex 的待办事项，禁用外部分工和三方设计。
+
 ## 三方脑暴与设计
 
-每次脑暴或设计都由 Codex、Claude Code 和 Antigravity CLI 三方参与，单个图标或小型技术方案同样适用。Codex 统一目标和验收条件，三方各自提案。Claude Code 重点评估可行性与测试，Antigravity 重点探索视觉、交互或替代方案。按同一标准比较分歧，三方意见齐备后由 Codex 决定最终方案，在[交接记录](Agent-Handoff.md)中记下理由、取舍和验证方法。缺少任一方的有效回复时保留待决状态。只要求讨论时，给出结论后停止。
+发布流程之外的每次脑暴或设计都由 Codex、Claude Code 和 Antigravity CLI 三方参与，单个图标或小型技术方案同样适用。Codex 统一目标和验收条件，三方各自提案。Claude Code 重点评估可行性与测试，Antigravity 重点探索视觉、交互或替代方案。按同一标准比较分歧，三方意见齐备后由 Codex 决定最终方案，在[交接记录](Agent-Handoff.md)中记下理由、取舍和验证方法。缺少任一方的有效回复时保留待决状态。只要求讨论时，给出结论后停止。
 
 规划时使用 `--brainstorm` 或 `--design`。在获准开发的 feature 或 bugfix 中，用 `--task` 分配常规编程，用 `--agy-task` 指定由 Antigravity（`agy`）承担的配图、图标或独立研发任务，例如前端原型或回归测试。两项参数均可重复。一个任务只能分给一方，多个独立任务默认使用 swarm。三方讨论与写入文件分开安排。规划器只给出建议，调用、核对返回和最终决策由 Codex 负责。
 

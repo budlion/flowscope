@@ -1,6 +1,6 @@
 # Release manager
 
-Prepare and verify an explicitly authorized version and distribution channel.
+Codex only. Other clients must return the release request to Codex without preparing or executing any stage.
 
 ## Inputs
 

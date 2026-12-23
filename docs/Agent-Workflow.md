@@ -30,9 +30,13 @@ Quick combines triage, scope and decision for a small known change. Standard sep
 
 Start each worker with its own top-level `tools.exec_command` and literal one-line command. Start the next worker before waiting. Poll each numeric session separately with `tools.write_stdin` so the graph can match requests to returns.
 
+## Releases
+
+[Codex alone](../AGENTS.md#release-ownership) handles preparation, notes, verification, packaging, signing, notarization, publication, deployment, TestFlight and post-release checks. Keep the requested channels and approval limits. Never invoke Antigravity or Claude Code for these steps. In `plan release`, task labels are a checklist for Codex. Worker assignments and three-way design are disabled.
+
 ## Three-way brainstorming and design
 
-Every brainstorm or design, even one icon or technical choice, needs real input from Codex, Claude Code and Antigravity CLI. Start from one brief and acceptance criteria. Each proposes an option. Claude Code examines feasibility and tests. Antigravity explores visual, interaction or engineering alternatives. Compare the trade-offs on the same criteria. Once all three contribute, Codex decides and records the rationale and verification in the [handoff](Agent-Handoff.md). Keep the decision pending if a response is missing. Stop at the decision for discussion-only requests.
+Outside releases, every brainstorm or design, even one icon or technical choice, needs real input from Codex, Claude Code and Antigravity CLI. Start from one brief and acceptance criteria. Each proposes an option. Claude Code examines feasibility and tests. Antigravity explores visual, interaction or engineering alternatives. Compare the trade-offs on the same criteria. Once all three contribute, Codex decides and records the rationale and verification in the [handoff](Agent-Handoff.md). Keep the decision pending if a response is missing. Stop at the decision for discussion-only requests.
 
 Plan these steps with `--brainstorm` or `--design`. For authorized feature and bugfix work use `--task` for regular programming and `--agy-task` for illustrations, icons or bounded development such as a frontend prototype or regression test by Antigravity (`agy`). Repeat either flag as needed, with one writer per task. Multiple independent assignments default to swarm. Discussion and write ownership are separate. The plan is a proposal. Codex runs the actual calls, verifies the replies and makes the final decision.
 

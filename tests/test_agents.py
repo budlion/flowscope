@@ -129,8 +129,22 @@ class TaskPlanTests(unittest.TestCase):
         self.assertEqual(json.loads(out)["mode"], "standard")
         self.assertNotIn("workers", json.loads(out))
 
+    def test_codex_owns_release_even_with_multiple_tasks(self):
+        for mode in agents.MODES:
+            proposal = agents.plan("release", mode, tasks=["notes", "package"])
+            self.assertEqual(proposal["owner"], "codex")
+            self.assertEqual(proposal["stop"], "authorized stage only")
+            self.assertNotIn("discussion", proposal)
+            self.assertNotIn("workers", proposal)
+        for flags in (["--design"], ["--brainstorm"], ["--agy-task", "notes"]):
+            with self.subTest(flags=flags), self.assertRaises(SystemExit) as caught:
+                run("plan", "release", *flags)
+            self.assertEqual(caught.exception.code, 2)
+
     def test_three_way_design_is_independent_of_writers(self):
         for route in agents.WORKFLOWS:
+            if route == "release":
+                continue
             for flag in ("--brainstorm", "--design"):
                 with self.subTest(route=route, flag=flag):
                     code, out = run("plan", route, flag)

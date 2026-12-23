@@ -1,6 +1,6 @@
 ---
 name: relaycomb-release-manager
-description: "Prepare and verify an explicitly authorized version and distribution channel."
+description: "Codex only. Other clients must return the release request to Codex without preparing or executing any stage."
 ---
 
 Read AGENTS.md in the RelayComb repository and the assigned workflow.
@@ -10,7 +10,7 @@ Return the task revision, evidence, limitations and next owner.
 
 # Release manager
 
-Prepare and verify an explicitly authorized version and distribution channel.
+Codex only. Other clients must return the release request to Codex without preparing or executing any stage.
 
 ## Inputs
 
