@@ -2,9 +2,9 @@ name: Android viewer
 on:
   push:
     branches: [main, 'preview/**']
-    paths: ['android/**', 'Demo.html', 'ui/**', 'iPad/App/Assets.xcassets/AppIcon.appiconset/**', 'tests/foldable.cjs', 'tests/android-pairing.*', 'src/fs_hosted.py', 'src/fs_pair.py', '.github/workflows/android.yml']
+    paths: ['android/**', 'Demo.html', 'ui/**', 'iPad/App/Assets.xcassets/AppIcon.appiconset/**', 'tests/foldable.cjs', 'tests/trail.cjs', 'tests/android-pairing.*', 'tests/android-viewer.cjs', 'src/fs_hosted.py', 'src/fs_pair.py', '.github/workflows/android.yml']
   pull_request:
-    paths: ['android/**', 'Demo.html', 'ui/**', 'iPad/App/Assets.xcassets/AppIcon.appiconset/**', 'tests/foldable.cjs', 'tests/android-pairing.*', 'src/fs_hosted.py', 'src/fs_pair.py', '.github/workflows/android.yml']
+    paths: ['android/**', 'Demo.html', 'ui/**', 'iPad/App/Assets.xcassets/AppIcon.appiconset/**', 'tests/foldable.cjs', 'tests/trail.cjs', 'tests/android-pairing.*', 'tests/android-viewer.cjs', 'src/fs_hosted.py', 'src/fs_pair.py', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,10 +43,14 @@ jobs:
             unzip -p "$file" assets/Demo.html | cmp Demo.html -
             unzip -p "$file" assets/fold.js | cmp ui/fold.js -
             unzip -p "$file" assets/fold.css | cmp ui/fold.css -
+            unzip -p "$file" assets/viewer.js | cmp android/app/src/main/assets/viewer.js -
+            unzip -p "$file" assets/viewer.css | cmp android/app/src/main/assets/viewer.css -
           done
       - name: Check pairing and map continuity on simulated folds
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright@1.56.1
           export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
           python3 -B tests/android-pairing.py "$(command -v google-chrome)"
+          node tests/android-viewer.cjs "$(command -v google-chrome)"
+          node tests/trail.cjs "$(command -v google-chrome)"
           node tests/foldable.cjs "$(command -v google-chrome)"

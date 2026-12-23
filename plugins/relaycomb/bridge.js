@@ -39,7 +39,7 @@ async function readFromHost(key, revision) {
   return { ok: true, status: d.unchanged ? 304 : 200, json: async () => d };
 }
 rpc("ui/initialize", {
-  appInfo: { name: "RelayComb", version: "5.7.0" },
+  appInfo: { name: "RelayComb", version: "5.9.0" },
   appCapabilities: {},
   protocolVersion: "2026-01-26",
 })

@@ -71,6 +71,51 @@ class HostedTest(unittest.TestCase):
         self.assertEqual(int.from_bytes(icon[16:20], "big"), 180)
         self.assertIsNone(headers.get("Set-Cookie"))
 
+    def test_trusted_login_reopen_expire_logout_and_origin(self):
+        form = urlencode(dict(token=self.reader, remember="yes"))
+        self.assertEqual(self.request("/login", form, Origin=self.origin)[0], 401)
+        self.assertEqual(self.request("/view/alerts")[0], 403)
+        origin = "https://example.test"
+        host = {"Host": "example.test"}
+        self.start(origin)
+        def trusted():
+            code, h, _ = self.request("/login", form, Origin=origin, **host)
+            self.assertEqual(code, 303)
+            cookie = h["Set-Cookie"]
+            for attr in ["HttpOnly", "Secure", "SameSite=Strict", "Max-Age=2592000"]:
+                self.assertIn(attr, cookie)
+            return cookie.split(";")[0]
+        cookie = trusted()
+        sid = cookie.split("=")[1]
+        self.assertNotIn(sid.encode(), self.db.read_bytes())
+        self.assertNotIn(self.reader.encode(), self.db.read_bytes())
+        self.start("https://other.test")
+        self.assertEqual(self.request("/view/", Host="other.test", Cookie=cookie)[0], 303)
+        self.start(origin)
+        self.assertEqual(self.request("/view/", Cookie=cookie, **host)[0], 200)
+        self.assertEqual(self.request("/view/alerts", **host)[0], 401)
+        code, _, raw = self.request("/view/alerts", Cookie=cookie, **host)
+        self.assertEqual(code, 200)
+        self.assertEqual(set(json.loads(raw)), {"wait","fail","done","stamp"})
+        self.assertEqual(self.request("/logout", b"", Cookie=cookie, Origin=origin, **host)[0], 303)
+        self.assertEqual(self.request("/view/alerts", Cookie=cookie, **host)[0], 401)
+        cookie = trusted()
+        with patch.object(fs_hosted.time, "time", return_value=4102444800):
+            self.assertEqual(self.request("/view/", Cookie=cookie, **host)[0], 303)
+
+    def test_alert_projection_excludes_text_and_stale(self):
+        rows = [dict(id=str(i), last="", title="PRIVATE") for i in range(4)]
+        def task(state):
+            return dict(nodes=[dict(path="/root", state=state)], events=[])
+        details = {str(i):task(state) for i,state in enumerate(["等待确认","失败","完成","运行中"])}
+        devices = {"device":("PRIVATE",0,0,rows,details)}
+        a = fs_hosted.Snapshot(devices, (), 1).alerts()
+        self.assertEqual([a[k] for k in ("wait","fail","done")], [1,1,1])
+        self.assertNotIn("PRIVATE", json.dumps(a))
+        rows[0]["last"] = "newer"
+        self.assertEqual(fs_hosted.Snapshot(devices, (), 2).alerts(), a)
+        self.assertEqual(fs_hosted.Snapshot(devices, ("device",), 3).alerts()["wait"], 0)
+
     def test_only_reader_can_view(self):
         self.assertEqual(self.request("/view/")[0], 303)
         self.assertEqual(self.request("/view/?")[0], 401)

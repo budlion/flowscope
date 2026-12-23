@@ -54,13 +54,15 @@ button,input{background:#192e35;border-color:#475b60}p{color:#b3c6c1}svg{color:#
 </style>
 <main><header><svg viewBox="0 0 32 32" stroke="currentColor" stroke-width="1.7" fill="none">
 <path d="M4 10 16 3l12 7v13l-12 7-12-7Z M4 10l12 7 12-7M16 17v13"/><path stroke-width="3" d="m10 14 6-4 6 4"/></svg>RelayComb</header>
-<h1>查看多设备协作</h1><p>输入管理设备显示的配对码，核对数字后确认。浏览器会话有效期 30 分钟。</p>
+<h1>查看多设备协作</h1><p>输入管理设备显示的配对码，核对数字后确认。默认登录 30 分钟。</p>
+<label id="trustOption" hidden><input type="checkbox" id="remember" name="remember" value="yes"
+ form="readerLogin" style="width:auto;height:auto;margin:0 6px 12px 0">信任此设备 30 天（仅限私人设备）</label>
 <form id="pair" autocomplete="off">
 <label>配对码<input id="pin" required inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{8}" placeholder="8 位数字"></label>
 <button type="submit">配对此浏览器</button>
 <p role="status" id="pairNote" style="margin:10px 0 18px"></p></form>
 <details><summary>使用原有查看密钥</summary>
-<form method="post" action="/login" autocomplete="off" style="margin-top:12px">
+<form method="post" id="readerLogin" action="/login" autocomplete="off" style="margin-top:12px">
 <label>查看密钥<input required type="password" name="token" id="token" maxlength="4096"
 autocomplete="off" placeholder="reader.json 中的 token"></label>
 <div id="notice" role="alert">ERROR_TEXT</div>
@@ -70,6 +72,7 @@ autocomplete="off" placeholder="reader.json 中的 token"></label>
 </form></details></main>
 <script>
 const pair = document.getElementById('pair'), note = document.getElementById('pairNote');
+document.getElementById('trustOption').hidden = location.protocol !== 'https:';
 if(document.getElementById('notice').textContent) document.querySelector('details').open = true;
 async function post(action, data) {
   const r = await fetch('/pair/'+action,{method:'POST',redirect:'error',cache:'no-store',
@@ -84,7 +87,9 @@ pair.onsubmit = async e => {
   if(button.disabled) return;
   button.disabled = pin.disabled = true;
   try {
-    const {ticket,check,seconds} = await (await post('claim',{code:pin.value,name:'Web 浏览器'})).json();
+    const request = {code:pin.value,name:'Web 浏览器'};
+    if (document.getElementById('remember').checked) request.remember = 'yes';
+    const {ticket,check,seconds} = await (await post('claim',request)).json();
     note.textContent = '请在管理设备核对 '+check+'，确认后自动打开。';
     const end = Date.now()+1000*seconds;
     while(Date.now()<end) {
@@ -172,6 +177,29 @@ class Snapshot:
     def detail(self, uid):
         return self.details.get(uid, {"nodes": [], "events": []})
 
+    def alerts(self):
+        # One signal per fresh task. Routine tool calls and heartbeat changes
+        # must not create more notifications for the same outstanding wait.
+        counts = dict(wait=0, fail=0, done=0)
+        active = []
+        for row in self.rows:
+            if row["stale"]:
+                continue
+            signals = row.get("signals", {})
+            if signals.get("失败") or signals.get("中断"):
+                kind = "fail"
+            elif signals.get("等待确认"):
+                kind = "wait"
+            elif any(n["path"] == "/root" and n["state"] == "完成"
+                     for n in self.detail(row["id"])["nodes"]):
+                kind = "done"
+            else:
+                continue
+            counts[kind] += 1
+            active.append((row["id"], kind))
+        stamp = sha256(json.dumps(sorted(active)).encode()).hexdigest()[:32]
+        return dict(counts, stamp=stamp)
+
     def data(self, uid):
         return json.dumps(dict(rev=self.rev, rows=self.rows, sync=self.sync,
                                **self.detail(uid)), ensure_ascii=False).encode()
@@ -189,18 +217,19 @@ def external_origin(value):
 
 
 class Hosted:
-    def __init__(self, port, origin):
+    def __init__(self, port, origin, open_db=None):
+        self.open_db = open_db
         self.origin = origin or f"http://127.0.0.1:{port}"
         self.host = urlsplit(self.origin).netloc
         self.secure = bool(origin)
         self.cookie = "__Host-RelayComb" if origin else f"RelayComb{port}"
         self.sessions = {}
         self.push = fs_push.Notifications()
-        self.session_lock = threading.Lock()
+        self.session_lock = threading.RLock()
         self.read_lock = threading.Lock()
         self.projections = {}  # Separate at most two representations (rename capable or read only).
 
-    def session(self, sid, *, login=None, remove=False):
+    def session(self, sid, *, login=None, remove=False, remember=False):
         with self.session_lock:
             now = time.monotonic()
             for key, (expiry, _) in list(self.sessions.items()):
@@ -210,7 +239,26 @@ class Hosted:
             if remove or login:
                 self.sessions.pop(sid, None)
                 self.push.remove(sid)
+                if sid and self.secure and self.open_db:
+                    with closing(self.open_db()) as db, db:
+                        db.execute("DELETE FROM browser_sessions WHERE sid_hash=? AND origin=?",
+                                   (fs_pair.digest(sid), self.origin))
+                if remove:
+                    return None
             if login:
+                if remember:
+                    if not self.secure or not self.open_db:
+                        raise ValueError("Trusted login requires HTTPS")
+                    sid = secrets.token_urlsafe(32)
+                    stamp = int(time.time())
+                    with closing(self.open_db()) as db, db:
+                        db.execute("DELETE FROM browser_sessions WHERE expires<=?", (stamp,))
+                        db.execute("INSERT INTO browser_sessions VALUES(?,?,?,?)",
+                                   (fs_pair.digest(sid), login, self.origin, stamp + fs_pair.TRUST_LIFE))
+                        db.execute("""DELETE FROM browser_sessions WHERE rowid IN
+                            (SELECT rowid FROM browser_sessions ORDER BY expires DESC,rowid DESC LIMIT -1 OFFSET ?)""",
+                                   (MAX_SESSIONS,))
+                    return sid
                 if len(self.sessions) >= MAX_SESSIONS:
                     oldest=next(iter(self.sessions))
                     self.push.remove(oldest)
@@ -218,6 +266,12 @@ class Hosted:
                 sid = secrets.token_urlsafe(32)
                 self.sessions[sid] = (now + LIFETIME, login)
                 return sid
+            if sid and sid not in self.sessions and self.secure and self.open_db:
+                with closing(self.open_db()) as db:
+                    row = db.execute("""SELECT key_hash FROM browser_sessions
+                        WHERE sid_hash=? AND origin=? AND expires>?""",
+                                     (fs_pair.digest(sid), self.origin, int(time.time()))).fetchone()
+                    return row[0] if row and fs_pair.reader(db, row[0]) else None
             return self.sessions.get(sid, (None, None))[1]
 
     def load(self, db, key, read_all):
@@ -236,7 +290,8 @@ class Hosted:
                 self.projections[role] = tag, devices, expired, snapshot
             return snapshot
 
-    def reply(self, req, code, body=b"", *, html=False, location=None, cookie=None, etag=None, dashboard=False):
+    def reply(self, req, code, body=b"", *, html=False, location=None, cookie=None, etag=None, dashboard=False,
+              remember=False):
         nonce = secrets.token_urlsafe(24)
         if html or dashboard:
             body = body.replace("<script>", f'<script nonce="{nonce}">', 1).encode()
@@ -261,7 +316,7 @@ class Hosted:
                 body = gzip.compress(body, compresslevel=3, mtime=0)
                 req.send_header("Content-Encoding", "gzip")
         if cookie is not None:
-            age = LIFETIME if cookie else 0
+            age = (fs_pair.TRUST_LIFE if remember else LIFETIME) if cookie else 0
             req.send_header("Set-Cookie", f"{self.cookie}={cookie}; Max-Age={age}; Path=/; "
                             "HttpOnly; SameSite=Strict" + ("; Secure" if self.secure else ""))
         if location:
@@ -286,7 +341,10 @@ class Hosted:
             return self.reply(req, 400)
         try:
             raw = req.rfile.read(int(lengths[0]))
-            data = parse_qs(raw.decode("ascii"), strict_parsing=True, max_num_fields=1)
+            data = parse_qs(raw.decode("ascii"), strict_parsing=True, max_num_fields=2, keep_blank_values=True)
+            remember = self.secure and data.get("remember") == ["yes"]
+            if len(data["token"]) != 1 or set(data) != ({"token", "remember"} if remember else {"token"}):
+                raise ValueError()
             token = data["token"][0].strip()
             if token.startswith("{"):
                 reader = json.loads(token)
@@ -300,8 +358,8 @@ class Hosted:
                 raise ValueError()
         except (ValueError, KeyError, TypeError, RecursionError):
             return self.reply(req, 401, LOGIN.replace("ERROR_TEXT", "查看密钥无效，请重新登录。"), html=True)
-        sid = self.session(old, login=key)
-        return self.reply(req, 303, location="/view/", cookie=sid)
+        sid = self.session(old, login=key, remember=remember)
+        return self.reply(req, 303, location="/view/", cookie=sid, remember=remember)
 
     def route(self, req, connect, read_all):
         h = req.headers
@@ -336,6 +394,16 @@ class Hosted:
             if write and req.path == "/login":
                 return self.login(req, db, sid)
             path, has_query, query = req.path.partition("?")
+            if req.path == "/view/alerts" and not write:
+                if not self.secure:
+                    return self.reply(req, 403)
+                if not req.server.allowed("web:read"):
+                    return self.reply(req, 429)
+                key = self.session(sid)
+                snapshot = self.load(db, key, read_all) if key else None
+                if not snapshot:
+                    return self.reply(req, 401)
+                return self.reply(req, 200, json.dumps(snapshot.alerts()).encode())
             if path == '/view/history' and not write:
                 if h.get_all('X-RelayComb',[])!=['operations']:return self.reply(req,403)
                 import fs_history
@@ -355,7 +423,7 @@ class Hosted:
                 error,raw=req.json_body(1024)
                 if error:return self.reply(req,error)
                 with self.session_lock:
-                    if sid not in self.sessions:return self.reply(req,401)
+                    if self.session(sid) != key:return self.reply(req,401)
                     from fs_server import unique_object
                     data=json.loads(raw.decode(),object_pairs_hook=unique_object)
                     if isinstance(data,dict) and set(data)=={"reference"}:
@@ -386,7 +454,10 @@ class Hosted:
                     self.session(sid, remove=True)
                     return self.reply(req, 303, location="/")
                 editable = req.server.allow_renaming and not fs_pair.viewer(db, key)
-                return self.reply(req, 200, dashboard_html(editable), dashboard=True)
+                scope = sha256(("resume:" + sid).encode()).hexdigest()[:32]
+                page = dashboard_html(editable).replace('<main data-hosted="true"',
+                    f'<main data-hosted="true" data-resume="{scope}"', 1)
+                return self.reply(req, 200, page, dashboard=True)
             snapshot = self.load(db, key, read_all) if key else None
             if not snapshot:
                 self.session(sid, remove=True)

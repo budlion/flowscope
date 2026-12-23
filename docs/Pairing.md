@@ -1,4 +1,4 @@
-# RelayComb 5.7.0 · Device pairing
+# RelayComb 5.9.0 · Device pairing
 
 [中文](Pairing.zh-CN.md)
 
@@ -12,7 +12,7 @@ Back up the SQLite relay and deploy all server Python modules plus index.html to
 
 Transfer the owner file privately to one trusted Mac, iPhone or iPad. Enter the exact host and port, open 设备与授权 and import the file. Reissuing invalidates the old management key and pending invitations. It does not revoke viewers. Choose 添加设备, scan the QR inside RelayComb or type the eight digits on the new viewer. Check the server and compare the six confirmation digits on both devices. Only approve known requests. Codes expire in two minutes. Use 撤销 to block a paired device on its next read. Authorization covers every reported project. New viewers cannot publish, rename or manage devices.
 
-The hosted site grants a 30-minute browser session without passing a viewer bearer token to scripts. The local Web viewer shares a user-only configuration with CLI and MCP. Linux users can run ./relaycomb pair --host sync.example.org. Mac and iOS store new native HTTPS grants locally in Keychain, separate from the CLI. A previous reader.json can still be imported from 高级设置. Existing CLI files remain intact.
+The hosted site grants a 30-minute browser session by default. On a private HTTPS device, choose 信任此设备 30 天 before requesting approval. The server grants this session without passing a viewer bearer token to scripts. The local Web viewer shares a user-only configuration with CLI and MCP. Linux users can run ./relaycomb pair --host sync.example.org. Mac and iOS store new native HTTPS grants locally in Keychain, separate from the CLI. A previous reader.json can still be imported from 高级设置. Existing CLI files remain intact.
 
 ### Troubleshooting on Apple devices
 

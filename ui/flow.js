@@ -238,6 +238,7 @@ function stepGlide(ts) {
     glideState = null;
     invalidate();
     if (g.tip && focusId === g.tip) tips.show(g.tip);
+    trail.edge();
   }
 }
 let pixelRatio = 1, canvasTop = 0;
@@ -490,6 +491,7 @@ function clearGeometry() {
 }
 signal.addEventListener("abort", clearGeometry, {once:true});
 function choose(v) {
+  trail.reset();
   nodeNavigator.close();
   activityTip.clear();
   if (v === id && rev) {
@@ -689,6 +691,7 @@ async function poll() {
     }
     const entering = !rev && key;
     acceptSnapshot(d);
+    if (bookmark.restore()) return;
     if (sourceRestricted) {
       nodeNavigator.close();
       activityTip.clear();
@@ -770,16 +773,18 @@ function resetDrag() {
   lastDragInput = -Infinity;
 }
 function finishDrag() {
+  const previewing = restoreFeed !== null;
   resetDrag();
   flushSeek();
   if (feedState.preview) feed();
+  if (previewing) invalidate();
 }
 signal.addEventListener("abort", resetDrag, {once:true});
 function flushSeek() {
   if (pendingSeek !== null) {
     const v = pendingSeek;
     pendingSeek = null;
-    seek(v);
+    if (v !== cursor || playing || selected) seek(v);
   }
 }
 function frame(ts) {
@@ -1004,64 +1009,71 @@ function feed() {
     container.scrollTop = 0;
     feedScrolled = false;
   }
-  const pool = new Map();
+  if (!feed.ui) {
+    const template = document.createElement("template");
+    template.innerHTML = '<details><summary><div class="row"><b></b><span class="space"></span><time></time></div><p></p></summary><pre></pre><button>定位到此刻 ↗</button></details>';
+    const more = document.createElement("button");
+    more.textContent = "加载更多";
+    more.onclick = () => { limit += 40; feed(); };
+    on(container, "click", ev => {
+      const row = ev.target.closest("details");
+      if (!row?.event) return;
+      if (ev.target.closest("summary")) {
+        selected = row.open ? null : row.event;
+        if (!row.open) row.parts.pre.textContent = row.event.text;
+        invalidate();
+      } else if (ev.target.closest("button")) {
+        seek(row.seekIndex);
+        reveal(cv);
+      }
+    });
+    feed.ui = { template, more };
+  }
+  const {template, more} = feed.ui;
+  // Recycle only within this pass. Never retain detached events or previews.
+  const pool = new Map(), spare = [];
   const keep = new Set(offsets.map(i => events[i]));
-  for (const row of container.querySelectorAll("details")) {
+  for (let row = container.firstElementChild, next; row; row = next) {
+    next = row.nextElementSibling;
+    if (row === more) continue;
+    if (!row.event) { row.remove(); continue; }
     if (row.open) expanded.add(row.event);
     else expanded.delete(row.event);
-    // Backwards scrubbing drops rows from the front. Remove those first so
-    // the overlapping rows keep their DOM, focus and expanded state.
     if (keep.has(row.event)) pool.set(row.event, row);
-    else row.remove();
+    else { row.remove(); spare.push(row); }
   }
   let anchor = container.firstElementChild;
   for (const i of offsets) {
     const e = events[i];
     let row = pool.get(e);
     if (!row) {
-      row = document.createElement("details");
+      row = spare.pop();
+      if (!row) {
+        row = template.content.firstElementChild.cloneNode(true);
+        const [summary, pre] = row.children, [top, message] = summary.children;
+        row.parts = {title:top.firstElementChild, time:top.lastElementChild, message, pre};
+      }
+      row.open = false;
       row.event = e;
       row.style.setProperty("--c", color(e));
-      row.innerHTML =
-        '<summary><div class="row"><b></b><span class="space"></span><time></time></div><p></p></summary><pre></pre><button>定位到此刻 ↗</button>';
-      row.querySelector("b").textContent =
-        (e.cluster ? groups.get(e.cluster)?.letter + " · " : "") +
-        activity(e);
-      row.querySelector("time").textContent = clock(e.time);
-      row.querySelector("p").textContent = invocationLabel(e) || String(e.text ?? "").slice(0, 240);
-      row.querySelector("summary").onclick = () => {
-        selected = row.open ? null : e;
-        if (!row.open) row.querySelector("pre").textContent = e.text;
-        invalidate();
-      };
-      row.querySelector("button").onclick = () => {
-        seek(i);
-        reveal(cv);
-      };
+      const {title,time,message,pre} = row.parts;
+      title.textContent = (e.cluster ? groups.get(e.cluster)?.letter + " · " : "") + activity(e);
+      time.textContent = clock(e.time);
+      message.textContent = invocationLabel(e) || String(e.text ?? "").slice(0, 240);
+      pre.textContent = "";
     }
+    row.seekIndex = i;
     if (!row.open && (e === selected || expanded.has(e))) {
       row.open = true;
-      row.querySelector("pre").textContent = e.text;
+      row.parts.pre.textContent = e.text;
     }
     if (row !== anchor) container.insertBefore(row, anchor);
     anchor = row.nextElementSibling;
   }
-  while (anchor) {
-    const next = anchor.nextElementSibling;
-    anchor.remove();
-    anchor = next;
-  }
-  if (!count)
-    container.innerHTML = '<p class="sub">暂无记录，试试「全部」。</p>';
   if (!preview && count > limit) {
-    const more = document.createElement("button");
-    more.textContent = "加载更多";
-    more.onclick = () => {
-      limit += 40;
-      feed();
-    };
-    container.append(more);
-  }
+    if (more.parentNode !== container) container.append(more);
+  } else more.remove();
+  if (!count) container.innerHTML = '<p class="sub">暂无记录，试试「全部」。</p>';
 }
 let summaryKey = "", displayedStats = "";
 function cellState(a) {
@@ -1198,6 +1210,8 @@ function update() {
   spotlight.refresh();
   tips.refresh();
   stateSummary();
+  trail.refresh();
+  bookmark.schedule();
   if (overview()) updateGroups();
   let cliCount = 0;
   for (const node of agents.values()) if (node.cli) cliCount++;
@@ -1284,7 +1298,7 @@ function advancePlayback(ts) {
 $("tick").oninput = (e) => {
   stopGlide();
   const now = performance.now();
-  if (nodes.length >= 100 && !$("dock").hidden && !reduced.matches && now - lastDragInput < dragPauseMs) {
+  if (nodes.length >= 100 && now - lastDragInput < dragPauseMs) {
     clearTimeout(restoreFeed);
     restoreFeed = setTimeout(finishDrag, dragPauseMs);
   }
@@ -1344,6 +1358,9 @@ if (window !== parent || macHost || /RelayComb(Pad|Phone)/.test(navigator.userAg
 
 $("center").onclick = () => homeView();
 const cv = $("space");
+const trail = installTrail();
+const bookmark = installBookmark();
+on(cv, "pointerup", () => trail.edge());
 const activityTip = installActivityTip();
 const tips = installTips(cv);
 const review = installReview();

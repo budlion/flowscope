@@ -115,6 +115,23 @@ class PairingJourney(unittest.TestCase):
         self.pair("revoke",dict(id=self.pair("devices")["devices"][0]["id"]))
         self.assertEqual(self.call("/view/?",Cookie=cookie)[0],401)
 
+    def test_trust_requires_https_and_cannot_change_after_claim(self):
+        code = self.pair("create")["code"]
+        request = dict(code=code, name="Mobile", remember="yes")
+        self.pair("claim", request, 400, web=True)
+        self.server.web.secure = True
+        claim = self.pair("claim", request, web=True)
+        self.assertIn("30 天", self.pair("watch", dict(code=code))["name"])
+        self.pair("approve", dict(code=code, check=claim["check"]))
+        ticket = dict(ticket=claim["ticket"])
+        self.pair("redeem", dict(ticket, remember="yes"), 400, web=True)
+        self.pair("redeem", ticket, web=True)
+        cookie = self.last_headers["Set-Cookie"]
+        self.assertIn("Max-Age=2592000", cookie)
+        self.assertEqual(self.call("/view/alerts", Cookie=cookie)[0], 200)
+        self.pair("revoke", dict(id=self.pair("devices")["devices"][0]["id"]))
+        self.assertEqual(self.call("/view/alerts", Cookie=cookie)[0], 401)
+
     def test_separation_and_expiry(self):
         for key in (self.writer,self.reader):
             self.assertEqual(self.call("/v1/pair/create",{},key)[0],403)

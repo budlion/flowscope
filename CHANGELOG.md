@@ -1,5 +1,16 @@
 # Changelog
 
+## 5.9.0
+
+Build 38 · Android continuity and smoother large graphs
+
+- Resume the last signed-in Android dashboard. Trust a private HTTPS device for up to 30 days or keep the 30-minute default. Android background status checks are optional.
+- On touch devices, hold Locate and slide through a branch. Jump to offscreen returns and undo. Android restores the selected task and matching replay position in the same authenticated session.
+- The Android canvas extends under the system bars. Controls respect insets. Dense timeline seeks defer older distant paths until release, reuse event rows and preserve the path cache under heavy load.
+- Upgrade the hub before enabling trusted sessions or Android alerts. The database upgrade adds a browser session table. Keep a copy of the database before upgrading.
+
+Android 支持透明全屏、自动重连、可选信任 30 天和后台状态提醒。长按「定位节点」上下滑动浏览分支，点击屏外回传可跳转并返回。优化大量节点的绘制、回放和进度条拖动。
+
 ## 5.7.0
 
 Build 36 · Android automatic updates

@@ -3133,6 +3133,33 @@ main[data-fold="book"] #spotTray { left:calc(var(--control-x) + 8px); right:8px;
 main[data-fold="table"] #spotTray { max-height:calc(var(--control-h) - 10px) }
 main[data-fold] #space {cursor:grab}
 
+/* Keep the canvas unobstructed across the hinge. */
+#locate {touch-action:none; -webkit-touch-callout:none}
+main :is(#trailCrumbs,#trailHint,#trailReturn,#trailUndo) {
+  position:absolute; z-index:6; display:flex; align-items:center; justify-content:center;
+  left:calc(var(--pane-w,100%) / 2); transform:translate(-50%,-50%);
+  padding:2px 8px; border:1px solid var(--frost-edge, #91aba855); border-radius:24px;
+  background:var(--frost-reading); color:var(--ink); font:600 13px system-ui;
+  box-shadow:0 3px 15px #15303116; backdrop-filter:blur(18px) saturate(1.25);
+  -webkit-backdrop-filter:blur(18px) saturate(1.25); white-space:nowrap;
+  min-height:44px; box-sizing:border-box;
+}
+main :is(#trailCrumbs,#trailHint,#trailReturn,#trailUndo)[hidden],
+main:not([data-map]) #trailCrumbs, main.station #trailCrumbs,
+main.mapPan :is(#trailCrumbs,#trailReturn) {display:none}
+#trailCrumbs,#trailUndo {top:calc(145px + var(--system-top,0px));max-width:min(94%,calc(var(--pane-w,100%) - 20px))}
+#trailCrumbs button {
+  border:0;box-shadow:none;background:transparent;color:var(--fade);font-size:12px;
+  min-height:42px;min-width:0;max-width:100px;overflow:hidden;text-overflow:ellipsis;padding:0 6px;
+}
+#trailCrumbs button + button::before {content:"›";margin-right:9px;color:var(--fade)}
+#trailCrumbs button[aria-current] {color:var(--ink);font-weight:650}
+main #trailHint {top:50%;max-width:80%;pointer-events:none;padding-inline:20px}
+main #trailReturn {min-width:92px;top:50%;padding-inline:12px}
+main #trailUndo {z-index:7;padding-inline:14px}
+main:has(#trailUndo:not([hidden])) #trailCrumbs {display:none}
+@media (max-height:520px) {main #trailCrumbs {display:none}}
+
 </style>
 <main><canvas id="space" tabindex="0" aria-label="协作画布。拖动平移，按回车查看已定位的节点。" aria-haspopup="dialog" aria-controls="agentTip"></canvas>
 <div id="activityTip" aria-hidden="true" hidden>
@@ -4276,6 +4303,7 @@ let motion = 0,
   demoIndex = 0;
 const sweepMs = 560;
 function animateEvents(batch, since) {
+  trail.offer(batch, since);
   const burst = batch.slice(-48);
   activityTip.offer(burst, since);
   if (reduced.matches || !burst.length) return;
@@ -5053,6 +5081,9 @@ function drawCell(a, t, accent) {
 // A seek creates fresh edges, although the settled hive corridors are often
 // identical. Keep only geometry in canvas coordinates, never agents or events.
 const corridors = new Map();
+const corridorLimit = 1024;
+let corridorBudget = Infinity;
+function beginCorridorFrame() { corridorBudget = corridorLimit; }
 function traceCurve(target, p) {
   target.moveTo(p[0], p[1]);
   for (let j = 2; j < p.length; j += 6)
@@ -5072,21 +5103,26 @@ function settledCorridor(a, b, compact, edge) {
   }
   const {key} = memo;
   let value = corridors.get(key);
-  if (value) return value;
+  if (value) {
+    corridorBudget--;
+    return value;
+  }
   const points = route(a, b);
   const path = new Path2D();
   traceCurve(path, points);
   value = {points, path};
   // Long diagonals can contain hundreds of segments. Keep a hard ceiling
   // on both retained curves and their individual complexity.
-  if (points.length <= 386) {
-    // A 512-node replay may keep both an outward path and a return per child.
-    if (corridors.size >= 1024) corridors.delete(corridors.keys().next().value);
+  // Bound admission per paint as well as retained paths. Otherwise a steady
+  // traversal just beyond capacity evicts the entire next frame's working set.
+  if (points.length <= 386 && corridorBudget-- > 0) {
+    if (corridors.size >= corridorLimit) corridors.delete(corridors.keys().next().value);
     corridors.set(key, value);
   }
   return value;
 }
 function paint(t) {
+  beginCorridorFrame();
   const c = ctx,
     d = cv.width / width;
   const sy = cv.height / (height + canvasTop);
@@ -5096,11 +5132,15 @@ function paint(t) {
   if (!graph) return;
   c.translate(ox, oy);
   c.lineCap = "round";
+  const staticLayout = reduced.matches || snapLayout || layoutTime >= layoutUntil;
   for (const a of agents.values()) {
+    if (staticLayout || (a.fromX === a.x && a.fromY === a.y)) {
+      a.px = a.x;
+      a.py = a.y;
+      continue;
+    }
     const f =
-      reduced.matches || snapLayout
-        ? 1
-        : 1 - Math.pow(1 - Math.min(1, (layoutTime - a.since) / 290), 3);
+      1 - Math.pow(1 - Math.min(1, (layoutTime - a.since) / 290), 3);
     a.px = a.fromX + (a.x - a.fromX) * f;
     a.py = a.fromY + (a.y - a.fromY) * f;
   }
@@ -5135,6 +5175,9 @@ function paint(t) {
     // In a large fan the remote spokes share gutters. Reveal the route on
     // demand, keeping idle ownership visible at the immediate neighbours.
     if (distant && !lit && !signal && (!e || hot || spotlight.active)) continue;
+    // During a continuous seek keep nearby links, the latest exchanges and
+    // explicit focus. Restore all historical corridors on release or pause.
+    if (restoreFeed !== null && distant && !lit && !signal && edge.latest < endIndex - 8) continue;
     const settled = a.x === a.px && a.y === a.py && b.x === b.px && b.y === b.py;
     const corridor = distant && settled && a.cluster === b.cluster &&
       Number.isFinite(a.hiveQ) && Number.isFinite(b.hiveQ)
@@ -11083,6 +11126,254 @@ function makeNodeNavigator({ root, getItems, select, signal } = {}) {
   return { open, close, refresh };
 }
 
+// The locator stays a regular keyboard/click target. Only a deliberate hold
+// takes over its pointer sequence, leaving map panning and page scrolling alone.
+function installTrail() {
+  const trigger = $("locate");
+  const make = (tag, id, label) => {
+    const el = document.createElement(tag);
+    el.id = id;
+    el.hidden = true;
+    el.setAttribute("aria-label", label);
+    if (tag === "button") el.type = "button";
+    board.append(el);
+    return el;
+  };
+  const crumbs = make("nav","trailCrumbs","所在分支");
+  const hint = make("output","trailHint","滑动选择节点");
+  const jump = make("button","trailReturn","查看屏幕外的新回传");
+  const undo = make("button","trailUndo","回到跳转前的位置");
+  undo.textContent = "↶  回到原位";
+  trigger.setAttribute("aria-description","轻点查找，长按后上下滑动切换父子节点");
+  let gesture, hold, suppressUntil = 0, labelKey = "", restore, expiry;
+  const incoming = new Map();
+  const current = () => agents.get(focusId) || agents.get(anchorPath) ||
+    groups.get(currentGroup)?.root || agents.get("/root") || agents.values().next().value;
+  function lineage(a) {
+    const branch = [];
+    while (a && branch.length < 64) {
+      branch.push(a);
+      a = agents.get(a.parentPath);
+    }
+    return branch.reverse();
+  }
+  function close() {
+    clearTimeout(hold);
+    gesture = null;
+    hint.hidden = true;
+  }
+  function preview() {
+    const g = gesture;
+    const offset = Math.round((g.y - g.start) / 38);
+    g.index = Math.min(g.list.length - 1, Math.max(0, g.base + offset));
+    hint.textContent = (g.index ? "↑ " : "") + name(g.list[g.index]) +
+      (g.index < g.list.length - 1 ? " ↓" : "");
+    hint.hidden = false;
+  }
+  on(trigger, "pointerdown", e => {
+    if (!e.isPrimary || e.button !== 0 || !agents.size) return;
+    close();
+    suppressUntil = 0;
+    trigger.setPointerCapture(e.pointerId);
+    gesture = {pointer:e.pointerId, start:e.clientY, y:e.clientY};
+    hold = setTimeout(() => {
+      const g = gesture, path = lineage(current());
+      if (!g || !path.length) return;
+      g.base = path.length - 1;
+      while (path.length < 64) {
+        const next = path.at(-1).children?.[0];
+        if (!next || !agents.has(next.path)) break;
+        path.push(next);
+      }
+      g.list = path.map(a => a.path);
+      preview();
+      reveal(hint);
+    }, 400);
+  });
+  on(trigger, "pointermove", e => {
+    if (e.pointerId !== gesture?.pointer) return;
+    gesture.y = e.clientY;
+    if (gesture.list) preview();
+    else if (Math.abs(gesture.y-gesture.start) > 10) close();
+  });
+  on(trigger, "pointerup", e => {
+    if (e.pointerId !== gesture?.pointer) return;
+    const path = gesture.list?.[gesture.index];
+    close();
+    if (path) {
+      suppressUntil = performance.now() + 600;
+      revealNode(path);
+    }
+  });
+  for (const event of ["pointercancel","lostpointercapture"]) on(trigger,event,close);
+  on(trigger,"contextmenu",e => e.preventDefault());
+  on(trigger,"click",e => {
+    if (e.detail && performance.now() < suppressUntil) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
+  }, {capture:true});
+  function reset() {
+    close();
+    clearTimeout(expiry);
+    restore = null;
+    incoming.clear();
+    jump.hidden = undo.hidden = crumbs.hidden = true;
+  }
+  function offer(batch, since) {
+    if (cursor !== null || !board.hasAttribute("data-map")) return;
+    for (const e of batch) {
+      if ((e.kind !== "回传" && e.kind !== "返回") || !e.dst ||
+          e.dst !== e.src.slice(0,e.src.lastIndexOf("/")) || (since && e.time < since)) continue;
+      incoming.delete(e.src);
+      incoming.set(e.src, e.time);
+      if (incoming.size > 48) incoming.delete(incoming.keys().next().value);
+    }
+  }
+  function edge() {
+    if (!incoming.size) { jump.hidden = true; return; }
+    const hinge = board.mapHinge;
+    const w = hinge?.book ? hinge.near : width, h = hinge && !hinge.book ? hinge.near : height;
+    let x, y;
+    for (const [path, time] of incoming) {
+      const a = graph?.representative.get(path);
+      const lane = historyIndex.paths.get(path);
+      const reply = returnIndex(lane, events, endIndex);
+      if (!a || events[reply]?.time !== time || groups.get(a.cluster)?.row.stale ||
+          (!overview() && rows.find(r => r.id === id)?.stale)) {
+        incoming.delete(path);
+        continue;
+      }
+      const px = ox + a.x, py = oy + a.y;
+      if (px >= 32 && px <= width-32 && py >= 80 && py <= height-100 &&
+          (!hinge || (hinge.book ? px : py) < hinge.near || (hinge.book ? px : py) > hinge.far)) {
+        incoming.delete(path);
+        continue;
+      }
+      x = px - w/2;
+      y = py - h/2;
+    }
+    if (!incoming.size || w < 140 || h < 248) { jump.hidden = true; return; }
+    const angle = Math.atan2(y,x);
+    const scale = Math.min((w/2-60)/Math.max(1,Math.abs(x)),(h/2-112)/Math.max(1,Math.abs(y)));
+    jump.style.left = (w/2 + x*scale) + "px";
+    jump.style.top = (h/2 + y*scale) + "px";
+    const text = "→↘↓↙←↖↑↗"[(Math.round(angle*4/Math.PI)+8)%8] + " " + incoming.size + " 回传";
+    if (jump.textContent !== text) jump.textContent = text;
+    if (jump.hidden && !restore) { jump.hidden = false; reveal(jump); }
+  }
+  on(jump,"click",() => {
+    const path = Array.from(incoming.keys()).at(-1);
+    if (!path) return;
+    restore = {anchorPath,focusId,dx,dy,currentGroup,folds:[...folded]};
+    incoming.delete(path);
+    jump.hidden = true;
+    undo.hidden = false;
+    revealNode(path);
+    clearTimeout(expiry);
+    expiry = setTimeout(() => { restore = null; undo.hidden = true; edge(); }, 7000);
+  });
+  on(undo,"click",() => {
+    if (!restore) return;
+    const old = restore;
+    reset();
+    tips.close();
+    stopGlide();
+    folded.clear();
+    for (const path of old.folds) folded.add(path);
+    currentGroup = groups.has(old.currentGroup) ? old.currentGroup : currentGroup;
+    focusId = graph.representative.has(old.focusId) ? old.focusId : "";
+    update();
+    glide(() => { centerOn(old.anchorPath); panTo(old.dx,old.dy); });
+  });
+  function refresh() {
+    if (!board.hasAttribute("data-map")) { reset(); return; }
+    if (cursor !== null && (incoming.size || restore)) reset();
+    edge();
+    const paths = (focusId || anchorPath) ? lineage(current()).slice(-3) : [];
+    crumbs.hidden = paths.length < 2;
+    const key = JSON.stringify(paths.map(a => [a.path,name(a.path)]));
+    if (key === labelKey) return;
+    labelKey = key;
+    crumbs.replaceChildren(...paths.map((a,i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = name(a.path);
+      b.title = b.textContent;
+      if (i === paths.length-1) b.setAttribute("aria-current","location");
+      b.onclick = () => revealNode(a.path);
+      return b;
+    }));
+  }
+  on(window, "blur", close);
+  on(board, "maplayout", refresh);
+  signal.addEventListener("abort", () => {
+    reset();
+    for (const element of [crumbs,hint,jump,undo]) element.remove();
+  }, {once:true});
+  return {offer,refresh,edge,reset};
+}
+
+// Bind the bookmark to one authenticated browser session. Only store opaque
+// comparisons and a replay position. A new login cannot restore another view.
+function installBookmark() {
+  const scope = board.dataset.resume;
+  const key = "relaycomb.map.v1";
+  const enabled = scope && !location.hash && /Android/i.test(navigator.userAgent);
+  let record, timer, last;
+  const tag = value => {
+    let hash = 2166136261;
+    for (const ch of scope + value) hash = Math.imul(hash ^ ch.charCodeAt(0),16777619);
+    return (hash >>> 0).toString(36);
+  };
+  const eventTag = e => tag([e.time,e.src,e.dst,e.kind].join("|"));
+  if (enabled) {
+    try {
+      const data = JSON.parse(localStorage.getItem(key));
+      if (data?.scope === scope && Date.now()-data.saved < 30*86400000) record = data;
+      else localStorage.removeItem(key);
+    } catch {}
+  }
+  function save() {
+    if (!enabled || !rev || record || !nodes.length) return;
+    const state = {scope, overview:overview(), task:tag(overview() ? groups.get(currentGroup)?.row.id : id),
+      node:tag(focusId || anchorPath), position:events[cursor] ? eventTag(events[cursor]) : null};
+    const next = JSON.stringify(state);
+    if (next === last) return;
+    try {
+      localStorage.setItem(key, JSON.stringify({...state,saved:Date.now()}));
+      last = next;
+    } catch {}
+  }
+  function schedule() {
+    if (!enabled || timer) return;
+    timer = setTimeout(() => { timer = 0; save(); }, 650);
+  }
+  function restore() {
+    if (!record || !rows.length) return false;
+    const target = rows.find(r => tag(r.id) === record.task);
+    if (!target) { record = null; return false; }
+    if (!record.overview && id !== target.id) {
+      choose(target.id);
+      return true;
+    }
+    const old = record;
+    record = null;
+    if (old.overview) currentGroup = [...groups.values()].find(g => g.row.id === target.id)?.key || currentGroup;
+    const index = old.position ? events.findIndex(e => eventTag(e) === old.position) : -1;
+    if (index >= 0) cursor = index;
+    const node = nodes.find(a => tag(a.path) === old.node && (!old.overview || a.cluster === currentGroup));
+    if (node) focusId = anchorPath = node.path;
+    return false;
+  }
+  if (enabled) {
+    on(window,"pagehide",save);
+    on(document,"visibilitychange",() => { if (document.hidden) save(); });
+    signal.addEventListener("abort",() => clearTimeout(timer),{once:true});
+  }
+  return {schedule,restore};
+}
+
 // Cubic interpolation adapted from ui/vendor/draw-edges.ts (Apache-2.0).
 // The canvas needs only this helper from the original drawing modules.
 function bezierPoint(t, p0, p1, p2, p3) {
@@ -11323,6 +11614,7 @@ function stepGlide(ts) {
     glideState = null;
     invalidate();
     if (g.tip && focusId === g.tip) tips.show(g.tip);
+    trail.edge();
   }
 }
 let pixelRatio = 1, canvasTop = 0;
@@ -11575,6 +11867,7 @@ function clearGeometry() {
 }
 signal.addEventListener("abort", clearGeometry, {once:true});
 function choose(v) {
+  trail.reset();
   nodeNavigator.close();
   activityTip.clear();
   if (v === id && rev) {
@@ -11774,6 +12067,7 @@ async function poll() {
     }
     const entering = !rev && key;
     acceptSnapshot(d);
+    if (bookmark.restore()) return;
     if (sourceRestricted) {
       nodeNavigator.close();
       activityTip.clear();
@@ -11855,16 +12149,18 @@ function resetDrag() {
   lastDragInput = -Infinity;
 }
 function finishDrag() {
+  const previewing = restoreFeed !== null;
   resetDrag();
   flushSeek();
   if (feedState.preview) feed();
+  if (previewing) invalidate();
 }
 signal.addEventListener("abort", resetDrag, {once:true});
 function flushSeek() {
   if (pendingSeek !== null) {
     const v = pendingSeek;
     pendingSeek = null;
-    seek(v);
+    if (v !== cursor || playing || selected) seek(v);
   }
 }
 function frame(ts) {
@@ -12089,64 +12385,71 @@ function feed() {
     container.scrollTop = 0;
     feedScrolled = false;
   }
-  const pool = new Map();
+  if (!feed.ui) {
+    const template = document.createElement("template");
+    template.innerHTML = '<details><summary><div class="row"><b></b><span class="space"></span><time></time></div><p></p></summary><pre></pre><button>定位到此刻 ↗</button></details>';
+    const more = document.createElement("button");
+    more.textContent = "加载更多";
+    more.onclick = () => { limit += 40; feed(); };
+    on(container, "click", ev => {
+      const row = ev.target.closest("details");
+      if (!row?.event) return;
+      if (ev.target.closest("summary")) {
+        selected = row.open ? null : row.event;
+        if (!row.open) row.parts.pre.textContent = row.event.text;
+        invalidate();
+      } else if (ev.target.closest("button")) {
+        seek(row.seekIndex);
+        reveal(cv);
+      }
+    });
+    feed.ui = { template, more };
+  }
+  const {template, more} = feed.ui;
+  // Recycle only within this pass. Never retain detached events or previews.
+  const pool = new Map(), spare = [];
   const keep = new Set(offsets.map(i => events[i]));
-  for (const row of container.querySelectorAll("details")) {
+  for (let row = container.firstElementChild, next; row; row = next) {
+    next = row.nextElementSibling;
+    if (row === more) continue;
+    if (!row.event) { row.remove(); continue; }
     if (row.open) expanded.add(row.event);
     else expanded.delete(row.event);
-    // Backwards scrubbing drops rows from the front. Remove those first so
-    // the overlapping rows keep their DOM, focus and expanded state.
     if (keep.has(row.event)) pool.set(row.event, row);
-    else row.remove();
+    else { row.remove(); spare.push(row); }
   }
   let anchor = container.firstElementChild;
   for (const i of offsets) {
     const e = events[i];
     let row = pool.get(e);
     if (!row) {
-      row = document.createElement("details");
+      row = spare.pop();
+      if (!row) {
+        row = template.content.firstElementChild.cloneNode(true);
+        const [summary, pre] = row.children, [top, message] = summary.children;
+        row.parts = {title:top.firstElementChild, time:top.lastElementChild, message, pre};
+      }
+      row.open = false;
       row.event = e;
       row.style.setProperty("--c", color(e));
-      row.innerHTML =
-        '<summary><div class="row"><b></b><span class="space"></span><time></time></div><p></p></summary><pre></pre><button>定位到此刻 ↗</button>';
-      row.querySelector("b").textContent =
-        (e.cluster ? groups.get(e.cluster)?.letter + " · " : "") +
-        activity(e);
-      row.querySelector("time").textContent = clock(e.time);
-      row.querySelector("p").textContent = invocationLabel(e) || String(e.text ?? "").slice(0, 240);
-      row.querySelector("summary").onclick = () => {
-        selected = row.open ? null : e;
-        if (!row.open) row.querySelector("pre").textContent = e.text;
-        invalidate();
-      };
-      row.querySelector("button").onclick = () => {
-        seek(i);
-        reveal(cv);
-      };
+      const {title,time,message,pre} = row.parts;
+      title.textContent = (e.cluster ? groups.get(e.cluster)?.letter + " · " : "") + activity(e);
+      time.textContent = clock(e.time);
+      message.textContent = invocationLabel(e) || String(e.text ?? "").slice(0, 240);
+      pre.textContent = "";
     }
+    row.seekIndex = i;
     if (!row.open && (e === selected || expanded.has(e))) {
       row.open = true;
-      row.querySelector("pre").textContent = e.text;
+      row.parts.pre.textContent = e.text;
     }
     if (row !== anchor) container.insertBefore(row, anchor);
     anchor = row.nextElementSibling;
   }
-  while (anchor) {
-    const next = anchor.nextElementSibling;
-    anchor.remove();
-    anchor = next;
-  }
-  if (!count)
-    container.innerHTML = '<p class="sub">暂无记录，试试「全部」。</p>';
   if (!preview && count > limit) {
-    const more = document.createElement("button");
-    more.textContent = "加载更多";
-    more.onclick = () => {
-      limit += 40;
-      feed();
-    };
-    container.append(more);
-  }
+    if (more.parentNode !== container) container.append(more);
+  } else more.remove();
+  if (!count) container.innerHTML = '<p class="sub">暂无记录，试试「全部」。</p>';
 }
 let summaryKey = "", displayedStats = "";
 function cellState(a) {
@@ -12283,6 +12586,8 @@ function update() {
   spotlight.refresh();
   tips.refresh();
   stateSummary();
+  trail.refresh();
+  bookmark.schedule();
   if (overview()) updateGroups();
   let cliCount = 0;
   for (const node of agents.values()) if (node.cli) cliCount++;
@@ -12369,7 +12674,7 @@ function advancePlayback(ts) {
 $("tick").oninput = (e) => {
   stopGlide();
   const now = performance.now();
-  if (nodes.length >= 100 && !$("dock").hidden && !reduced.matches && now - lastDragInput < dragPauseMs) {
+  if (nodes.length >= 100 && now - lastDragInput < dragPauseMs) {
     clearTimeout(restoreFeed);
     restoreFeed = setTimeout(finishDrag, dragPauseMs);
   }
@@ -12429,6 +12734,9 @@ if (window !== parent || macHost || /RelayComb(Pad|Phone)/.test(navigator.userAg
 
 $("center").onclick = () => homeView();
 const cv = $("space");
+const trail = installTrail();
+const bookmark = installBookmark();
+on(cv, "pointerup", () => trail.edge());
 const activityTip = installActivityTip();
 const tips = installTips(cv);
 const review = installReview();

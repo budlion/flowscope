@@ -56,6 +56,7 @@ let motion = 0,
   demoIndex = 0;
 const sweepMs = 560;
 function animateEvents(batch, since) {
+  trail.offer(batch, since);
   const burst = batch.slice(-48);
   activityTip.offer(burst, since);
   if (reduced.matches || !burst.length) return;
@@ -833,6 +834,9 @@ function drawCell(a, t, accent) {
 // A seek creates fresh edges, although the settled hive corridors are often
 // identical. Keep only geometry in canvas coordinates, never agents or events.
 const corridors = new Map();
+const corridorLimit = 1024;
+let corridorBudget = Infinity;
+function beginCorridorFrame() { corridorBudget = corridorLimit; }
 function traceCurve(target, p) {
   target.moveTo(p[0], p[1]);
   for (let j = 2; j < p.length; j += 6)
@@ -852,21 +856,26 @@ function settledCorridor(a, b, compact, edge) {
   }
   const {key} = memo;
   let value = corridors.get(key);
-  if (value) return value;
+  if (value) {
+    corridorBudget--;
+    return value;
+  }
   const points = route(a, b);
   const path = new Path2D();
   traceCurve(path, points);
   value = {points, path};
   // Long diagonals can contain hundreds of segments. Keep a hard ceiling
   // on both retained curves and their individual complexity.
-  if (points.length <= 386) {
-    // A 512-node replay may keep both an outward path and a return per child.
-    if (corridors.size >= 1024) corridors.delete(corridors.keys().next().value);
+  // Bound admission per paint as well as retained paths. Otherwise a steady
+  // traversal just beyond capacity evicts the entire next frame's working set.
+  if (points.length <= 386 && corridorBudget-- > 0) {
+    if (corridors.size >= corridorLimit) corridors.delete(corridors.keys().next().value);
     corridors.set(key, value);
   }
   return value;
 }
 function paint(t) {
+  beginCorridorFrame();
   const c = ctx,
     d = cv.width / width;
   const sy = cv.height / (height + canvasTop);
@@ -876,11 +885,15 @@ function paint(t) {
   if (!graph) return;
   c.translate(ox, oy);
   c.lineCap = "round";
+  const staticLayout = reduced.matches || snapLayout || layoutTime >= layoutUntil;
   for (const a of agents.values()) {
+    if (staticLayout || (a.fromX === a.x && a.fromY === a.y)) {
+      a.px = a.x;
+      a.py = a.y;
+      continue;
+    }
     const f =
-      reduced.matches || snapLayout
-        ? 1
-        : 1 - Math.pow(1 - Math.min(1, (layoutTime - a.since) / 290), 3);
+      1 - Math.pow(1 - Math.min(1, (layoutTime - a.since) / 290), 3);
     a.px = a.fromX + (a.x - a.fromX) * f;
     a.py = a.fromY + (a.y - a.fromY) * f;
   }
@@ -915,6 +928,9 @@ function paint(t) {
     // In a large fan the remote spokes share gutters. Reveal the route on
     // demand, keeping idle ownership visible at the immediate neighbours.
     if (distant && !lit && !signal && (!e || hot || spotlight.active)) continue;
+    // During a continuous seek keep nearby links, the latest exchanges and
+    // explicit focus. Restore all historical corridors on release or pause.
+    if (restoreFeed !== null && distant && !lit && !signal && edge.latest < endIndex - 8) continue;
     const settled = a.x === a.px && a.y === a.py && b.x === b.px && b.y === b.py;
     const corridor = distant && settled && a.cluster === b.cluster &&
       Number.isFinite(a.hiveQ) && Number.isFinite(b.hiveQ)

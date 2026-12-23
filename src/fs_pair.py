@@ -11,6 +11,7 @@ import time
 
 LIFE = 120
 WEB_LIFE = 1800
+TRUST_LIFE = 30 * 86400
 MAX_READERS = 64
 
 
@@ -19,6 +20,8 @@ def digest(value):
 
 
 def schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS browser_sessions(
+        sid_hash BLOB PRIMARY KEY, key_hash BLOB NOT NULL, origin TEXT NOT NULL, expires INTEGER NOT NULL)""")
     db.execute("CREATE TABLE IF NOT EXISTS pairing_owner(id INTEGER PRIMARY KEY CHECK(id=1), key_hash BLOB UNIQUE)")
     db.execute("""CREATE TABLE IF NOT EXISTS viewers(
         id TEXT PRIMARY KEY, label TEXT NOT NULL, key_hash BLOB UNIQUE NOT NULL,
@@ -65,6 +68,7 @@ class Invite:
     ticket: bytes = b""
     check: str = ""
     web: bool = False
+    trusted: bool = False
     approved: bool = False
 
 
@@ -100,6 +104,9 @@ class Pairing:
                     return 410, {}
                 ticket = secrets.token_urlsafe(32)
                 item.label, item.ticket, item.web = label, digest(ticket), web
+                item.trusted = web and payload.get("remember") == "yes"
+                if item.trusted:
+                    item.label = label[:40] + " · 30 天"
                 item.check = f"{secrets.randbelow(1_000_000):06d}"
                 return 200, dict(ticket=ticket, check=item.check, seconds=int(item.deadline-now))
             if action == "redeem":
@@ -117,10 +124,14 @@ class Pairing:
                             return 409, {}
                         token = secrets.token_urlsafe(32)
                         device = secrets.token_hex(12)
+                        lifetime = TRUST_LIFE if item.trusted else WEB_LIFE
                         db.execute("INSERT INTO viewers VALUES(?,?,?,?,?,?)",
-                                   (device, item.label, digest(token), stamp, stamp, stamp+WEB_LIFE if web else 0))
+                                   (device, item.label, digest(token), stamp, stamp, stamp+lifetime if web else 0))
                         del self.pending[code]
-                        return 200, dict(token=token, id=device)
+                        result = dict(token=token, id=device)
+                        if item.trusted:
+                            result["trusted"] = True
+                        return 200, result
                 return 410, {}
             if web or not owner or not secrets.compare_digest(row[0], owner):
                 return 403, {}
@@ -131,6 +142,8 @@ class Pairing:
                                "SELECT id,label,seen,expires FROM viewers WHERE expires=0 OR expires>? ORDER BY created DESC", (stamp,))]
                 return 200, dict(devices=devices)
             if action == "revoke":
+                db.execute("DELETE FROM browser_sessions WHERE key_hash IN (SELECT key_hash FROM viewers WHERE id=?)",
+                           (payload.get("id"),))
                 db.execute("DELETE FROM viewers WHERE id=?", (payload.get("id"),))
                 return 200, {}
             if action == "create":
@@ -183,9 +196,13 @@ def handle(req, connect, unique):
     if error:
         return req.reply(error)
     data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+    if isinstance(data, dict) and "remember" in data and (
+            not web or action != "claim" or not site.secure or data["remember"] != "yes"):
+        return req.reply(400)
     with closing(connect(relay.database)) as db:
         status, result = relay.pairing.run(db, action, data, owner, web=web)
     if web and status == 200 and action == "redeem":
-        sid = site.session("", login=digest(result["token"]))
-        return site.reply(req, 200, b"{}", cookie=sid)
+        remember = result.get("trusted", False)
+        sid = site.session("", login=digest(result["token"]), remember=remember)
+        return site.reply(req, 200, b"{}", cookie=sid, remember=remember)
     return req.reply(status, result)

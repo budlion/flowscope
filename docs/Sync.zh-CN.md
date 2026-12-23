@@ -2,7 +2,7 @@
 
 [跨工具追踪、额外来源和额度共享](Harness.zh-CN.md)
 
-**5.7.0**可以[独立配对](Pairing.zh-CN.md)每个新查看设备，省去传递共享查看文件的步骤。旧查看文件保留原权限，配对设备只能读取全部已上报项目，即使启用 `--allow-renaming` 也不能改名。使用反向代理时，在现有托管页面路由外转发 `/v1/pair/*` 和 `/pair/*` 的 POST 请求，保留原始 Host、Origin 和 X-RelayComb 请求头。管理端和服务器需使用同一 HTTPS 地址。
+**5.9.0**可以[独立配对](Pairing.zh-CN.md)每个新查看设备，省去传递共享查看文件的步骤。旧查看文件保留原权限，配对设备只能读取全部已上报项目，即使启用 `--allow-renaming` 也不能改名。使用反向代理时，在现有托管页面路由外转发 `/v1/pair/*` 和 `/pair/*` 的 POST 请求，保留原始 Host、Origin 和 X-RelayComb 请求头。管理端和服务器需使用同一 HTTPS 地址。
 
 [English](Sync.md) · [上报服务](Service.md) · [单机 SSH 直读](REMOTE.md)
 
@@ -87,7 +87,7 @@ ssh -N -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes -L 127.0.0.1:876
 
 在服务器本机或已完成上述转发的查看端打开 [RelayComb 登录页](http://127.0.0.1:8768/)。使用准确的主机与端口。点击「选择 reader.json」并选择服务器签发的查看文件，或在密码框中输入文件里的 `token`。凭据通过同源表单提交，不要拼在 URL 中。上报凭据不能登录。`/view/` 只读取服务器数据库，不扫描服务器或浏览器所在设备的会话目录。
 
-- 登录会话在内存中保存 30 分钟，最多 32 个，超出时淘汰最早的会话。点击工具栏退出按钮注销。服务器重启或轮换查看密钥后需要重新登录。
+- 默认登录保存在内存中 30 分钟。HTTPS 配对或查看密钥登录前可选信任 30 天。SQLite 仅存会话与凭据的摘要、站点和固定到期时间。两类会话各保留 32 个。退出、到期或撤销后需重新登录。先备份数据库，再升级服务端。
 - 若通过 HTTPS 访问网页，在服务器用 `./relaycomb server serve --web-origin https://sync.example.org` 启动，用实际浏览器源替换示例域名，不加结尾斜线。该选项将网页限制为一个 HTTPS 源，API 仍在回环地址接收请求。
 - 反代需额外转发 `GET /apple-touch-icon.png`、`GET /`、`GET /view/`（保留查询字符串）、`POST /login` 和 `POST /logout`。若开启共享改名，还需转发 `POST /view/task-name` 并保留 `X-RelayComb`。保留原始 `Host`、`Origin`、Cookie 和安全响应头。使用独立的 HTTPS 域名，不记录请求正文、Cookie、敏感查询参数。
 - 在 iPhone 和 iPad 上填写 HTTPS 域名和端口，轻点「连接服务器」后在托管页面登录。如果使用私有回环服务，先在手机或平板上单独建立 SSH 本地转发，再填写 `127.0.0.1` 和端口 `8768`。Mac 上的回环隧道只能在那台 Mac 上使用。

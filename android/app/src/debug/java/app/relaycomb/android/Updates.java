@@ -6,7 +6,7 @@ import android.widget.TextView;
 
 /** The preview app has a separate package and no installer permissions. */
 final class Updates {
-    Updates(Activity activity, TextView picker, TextView badge) {
+    Updates(Activity activity, TextView picker, TextView badge, Runnable badgeChanged) {
         picker.setVisibility(View.GONE);
         badge.setVisibility(View.GONE);
     }
