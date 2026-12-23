@@ -2,11 +2,17 @@
 
 ## 5.4.0
 
-Build 33 · Development preview
+Build 33 · Node navigation and incremental sync. Includes the 5.3 preview below.
 
 - Search across visible and folded agents in the current playback instant. Filter by status or tool, then jump to a node and see its exchange. The directory renders up to 30 results per page only while open.
 - Preserve keyboard focus through reordering, discard transient results on close and rebuild the canvas after context restoration.
 - Generate a self-contained mobile performance probe with 512 synthetic nodes. It reports animation callback timings, counts slow frames and detects interrupted runs.
+
+构建号 33 · 节点定位与增量同步，包含 5.3 预览版的改动。
+
+- 按名称、工具或状态查找当前时刻的节点。折叠分支可直接定位，结果分页显示，支持键盘导航。
+- 画布恢复时重建绘图资源。可生成 512 节点离线测速页。
+- 新版服务器和上报端支持复用未变化的行与详情。历史指标可按需分批加载，实时窗口之外的任务可在上报机本地检查。保留原共享范围。
 
 ## 5.3.0
 
