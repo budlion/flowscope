@@ -13,7 +13,7 @@ function localDraft(text) {
 
 export function createLearning({ api, openBox, modal, esc, ic, getData, getTask, refresh, titles }) {
   const records = (k) => (getData().learning || []).filter((entry) => entry.role === k);
-  const writable = () => !getData().remote && getData().writable !== false;
+  const writable = () => !getData().remote && getData().writable === true;
   const toolReady = (tool) => {
     const data = getData();
     return (
@@ -43,8 +43,9 @@ export function createLearning({ api, openBox, modal, esc, ic, getData, getTask,
     </button>`;
   }
 
-  function openLearning(k) {
+  function openLearning(k, optionalText = '') {
     const project = getData().project;
+    const source = getTask()?.id || '@team';
     openBox(
       (titles[k] || '当前角色') + ' · 角色经验',
       `<div class="role-learning">
@@ -75,6 +76,17 @@ export function createLearning({ api, openBox, modal, esc, ic, getData, getTask,
         }
       </section>`;
     }
+    function syncEngine() {
+      const summary = body.querySelector('.learning-engine-name');
+      if (!summary) return;
+      const engine = getData().engines?.[k] || '';
+      summary.textContent = engines[engine] || '仅本机';
+      for (const control of body.querySelectorAll('[data-learn^="engine-"]')) {
+        const tool = control.dataset.learn.slice(7);
+        control.setAttribute('aria-pressed', String(tool === engine));
+        control.disabled = !!tool && tool !== engine && !toolReady(tool);
+      }
+    }
     function draw(message = '') {
       const items = records(k).sort((a, b) => b.created - a.created);
       const pending = items.filter((x) => x.status === 'pending');
@@ -89,15 +101,15 @@ export function createLearning({ api, openBox, modal, esc, ic, getData, getTask,
         ${
           writable()
             ? `<details class="learning-sidecar">
-          <summary>旁路提炼 · ${engines[engine] || '本机规则'}</summary>
+          <summary>自动提炼方式<span class="learning-engine-name"></span></summary>
           <p>本机从单个角色的代问和返工意见中提取纠正，需复核后才生效。派工时采用该角色最近五条已确认经验。</p>
           ${
             choices.length
-              ? `<small>仅本次会话。开启后将新纠正候选交给所选模型，每次扣一次调用。忙碌或失败时仅保留本机提取。关闭不撤回已发出的请求。</small>
-          <div class="learning-actions">${choices
-            .filter((tool) => tool !== engine)
-            .map((tool) => button('engine-' + tool, '启用 ' + engines[tool]))
-            .join('')}${engine ? button('engine-', '仅本机提取') : ''}</div>`
+              ? `<small>仅本次会话。选择模型后，新纠正会交给它提炼，每次消耗一次调用。忙碌或失败时保留本机提取。切换不会撤回已发出的请求。</small>
+          <div class="learning-engines" role="group" aria-label="自动提炼方式">
+            ${button('engine-', '仅本机')}
+            ${choices.map((tool) => button('engine-' + tool, engines[tool])).join('')}
+          </div><small class="learning-engine-status" role="status"></small>`
               : '<small>项目开启调用后可选模型辅助。</small>'
           }
         </details>`
@@ -116,6 +128,7 @@ export function createLearning({ api, openBox, modal, esc, ic, getData, getTask,
             : ''
         }
         ${!items.length ? '<p>还没有角色经验。可以记录这个角色下次需要遵循的具体做法。</p>' : ''}`;
+      syncEngine();
       feedback.textContent = message;
     }
     function draft(item) {
@@ -145,11 +158,11 @@ export function createLearning({ api, openBox, modal, esc, ic, getData, getTask,
       select.onchange();
       select.focus();
     }
-    function edit(text = '') {
+    function edit(text = '', refined = false) {
       body.innerHTML = `
-        <label>${text ? '提炼结果' : '补充经验'}<textarea name="experience" rows="5" autofocus
+        <label>${refined ? '提炼结果' : '补充经验'}<textarea name="experience" rows="5" autofocus
           placeholder="例如，调整导航后，在窄窗口验证主操作是否仍然可见。">${esc(text)}</textarea></label>
-        <div class="learning-source"><span>${text ? '另存为待复核经验，原记录保留。' : '先保存为待复核经验，确认后生效。'}</span>
+        <div class="learning-source"><span>${refined ? '另存为待复核经验，原记录保留。' : '先保存为待复核经验，确认采用后才生效。'}</span>
           <output aria-live="polite"></output></div>
         <div class="learning-actions">${button('back', '取消')}${button('save', '保存待复核', 'cta')}</div>`;
       const field = body.querySelector('textarea');
@@ -164,33 +177,38 @@ export function createLearning({ api, openBox, modal, esc, ic, getData, getTask,
     }
 
     async function request(payload) {
+      if (!writable() || !alive()) return;
+      const engineStatus = payload.op === 'learnEngine' && body.querySelector('.learning-engine-status');
       const controls = [...body.querySelectorAll('button:enabled,textarea,select')];
       busy = true;
       for (const control of controls) control.disabled = true;
-      feedback.textContent = payload.op === 'learnModel' ? '正在提炼…' : '正在保存…';
+      (engineStatus || feedback).textContent = payload.op === 'learnModel' ? '正在提炼…' : '正在保存…';
       let accepted = false;
       try {
         const result = await api({ ...payload, request: crypto.randomUUID() });
         accepted = true;
         if (getData().project !== project) return;
-        await refresh();
+        await refresh(true);
         if (!alive()) return;
+        if (!writable()) return draw('当前仅可查看。');
+        if (engineStatus) {
+          engineStatus.textContent = '已更新自动提炼方式。';
+          return;
+        }
         feedback.textContent = '';
         if (payload.op === 'learnModel') {
           if (!result?.text?.trim()) {
             feedback.textContent = '没有可预览的提炼结果，请改用本机规则。';
             return;
           }
-          edit(result.text);
+          edit(result.text, true);
         } else {
           draw(
             payload.op === 'learn'
               ? '已保存，等待复核。'
-              : payload.op === 'learnEngine'
-                ? '已更新本角色的提炼方式。'
-                : payload.action === 'approve'
-                  ? '已采用，将用于后续请求。'
-                  : '已删除，历史记录保持不变。',
+              : payload.action === 'approve'
+                ? '已采用，将用于后续请求。'
+                : '已删除，历史记录保持不变。',
           );
           feedback.focus();
         }
@@ -199,11 +217,20 @@ export function createLearning({ api, openBox, modal, esc, ic, getData, getTask,
         if (accepted) {
           body.replaceChildren();
           feedback.textContent = '操作已完成，但列表刷新失败。请稍后重新打开角色经验，避免重复提交。';
+        } else if (engineStatus) {
+          engineStatus.textContent = error.message || '操作失败，请稍后重试。';
+          return;
         } else feedback.textContent = error.message || '操作失败，请稍后重试。';
         feedback.focus();
       } finally {
         busy = false;
         for (const control of controls) control.disabled = false;
+        if (alive() && engineStatus && body.contains(engineStatus)) {
+          syncEngine();
+          const active = modal.ownerDocument.activeElement;
+          if (!modal.contains(active) || active === modal)
+            body.querySelector('.learning-engines [aria-pressed="true"]')?.focus({ preventScroll: true });
+        }
       }
     }
 
@@ -212,7 +239,10 @@ export function createLearning({ api, openBox, modal, esc, ic, getData, getTask,
       if (!target || !alive() || busy || !writable()) return;
       feedback.textContent = '';
       const op = target.dataset.learn;
-      if (op.startsWith('engine-')) return request({ op: 'learnEngine', role: k, tool: op.slice(7) });
+      if (op.startsWith('engine-')) {
+        if (target.getAttribute('aria-pressed') === 'true') return;
+        return request({ op: 'learnEngine', role: k, tool: op.slice(7) });
+      }
       if (op === 'new') return edit();
       if (op === 'back') {
         draw();
@@ -222,7 +252,7 @@ export function createLearning({ api, openBox, modal, esc, ic, getData, getTask,
       if (op === 'save') {
         const text = body.querySelector('textarea').value.trim();
         if (!text || size(text) > limit) return;
-        return request({ op: 'learn', role: k, text, source: getTask()?.id || '@team' });
+        return request({ op: 'learn', role: k, text, source });
       }
       const key = target.closest('[data-entry]')?.dataset.entry;
       const item = records(k).find((x) => x.id === key);
@@ -239,7 +269,7 @@ export function createLearning({ api, openBox, modal, esc, ic, getData, getTask,
       if (op === 'draft') return draft(item);
       if (op === 'preview') {
         const tool = body.querySelector('select').value;
-        if (tool === 'local') return edit(localDraft(item.text));
+        if (tool === 'local') return edit(localDraft(item.text), true);
         if (!toolReady(tool)) {
           feedback.textContent = '工具或调用额度不可用，请改用本机规则。';
           return;
@@ -247,7 +277,9 @@ export function createLearning({ api, openBox, modal, esc, ic, getData, getTask,
         return request({ op: 'learnModel', key, tool });
       }
     });
-    draw();
+    const initial = typeof optionalText === 'string' ? optionalText.trim() : '';
+    if (initial && writable()) edit(initial);
+    else draw();
   }
   return { openLearning, learningRow };
 }

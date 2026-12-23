@@ -1,4 +1,4 @@
-# 团队工作台 · 6.0.0 Beta 2
+# 团队工作台 · 6.0.0 Beta 3
 
 [English](#english)
 
@@ -6,15 +6,27 @@
 
 ## 从 Mac 测试版开始
 
-适用于 Apple 芯片 Mac、macOS 14 及以上。需已安装 Git、Python 3（建议 3.10 及以上）。打开 [Beta 2 安装盘](https://github.com/budlion/relaycomb/releases/tag/v6.0.0-beta.2)，将 **RelayComb Team Preview** 拖入「应用程序」。可与 RelayComb 5.9.0 共存，手动更新。
+适用于 Apple 芯片 Mac、macOS 14 及以上。需已安装 Git、Python 3（建议 3.10 及以上）。打开 [Beta 3 安装盘](https://github.com/budlion/relaycomb/releases/tag/v6.0.0-beta.3)，将 **RelayComb Team Preview** 拖入「应用程序」。可与 RelayComb 5.9.0 共存，手动更新。
 
 1. 在「项目总览」选择离线示例，或用 ⌘O 打开多个可信的 Git 根目录。离线示例使用合成数据，关闭示例或退出应用后重置。
 2. 用 ⌘K 看各项目的运行、排队和待处理数量。⌘0 回到项目总览，⌘2 打开监控，⌘1 返回。每个项目独立持有本机服务、页面与调用上限。切换时工作继续。关闭项目会停止其进程并丢弃未提交的输入，退出应用会停止全部服务。
 3. 左侧列出需求、版本和当前步骤，窄窗口用标题旁菜单。切换后返回会恢复所选节点。点击节点查看成员、配置、调用和结果。点击连线或用键盘聚焦查看交接摘要，Esc 收起。记忆中可回看最近 60 条流转。
 4. 在「超级节点」选择「添加角色」。例如输入「在发布前加一位安全审查员，负责检查依赖」。可在本机提取或授权一次模型调用。核对插入点、职责和成员后保存。最多新增 8 个顾问角色，下游需等建议就绪，其他工作继续。可一并添加到手动模式下尚未启动对应步骤的需求。
-5. 节点的成员和模板均可针对单条需求或项目默认配置。已交付或运行中的节点仅可更改默认值。每位成员的英文名可改。通过成员列表查状态，在代问框用 @名字 或 @角色 指定对象。群组按序讨论。选择两个工具时可并行征询独立意见。审批和集成决策仍由你确认。
+5. 节点的成员和模板均可针对单条需求或项目默认配置。已交付或运行中的节点仅可更改默认值。每位成员的英文名可改。通过成员列表查状态，在底部常驻对话框用 @名字 或 @角色 指定对象。群组按序讨论。选择两个工具时可并行征询独立意见。审批和集成决策仍由你确认。
 6. 调用默认关闭。先确认材料允许对外分享，保存输入，再用「开启调用」设定上限。更改调用开关会重启这个项目。真实项目与源码模式共用本机记录。初次升级保存原数据库，旧需求沿用原工具分配。
-7. [查看本次迭代的分工和进度](https://github.com/budlion/relaycomb/issues/10)。
+7. [查看本次迭代的分工和进度](https://github.com/budlion/relaycomb/issues/11)。
+
+## Beta 3 使用与恢复
+
+- 协作图、记忆、编排共用底部对话框。点击节点或成员旁的对话图标可插入对象，也可以直接输入 @ 或 ＠，用上下键选择、回车补全。切换需求时草稿按项目、需求和修订版隔离，关闭项目会清空未发送的草稿。
+- 输入「@设计师 @产品经理 请列出搜索的三个空状态」，核对成员和次数后点箭头或按 ⌘ Enter 发送讨论。单人消息和讨论由超级节点转交，回复出现在输入框上方，可点进「记忆」看全文。这一步只收集答复。
+- 输入「@产品经理 请列出验收要求」，节点就绪后点「派发任务」并确认。点名个人只交给这一人，点名双成员节点会同时启动两人，默认配置不变。执行受主机授权和剩余额度约束。跨节点讨论、尚未就绪的节点及人工审批不会显示派发按钮。
+
+- 选择已有节点，再从角色库「套用到当前节点」。切换「仅此需求」和「后续新需求」会各自保留弹窗内的草稿。移除默认角色时只影响未来需求。
+- 使用 @ 提及可以包含空格的角色名，点名角色会选中该角色的所有成员。发送前核对人名、人数和可用调用次数。移除提及可恢复手动勾选。
+- 本机执行关闭时可输入「@设计师 记住优先使用系统控件」，核对经验草稿后保存，再确认采用。没有打开模型也可以整理规则。
+- 若显示已受理而刷新失败，请等待恢复读取。看到队列额度不足时，在主机确认可重启项目后调整上限，再继续暂停的步骤。切换工作区不等于关闭项目。
+- 质量、设计的人工证据需不同署名。工作台只校验输入，不认证身份。最后核对候选、需求快照中的发布目标、顾问和复核意见，保存并导出交接单。取消保存文件后可在发布节点重新导出。
 
 ## 用中文操作
 
@@ -32,7 +44,7 @@
 1. 在项目所在的 Mac mini 打开项目。需要执行时请先开启调用并设定额度，再从工具栏选择「远程托管」。另一台 Mac 在项目总览选择「连接远程开发」。两端选择同一方式，用安全渠道传递邀请。两端本地需能使用同一端口。
 2. 选择 **SSH** 时，双方各用已有 SSH 别名连接同一可信中转机，预先验证主机指纹并配置非交互登录。只允许回环转发，服务端需限制 GatewayPorts 为 no，并允许双向 TCP 转发。
 3. 选择 **TLS 中继** 时，准备可信服务器与两端都信任的证书。使用源码中的独立服务，示例命令为 `python3 -ISB src/fs_team_tunnel.py serve --listen 0.0.0.0:8443 --cert fullchain.pem --key privkey.pem`。两端填写相同的主机名和端口。使用独立 TCP 端口，不复用监控 Web 入口。
-4. 两种中转都需要信任服务器及管理员。连接在中转机解密，管理员可能读取材料和邀请令牌。受邀端能看到本项目的内容、发起任务并消耗主机额度。仅托管可分享项目，勿在聊天或问题单粘贴邀请。文件选择、审核和发布决策由主机完成。
+4. 两种中转都需要信任服务器及管理员。连接在中转机解密，管理员可能读取材料和邀请令牌。受邀端默认可以查看本项目内容、登记不含已有文件的需求。执行需主机托管时另行授权，之后才可发起调用、调整当前需求成员和模板并消耗主机额度。邀请最长有效 8 小时，修改默认流程仍需在主机进行。仅托管可分享项目，勿在聊天或问题单粘贴邀请。文件选择、审核和发布决策由主机完成。
 5. 切换页面和控制端离开不结束主机任务。完成后在主机停止托管以撤销邀请。重新托管请发新邀请。
 
 ## 先试工作法
@@ -77,9 +89,9 @@
 
 The project check inspects local prerequisites first. GitHub Actions changes require a separate host confirmation for the displayed repository. Use the coordinator with typed Chinese or macOS Dictation. Review changes before confirming. Browse role templates and review suggested practices on the host. Only the latest five accepted practices for that role and project inform future requests.
 
-To share a project, enable calls first if needed, then use the Mac hosting menu. On a second Mac, connect from project home. Both ends need the same free local port and a trusted SSH jump host with loopback-only forwarding or the standalone TLS service described above. The relay terminates connections and may read project data and authorization headers. Share invitations privately. Remote work uses the host budget. Stop hosting to revoke access. The regular viewer and reporting service remain separate.
+To share a project, enable calls first if needed, then use the Mac hosting menu. On a second Mac, connect from project home. Both ends need the same free local port and a trusted SSH jump host with loopback-only forwarding or the standalone TLS service described above. The relay terminates connections and may read project data and authorization headers. Share invitations privately. Invitations allow viewing and registration by default and expire after eight hours. Enabling remote execution also allows changes to current task assignments and uses the host budget. Stop hosting to revoke access. The regular viewer and reporting service remain separate.
 
-The [standalone Mac beta](https://github.com/budlion/relaycomb/releases/tag/v6.0.0-beta.2) runs on Apple silicon with macOS 14+, Git and Python 3 (3.10+ recommended). Drag **RelayComb Team Preview** to Applications alongside RelayComb 5.9.0. It has no automatic update feed. Choose the offline sample for two simulated requests. It resets on close or exit. Use ⌘O for trusted Git roots, ⌘K for the queue, ⌘0 for Home and ⌘2 / ⌘1 for monitoring and returning. Each project has an independent host, budget and document. Navigation preserves work and drafts. Closing a project stops its host. Calls are off until you explicitly opt in with **开启调用** and set a limit. This restarts the session. The app shares local project records with the source workbench. Quit to stop the host. Removing the app leaves those records intact.
+The [standalone Mac beta](https://github.com/budlion/relaycomb/releases/tag/v6.0.0-beta.3) runs on Apple silicon with macOS 14+, Git and Python 3 (3.10+ recommended). Drag **RelayComb Team Preview** to Applications alongside RelayComb 5.9.0. It has no automatic update feed. Choose the offline sample for two simulated requests. It resets on close or exit. Use ⌘O for trusted Git roots, ⌘K for the queue, ⌘0 for Home and ⌘2 / ⌘1 for monitoring and returning. Each project has an independent host, budget and document. Navigation preserves work and drafts. Closing a project stops its host. Calls are off until you explicitly opt in with **开启调用** and set a limit. This restarts the session. The app shares local project records with the source workbench. Quit to stop the host. Removing the app leaves those records intact.
 
 To run from source, use macOS or Linux, Python 3.10+, Git and a modern browser. From a checkout run `./relaycomb team --project .` or pass another trusted Git root with an initial commit. On macOS, open [Team.command](../Team.command) and leave the call limit blank. The interface is in Chinese. Use **编排** to try “design and QA review in parallel” or “QA then design review”. Confirming a policy affects new requests only. **新建需求** takes one goal and optional acceptance items. The default allocates new files from tree metadata. Use the picker to opt in to existing files. Untracked files cannot be overwritten. The selected committed UTF-8 files must fit within 48,000 bytes in total, with 1–10 files per lane. New paths are supported.
 
@@ -87,7 +99,7 @@ With one or both CLIs configured and signed in, `./relaycomb team --project . --
 
 Use **记忆** to inspect messages and decisions. Private follow-ups include the last six replies for the same request, revision and role. Meetings share earlier replies within the meeting. A change proposal blocks integration while existing work continues. Keep a compatible core only with explicit approval. The UI must acknowledge the new revision. **组装候选补丁** checks the combined patch against the original selected blobs in a temporary directory. Inspect and test it separately. QA and design signoffs require distinct reviewer labels and evidence tied to this candidate. The host records attestations without authenticating reviewer identities. Rework forwards a separate correction request to the selected lane and invalidates old approvals. A release decision records intent only.
 
-Select any node to inspect work and choose one tool or two parallel contributors. Review both results and choose one, or retry the failed tool. Project defaults are snapshotted at creation. Use @name or @role through the coordinator. Group discussions share only their own turn history. Independent consultations run separately. Hover or focus a connection for its latest message. From the coordinator, add up to eight advisory nodes by describing a responsibility and confirming its position before a built-in stage. Choose local parsing or explicitly use a configured CLI. The final node exports a release handoff with a Git workflow, local packaging or custom instructions. It cannot trigger CI or authorize distribution.
+Select any node to inspect work and choose one tool or two parallel contributors. Review both results and choose one, or retry the failed tool. Project defaults are snapshotted at creation. Use the persistent composer across the graph, memory and workflow tabs. Type @name, @role or @node and check the recipients and cost. Send asks the coordinator for replies. Choose 派发任务 and confirm to start an eligible step with the addressed members and the current instruction. A named member can work alone without changing the defaults. Drafts stay in this window per task revision. Group discussions share only their own turn history. Independent consultations run separately. Hover or focus a connection for its latest message. From the coordinator, add up to eight advisory nodes by describing a responsibility and confirming its position before a built-in stage. Choose local parsing or explicitly use a configured CLI. The final node exports a release handoff with a Git workflow, local packaging or custom instructions. It cannot trigger CI or authorize distribution.
 
 Stop with Control-C. Restart pauses queued calls and disables automatic dispatch. Reconcile interrupted processes only after verifying they have stopped. The operator and optional `--viewer-url` links are private, loopback-only and rotate on restart. Both can reveal project materials and patches. Plaintext SQLite state under `~/.config/relaycomb/teams` includes selected inputs, outputs and evidence. The existing viewer, MCP and reporting service do not dispatch work. The workbench does not publish or apply patches. Enabling calls shares relevant requirements, plans, selected lane files and optionally combined review diffs with configured providers. Use trusted projects and tools. A temporary working directory alone does not isolate the host.
 

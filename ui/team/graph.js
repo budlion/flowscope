@@ -194,7 +194,7 @@ const COMPACT = {
   'design-approve': ['M472 273 V298 Q472 310 460 310 H436', 437, 310, 180],
   'approve-tech': ['M362 333 V342 Q362 354 350 354 H300 Q288 354 288 372', 288, 371, 90],
   'approve-handoff': ['M398 333 V342 Q398 354 410 354 H460 Q472 354 472 402', 472, 401, 90],
-  'design-handoff': ['M519 220 Q539 220 539 238 V406 Q539 428 528 428', 530, 428, 180],
+  'design-handoff': ['M519 220 Q534 220 534 238 V406 Q534 428 528 428', 530, 428, 180],
   'tech-handoff': ['M335 428 H416', 415, 428, 0],
   'tech-core': ['M288 481 V528', 288, 527, 90],
   'handoff-ui': ['M472 451 V528', 472, 527, 90],
@@ -327,8 +327,7 @@ function roundedRoute(points) {
   return d + ' L' + path.at(-1).join(' ');
 }
 
-const URGENT_RE =
-  /需核对|待核实|需返工|返工|失败|驳回|阻断|阻塞|异常|冲突|待你|待确认|待签收|等回执|待决定/;
+const URGENT_RE = /需核对|待核实|需返工|返工|失败|驳回|阻断|阻塞|异常|冲突|待你|待确认|待签收|等回执|待决定/;
 const ACTIVE_RE =
   /进行中|开发中|执行中|处理中|评审中|复核中|验收中|测试中|运行中|监听中|工作中|已就绪|可集成/;
 const DONE_RE =
@@ -552,20 +551,49 @@ function attachPan(port) {
   port.addEventListener('pointercancel', endPan);
 }
 
-function makeLegend(doc, mode) {
-  const bar = el(doc, 'div', 'rc6g-legend');
-  bar.setAttribute('role', 'note');
+// Only store this display preference. The shell may disallow persistent storage.
+const legendPreference = 'relaycomb.team.legend';
+let legendOpen;
+try {
+  const stored = localStorage.getItem(legendPreference);
+  if (stored === 'open' || stored === 'closed') legendOpen = stored === 'open';
+} catch {}
 
-  const modePill = el(
-    doc,
-    'span',
-    'rc6g-mode-pill',
-    mode === 'serial' ? '串行：先质量后设计' : '并行：设计与质量并行',
-  );
-  bar.appendChild(modePill);
+function makeLegend(doc, mode, port, hostId, compact) {
+  const bar = el(doc, 'div', 'rc6g-legend');
+  const toggle = el(doc, 'button', 'rc6g-mode-pill');
+  const key = el(doc, 'div', 'rc6g-legend-key');
+  const description = mode === 'serial' ? '先质量后设计' : '并行复核';
+  key.id = 'rc6g-key-' + hostId;
+  toggle.type = 'button';
+  toggle.dataset.focusKey = 'legend';
+  toggle.setAttribute('aria-controls', key.id);
+  toggle.append(el(doc, 'b', '', description), el(doc, 'span', '', '图例'), makeStrokeIcon(doc, 'next', 13));
+  const setOpen = (open) => {
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.title = (open ? '收起' : '展开') + '图例';
+    key.hidden = !open;
+  };
+  setOpen(legendOpen ?? !compact);
+  toggle.addEventListener('click', () => {
+    const current = port.querySelector('[data-stage][aria-pressed="true"]');
+    const before = port.getBoundingClientRect();
+    const selected = current?.getBoundingClientRect();
+    legendOpen = key.hidden;
+    setOpen(legendOpen);
+    try {
+      localStorage.setItem(legendPreference, legendOpen ? 'open' : 'closed');
+    } catch {}
+    // Keep an already visible selection visible without recentering a panned map.
+    if (legendOpen && selected && selected.top >= before.top && selected.bottom <= before.bottom) {
+      const delta = selected.bottom + 12 - port.getBoundingClientRect().bottom;
+      if (delta > 0) port.scrollTop += delta;
+    }
+  });
+  bar.append(toggle, key);
 
   const items = [
-    ['rc6g-swatch-ready', '已就绪 / 进行中'],
+    ['rc6g-swatch-ready', '就绪或运行中'],
     ['rc6g-swatch-later', '待上游'],
     ['rc6g-swatch-impact', '变更影响'],
   ];
@@ -574,7 +602,7 @@ function makeLegend(doc, mode) {
     const item = el(doc, 'span', 'rc6g-legend-item');
     item.appendChild(el(doc, 'i', `rc6g-swatch ${cls}`));
     item.appendChild(el(doc, 'span', '', text));
-    bar.appendChild(item);
+    key.appendChild(item);
   }
 
   return bar;
@@ -700,7 +728,6 @@ export function drawGraph(host, states, selected, impacted, select) {
   }
 
   canvas.appendChild(wireSvg);
-  canvas.appendChild(tagFrag);
 
   for (const stage of stages) {
     const statusText = labels[stage.id];
@@ -807,9 +834,11 @@ export function drawGraph(host, states, selected, impacted, select) {
     canvas.appendChild(btn);
   }
 
+  // The primary roles come before the optional dependency details in Tab order.
+  canvas.appendChild(tagFrag);
   port.appendChild(canvas);
   root.appendChild(port);
-  root.appendChild(makeLegend(doc, mode));
+  root.appendChild(makeLegend(doc, mode, port, hostId, compact));
 
   host.replaceChildren(root);
 
@@ -913,7 +942,7 @@ function messages(host, st, names) {
         byKey.get('stage:' + item.to)?.button,
         byKey.get('stage:' + item.from)?.button,
       ];
-      positionMessage(root, bubble, anchors);
+      positionMessage(port, bubble, anchors);
     };
     update();
     if (!current.open) return;
@@ -926,6 +955,9 @@ function messages(host, st, names) {
     const options = { signal: cleanup.signal };
     port.addEventListener('scroll', move, options);
     window.addEventListener('resize', move, options);
+    const resize = new ResizeObserver(move);
+    resize.observe(port);
+    cleanup.signal.addEventListener('abort', () => resize.disconnect(), { once: true });
     doc.addEventListener(
       'keydown',
       (event) => {
@@ -1019,9 +1051,11 @@ function messages(host, st, names) {
 
 // The popover lives outside the masked scrolling canvas. Prefer the actual
 // edge, then either visible endpoint. Never move the viewport for a message.
-function positionMessage(root, bubble, anchors) {
-  const bounds = root.getBoundingClientRect();
-  const floor = root.querySelector('.rc6g-legend').getBoundingClientRect().top - bounds.top - 8;
+function positionMessage(port, bubble, anchors) {
+  const bounds = port.getBoundingClientRect();
+  const floor = port.clientHeight - 6;
+  const maxHeight = Math.max(0, floor - 6) + 'px';
+  if (bubble.style.maxHeight !== maxHeight) bubble.style.maxHeight = maxHeight;
   const width = bubble.offsetWidth;
   const height = bubble.offsetHeight;
   const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
@@ -1040,7 +1074,8 @@ function positionMessage(root, bubble, anchors) {
   const y = anchor ? anchor.top + anchor.height / 2 - bounds.top : 0;
   const vertical = anchor ? anchor.height / 2 + 9 : 8;
   const horizontal = anchor ? anchor.width / 2 + 9 : 8;
-  const avoid = [...root.querySelectorAll('[data-stage]')].map((node) => node.getBoundingClientRect());
+  const avoid = [...port.querySelectorAll('[data-stage]')].map((node) => node.getBoundingClientRect());
+  const selected = port.querySelector('[data-stage][aria-pressed="true"]')?.getBoundingClientRect();
   function overlap(rect, left, top) {
     const dx = Math.min(rect.right, left + width) - Math.max(rect.left, left);
     const dy = Math.min(rect.bottom, top + height) - Math.max(rect.top, top);
@@ -1051,6 +1086,10 @@ function positionMessage(root, bubble, anchors) {
     [x - width / 2, y - height - vertical],
     [x + horizontal, y - height / 2],
     [x - width - horizontal, y - height / 2],
+    [6, 6],
+    [bounds.width - width - 6, 6],
+    [6, floor - height],
+    [bounds.width - width - 6, floor - height],
   ];
   let best;
   for (const [cx, cy] of choices) {
@@ -1059,7 +1098,10 @@ function positionMessage(root, bubble, anchors) {
     const covered = (rect) => overlap(rect, left + bounds.left, top + bounds.top);
     const score =
       (anchor ? 20 * covered(anchor) : 0) +
+      (selected ? 12 * covered(selected) : 0) +
       avoid.reduce((total, node) => total + covered(node), 0) +
+      Math.abs(left + width / 2 - x) +
+      Math.abs(top + height / 2 - y) +
       5 * (Math.abs(left - cx) + Math.abs(top - cy));
     if (!best || score < best.score) best = { left, top, score };
   }

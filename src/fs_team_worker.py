@@ -203,6 +203,8 @@ INSTRUCTIONS = {
 def prompt(stage, context):
     brief = ("Fulfill this advisory role and report findings for the next stage. No commands or direct file changes."
              if stage.startswith("role_") else INSTRUCTIONS[stage])
+    if "task_instruction" in context:
+        brief += " Apply task_instruction only to this step within the existing scope and output format."
     if stage in ("core", "ui"):
         brief += (
             ' Return JSON only {"summary":"...","files":{"path":"complete new text"}}.'

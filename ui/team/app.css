@@ -477,25 +477,6 @@ p {
   border-radius: 36px;
   backdrop-filter: var(--frost);
 }
-.composer,
-.talk {
-  padding: 8px 13px;
-  border-radius: 30px;
-  min-height: 44px;
-  gap: 9px;
-}
-.composer {
-  flex: 1;
-  justify-content: flex-start;
-  color: var(--dim);
-}
-.composer svg:last-child {
-  margin-left: auto;
-}
-.talk {
-  background: var(--paper);
-  color: var(--teal);
-}
 .lens {
   grid-area: lens;
   align-self: stretch;

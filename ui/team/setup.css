@@ -214,6 +214,10 @@
   position: relative;
   min-width: 0;
 }
+.library-controls .library-reset {
+  flex: none;
+  white-space: nowrap;
+}
 .library-controls label svg {
   position: absolute;
   left: 12px;
@@ -246,6 +250,27 @@
   scrollbar-width: thin;
   scroll-padding: 6px;
 }
+.library-matches[data-axis='y'][data-fade='end'],
+.role-library article[data-axis='y'][data-fade='end'] {
+  mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent);
+}
+.library-matches[data-axis='y'][data-fade='start'],
+.role-library article[data-axis='y'][data-fade='start'] {
+  mask-image: linear-gradient(to bottom, transparent, black 22px);
+}
+.library-matches[data-axis='y'][data-fade='both'],
+.role-library article[data-axis='y'][data-fade='both'] {
+  mask-image: linear-gradient(to bottom, transparent, black 22px, black calc(100% - 22px), transparent);
+}
+.library-matches[data-axis='x'][data-fade='end'] {
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+}
+.library-matches[data-axis='x'][data-fade='start'] {
+  mask-image: linear-gradient(to right, transparent, black 28px);
+}
+.library-matches[data-axis='x'][data-fade='both'] {
+  mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
+}
 .library-matches {
   padding: 4px;
   min-width: 0;
@@ -268,6 +293,11 @@
 .role-library article {
   padding: 16px 18px;
 }
+.library-empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
 .role-library h3 {
   font-size: 18px;
   margin: 3px 0 14px;
@@ -275,6 +305,29 @@
 .library-bottom {
   border-top: 1px solid var(--line);
   padding-top: 12px;
+  flex-wrap: wrap;
+}
+.library-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.library-overflow {
+  color: var(--teal);
+}
+.library-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+.library-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dim);
 }
 .library-bottom button {
   flex-shrink: 0;

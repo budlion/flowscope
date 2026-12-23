@@ -32,6 +32,11 @@ _TITLE = re.compile(r"[\w][\w .·+#&/-]{0,11}")
 _SEPARATOR = " \t\n，,、。;；:："
 
 
+def name_key(name):
+    """Match typed, pasted and full-width names without changing the display spelling."""
+    return " ".join(unicodedata.normalize("NFKC", name).casefold().split())
+
+
 def _text(value, limit):
     if not isinstance(value, str):
         raise ValueError("请填写有效的角色信息")

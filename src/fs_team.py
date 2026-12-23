@@ -30,6 +30,7 @@ ASSETS = {
     "/command.css": ("command.css", "text/css"),
     "/command.js": ("command.js", "text/javascript"),
     "/": ("page.html", "text/html"),
+    "/directory.js": ("directory.js", "text/javascript"),
     "/client.js": ("client.js", "text/javascript"),
     "/graph.js": ("graph.js", "text/javascript"),
     "/graph.css": ("graph.css", "text/css"),
@@ -125,10 +126,16 @@ class Host:
                 thread.start()
             self.wake.wait(1)
 
+    def free_calls(self):
+        with self.store.lock:
+            return max(0, self.remaining - self.store.db.execute(
+                "SELECT COUNT(*) FROM runs WHERE status='queued'"
+            ).fetchone()[0])
+
     def command(self, p, remote=False):
         require(isinstance(p,dict) and isinstance(p.get("op"),str))
         if remote:
-            require(remote_allowed(p),"请在项目主机执行这项操作")
+            require(remote_allowed(p, self.control.allow_run),"请在项目主机执行这项操作")
         if p["op"] in SPECIAL:
             return self.control.command(p,remote)
         if p.get("op") in ("catalog", "workflows"):
@@ -146,7 +153,7 @@ class Host:
             require(self.planning.acquire(blocking=False), "已有角色解析进行中")
             try:
                 with self.store.lock:
-                    require(self.transport and self.remaining and tool in self.store.available
+                    require(self.transport and self.free_calls() and tool in self.store.available
                             and getattr(self, "preview", "") != "sample", "请开启调用或使用本地提取")
                     self.remaining -= 1
                     self.store.version = secrets.token_hex(16)
@@ -156,15 +163,14 @@ class Host:
                 self.planning.release()
         if p.get("op") == "trial":
             return self.store.trial(p.get("text"))
-        if not remote and self.control.engines and p["op"] in ("ask", "reject"):
-            from fs_team_learning import items
-            with self.store.lock:
-                known={x["id"] for x in items(self.store.db)}
-                result=self.store.change(p,self.transport is not None)
-                self.wake.set()
+        with self.store.lock:
+            observe = not remote and self.control.engines and p["op"] in ("ask", "reject")
+            if observe:
+                from fs_team_learning import items
+                known = {x["id"] for x in items(self.store.db)}
+            result = self.store.change(p, self.transport is not None, budget=self.remaining)
+            if observe:
                 self.control.inspect_new(known)
-        else:
-            result = self.store.change(p, self.transport is not None)
         self.wake.set()
         return dict(id=result)
 
@@ -226,9 +232,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not 0 < size <= 65536:
                     return self.answer(413, {})
                 payload = json.loads(self.rfile.read(size))
-                if remote and not host.control.remote(token):
-                    return self.answer(403, {})
-                return self.answer(200, host.command(payload,remote=True) if remote else host.command(payload))
+                if remote:
+                    with host.control.guard:
+                        if not host.control.remote(token):
+                            return self.answer(403, {})
+                        result = host.command(payload, remote=True)
+                    return self.answer(200, result)
+                return self.answer(200, host.command(payload))
             if self.path.startswith("/archive/"):
                 if remote:
                     return self.answer(403, {})
@@ -249,7 +259,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         result["engines"]=dict(host.control.engines)
                     if remote or not owner:
                         result.pop("learning",None)
-                    result.update(writable=owner, remote=remote, execute=bool(host.transport), remaining=host.remaining)
+                    allow_run = owner and (not remote or host.control.allow_run)
+                    result.update(writable=owner, remote=remote, allowRun=allow_run,
+                                  execute=bool(host.transport and allow_run), remaining=host.remaining,
+                                  freeCalls=host.free_calls(),
+                                  queued=host.store.db.execute("SELECT COUNT(*) FROM runs WHERE status='queued'").fetchone()[0])
                 return self.answer(200, result)
             return self.answer(404, {})
         except (ValueError, TypeError, KeyError, RecursionError) as exc:

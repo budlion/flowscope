@@ -39,6 +39,42 @@
 .learning-intro button {
   flex: none;
 }
+.learning-sidecar {
+  padding: 7px 12px;
+  border-radius: 16px;
+  background: var(--tint);
+}
+.learning-engine-name {
+  margin-inline-start: auto;
+  color: var(--teal);
+}
+.learning-sidecar > small {
+  margin-block: 7px;
+  line-height: 1.55;
+}
+.learning-engines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.learning-engines .ctrl {
+  flex: auto;
+  font-size: 12px;
+  min-height: 34px;
+  padding: 5px 9px;
+  color: var(--dim);
+  background: transparent;
+  box-shadow: none;
+}
+.learning-engines .ctrl[aria-pressed='true'] {
+  color: var(--teal);
+  background: var(--paper);
+  box-shadow: var(--surface-edge);
+}
+.learning-engine-status {
+  min-height: 1.55em;
+  color: var(--teal);
+}
 .learning-content h4 {
   color: var(--teal);
   margin: 2px 3px -5px;
@@ -118,6 +154,7 @@
   }
 }
 @media (pointer: coarse) {
+  .learning-engines .ctrl,
   .learning-entry .ctrl,
   .learning-row {
     min-height: 44px;

@@ -149,6 +149,24 @@ class ControlTests(unittest.TestCase):
         self.call("learnEngine", role="design", tool="")
         self.assertFalse(self.host.control.engines)
 
+    def test_commands_respect_project_wide_queue_reservations(self):
+        self.host.remaining = 2
+        first, second = [self.call("create", goal=title, flow=1)["id"] for title in ("a", "b")]
+        self.call(**self.text("给产品经理配置 Claude 和 Antigravity 并行", id=first)["body"])
+
+        def run(key):
+            t = self.store.get(key)
+            return dict(op="run", step="pm", id=key, seq=t["seq"], rev=t["rev"], request=uuid.uuid4().hex)
+
+        payload = run(first)
+        self.host.command(payload)
+        self.assertEqual(0, self.host.free_calls())
+        self.host.command(payload)
+        with self.assertRaisesRegex(ValueError, "额度不足"):
+            self.host.command(run(second))
+        self.assertFalse(self.store.live(second))
+        self.assertFalse(self.text("创建需求，增加单元测试并开始执行")["body"]["auto"])
+
     def test_client_session_scope_rotation_and_immediate_revoke(self):
         server = serve(self.host)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -179,6 +197,9 @@ class ControlTests(unittest.TestCase):
         self.assertNotEqual(remote, server.owner)
         data = request(remote)[1]
         self.assertTrue(data["remote"])
+        self.assertFalse(data["allowRun"])
+        self.assertFalse(data["execute"])
+        self.assertGreaterEqual(request(remote, "create", goal="禁止消耗", flow=1, auto=True)[0], 400)
         self.assertNotIn("learning", data)
         for op in (
             "shareStart",
@@ -193,9 +214,18 @@ class ControlTests(unittest.TestCase):
             self.assertGreaterEqual(request(remote, op)[0], 400)
         self.assertGreaterEqual(request(remote, "create", goal="受限", flow=1, picks={"ui": ["x"]})[0], 400)
         self.assertEqual(200, request(remote, "create", goal="远程目标", flow=1)[0])
-        fresh = request(server.owner, "shareStart")[1]["token"]
+        fresh = request(server.owner, "shareStart", allowRun=True)[1]["token"]
         self.assertEqual(403, request(remote)[0])
         self.assertEqual(200, request(fresh)[0])
+        self.assertTrue(request(fresh)[1]["allowRun"])
+        identity = {k: request(fresh)[1]["tasks"][0][k] for k in ("id", "rev", "seq")}
+        self.assertGreaterEqual(request(fresh, "agents", step="pm", tools=["agy"])[0], 400)
+        self.assertEqual(200, request(fresh, "run", step="pm", **identity)[0])
+        self.assertTrue(self.store.live(identity["id"], "pm"))
+        self.assertGreaterEqual(request(fresh, "addRole")[0], 400)
+        self.host.control.expires = 0
+        self.assertEqual(403, request(fresh)[0])
+        fresh = request(server.owner, "shareStart")[1]["token"]
         self.assertEqual(200, request(server.owner, "shareStop")[0])
         self.assertEqual(403, request(fresh)[0])
         self.assertEqual(1, len(request(server.owner)[1]["tasks"]))

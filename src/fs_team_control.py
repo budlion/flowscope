@@ -4,6 +4,7 @@ import secrets
 import shutil
 import threading
 import uuid
+import time
 
 import fs_team_github as github
 import fs_team_intent as intent
@@ -39,13 +40,16 @@ REMOTE = {
     "template",
     "workflows",
     "trial",
-    "addRole",
     "resume",
 }
 
 
-def remote_allowed(p):
+def remote_allowed(p, allow_run=False):
     if not isinstance(p, dict) or p.get("op") not in REMOTE or p.get("picks"):
+        return False
+    if not allow_run and (
+        p.get("auto") or p["op"] not in {"create", "intent", "initialize", "trial", "workflows"}
+    ):
         return False
     if p["op"] == "create":
         return "goal" in p and not ({"core", "ui"} & set(p))
@@ -62,14 +66,19 @@ class Control:
         self.store = host.store
         self.github = github.Actions(self.store.root)
         self.share = None
+        self.allow_run = False
+        self.expires = 0
         self.engines = {}
         self.worker = None
-        self.guard = threading.Lock()
+        self.guard = threading.RLock()
         self.git_lock = threading.Lock()
         self.pending = None
 
     def remote(self, token):
         with self.guard:
+            if time.monotonic() >= self.expires:
+                self.share = None
+                self.allow_run = False
             return bool(self.share and secrets.compare_digest(token, "Bearer " + self.share))
 
     def release(self):
@@ -166,7 +175,7 @@ class Control:
             with self.store.lock:
                 require(
                     h.transport
-                    and h.remaining
+                    and h.free_calls() > 0
                     and tool in self.store.available
                     and getattr(h, "preview", "") != "sample",
                     "请先开启可用工具或选择本地模式",
@@ -215,17 +224,23 @@ class Control:
         op = p["op"]
         h = self.host
         if remote:
-            require(remote_allowed(p), "仅限本机项目负责人")
+            require(remote_allowed(p, self.allow_run), "仅限本机项目负责人")
         if op in ("shareStart", "shareStop"):
             require(getattr(h, "preview", "") == "project", "仅允许托管本机项目")
             with self.guard:
                 self.share = secrets.token_urlsafe(32) if op == "shareStart" else None
+                self.allow_run = bool(self.share and p.get("allowRun") is True)
+                self.expires = time.monotonic() + 8 * 3600 if self.share else 0
                 return dict(token=self.share) if self.share else {}
         if op == "initialize":
             return self.initialize(remote)
         if op == "intent":
             return intent.draft(
-                self.store, p, bool(h.transport), (lambda ctx: self.infer(p, ctx)) if p.get("tool") else None
+                self.store,
+                p,
+                bool(h.transport and (not remote or self.allow_run)),
+                (lambda ctx: self.infer(p, ctx)) if p.get("tool") else None,
+                remaining=h.free_calls(),
             )
         if op == "learnEngine":
             role, tool = p.get("role"), p.get("tool")
@@ -236,7 +251,7 @@ class Control:
                     or (
                         tool in self.store.available
                         and h.transport
-                        and h.remaining
+                        and h.free_calls() > 0
                         and getattr(h, "preview", "") != "sample"
                     ),
                     "当前执行工具不可用",

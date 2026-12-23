@@ -1,25 +1,40 @@
 // Keep authority in the existing client. The catalogue and the picker never issue a command.
-export function createSetup({ api, openBox, modal, esc, ic, getData }) {
+export function createSetup({ api, openBox, modal, esc, ic, getData, onChecked }) {
   const action = (key, title, cls = '') =>
     `<button type="button" class="ctrl ${cls}" data-setup="${key}">${title}</button>`;
   const list = (items) => `<ul>${items.map((text) => `<li>${esc(text)}</li>`).join('')}</ul>`;
   const statuses = {
     ready: ['checkCircle', '就绪'],
     blocked: ['warn', '需处理'],
-    skipped: ['next', '未检查'],
+    skipped: ['next', '已跳过'],
     disabled: ['lock', '未启用'],
     missing: ['warn', '未找到'],
   };
+  function resolveSkipMessage(item, data = getData()) {
+    if (!item) return '已跳过在线检查。';
+    const msg = typeof item.message === 'string' ? item.message.trim() : '';
+    if (item.status === 'skipped' && item.name === 'GitHub Actions') {
+      if (msg && msg !== '离线示例或非 Git 发布') return msg;
+      if (data.remote) return '仅在主机检查';
+      if (data.preview === 'sample') return '离线示例不连接 GitHub';
+      if (data.templates?.release?.kind && data.templates.release.kind !== 'git')
+        return '当前发布方式不是 Git CI/CD';
+      return msg || '已跳过在线检查';
+    }
+    return msg;
+  }
   function check({ name, status, message }) {
     const [icon, title] = Object.hasOwn(statuses, status) ? statuses[status] : statuses.blocked;
     return `<div class="setup-check" data-state="${esc(status)}">
       ${ic(icon, 18)}<div><b>${esc(name)}</b><small>${esc(message)}</small></div><span>${title}</span></div>`;
   }
 
-  function openSetup() {
+  function openSetup(afterCheck) {
     const project = getData().project;
+    const notifyChecked =
+      typeof afterCheck === 'function' ? afterCheck : typeof onChecked === 'function' ? onChecked : null;
     openBox(
-      '项目初始化',
+      '项目初始化 · 项目默认',
       `<div class="project-setup"><div class="setup-local"></div>
       <div class="setup-remote" hidden></div><div class="setup-status" role="status" tabindex="-1"></div></div>`,
     );
@@ -33,19 +48,36 @@ export function createSetup({ api, openBox, modal, esc, ic, getData }) {
       sending = false;
 
     function renderLocal(result) {
-      const issues = result.checks.filter((item) => item.status === 'blocked').length;
+      const data = getData();
+      const checks = (result.checks || []).map((item) => ({
+        ...item,
+        message: resolveSkipMessage(item, data),
+      }));
+      const issues = checks.filter((item) => item.status === 'blocked').length;
       const plans = result.workflows || [];
       const skills = result.skills || [];
+      const actionsCheck = checks.find((item) => item.name === 'GitHub Actions');
+      const skipReason =
+        actionsCheck?.status === 'skipped' && actionsCheck.message
+          ? actionsCheck.message
+          : data.remote
+            ? '仅在主机检查'
+            : data.preview === 'sample'
+              ? '离线示例不连接 GitHub'
+              : '当前发布方式不是 Git CI/CD';
+      const remoteReason = !result.git
+        ? skipReason
+        : actionsCheck?.message || '项目需要关联 GitHub 仓库才能在线检查。';
       local.innerHTML = `
         <div class="setup-project">
-          <div><h3>${esc(result.project)}</h3><small>${issues ? issues + ' 项需要处理' : '本机检查完成'}</small></div>
+          <div><h3>${esc(result.project)}</h3><small>${issues ? '项目默认检查 · ' + issues + ' 项需要处理' : '项目默认检查完成'}</small></div>
           ${action('initialize', '重新检查', 'text')}
         </div>
-        <div class="setup-list">${result.checks.map(check).join('')}</div>
-        <details><summary>${ic('flow')}发布工作流<small>${esc(result.target || plans.length + ' 个')}</small>${ic('next', 14)}</summary>
-          ${plans.length ? list(plans) : '<p>当前提交未发现 GitHub Actions 工作流。</p>'}
+        <div class="setup-list">${checks.map(check).join('')}</div>
+        <details><summary>${ic('flow')}项目默认发布工作流<small>${esc(result.git ? result.target || plans.length + ' 个' : '已跳过')}</small>${ic('next', 14)}</summary>
+          ${plans.length ? list(plans) : `<p>${esc(result.git ? '当前提交未发现 GitHub Actions 工作流。' : skipReason)}</p>`}
         </details>
-        <details><summary>${ic('team')}角色与技能<small>${skills.length} 个角色</small>${ic('next', 14)}</summary>
+        <details><summary>${ic('team')}项目默认角色与技能<small>${skills.length} 个角色</small>${ic('next', 14)}</summary>
           ${skills.map((s) => `<div class="setup-assignment"><b>${esc(s.role)}</b><div>${esc(s.skill)}<small>${esc(s.workers)}</small></div></div>`).join('')}
         </details>`;
       remote.hidden = false;
@@ -53,7 +85,7 @@ export function createSetup({ api, openBox, modal, esc, ic, getData }) {
         result.git && result.repo
           ? `<div class="setup-online"><div><h3>GitHub Actions</h3><small>${esc(result.repo)}</small></div>
             ${action('actionsCheck', '在线检查')}</div><small>仅查询仓库状态，启用前会单独确认。</small>`
-          : '<h3>GitHub Actions</h3><small>项目需要关联 GitHub 仓库才能在线检查。</small>';
+          : `<h3>GitHub Actions</h3><small>${esc(remoteReason)}</small>`;
     }
     function renderRemote(result, canOffer) {
       if (result.repo !== details.repo) throw Error('仓库已变更，请重新检查本机项目。');
@@ -115,7 +147,12 @@ export function createSetup({ api, openBox, modal, esc, ic, getData }) {
         if (op === 'initialize') {
           details = result;
           renderLocal(result);
-          local.querySelector('button').focus({ preventScroll: true });
+          local.querySelector('button')?.focus({ preventScroll: true });
+          if (notifyChecked) {
+            try {
+              notifyChecked(result);
+            } catch {}
+          }
         } else renderRemote(result, !enable);
       } catch (error) {
         if (!alive()) return;
@@ -188,9 +225,12 @@ export function createSetup({ api, openBox, modal, esc, ic, getData }) {
     }
   }
 
-  function openLibrary(onPick) {
+  function openLibrary(onPick, onApply) {
     const skills = catalog();
     const groups = new Set(Array.from(skills.values(), family));
+    const canWrite = getData().writable !== false;
+    const canPick = canWrite && typeof onPick === 'function';
+    const canApply = canWrite && typeof onApply === 'function';
     openBox(
       '角色库',
       `<div class="role-library">
@@ -198,26 +238,77 @@ export function createSetup({ api, openBox, modal, esc, ic, getData }) {
         <label>${ic('inspect')}<input type="search" aria-label="搜索角色名称" placeholder="搜索角色名称" autofocus></label>
         <select aria-label="按角色分组筛选"><option value="">全部分组</option>
           ${Array.from(groups, (g) => `<option>${esc(g)}</option>`).join('')}</select>
+        <button type="button" class="ctrl text library-reset" data-setup="reset" hidden>重置</button>
       </div>
       <div class="library-panes">
         <div class="library-matches" role="group" aria-label="匹配角色"></div>
         <article tabindex="0" aria-label="角色详情"></article>
       </div>
-      <div class="library-bottom"><small role="status"></small>
-        ${typeof onPick === 'function' && getData().writable !== false ? action('add', '添加到流程', 'cta') : ''}</div>
+      <div class="library-bottom">
+        <div class="library-meta">
+          <small role="status"></small>
+          <small class="library-overflow" hidden></small>
+        </div>
+        <div class="library-actions">
+          ${canApply ? action('apply', '套用到当前节点', canPick ? '' : 'cta') : ''}
+          ${canPick ? action('add', '添加到流程', 'cta') : ''}
+          ${!canWrite ? `<small class="library-readonly">${ic('lock', 13)}只读预览</small>` : ''}
+        </div>
+      </div>
     </div>`,
     );
     const view = modal.querySelector('.role-library');
     const search = view.querySelector('input');
     const group = view.querySelector('select');
+    const reset = view.querySelector('.library-reset');
     const matches = view.querySelector('.library-matches');
     const detail = view.querySelector('article');
     const add = view.querySelector('[data-setup=add]');
+    const apply = view.querySelector('[data-setup=apply]');
     const status = view.querySelector('[role=status]');
+    const overflowHint = view.querySelector('.library-overflow');
     let selected, filtered;
+
+    function syncOverflow(el) {
+      const horizontal = el === matches && el.scrollWidth > el.clientWidth + 2;
+      const vertical = !horizontal && el.scrollHeight > el.clientHeight + 2;
+      if (!horizontal && !vertical) {
+        delete el.dataset.axis;
+        delete el.dataset.fade;
+        return { axis: '', before: false, after: false };
+      }
+      const axis = horizontal ? 'x' : 'y';
+      const before = horizontal ? el.scrollLeft > 2 : el.scrollTop > 2;
+      const after = horizontal
+        ? el.scrollLeft + el.clientWidth < el.scrollWidth - 2
+        : el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+      el.dataset.axis = axis;
+      el.dataset.fade = before && after ? 'both' : before ? 'start' : after ? 'end' : '';
+      return { axis, before, after };
+    }
+    function updateOverflow() {
+      const m = syncOverflow(matches);
+      const d = syncOverflow(detail);
+      let text = '';
+      if (m.axis === 'x' && (m.before || m.after)) {
+        text = m.after ? '列表可左右滑动查看更多角色' : '可向左滑回前面角色';
+      } else if (m.axis === 'y' && m.after) {
+        text = '列表可向下滚动查看更多角色';
+      } else if (d.axis === 'y' && d.after) {
+        text = '详情可向下滚动查看更多内容';
+      }
+      overflowHint.textContent = text;
+      overflowHint.hidden = !text;
+    }
+    const scheduleOverflow = () => {
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(updateOverflow);
+      else updateOverflow();
+    };
+
     function choose(id, focus = false) {
       selected = id;
       const skill = skills.get(id);
+      const hasFilter = Boolean(search.value.trim() || group.value);
       for (const button of matches.children) {
         const active = button.value === id;
         button.tabIndex = active ? 0 : -1;
@@ -225,11 +316,15 @@ export function createSetup({ api, openBox, modal, esc, ic, getData }) {
         if (active && focus) button.focus();
       }
       if (add) add.disabled = !skill;
+      if (apply) apply.disabled = !skill;
       status.textContent = skill ? filtered.length + ' 个角色 · 已选 ' + skill.name : '没有匹配角色';
       detail.innerHTML = skill
         ? `<small>${esc(family(skill))}</small><h3>${esc(skill.name)}</h3>${skillInfo(skill)}`
-        : '<p>试试其他名称或分组。</p>';
+        : `<div class="library-empty"><p>没有匹配的角色，试试其他名称或分组。</p>${
+            hasFilter ? action('reset', '重置搜索与分组') : ''
+          }</div>`;
       detail.scrollTop = 0;
+      scheduleOverflow();
     }
     const aliases = {
       apple: '苹果设计师',
@@ -242,6 +337,7 @@ export function createSetup({ api, openBox, modal, esc, ic, getData }) {
     };
     function filter() {
       const term = search.value.trim().toLowerCase();
+      reset.hidden = !(term || group.value);
       filtered = Array.from(skills.keys()).filter((id) => {
         const skill = skills.get(id);
         return (
@@ -261,6 +357,27 @@ export function createSetup({ api, openBox, modal, esc, ic, getData }) {
         .join('');
       choose(filtered.includes(selected) ? selected : filtered[0]);
       matches.scrollTop = 0;
+      matches.scrollLeft = 0;
+      scheduleOverflow();
+    }
+    function resetFilter() {
+      search.value = '';
+      group.value = '';
+      filter();
+      search.focus();
+    }
+    function commit(callback) {
+      if (
+        !modal.open ||
+        !modal.contains(view) ||
+        !filtered.includes(selected) ||
+        getData().writable === false
+      )
+        return;
+      if (add) add.disabled = true;
+      if (apply) apply.disabled = true;
+      modal.close();
+      callback(selected);
     }
     search.oninput = filter;
     group.onchange = filter;
@@ -270,6 +387,15 @@ export function createSetup({ api, openBox, modal, esc, ic, getData }) {
         choose(selected, true);
       }
     };
+    matches.addEventListener('scroll', updateOverflow, { passive: true });
+    detail.addEventListener('scroll', updateOverflow, { passive: true });
+    view.addEventListener('click', (event) => {
+      const trigger = event.target.closest('[data-setup]');
+      if (!trigger) return;
+      if (trigger.dataset.setup === 'reset') resetFilter();
+      else if (trigger.dataset.setup === 'add' && canPick) commit(onPick);
+      else if (trigger.dataset.setup === 'apply' && canApply) commit(onApply);
+    });
     matches.onclick = (event) => {
       const button = event.target.closest('button');
       if (button) choose(button.value, true);
@@ -281,19 +407,12 @@ export function createSetup({ api, openBox, modal, esc, ic, getData }) {
       event.preventDefault();
       choose(filtered[Math.min(filtered.length - 1, Math.max(0, moves[event.key]))], true);
     };
-    if (add)
-      add.onclick = () => {
-        if (
-          !modal.open ||
-          !modal.contains(view) ||
-          !filtered.includes(selected) ||
-          getData().writable === false
-        )
-          return;
-        add.disabled = true;
-        modal.close();
-        onPick(selected);
-      };
+    if (typeof ResizeObserver === 'function') {
+      const observer = new ResizeObserver(updateOverflow);
+      observer.observe(matches);
+      observer.observe(detail);
+      modal.addEventListener('close', () => observer.disconnect(), { once: true });
+    }
     filter();
   }
   return { openSetup, skillPicker, bindSkillPicker, openLibrary };

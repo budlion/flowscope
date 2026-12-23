@@ -1,42 +1,43 @@
-#modal:has(.command-window) {
-  width: min(556px, calc(100vw - 28px));
+.team-shelf #dock {
+  display: block;
+  width: min(100%, 680px);
+  border-radius: 26px;
+  padding: 7px;
+  background: color-mix(in srgb, var(--glass) 85%, var(--paper));
+  box-shadow:
+    var(--surface-edge),
+    0 8px 28px -13px var(--shade);
+}
+.team-shelf #dock:focus-within {
+  box-shadow:
+    inset 0 0 0 1.2px color-mix(in srgb, var(--teal) 55%, transparent),
+    0 6px 26px -10px var(--shade);
 }
 .command-window {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: 6px;
   font-size: 13px;
 }
 .command-editor {
   display: flex;
-  gap: 7px;
+  gap: 4px;
   align-items: center;
-  border-radius: 19px;
-  background: var(--paper);
-  padding: 12px 13px 12px 16px;
-  box-shadow:
-    var(--surface-edge),
-    0 4px 12px -8px var(--shade);
-}
-.command-editor:focus-within {
-  box-shadow:
-    inset 0 0 0 1.5px var(--teal),
-    0 0 0 3px var(--tint);
 }
 .command-editor textarea {
   flex: 1;
   min-width: 0;
-  min-height: 48px;
-  max-height: 24dvh;
+  min-height: 24px;
+  max-height: min(100px, 14dvh);
   resize: none;
-  field-sizing: content;
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: 15px;
+  line-height: 24px;
   background: transparent;
   padding: 0;
-  margin: 0;
-  border-radius: 4px;
+  margin: 0 4px;
+  border: 0;
+  border-radius: 0;
   box-shadow: none;
   outline: none;
 }
@@ -49,9 +50,23 @@
   height: 36px;
   flex: none;
   border-radius: 50%;
+  color: var(--dim);
+}
+.command-editor [data-command='mention'] {
+  font-size: 21px;
+  font-weight: 550;
   background: var(--tint);
   color: var(--teal);
-  box-shadow: inset 0 0 0 1px var(--line);
+}
+.command-editor [data-command='preview'] {
+  background: var(--teal);
+  color: var(--paper);
+  color: light-dark(white, #0c2926);
+}
+.command-editor [data-command='preview']:disabled {
+  background: var(--low);
+  color: var(--dim);
+  opacity: 1;
 }
 .command-editor button:hover:not(:disabled) {
   box-shadow: inset 0 0 0 1.5px var(--teal);
@@ -59,36 +74,112 @@
 .command-window :is(.command-dictation, .command-result):empty {
   display: none;
 }
+.command-more,
+.command-result,
 .command-dictation {
-  padding: 0 5px;
+  max-height: min(220px, 28dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
-.command-bar,
-.command-bar small,
+.command-more {
+  padding: 8px;
+}
+.route,
+.targets,
+.target {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.route {
+  justify-content: space-between;
+  padding: 2px 6px 1px 10px;
+}
+.route small {
+  color: var(--teal);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  max-height: 4.3em;
+  overflow: auto;
+  line-height: 1.4;
+}
+.route.invalid small {
+  color: var(--amber);
+}
+.route button {
+  flex: none;
+  padding: 5px 10px;
+  border-radius: 16px;
+  background: var(--tint);
+  color: var(--teal);
+  font-size: 12px;
+}
+.targets {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  padding: 3px;
+}
+.target {
+  flex: none;
+  border-radius: 18px;
+  background: var(--paper);
+  padding: 8px 12px;
+  white-space: nowrap;
+  box-shadow: var(--surface-edge);
+}
+.target small {
+  font-size: 11px;
+}
+.target[aria-selected='true'],
+.target:hover {
+  background: var(--tint);
+  color: var(--teal);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 45%, transparent);
+}
+@media (max-width: 799px) {
+  .team-shelf {
+    display: flex;
+    order: 1;
+    position: sticky;
+    bottom: 8px;
+    z-index: 5;
+    width: 100%;
+  }
+  .team-shelf #flash {
+    position: static;
+    order: 0;
+  }
+  .command-editor {
+    gap: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .team-shelf #dock,
+  .target {
+    transition:
+      box-shadow 160ms ease,
+      background 160ms ease;
+  }
+  .targets:not([hidden]),
+  .route:not([hidden]) {
+    animation: command-reveal 140ms ease-out;
+  }
+}
+.command-dictation {
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--low);
+  color: var(--cool);
+  line-height: 1.5;
+}
 .command-confirm,
-.command-engines {
+.command-engines,
+.command-impact,
+.command-model-disabled {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.command-bar {
-  justify-content: space-between;
-  padding-inline-start: 6px;
-}
-.command-bar .ctrl {
-  flex: none;
-  min-width: 108px;
-}
-.command-bar button:disabled {
-  color: var(--dim);
-  background: var(--low);
-  box-shadow: inset 0 0 0 1px var(--line);
-  opacity: 1;
-}
-.command-bar kbd {
-  font: inherit;
-  font-size: 12px;
-  letter-spacing: 0.035em;
-  opacity: 0.86;
 }
 .command-result {
   padding: 12px 14px;
@@ -103,6 +194,20 @@
   line-height: 1.55;
   white-space: pre-wrap;
   user-select: text;
+}
+.command-impact {
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: 11px;
+  font-size: 12px;
+  font-weight: 540;
+  line-height: 1.45;
+  color: var(--teal);
+  background: color-mix(in srgb, var(--teal) 10%, transparent);
+}
+.command-impact[data-calls='true'] {
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
 }
 .command-result:focus {
   outline: none;
@@ -120,6 +225,13 @@
 .command-model {
   color: var(--dim);
   margin-inline: 5px;
+}
+.command-model-disabled {
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--low);
+  font-size: 12px;
+  color: var(--dim);
 }
 .command-model summary {
   font-size: 12px;
@@ -164,17 +276,6 @@
   margin-inline-start: auto;
   color: var(--soft);
 }
-.command-window:has(.command-confirm) :is(.command-examples, .command-model, .command-bar) {
-  display: none;
-}
-@media (max-height: 640px) {
-  .command-window {
-    gap: 7px;
-  }
-  .command-editor {
-    padding-block: 9px;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .command-editor {
     transition: box-shadow 160ms ease;
@@ -198,7 +299,53 @@
     min-height: 44px;
     min-width: 44px;
   }
-  .command-bar kbd {
-    display: none;
-  }
+}
+
+.command-result p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.command-result:has(.command-confirm) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  max-height: min(260px, 32dvh);
+  overflow: hidden;
+}
+.confirm-summary {
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.command-confirm {
+  margin-top: 7px;
+}
+.command-confirm .ctrl {
+  min-height: 32px;
+  padding: 6px 10px;
+}
+.recent-answer {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 6px 0 9px;
+  color: var(--teal);
+}
+.recent-answer button:first-child {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 12px;
+}
+.recent-answer button:last-child {
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+}
+.command-result:not(:empty) ~ .route.invalid {
+  display: none;
 }

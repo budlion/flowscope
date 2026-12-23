@@ -97,7 +97,10 @@ def snapshot(t, stage, role=None, question=None):
     if stage.startswith("role_"):
         data["role"] = t["templates"][stage]["name"]
         data["before"] = next(x["before"] for x in t["extra"] if x["id"] == stage)
-        if t["candidate"]:
+        if data["before"] == "integrate":
+            # An integration advisor reviews the accepted lane summaries, never file contents.
+            data["materials"].update({lane: t["done"][lane]["text"][:1200] for lane in DEVELOPMENT})
+        elif t["candidate"]:
             data["candidate"] = t["candidate"]
             data["patch"] = t["done"]["integrate"]["patch"]
     if t.get("goal"):
@@ -261,16 +264,16 @@ class Store:
                 out[r["step"]] = json.loads(r["tools"])
         return out
 
-    def launch(self, t, step):
+    def launch(self, t, step, names=None, directive=None):
         """One job per assigned tool. Siblings stay tracked until every one has settled."""
-        names = assigned(t, step)
+        names = names or assigned(t, step)
         t.setdefault("choices", {}).pop(step, None)
         batch = t.setdefault("batch", {})
         batch.pop(step, None)
         if len(names) == 1:
-            self.queue(t, step)
+            self.queue(t, step, tool=names[0] if directive else None, directive=directive)
         else:
-            batch[step] = {tool: self.queue(t, step, tool=tool) for tool in names}
+            batch[step] = {tool: self.queue(t, step, tool=tool, directive=directive) for tool in names}
 
     def settle(self, t, step):
         """Publish candidates only after every sibling stopped. Results stay in runs."""
@@ -308,7 +311,7 @@ class Store:
         event["from"] = src
         t["flows"] = (t.get("flows", []) + [event])[-60:]
 
-    def queue(self, t, stage, role=None, question=None, tool=None):
+    def queue(self, t, stage, role=None, question=None, tool=None, directive=None):
         ctx = snapshot(t, stage, role, question)
         if stage == "chat":
             # Freeze the role's progress at send time, even if the reply lands in a later revision.
@@ -323,10 +326,13 @@ class Store:
         tool = tool or assigned(t, role or stage)[0]
         member = (role or stage) + "." + tool
         ctx["worker"] = prof.config(self.db)["people"][member]
+        if directive:
+            ctx["task_instruction"] = directive
+            self.flow(t, "lead", stage, "派发", directive, member)
         if stage == "chat":
             self.flow(t, "lead", role, "代问", question, member)
         else:
-            parents = dependencies(t["mode"]).get(stage, [])
+            parents = dependencies(t["mode"]).get(ctx.get("before", stage), [])
             sources = [k for k in parents if k in ctx["materials"]]
             for k in sources:
                 self.flow(t, k, stage, "交接", ctx["materials"][k], member)
@@ -338,7 +344,7 @@ class Store:
                 self.flow(t, "handoff", stage, "签收", t["done"]["handoff"]["text"], member)
             elif stage == "tech":
                 self.flow(t, "approve", stage, "通过", t["done"]["approve"]["text"], member)
-            elif not sources and not ctx.get("role_deliveries"):
+            elif not directive and not sources and not ctx.get("role_deliveries"):
                 self.flow(t, "lead", stage, "派发", t["title"], member)
         target = role or stage
         template = t.get("templates", {}).get(target, {})
@@ -440,7 +446,7 @@ class Store:
         settings = prof.config(self.db)
         return dict(t, agents=self.defaults(), templates=settings["templates"], extra=settings.get("extra", []))
 
-    def change(self, p, execute):
+    def change(self, p, execute, budget=None):
         op = p.get("op")
         request = clean(p.get("request"), 80)
         with self.tx():
@@ -461,6 +467,10 @@ class Store:
             elif op == "assign" and p.get("id") is None:
                 self.assign(None,p)
                 result = "assign"
+            elif op == "retireRole":
+                require(p.get("id") is None, "停用只适用于项目默认流程，已有需求保留原角色。")
+                prof.retire_role(self.db, clean(p.get("step"), 50))
+                result = "retireRole"
             elif op == "addRole":
                 tools = team(dict(step="lead", tools=p.get("tools")))[1]
                 row, spec = prof.add_role(self.db, p.get("role"), tools,p.get("skill"))
@@ -473,6 +483,8 @@ class Store:
                             and before not in t.get("batch", {}) and before not in t["opinions"]
                             and not t.get("draft") and not t["auto"],
                             "该步骤已启动或处于自动模式，请仅应用于后续需求。")
+                    # Older tasks can include advisors that are no longer project defaults.
+                    prof.check_slot(t.get("extra", []), row["title"])
                     t.setdefault("extra", []).append(row)
                     t.setdefault("templates", {})[result] = spec
                     t.setdefault("agents", {})[result] = tools
@@ -517,6 +529,9 @@ class Store:
                     self.schedule(t)
                 self.db.execute("UPDATE tasks SET data=? WHERE id=?", (encode(t), t["id"]))
                 result = t["id"]
+            if budget is not None and op in ("run", "ask", "resume", "retry"):
+                queued = self.db.execute("SELECT count(*) FROM runs WHERE status='queued'").fetchone()[0]
+                require(queued <= budget, "剩余额度不足，未新增调用。请在主机增加额度。")
             self.db.execute("INSERT INTO requests VALUES(?,?)", (request, encode(result)))
             return result
 
@@ -543,6 +558,12 @@ class Store:
             require(isinstance(step, str))
         done, key = t["done"], t["id"]
         options = allowed(t)
+        if op in ("ask", "run") and "addressed" in p:
+            # Resolve and pin display names in the same transaction as queueing.
+            recipients = prof.recipients(t, p)
+            people = prof.config(self.db)["people"]
+            require(p["addressed"] == [people[m] for m in recipients],
+                    "成员名字已变更，请重新确认收件人")
         if op == "assign":
             self.assign(t,p)
         elif op == "auto":
@@ -594,11 +615,17 @@ class Store:
                      "超级节点召集讨论" if len(members) > 1 else "超级节点代问", members)
         elif op == "run":
             require(execute and step in options and (step in TOOLS or step.startswith("role_")) and not self.live(key, step))
-            require(set(assigned(t, step)) <= self.available, "请先选择已安装的工具")
+            names, directive = assigned(t, step), None
+            if any(k in p for k in ("members", "addressed", "directive")):
+                require("addressed" in p and "members" in p, "请确认派发成员")
+                require(all(m.split(".")[0] == step for m in recipients), "每次只能派发给一个节点")
+                directive = clean(p.get("directive"), 900)
+                names = [m.split(".")[1] for m in recipients]
+            require(set(names) <= self.available, "请先选择已安装的工具")
             require(step not in t["opinions"])
             require(not t.get("choices", {}).get(step), "请先选用候选结果或重试未完成的工具")
             t["problems"].pop(step, None)
-            self.launch(t, step)
+            self.launch(t, step, names, directive)
             self.log(t, "等待席位 · " + step)
         elif op == "template":
             require(not self.live(key, step) and step not in t.get("batch", {}) and step not in (t["draft"] or {}))
@@ -731,8 +758,8 @@ class Store:
             if op == "pass":
                 other = "qa" if step == "review" else "review"
                 require(
-                    done.get(other, {}).get("reviewer", "").casefold() != evidence["reviewer"].casefold(),
-                    "请由另一位复核人提供独立证据",
+                    prof.name_key(done.get(other, {}).get("reviewer", "")) != prof.name_key(evidence["reviewer"]),
+                    f"{prof.GUIDES[other][0]}已有同名复核人。请由另一位复核人提供独立证据。",
                 )
                 done[step] = evidence
                 self.flow(t, step, "release", "验收通过", evidence["text"])
@@ -991,6 +1018,7 @@ class Store:
                 skills=skills.catalog(),
                 defaults=self.defaults(),
                 extra=settings.get("extra", []),
+                retired=settings.get("retired", []),
                 people=settings["people"], templates=settings["templates"], discussion=discussion,
                 available=sorted(self.available),
                 tasks=tasks,

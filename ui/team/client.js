@@ -1,3 +1,4 @@
+import { createDirectory } from './directory.js';
 import { createSetup } from './setup.js';
 import { createCommand } from './command.js';
 import { createLearning } from './learning.js';
@@ -196,13 +197,24 @@ let edgeSelection = null,
   graphKey;
 new ResizeObserver(([entry]) => {
   const width = entry.contentRect.width;
-  if (!width || !data || tab !== 'graph' || width === viewWidth) return;
+  if (!width || !data || tab !== 'graph') return;
+  const geometry = width + '-' + entry.contentRect.height;
+  if (geometry === viewWidth) return;
   const port = $('#canvas .rc6g-port');
-  viewWidth = width;
+  viewWidth = geometry;
   if (!port) return;
   if (!!$('#canvas .rc6g-compact') !== width < 680) render();
   const resized = $('#canvas .rc6g-port');
-  resized.scrollLeft = (resized.scrollWidth - resized.clientWidth) / 2;
+  if (!resized) return;
+  const activeNode = resized.querySelector('[data-stage][aria-pressed=true]');
+  if (!activeNode) resized.scrollLeft = (resized.scrollWidth - resized.clientWidth) / 2;
+  else {
+    const a = activeNode.getBoundingClientRect(),
+      b = resized.getBoundingClientRect();
+    if (a.left < b.left || a.right > b.right) resized.scrollLeft += a.left - b.left + (a.width - b.width) / 2;
+    if (a.bottom > b.bottom - 12 && a.top < b.bottom && a.top > b.top + 12)
+      resized.scrollTop += a.bottom - b.bottom + 14;
+  }
 }).observe($('#canvas'));
 const task = () => data.tasks.find((t) => t.id === id);
 const modeName = (m) => (m === 'parallel' ? '并行复核' : '质量通过后设计复核');
@@ -274,10 +286,32 @@ function memberStatus(t, key) {
   );
   return prev ? statuses[prev.status] : data.execute && !data.available.includes(tool) ? '未安装' : '待命';
 }
-const extras = { api, openBox, modal, esc, ic, getData: () => data, getTask: () => task(), refresh, titles };
+const localOwner = () => data.writable && !data.remote;
+const canWork = () => localOwner() || (data.remote && data.allowRun);
+const retired = (k) => data.retired?.some((r) => r.id === k);
+const canEdit = (t, k) => !retired(k) && (localOwner() || (canWork() && !!t && !locked(t, k)));
+const free = () => data.freeCalls ?? data.remaining;
+function onChecked(result) {
+  const n = result.checks.filter((c) => c.status === 'blocked').length;
+  setupLabel = n ? '项目检查 · ' + n + ' 项待处理' : '项目检查 · 就绪';
+  chrome(task());
+}
+const extras = {
+  onChecked,
+  api,
+  openBox,
+  modal,
+  esc,
+  ic,
+  getData: () => data,
+  getTask: () => task(),
+  refresh,
+  titles,
+};
 const { openSetup, skillPicker, bindSkillPicker, openLibrary: showLibrary } = createSetup(extras);
 const { openLearning, learningRow } = createLearning(extras);
 function roleDraft(text, skill) {
+  if (!localOwner()) return flash('新增角色将修改后续需求，请在主机操作。');
   const preset = data.skills[skill];
   if (!text && preset) {
     const before = [
@@ -309,22 +343,39 @@ function roleDraft(text, skill) {
     .catch((e) => flash(e.message));
 }
 function openLibrary() {
-  showLibrary((id) => roleDraft('', id));
+  const t = task(),
+    k = selected || (t ? stepNow(t) : 'lead');
+  const pick = localOwner() ? (id) => roleDraft('', id) : null;
+  showLibrary(
+    pick,
+    canEdit(t, k) && specOf(t, k)
+      ? async (id) => {
+          try {
+            const list = k === 'release' ? (await api({ op: 'workflows' })).workflows : [];
+            if (t?.id === task()?.id && !modal.open) configure(task(), k, true, list, id);
+          } catch (e) {
+            flash(e.message);
+          }
+        }
+      : null,
+  );
 }
-const { openCommand } = createCommand({
+const { openCommand, syncCommand } = createCommand({
   ...extras,
   submit,
   focus,
   openSetup,
   openLibrary,
   roleDraft,
-  ask: (k, text) => {
-    directory(task(), 'chat', k);
-    const field = modal.querySelector('textarea');
-    if (field) {
-      field.value = text;
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    }
+  svg,
+  providers,
+  identity,
+  getSelected: () => selected,
+  peopleFor,
+  rememberAdvice: (k, text) => {
+    if (!localOwner() || retired(k)) return false;
+    openLearning(k, text);
+    return true;
   },
 });
 let setupLabel = '项目检查';
@@ -338,6 +389,7 @@ function configPanel(t, k) {
     (icons[k] ? svg(icons[k], 31) : ic(k === 'release' ? 'send' : 'nodes', 25)) +
     heading(titles[k]) +
     badge(status) +
+    (canWork() ? tiny('chat:' + k, '在对话中提及' + titles[k], 'chat') : '') +
     '</div>' +
     (t?.done[k]
       ? detail(
@@ -352,7 +404,7 @@ function configPanel(t, k) {
     (manual ? '协作顾问' : '执行成员') +
     (members(t, k).length > 1 ? ' · ' + (manual ? '两人' : '并行') : '') +
     '</h4>' +
-    (data.writable ? ctl('setup:' + k, locked(t, k) ? '改默认' : '配置成员', '', 'text') : '') +
+    (canEdit(t, k) ? ctl('setup:' + k, locked(t, k) ? '改默认' : '配置成员', '', 'text') : '') +
     '</div>' +
     peopleFor(t, k)
       .map((key) => {
@@ -367,32 +419,38 @@ function configPanel(t, k) {
           '</small></div><small>' +
           memberStatus(t, key) +
           '</small>' +
-          (data.writable
-            ? tiny('rename:' + key, '修改 ' + who(key) + ' 的名字', 'edit') +
-              tiny('chat:' + key, '请超级节点联系 ' + who(key), 'chat')
-            : '') +
+          (localOwner() && !retired(k) ? tiny('rename:' + key, '修改 ' + who(key) + ' 的名字', 'edit') : '') +
+          (canWork() ? tiny('chat:' + key, '请超级节点联系 ' + who(key), 'chat') : '') +
           '</div>'
         );
       })
       .join('') +
-    (data.writable
+    (canEdit(t, k)
       ? btn(
           'template:' + k,
           ic('board') + '<span>模板</span><strong>' + esc(kind) + '</strong>' + ic('next', 13),
           'spec',
           '配置模板 · ' + kind,
         )
-      : note(kind)) +
+      : detail(
+          '模板 · ' + kind,
+          spec.instructions + '\n' + (data.skills[spec.skill || k]?.definition || ''),
+        )) +
     '</div>' +
-    (!data.remote && data.writable ? learningRow(k) : '') +
-    (members(t, k).length === 2 && data.writable
+    (localOwner() && !retired(k) ? learningRow(k) : '') +
+    (localOwner() && data.extra.some((r) => r.id === k)
+      ? ctl('retire:' + k, '从默认流程移除', 'close', 'text')
+      : '') +
+    (retired(k) ? note('已从默认流程移除，此需求保留原角色。') : '') +
+    (members(t, k).length === 2 && canWork()
       ? ctl('consult:' + k, '分别征询两位成员', 'group', 'text')
       : '') +
     (k === 'lead' && data.writable
       ? '<div class="wrap">' +
-        ctl('addRole', '添加角色', 'plus', 'tinted') +
+        (localOwner() ? ctl('addRole', '添加角色', 'plus', 'tinted') : '') +
         ctl('library', '角色库', 'memory', 'text') +
         ctl('roster', '成员状态', 'group', 'text') +
+        (canWork() ? ctl('meet', '召集讨论', 'chat', 'text') : '') +
         '</div>'
       : '') +
     (k === 'release'
@@ -409,6 +467,7 @@ function configPanel(t, k) {
   );
 }
 function scopeOption(t, k) {
+  if (data.remote) return note('仅修改当前需求 · ' + t.id);
   return t && !locked(t, k)
     ? '<label>生效范围<select name="scope"><option value="current">仅此需求 · ' +
         t.id +
@@ -454,13 +513,15 @@ function pickedTools() {
   if (!choices.length) throw Error('请选择至少一个工具。');
   return choices;
 }
-function configure(t, k, isTemplate, workflows = []) {
-  const scope = () => (modal.querySelector('[name=scope]')?.value === 'current' ? t : null);
+function configure(t, k, isTemplate, workflows = [], suggested) {
+  const scope = () => (data.remote ? t : modal.querySelector('[name=scope]')?.value === 'current' ? t : null);
   const input = (name) => modal.querySelector('[name="' + name + '"]');
   const save = () => {
     const body = { ...identity(scope()), step: k };
     if (!isTemplate) return submit({ ...body, op: 'agents', tools: pickedTools() });
     const kind = input('kind')?.value || 'role';
+    if (kind === 'git' && input('workflow').value && !workflows.includes(input('workflow').value))
+      throw Error('该工作流已不存在，请重新选择。');
     return submit({
       ...body,
       op: 'template',
@@ -500,13 +561,22 @@ function configure(t, k, isTemplate, workflows = []) {
           options(kinds, s.kind) +
           '</select></label>' +
           '<label class="workflow">Git 工作流<select name="workflow">' +
-          options(Object.fromEntries([['', '默认工作流'], ...workflows.map((f) => [f, f])]), s.target) +
+          options(
+            Object.fromEntries([
+              ['', '默认工作流'],
+              ...workflows.map((f) => [f, f]),
+              ...(s.kind === 'git' && s.target && !workflows.includes(s.target)
+                ? [[s.target, '已失效 · 请重选 ' + s.target]]
+                : []),
+            ]),
+            s.target,
+          ) +
           '</select></label>' +
           '<label class="target">交接目标（可选）<input name="target" maxlength="160" value="' +
           esc(s.kind === 'git' ? '' : s.target) +
           '"></label>'
         : '') +
-      skillPicker(s.skill || (data.skills[k] ? k : 'advisor')) +
+      skillPicker(suggested || s.skill || (data.skills[k] ? k : 'advisor')) +
       field('instructions', '职责与交付要求', s.instructions) +
       note(
         release
@@ -535,11 +605,25 @@ function configure(t, k, isTemplate, workflows = []) {
       update();
     }
   }
-  if (input('scope')) input('scope').onchange = draw;
+  const cache = new Map();
+  let last = input('scope')?.value;
+  if (input('scope'))
+    input('scope').onchange = () => {
+      const old = modal.querySelector('.config-form');
+      cache.set(last, old);
+      last = input('scope').value;
+      if (cache.has(last)) old.replaceWith(cache.get(last));
+      else {
+        const panel = document.createElement('div');
+        panel.className = 'config-form';
+        old.replaceWith(panel);
+        draw();
+      }
+    };
   draw();
 }
 function addRole(t) {
-  const enabled = !data.remote && data.execute && data.remaining && data.preview !== 'sample';
+  const enabled = !data.remote && data.execute && free() && data.preview !== 'sample';
   const engines = {
     ...Object.fromEntries((enabled ? data.available : []).map((k) => [k, tools[k] + ' · 1 次调用'])),
     local: '本地提取 · 不调用模型',
@@ -547,7 +631,7 @@ function addRole(t) {
   openBox(
     '让超级节点增加角色',
     '<label>想请谁加入？<textarea name="instruction" autofocus maxlength="1200" placeholder="例如，在发布前增加一位安全审查员，负责核对依赖更新"></textarea></label><label>生成方式<select name="engine">' +
-      options(engines, members(t, 'lead')[0]) +
+      options(engines, 'local') +
       '</select></label>' +
       note(
         enabled
@@ -569,6 +653,10 @@ function addRole(t) {
       confirmRole(t, role, suggested, tool);
     },
   );
+  const engine = modal.querySelector('[name=engine]');
+  engine.onchange = () =>
+    (modal.querySelector('[data-act=confirm]').textContent =
+      engine.value === 'local' ? '预览角色' : '预览角色 · 调用 1 次');
 }
 function confirmRole(t, role, skill, tool) {
   const anchors = ['pm', 'design', 'tech', 'core', 'ui', 'integrate', 'qa', 'review', 'release'];
@@ -603,112 +691,24 @@ function confirmRole(t, role, skill, tool) {
   );
   bindSkillPicker(modal);
 }
-function directory(t, op, k) {
-  const roster = Object.keys(t?.agents || data.defaults).flatMap((role) => peopleFor(t, role));
-  const target = k?.includes('.') ? k : peopleFor(t, k || selected || 'lead')[0] || roster[0];
-  const looking = op === 'roster';
-  const key = (t?.id || 'team') + '-' + (t?.rev || 0) + '-' + op + '-' + target;
-  const meeting = op === 'meet';
-  const separate = op === 'consult';
-  const initial = separate ? peopleFor(t, k) : meeting ? [] : [target];
-  const html = roster
-    .map((member) => {
-      const [role, tool] = member.split('.');
-      const text = esc(titles[role] + ' · ' + who(member));
-      const inner = svg(tool, 19) + '<span>' + text + '</span><small>' + memberStatus(t, member) + '</small>';
-      return looking
-        ? btn('jump:' + role, inner, 'lookup')
-        : '<label class="lookup"><input type="checkbox" name="member" value="' +
-            member +
-            '" ' +
-            (initial.includes(member) ? 'checked' : '') +
-            '>' +
-            inner +
-            '</label>';
-    })
-    .join('');
-  const list =
-    '<input type="search" aria-label="查找成员" placeholder="查找角色或 @名字" ' +
-    (looking ? 'autofocus' : '') +
-    '><div class="roster">' +
-    html +
-    '</div>';
-  const message =
-    '<label data-draft="' +
-    esc(key) +
-    '">给超级节点的消息<textarea autofocus name="message" maxlength="900" placeholder="输入问题，或直接 @成员名、@角色">' +
-    esc(drafts.get(key) || '') +
-    '</textarea></label>';
-  const disabled = !data.execute || !data.remaining;
-  openBox(
-    looking ? '团队成员' : separate ? '并行征询 · ' + titles[k] : meeting ? '召集讨论' : '请超级节点代问',
-    (looking ? '' : message) +
-      (separate
-        ? note(initial.map(who).join('、') + ' 将分别回答，各使用一次调用，彼此不共享答复。')
-        : list) +
-      (looking || separate
-        ? ''
-        : note(
-            disabled
-              ? '当前仅查看。请先开启调用并设置上限。'
-              : '每人一次调用。填写 @ 时以提及的成员为准。讨论按顺序发言，单独代问内容不会转入讨论。',
-          )),
-    looking || disabled ? '' : '发送',
-    async () => {
-      const text = modal.querySelector('textarea').value.trim();
-      const members = separate
-        ? initial
-        : Array.from(modal.querySelectorAll('[name=member]:checked'), (x) => x.value);
-      if (!text || !members.length || (meeting && members.length < 2))
-        throw Error(meeting ? '请填写问题并选择至少两人。' : '请填写问题并选择成员。');
-      if (unknown) throw Error('有未识别的成员，请检查 @ 名称。');
-      if (members.length > data.remaining) throw Error('调用余额不足以覆盖所选成员。');
-      await submit({
-        op: 'ask',
-        parallel: separate,
-        ...identity(t || data.discussion),
-        members,
-        text,
-      });
-      drafts.delete(key);
-    },
-  );
-  const search = modal.querySelector('[type=search]');
-  let unknown = false;
-  if (separate) return;
-  search.oninput = () =>
-    modal
-      .querySelectorAll('.lookup')
-      .forEach(
-        (item) => (item.hidden = !item.textContent.toLowerCase().includes(search.value.trim().toLowerCase())),
-      );
-  const box = modal.querySelector('textarea');
-  if (!box) return;
-  const checks = Array.from(modal.querySelectorAll('[name=member]'));
-  function mentions() {
-    const names = Array.from(box.value.matchAll(/[@＠]([\p{L}\d_-]+)/gu), (m) => m[1].toLowerCase());
-    unknown = false;
-    const hits = new Set();
-    for (const name of names) {
-      const exact = roster.filter(
-        (member) =>
-          data.people[member].toLowerCase() === name || titles[member.split('.')[0]].toLowerCase() === name,
-      );
-      if (!exact.length) unknown = true;
-      for (const member of exact) hits.add(member);
-    }
-    if (names.length) for (const item of checks) item.checked = hits.has(item.value);
-    $('#fail').textContent = unknown
-      ? '请核对 @ 成员名或角色名'
-      : names.length
-        ? '已选择 ' + hits.size + ' 人'
-        : '';
-  }
-  box.oninput = mentions;
-  mentions();
-  const first = checks.find((x) => x.checked);
-  if (first) first.closest('.lookup').scrollIntoView({ block: 'nearest' });
-}
+const directory = createDirectory({
+  getData: () => data,
+  getSelected: () => selected,
+  modal,
+  openBox,
+  submit,
+  drafts,
+  titles,
+  tools,
+  peopleFor,
+  who,
+  memberStatus,
+  identity,
+  esc,
+  svg,
+  btn,
+  note,
+});
 function candidates(t, k) {
   const choices = t.choices?.[k] || [];
   return (
@@ -717,7 +717,7 @@ function candidates(t, k) {
       .map(
         (c) =>
           detail(who(k + '.' + c.tool) + ' · ' + tools[c.tool], c.text, true) +
-          ctl('choose:' + k + '.' + c.id, '采用 ' + who(k + '.' + c.tool), 'check', 'tinted', !data.writable),
+          ctl('choose:' + k + '.' + c.id, '采用 ' + who(k + '.' + c.tool), 'check', 'tinted', !canWork()),
       )
       .join('') +
     members(t, k)
@@ -728,7 +728,7 @@ function candidates(t, k) {
           '重试 ' + tools[a],
           'run',
           '',
-          !data.writable || !data.execute || !data.remaining,
+          !data.writable || !data.execute || !free(),
         ),
       )
       .join('')
@@ -778,13 +778,18 @@ function seats() {
     })
     .join('');
 }
+function progressOf(t) {
+  const steps = Object.keys(t.agents).filter((k) => k !== 'lead' && !['impact', 'art'].includes(k));
+  const sum = steps.filter((k) => t.done[k]).length;
+  return sum + ' / ' + steps.length;
+}
 function tickets() {
   return (
     data.tasks
       .map((t) =>
         btn(
           'switch:' + t.id,
-          `<div class="split"><small>${t.id}　·　r${t.rev}</small><i class="dot ${t.draft || t.ready.some((k) => human[k] || t.problems[k]) ? 'wait' : ''}"></i></div><b>${esc(t.title)}</b><small>${esc(explain(t))}</small>`,
+          `<div class="split"><small>${t.id}　·　r${t.rev}　·　${progressOf(t)}</small><i class="dot ${t.draft || t.ready.some((k) => human[k] || t.problems[k]) ? 'wait' : ''}"></i></div><b>${esc(t.title)}</b><small>${esc(explain(t))}</small>`,
           'ticket',
           '',
           press(t.id === id),
@@ -803,16 +808,18 @@ function chrome(t) {
   rail.innerHTML = `<div class="brand">${svg('logo', 32)}<div>RelayComb<small>${esc(data.project)}</small></div></div>
  <div class="split"><h4>项目需求　${data.tasks.length}</h4>${data.writable ? tiny('new', '新建需求', 'plus') : ''}</div>
  <div class="tickets">${tickets()}</div><details class="resource" ${open ? 'open' : ''}><summary>执行席位　${count} / 4</summary>${seats()}</details>
- <div class="railfoot">${data.writable ? ctl('initialize', setupLabel, 'inspect', 'text') + ctl('library', '角色库', 'memory', 'text') : ''}${ctl('tab:recipe', '项目工作法 v' + data.policy.version, 'fork', 'text')}</div>`;
+ <div class="railfoot">${(data.writable ? ctl('initialize', setupLabel, 'inspect', 'text') : '') + ctl('library', '角色库', 'memory', 'text')}${ctl('tab:recipe', '项目工作法 v' + data.policy.version, 'fork', 'text')}</div>`;
   rail.querySelector('.tickets').scrollTop = offset;
   const access = !data.writable
     ? '只读'
     : data.remote
-      ? '远程 · ' + data.remaining + ' 次'
+      ? data.allowRun
+        ? '远程 · ' + free() + ' 次'
+        : '远程 · 查看与登记'
       : data.preview === 'sample'
         ? '离线模拟'
         : data.execute
-          ? '余 ' + data.remaining + ' 次'
+          ? '可用 ' + free() + ' 次'
           : '执行关闭';
   $('#top').innerHTML =
     `<div class="toolbar"><div class="title">${tiny('tasks', '选择需求', 'menu')}<div><h1>${esc(t?.title || '团队工作台')}</h1><small>${t ? t.id + ' · r' + t.rev + ' · 工作法 v' + t.flow : esc(data.project)}</small></div></div>
@@ -824,13 +831,7 @@ function chrome(t) {
    .map(([k, s, i]) => btn('tab:' + k, ic(i, 16) + s, '', '', press(tab === k)))
    .join('')}</div>
  <div class="tools">${badge(access, data.execute ? '' : 'dim')}${data.writable ? tiny('new', '向超级节点提需求', 'plus') : ''}${tiny('theme', '切换外观', 'moon')}</div></div>`;
-  $('#dock').hidden = tab === 'recipe' || !data.writable;
-  $('#dock').innerHTML =
-    btn('command', svg('logo', 25) + '<span>告诉超级节点你想做什么…</span>', 'composer', '与超级节点对话') +
-    btn('dictate', ic('mic', 19), 'dictate', '语音输入', 'data-team-dictate') +
-    tiny('chat', '向成员提问', 'chat') +
-    btn('meet', ic('group') + '讨论', 'talk') +
-    tiny('roster', '查看全部成员与状态', 'inspect');
+  syncCommand();
 }
 function conditions(t) {
   return group(
@@ -847,7 +848,16 @@ function execution(t, k) {
   const runs = active(t).filter((r) => r.stage === k);
   if (runs.length) return group(...runs.map(runLine));
   if (t.choices?.[k]?.length) return candidates(t, k);
-  if (!data.writable || !t.ready.includes(k) || !providers[k] || t.opinions[k]) return '';
+  if (!canWork() || !t.ready.includes(k) || !providers[k] || t.opinions[k]) return '';
+  const needed = members(t, k).length || 1;
+  const unavailable = members(t, k).filter((tool) => !data.available.includes(tool));
+  if (data.execute && unavailable.length)
+    return note('主机缺少 ' + unavailable.map((t) => tools[t]).join('、') + '，请安装或更换成员。', 'amber');
+  if (data.execute && needed > free())
+    return note(
+      '本次需要 ' + needed + ' 次调用，扣除排队后可用 ' + free() + ' 次。请在主机增加额度。',
+      'amber',
+    );
   return (
     (t.problems[k] ? note(t.problems[k], 'amber') : '') +
     main(
@@ -862,12 +872,12 @@ function execution(t, k) {
               ? '并行执行 · 2 次调用'
               : '交给 ' + toolText(t, k),
       'send',
-      !data.execute || !data.remaining,
+      !data.execute || !free(),
     )
   );
 }
 function runLine(r) {
-  const can = data.writable && pending(r) && r.status !== 'stopping';
+  const can = canWork() && pending(r) && (!data.remote || r.status !== 'unknown') && r.status !== 'stopping';
   const control = r.status === 'paused' ? ctl('resume:' + r.id, '继续', '', '', !data.execute) : '';
   const op = r.status === 'unknown' ? ctl('reconcile:' + r.id, '核实') : ctl('stop:' + r.id, '停止');
   return row(
@@ -895,7 +905,7 @@ function changePanel(t) {
       ? detail(keep ? '接口兼容，可选择沿用核心' : '需重新交付接口和核心', d.impact.text, true)
       : heading('技术影响') + execution(t, 'impact')) +
     (d.art ? detail('新交互稿', d.art.text, true) : heading('设计修订') + execution(t, 'art')) +
-    (data.writable
+    (localOwner()
       ? main('adopt', '评审变更', 'inspect', !d.art || !d.impact) + ctl('defer', '搁置并保留当前版本')
       : '')
   );
@@ -963,11 +973,17 @@ function inspect(t, k) {
       t.rework[k].feedback,
       true,
     );
-  if (t.ready.includes(k) && data.writable) {
+  if (t.ready.includes(k) && !localOwner() && ['approve', 'integrate', 'release', 'qa', 'review'].includes(k))
+    body += note('此步骤的确认与签收需由项目主机完成。');
+  for (const p of parents.filter((p) => p.startsWith('role_') && t.done[p]))
+    body += detail(titles[p] + ' · 顾问结论', t.done[p].text, true);
+  if (t.ready.includes(k) && localOwner()) {
     if (k === 'approve') body += main('approve', '评审并批准方案', 'inspect') + ctl('revise', '退回修改');
     if (k === 'integrate') body += main('integrate', '组装候选补丁', 'nodes');
     if (k === 'release')
-      body += note('两项复核已记录。此处只保存决定，不执行分发。') + ctl('decision', '记录我的决定');
+      body +=
+        note('两项复核已记录。此处只保存决定，不执行分发。') +
+        main('decision', '记录我的决定', 'checkCircle');
   }
   if (t.candidate && ['integrate', 'qa', 'review', 'release'].includes(k)) {
     body +=
@@ -976,7 +992,7 @@ function inspect(t, k) {
   }
   if (t.opinions[k]) body += detail('工具意见 · 仍需人工核实', t.opinions[k], true);
   if (k === 'release' && t.done.release?.handoff) body += ctl('handoff', '导出发布交接单', 'down', 'tinted');
-  if (data.writable && ['qa', 'review'].includes(k) && t.ready.includes(k)) {
+  if (localOwner() && ['qa', 'review'].includes(k) && t.ready.includes(k)) {
     body += ctl('pass:' + k, '登记人工复核通过', 'checkCircle') + ctl('reject:' + k, '退回开发');
   }
   if (parents.length)
@@ -1046,7 +1062,7 @@ function history(t) {
                 m.question +
                   '\n' +
                   (m.answer || statuses[data.runs.find((r) => r.id === m.id)?.status] || '未回复'),
-                m.answer && t.done.tech && !t.draft && !t.candidate && data.writable && m.rev === t.rev
+                m.answer && t.done.tech && !t.draft && !t.candidate && localOwner() && m.rev === t.rev
                   ? ctl('suggest:' + m.id, '提案', '', 'text')
                   : '',
               ),
@@ -1059,7 +1075,7 @@ function history(t) {
     t.events
       .map(
         (e) =>
-          `<li><small>${when(e.at)} · r${e.rev}</small>${esc(e.text)}${e.note ? detail(e.reviewer || '记录', e.note) : ''}${e.archived ? ctl('archive:' + e.seq, '下载已退回的 ' + e.archived, 'down') : ''}</li>`,
+          `<li><small>${when(e.at)} · r${e.rev}</small>${esc(e.text)}${e.note ? detail(e.reviewer || '记录', e.note) : ''}${e.archived && !data.remote ? ctl('archive:' + e.seq, '下载已退回的 ' + e.archived, 'down') : ''}</li>`,
       )
       .join('') +
     '</ol>' +
@@ -1068,9 +1084,21 @@ function history(t) {
 }
 function recipe() {
   return (
-    (data.writable ? ctl('addRole', '通过超级节点添加角色', 'plus', 'tinted') : '') +
+    (localOwner() ? ctl('addRole', '通过超级节点添加角色', 'plus', 'tinted') : '') +
+    (data.extra.length
+      ? heading('默认角色 · ' + data.extra.length + ' / 8') +
+        group(
+          ...data.extra.map((r) =>
+            row(
+              r.title,
+              '在' + titles[r.before] + '前提供建议',
+              localOwner() ? ctl('retire:' + r.id, '移除', 'close', 'text') : '',
+            ),
+          ),
+        )
+      : '') +
     heading('让超级节点编排复核', '当前默认 v' + data.policy.version + ' · ' + modeName(data.policy.mode)) +
-    (data.writable
+    (localOwner()
       ? '<label>流程要求<textarea id="rule" maxlength="240">' +
         esc(drafts.get('rule') ?? '设计和质量并行复核') +
         '</textarea></label>' +
@@ -1125,7 +1153,7 @@ function render() {
   if (graph.hidden) {
     doc.innerHTML = '<div class="doc">' + (tab === 'history' ? history(t) : recipe()) + '</div>';
   } else {
-    const canChange = t?.done.tech && !t.candidate && data.writable;
+    const canChange = t?.done.tech && !t.candidate && localOwner();
     $('#maptop').innerHTML =
       ctl('focus:lead', '超级节点', 'team', 'text') +
       '<div class="wrap">' +
@@ -1165,13 +1193,13 @@ function render() {
       port.scrollLeft = (port.scrollWidth - port.clientWidth) / 2;
       port.scrollTop = 0;
     }
-    const current = port.querySelector('[aria-pressed="true"]');
+    const current = port.querySelector('[data-stage][aria-pressed="true"]');
     if (current && (first || lastStep !== k)) {
       const a = current.getBoundingClientRect(),
         b = port.getBoundingClientRect();
-      if (a.top < b.top + 10 || a.bottom > b.bottom - 64 || a.left < b.left || a.right > b.right)
+      if (a.top < b.top + 10 || a.bottom > b.bottom - 12 || a.left < b.left || a.right > b.right)
         port.scrollTo({
-          top: port.scrollTop + a.top + a.height / 2 - b.top - b.height / 2 + 20,
+          top: port.scrollTop + a.top + a.height / 2 - b.top - b.height / 2,
           left: port.scrollLeft + a.left + a.width / 2 - b.left - b.width / 2,
           behavior: first || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
         });
@@ -1201,15 +1229,24 @@ function render() {
         note('新需求沿用确认后的工作法，已有需求保持各自的复核顺序。') +
         group(...data.tasks.map((a) => row(a.id + ' · ' + a.title, modeName(a.mode), badge('v' + a.flow))))
       : inspect(t, k) +
-        (t && data.execute && !data.remaining ? note('本次调用额度用尽。队列已保留。', 'amber') : '') +
-        (t && !data.execute
+        (t && data.execute && !free()
           ? note(
-              data.preview === 'project'
-                ? '工具执行已关闭。点窗口工具栏的「开启调用」设置本次上限。'
-                : '工具执行已关闭。在本机启动工作台时使用 --execute 和 --max-calls 开启。',
+              '本次可用调用额度已用尽。队列已保留。' +
+                (data.queued > data.remaining ? ' 尚缺 ' + (data.queued - data.remaining) + ' 次。' : '') +
+                '请在主机调整额度，再继续队列。',
+              'amber',
             )
           : '') +
-        (data.execute && t && data.writable && !t.done.release
+        (t && !data.execute
+          ? note(
+              data.remote
+                ? '当前可登记和查看需求。如需执行，请主机开启调用并重新授权邀请。'
+                : data.preview === 'project'
+                  ? '工具执行已关闭。点窗口工具栏的「开启调用」设置本次上限。'
+                  : '工具执行已关闭。在本机启动工作台时使用 --execute 和 --max-calls 开启。',
+            )
+          : '') +
+        (data.execute && t && canWork() && !t.done.release
           ? ctl('auto', t.auto ? '暂停自动领取' : '开启自动领取', 'play', 'text')
           : '')) +
     '</div>';
@@ -1243,7 +1280,10 @@ async function api(payload, force = false, path = '/state') {
     body: payload ? JSON.stringify(payload) : undefined,
   });
   if (response.status === 304) return null;
-  if (response.status === 403) throw Error('请使用本次启动的工作台专属链接。');
+  if (response.status === 403)
+    throw Error(
+      data?.remote ? '授权已结束，请返回项目总览，向主机索取新邀请。' : '请使用本次启动的工作台专属链接。',
+    );
   const reply = await response.json();
   if (!response.ok) throw Error(reply.error || '工作台请求失败');
   return reply;
@@ -1258,6 +1298,7 @@ async function refresh(force = false) {
     data &&
     (data.discussion.seq !== next.discussion.seq ||
       data.remaining !== next.remaining ||
+      data.queued !== next.queued ||
       JSON.stringify([data.people, data.defaults, data.templates, data.learning]) !==
         JSON.stringify([next.people, next.defaults, next.templates, next.learning]));
   const firstLoad = !data;
@@ -1273,20 +1314,36 @@ async function refresh(force = false) {
         setupLabel = '重新检查项目';
       });
   }
-  for (const role of data.extra) {
+  for (const role of [...(data.retired || []), ...data.extra]) {
     titles[role.id] = role.title;
     icons[role.id] = 'product';
     providers[role.id] = true;
   }
   id = task()?.id || data.tasks[0]?.id;
+  const focused = document.activeElement;
+  const panel = focused?.closest('#rail,#bar,#lens,#dock,#document,#maptop,header');
+  const key = focused?.dataset.act;
+  const where = panel?.id ? '#' + panel.id : 'header';
+  const actionKey = key ? '[data-act="' + CSS.escape(key) + '"]' : null;
+  const oldLabel = focused?.matches('summary') ? focused.textContent : null;
   if (!force && tab === 'recipe' && document.activeElement?.id === 'rule') {
     chrome(task());
     return;
   }
   if (force || !old || task()?.seq !== before || changedProfile) {
+    if (selected?.startsWith('role_') && !specOf(task(), selected)) selected = 'lead';
     if (selected === 'change' && !task()?.draft) selected = '';
     render();
   } else chrome(task());
+  if (panel && !modal.open && !focused.isConnected && task()?.id === old?.id) {
+    const activePanel = $(where);
+    const target = actionKey
+      ? activePanel?.querySelector(actionKey)
+      : oldLabel
+        ? [...activePanel.querySelectorAll('summary')].find((n) => n.textContent === oldLabel)
+        : null;
+    target?.focus({ preventScroll: true });
+  }
 }
 function taskSafe() {
   return data && task();
@@ -1298,7 +1355,7 @@ async function poll() {
   if (!busy && (!document.hidden || !data)) {
     try {
       await refresh();
-      if ($('#flash').textContent.startsWith('连接中断')) $('#flash').classList.remove('open');
+      if (/^(连接中断|已受理)/.test($('#flash').textContent)) $('#flash').classList.remove('open');
     } catch (e) {
       flash('连接中断 · ' + e.message, true);
     }
@@ -1447,9 +1504,24 @@ function dialogFor(op, k) {
   if (op === 'decision')
     return openBox(
       '记录候选决定',
-      note(t.candidate + ' · 只记录，不执行发版') + field('text', '决定与依据'),
-      '保存决定',
-      () => send(op, { text: value('text') }),
+      note('候选 c' + t.round + ' · ' + t.candidate.slice(0, 12) + '　保存决定后仅导出交接单。') +
+        detail(
+          '交接目标',
+          (kinds[t.templates.release.kind] || '') + ' · ' + (t.templates.release.target || '默认目标'),
+          true,
+        ) +
+        ['qa', 'review', ...(t.extra || []).filter((x) => x.before === 'release').map((x) => x.id)]
+          .filter((key) => t.done[key])
+          .map((key) =>
+            detail(titles[key] + ' · ' + (t.done[key].reviewer || '已交付'), t.done[key].text, true),
+          )
+          .join('') +
+        field('text', '决定与依据'),
+      '保存并导出交接单',
+      async () => {
+        await send(op, { text: value('text') });
+        if (task()?.id === t.id && task()?.done.release?.handoff) exportHandoff(task());
+      },
     );
   const captions = {
     run: [
@@ -1497,8 +1569,27 @@ function dialogFor(op, k) {
       ),
   );
 }
-async function submit(body) {
-  const result = await api({ ...body, request: crypto.randomUUID() });
+function exportHandoff(t) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(t.done.release.handoff, null, 2)], { type: 'application/json' }),
+  );
+  a.download = t.id + '-handoff.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+let retryable;
+async function submit(body, { inline = false } = {}) {
+  const key = JSON.stringify(body);
+  const request = retryable?.key === key ? retryable.request : crypto.randomUUID();
+  let result;
+  try {
+    result = await api({ ...body, request });
+    retryable = null;
+  } catch (error) {
+    if (error instanceof TypeError) retryable = { key, request };
+    throw error;
+  }
   if (body.op === 'create') {
     remember();
     id = result.id;
@@ -1506,16 +1597,23 @@ async function submit(body) {
     selected = '';
     edgeSelection = null;
   }
+  if (body.op === 'retireRole' && !task()) selected = 'lead';
   if (body.op === 'policy') trial = null;
-  if (body.op === 'ask' && !selected) tab = 'history';
+  if (!inline && body.op === 'ask' && !selected) tab = 'history';
   if (body.op === 'addRole' && (body.id || !task())) {
     selected = result.id;
     tab = 'graph';
   }
-  modal.close();
-  await refresh(true);
+  if (!inline) modal.close();
+  try {
+    await refresh(true);
+  } catch {
+    flash('已受理 · ' + (result.id || '已保存') + '。暂时无法刷新，正在重新读取，请勿重复提交。', true);
+    return;
+  }
   flash(
     {
+      retireRole: '默认流程已更新，已有需求保持不变',
       policy: '工作法已更新',
       ask: '已交给超级节点',
       agents: '成员配置已保存',
@@ -1548,8 +1646,15 @@ document.addEventListener('click', async (e) => {
       await action();
       return;
     }
+    if (op === 'retire' && localOwner())
+      return openBox(
+        '移除' + titles[k] + '？',
+        note('仅从后续新需求移除。已有需求、交付与成员记录将保留。'),
+        '移除角色',
+        () => submit({ op: 'retireRole', step: k }),
+      );
     if (op === 'learning') return openLearning(k);
-    if (op === 'command' || op === 'dictate') return openCommand(selected || 'lead', op === 'dictate');
+    if (op === 'chat') return openCommand(k);
     if (op === 'library') return openLibrary();
     if (op === 'initialize') return openSetup();
     if (op === 'template') {
@@ -1571,9 +1676,8 @@ document.addEventListener('click', async (e) => {
     if (op === 'tasks')
       return openBox(
         '项目需求',
-        (data.writable
-          ? ctl('initialize', setupLabel, 'inspect', 'text') + ctl('library', '角色库', 'memory', 'text')
-          : '') +
+        (data.writable ? ctl('initialize', setupLabel, 'inspect', 'text') : '') +
+          ctl('library', '角色库', 'memory', 'text') +
           '<div class="listing">' +
           tickets() +
           '</div>' +
@@ -1587,6 +1691,7 @@ document.addEventListener('click', async (e) => {
       selected = saved?.selected || '';
       edgeSelection = saved?.edgeSelection || null;
       tab = saved?.tab || 'graph';
+      if (selected?.startsWith('role_') && !specOf(task(), selected)) selected = 'lead';
       if (selected === 'change' && !task()?.draft) selected = '';
       modal.close();
       render();
@@ -1639,17 +1744,14 @@ document.addEventListener('click', async (e) => {
     }
     if (op === 'download' || op === 'archive' || op === 'handoff') {
       const current = task();
+      if (op === 'handoff') return exportHandoff(current);
       const file =
         op === 'archive' ? current.events.find((e) => e.seq === Number(k)).archived : 'c' + current.round;
       const patch =
-        op === 'handoff'
-          ? JSON.stringify(current.done.release.handoff, null, 2)
-          : op === 'archive'
-            ? (await api(null, true, '/archive/' + k)).patch
-            : current.done.integrate.patch;
+        op === 'archive' ? (await api(null, true, '/archive/' + k)).patch : current.done.integrate.patch;
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([patch], { type: 'text/plain' }));
-      a.download = current.id + '-' + file + (op === 'handoff' ? '-handoff.json' : '.patch');
+      a.download = current.id + '-' + file + '.patch';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1500);
       return;
@@ -1674,6 +1776,6 @@ poll();
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.isComposing && !modal.open && data?.writable) {
     e.preventDefault();
-    openCommand(selected || 'lead');
+    openCommand();
   }
 });

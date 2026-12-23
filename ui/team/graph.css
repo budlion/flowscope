@@ -17,7 +17,6 @@
   --rc6g-wire-ready: light-dark(#499d99, #73c7bb);
   --rc6g-wire-later: light-dark(#99adb7, #8295a5);
   --rc6g-wire-warn: #e59935;
-  --legend-clearance: 56px;
 
   position: relative;
   display: flex;
@@ -26,8 +25,7 @@
   min-width: 0;
   color: var(--rc6g-ink);
   font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft Yahei', system-ui,
-    sans-serif;
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft Yahei', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
@@ -71,14 +69,9 @@
   position: relative;
   width: 100%;
   overflow: auto;
-  padding-block: 12px var(--legend-clearance);
-  scroll-padding-block: 16px var(--legend-clearance);
-  mask-image: linear-gradient(
-    transparent,
-    black 14px,
-    black calc(100% - var(--legend-clearance)),
-    transparent calc(100% - 4px)
-  );
+  padding-block: 12px 16px;
+  scroll-padding: 16px 10px;
+  mask-image: linear-gradient(transparent, black 12px, black calc(100% - 12px), transparent);
   overscroll-behavior: contain;
   border-radius: 20px;
   scrollbar-width: thin;
@@ -168,6 +161,7 @@
   align-items: center;
   justify-content: center;
   white-space: nowrap;
+  width: max-content;
   font-size: 11.5px;
   font-weight: 530;
   line-height: 1.25;
@@ -615,16 +609,13 @@
   top: 884px;
 }
 
-/* Compact mode & wire legend */
+/* The legend is outside the scrolling map, so its actual height, including
+   wrapping and larger type, is excluded from the viewport used for focus. */
 .rc6g-legend {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 5px;
-  z-index: 5;
-  margin-inline: auto;
+  flex: none;
+  align-self: center;
   width: max-content;
   max-width: calc(100% - 12px);
-  pointer-events: none;
   border-radius: 22px;
   background: var(--rc6g-glass);
   backdrop-filter: blur(20px) saturate(1.35);
@@ -635,24 +626,54 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 4px 13px;
-  padding: 6px 14px 6px 6px;
+  gap: 4px 9px;
+  padding: 4px;
   font-size: 12px;
   color: var(--rc6g-dim);
 }
 
 .rc6g-mode-pill {
-  padding: 3px 10px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  gap: 5px;
+  padding: 4px 10px;
   border-radius: 20px;
   background: var(--rc6g-tint);
   color: var(--rc6g-teal);
-  font-weight: 570;
+  font-size: inherit;
+  white-space: nowrap;
+}
+.rc6g-mode-pill b {
+  font-weight: 600;
+  padding-right: 8px;
+  margin-right: 3px;
+  border-right: 1px solid var(--rc6g-line);
+}
+.rc6g-mode-pill:hover {
+  background: var(--rc6g-clear);
+}
+.rc6g-mode-pill svg {
+  transform: rotate(-90deg);
+  transition: transform 160ms ease-out;
+}
+.rc6g-mode-pill[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.rc6g-legend-key:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px 12px;
+  padding: 3px 9px;
+  flex-wrap: wrap;
 }
 
 .rc6g-legend-item {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
 }
 
 .rc6g-swatch {
@@ -671,30 +692,18 @@
 }
 
 @container canvas (max-width: 490px) {
-  .rc6g {
-    --legend-clearance: 78px;
-  }
   .rc6g-legend {
-    padding: 6px 10px 8px;
-    gap: 4px 10px;
-    max-width: min(310px, calc(100% - 10px));
-    border-radius: 18px;
+    flex-direction: column;
   }
-  .rc6g-mode-pill {
-    margin-inline: 25%;
-    white-space: nowrap;
+  .rc6g-legend-key:not([hidden]) {
+    gap: 5px 9px;
+    padding: 2px 5px 4px;
   }
   .rc6g-legend-item {
     gap: 4px;
   }
   .rc6g-swatch {
     width: 13px;
-  }
-}
-
-@container canvas (max-width: 288px) {
-  .rc6g {
-    --legend-clearance: 100px;
   }
 }
 
@@ -735,7 +744,7 @@
   z-index: 6;
   pointer-events: none;
   width: min(286px, calc(100% - 12px));
-  max-height: calc(100% - var(--legend-clearance));
+  max-height: 100%;
   padding: 11px 15px 13px;
   overflow: hidden;
   border-radius: 18px;
@@ -833,6 +842,9 @@
 }
 
 @media (pointer: coarse) {
+  .rc6g-mode-pill {
+    min-height: 44px;
+  }
   .rc6g-tag::before {
     content: '';
     position: absolute;
@@ -856,8 +868,7 @@
 .rc6g-compact :is(.rc6g-pos-pm, .rc6g-pos-core, .rc6g-pos-qa, .rc6g-pos-tech, .rc6g-tag-tech-core) {
   left: 288px;
 }
-.rc6g-compact
-  :is(.rc6g-pos-design, .rc6g-pos-handoff, .rc6g-pos-ui, .rc6g-pos-review, .rc6g-tag-handoff-ui) {
+.rc6g-compact :is(.rc6g-pos-design, .rc6g-pos-handoff, .rc6g-pos-ui, .rc6g-pos-review, .rc6g-tag-handoff-ui) {
   left: 472px;
 }
 .rc6g-compact :is(.rc6g-tag-pm-approve, .rc6g-tag-core-integrate, .rc6g-tag-qa-release) {
@@ -873,9 +884,8 @@
   left: 436px;
 }
 .rc6g-compact .rc6g-tag-design-handoff {
-  left: 539px;
-  top: 357px;
-  writing-mode: vertical-rl;
+  left: 516px;
+  top: 354px;
 }
 .rc6g-compact .rc6g-tag-tech-handoff {
   left: 376px;

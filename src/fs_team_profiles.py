@@ -2,6 +2,8 @@
 import json
 import re
 import secrets
+import uuid
+from fs_team_roles import name_key, validate
 import fs_team_skills as skills
 from fs_team_worker import TOOLS, git
 
@@ -56,8 +58,13 @@ def rename(db, member, name):
     if (not isinstance(member, str) or member not in settings["people"]
             or not isinstance(name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,23}", name)):
         raise ValueError("请用英文字母开头，可包含数字、短横线或下划线，最多 24 个字符。")
-    if any(key != member and value.lower() == name.lower() for key, value in settings["people"].items()):
+    if member.partition(".")[0] not in settings["templates"]:
+        raise ValueError("该角色已停用，保留原成员姓名。")
+    if any(key != member and name_key(value) == name_key(name) for key, value in settings["people"].items()):
         raise ValueError("这个名字已有成员使用，请换一个。")
+    if any(name_key(row["title"]) == name_key(name)
+           for rows in ("extra", "retired") for row in settings.get(rows, [])):
+        raise ValueError("这个名字已有角色使用，请换一个。")
     settings["people"][member] = name
     save(db, settings)
 
@@ -142,22 +149,62 @@ def recipients(task, payload):
 
 def handoff(task):
     spec = task.get("templates", {}).get("release", template("release"))
+    evidence = {step: task["done"][step] for step in ("qa", "review")}
+    # This checks the recorded names only. It cannot authenticate the reviewers.
+    if name_key(evidence["qa"]["reviewer"]) == name_key(evidence["review"]["reviewer"]):
+        raise ValueError("两项复核记录同名。请由另一位复核人提供独立证据。")
+    advisors = [dict(row, summary=task["done"][row["id"]]["text"][:300])
+                for row in task.get("extra", []) if row["before"] in ("integrate", "release")
+                and row["id"] in task["done"]]
     return dict(template=spec, task=task["id"], revision=task["rev"], title=task["title"],
                 base=task["base"], candidate=task["candidate"], decision=task["done"]["release"]["text"],
-                evidence={step: task["done"][step] for step in ("qa", "review")},
+                evidence=evidence, distinctReviewers=True, advisors=advisors,
                 state="manual_handoff", published=False)
 
 
-def add_role(db, spec, tools, skill=None):
-    import uuid
-    from fs_team_roles import validate
+def retire_role(db, key):
+    """Only change the project defaults. Old jobs resolve people by their original IDs."""
+    settings = config(db)
+    row = next((r for r in settings.get("extra", []) if r["id"] == key), None)
+    if row is None:
+        raise ValueError("只能停用当前项目仍在使用的自定义角色。")
+    settings["extra"].remove(row)
+    settings.setdefault("retired", []).append(row)
+    del settings["templates"][key], settings["advisors"][key]
+    db.execute("DELETE FROM agents WHERE step=?", (key,))
+    save(db, settings)
 
+
+def check_slot(extra, title):
+    if len(extra) >= 8:
+        raise ValueError("最多同时使用 8 个自定义角色，请先在项目中停用不再需要的角色。")
+    names = {name_key(v[0]) for v in GUIDES.values()} | {name_key(x["title"]) for x in extra}
+    if name_key(title) in names:
+        raise ValueError("已有同名角色，请使用不同的角色名。")
+
+
+def _staff(settings):
+    # Historical members stay addressable. Suffix names after exhausting the initial pool.
+    reserved = {name_key(name) for name in settings["people"].values()}
+    reserved.update(name_key(r["title"]) for rows in ("extra", "retired") for r in settings.get(rows, []))
+    names = []
+    suffix = 1
+    while len(names) < len(TOOLS_AVAILABLE):
+        for base in PEOPLE:
+            name = base if suffix == 1 else f"{base}_{suffix}"
+            if name_key(name) not in reserved:
+                names.append(name)
+        suffix += 1
+    return secrets.SystemRandom().sample(names, len(TOOLS_AVAILABLE))
+
+
+def add_role(db, spec, tools, skill=None):
     settings = config(db)
     spec = validate(spec)
     extra = settings.setdefault("extra", [])
-    names = {v[0] for v in GUIDES.values()} | {x["title"] for x in extra}
-    if len(extra) >= 8 or spec["title"].casefold() in {name.casefold() for name in names}:
-        raise ValueError("请使用不同的角色名，每个项目最多新增 8 个角色")
+    check_slot(extra, spec["title"])
+    if name_key(spec["title"]) in {name_key(name) for name in settings["people"].values()}:
+        raise ValueError("这个名字已有成员使用，请换一个角色名。")
     key = "role_" + uuid.uuid4().hex[:12]
     row = dict(id=key, title=spec["title"], before=spec["before"])
     extra.append(row)
@@ -165,11 +212,7 @@ def add_role(db, spec, tools, skill=None):
     if skill:
         skills.briefing(skill)
         settings["templates"][key]["skill"] = skill
-    taken = {v.lower() for v in settings["people"].values()}
-    reserve = [v for v in PEOPLE if v.lower() not in taken]
-    for tool in TOOLS_AVAILABLE:
-        name = secrets.choice(reserve)
-        reserve.remove(name)
+    for tool, name in zip(TOOLS_AVAILABLE, _staff(settings)):
         settings["people"][key + "." + tool] = name
     settings["advisors"][key] = tools
     save(db, settings)

@@ -173,6 +173,12 @@ class RoleFlow(unittest.TestCase):
         self.assertEqual(["claude", "agy"], self.store.get(future)["agents"][key])
         with self.assertRaises(ValueError):
             self.command("run", current, step="pm")
+        for remaining in (0, 1):
+            self.host.remaining = remaining
+            with self.assertRaisesRegex(ValueError, "额度不足"):
+                self.command("run", current, step=key)
+            self.assertFalse(self.store.live(current, key))
+        self.host.remaining = 2
         self.command("run", current, step=key)
         runs = [self.store.reserve(), self.store.reserve()]
         self.assertEqual(["claude", "agy"], [r["tool"] for r in runs])
