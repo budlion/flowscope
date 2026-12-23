@@ -16,7 +16,8 @@ with tempfile.TemporaryDirectory() as tmp:
     executable = root / "probe"
     subprocess.run(["xcrun", "--sdk", "macosx", "swiftc", base / "App/OriginRules.swift",
                     base / "App/CloudProfile.swift", base / "App/Server.swift", base / "App/Pairing.swift",
-                    base / "App/MobileSignal.swift", base / "Tests/WebKitSmoke.swift",
+                    base / "App/MobileSignal.swift", base / "App/CanvasRecovery.swift",
+                    base / "Tests/WebKitSmoke.swift",
                     "-o", executable], check=True)
     reader, writer = fs_server.provision(root, "fixture", "Example", init=True)
     with fs_server.SyncServer(root / "server.sqlite3", 0, allow_renaming=True, allow_continuity=True) as relay:
