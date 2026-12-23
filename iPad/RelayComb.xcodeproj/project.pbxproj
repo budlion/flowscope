@@ -19,6 +19,7 @@
 		B39E02C27855FC5C5F89748A /* CloudControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 911860BF49A6D96A1B2339A0 /* CloudControls.swift */; };
 		BB97C97666C732992CD5BFD8 /* CloudProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = E257837C6D8DEC6E620E8264 /* CloudProfile.swift */; };
 		BF7CCF6CE0F9602CC97325AD /* RelayComb.swift in Sources */ = {isa = PBXBuildFile; fileRef = B83BB2D610762A65F232D1B5 /* RelayComb.swift */; };
+		AA16C7E2C86BC8A2E636390E /* CanvasRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58BF6AEC043D6BCE8EB24536 /* CanvasRecovery.swift */; };
 		C6D43C84F75A981439FF28B6 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2448E294B5F1A87AA3B9FB0D /* Dashboard.swift */; };
 		CB2A839E6490FEA188BFC53A /* Demo.html in Resources */ = {isa = PBXBuildFile; fileRef = B5650856E763E2A1BCBEEE86 /* Demo.html */; };
 		F045125F2C3D0C56342F0011 /* fold.js in Resources */ = {isa = PBXBuildFile; fileRef = F045125F2C3D0C56342F0021 /* fold.js */; };
@@ -56,6 +57,7 @@
 
 /* Begin PBXFileReference section */
 		0BCBCC2AF1DE9233227B8E34 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		58BF6AEC043D6BCE8EB24536 /* CanvasRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasRecovery.swift; sourceTree = "<group>"; };
 		2448E294B5F1A87AA3B9FB0D /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
 		2CBAEA083CE7DBF74A30C7D8 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		4CC448E28008A3DCF3B36824 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -105,6 +107,7 @@
 				911860BF49A6D96A1B2339A0 /* CloudControls.swift */,
 				E257837C6D8DEC6E620E8264 /* CloudProfile.swift */,
 				D4045E06B2D278B7454797FE /* ConnectionPanel.swift */,
+				58BF6AEC043D6BCE8EB24536 /* CanvasRecovery.swift */,
 				2448E294B5F1A87AA3B9FB0D /* Dashboard.swift */,
 				F86721438223EA974442CAAE /* DeviceCenter.swift */,
 				B83BB2D610762A65F232D1B5 /* RelayComb.swift */,
@@ -260,6 +263,7 @@
 				B39E02C27855FC5C5F89748A /* CloudControls.swift in Sources */,
 				BB97C97666C732992CD5BFD8 /* CloudProfile.swift in Sources */,
 				50D16DFC85851050A9C785B9 /* ConnectionPanel.swift in Sources */,
+				AA16C7E2C86BC8A2E636390E /* CanvasRecovery.swift in Sources */,
 				C6D43C84F75A981439FF28B6 /* Dashboard.swift in Sources */,
 				CC77F487F87CEAFEB55011CA /* DeviceCenter.swift in Sources */,
 				E54FBCB1BE6E5D67CB9678F2 /* RelayCombActivity.swift in Sources */,

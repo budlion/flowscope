@@ -382,6 +382,7 @@ struct Dashboard: View {
     @State private var problem: String?
     @State private var refresh = 0
     @State private var showingAlerts = false
+    @StateObject private var browser = CanvasSession()
     @StateObject private var station = Station()
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var scheme
@@ -397,7 +398,9 @@ struct Dashboard: View {
         NavigationStack {
             ZStack {
                 HostedView(workspace: workspace, session: session, prepared: prepared, onConnected: onConnected,
-                           loading: $loading, problem: $problem, refresh: refresh, station: station)
+                           loading: $loading, problem: $problem, refresh: refresh,
+                           active: phase == .active, station: station, browser: browser, rebuild: rebuild)
+                    .id(refresh)
                     .opacity(problem == nil ? 1 : 0)
                     .accessibilityHidden(problem != nil)
                     .allowsHitTesting(problem == nil)
@@ -605,6 +608,11 @@ struct Dashboard: View {
 
 
     private func reload() {
+        browser.manualRetry()
+        rebuild()
+    }
+
+    private func rebuild() {
         station.detach()
         loading = true
         problem = nil
@@ -634,13 +642,16 @@ private struct HostedView: UIViewRepresentable {
     @Binding var loading: Bool
     @Binding var problem: String?
     let refresh: Int
+    let active: Bool
     let station: Station
+    let browser: CanvasSession
+    let rebuild: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
+        config.websiteDataStore = browser.store
         config.applicationNameForUserAgent = UIDevice.current.userInterfaceIdiom == .pad
             ? "RelayCombPad" : "RelayCombPhone"
         // Even older relays can offer a detached window. Keep this client single-window.
@@ -702,9 +713,11 @@ private struct HostedView: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         let coordinator = context.coordinator
-        let needsReload = coordinator.parent.refresh != refresh
+        let changedActivity = coordinator.parent.active != active
         coordinator.parent = self
-        if needsReload { coordinator.open(view) }
+        if changedActivity {
+            coordinator.recovery.foreground(active, view: view)
+        }
     }
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
@@ -740,20 +753,26 @@ private struct HostedView: UIViewRepresentable {
         var parent: HostedView
         private var rulesTask: Task<Void, Never>?
         private var installed = false
-        private var signedIn = false
+        lazy var recovery = CanvasRecovery(session: parent.browser, reopen: { [weak self] in
+            self?.parent.rebuild()
+        }, failed: { [weak self] message in
+            self?.fail(message)
+        })
 
         init(_ parent: HostedView) { self.parent = parent }
 
         func cancel() {
+            recovery.stop()
             rulesTask?.cancel()
             rulesTask = nil
         }
 
         func open(_ view: WKWebView) {
-            cancel()
+            recovery.loading(view, active: parent.active)
             rulesTask = Task { [weak self, weak view] in
-                guard let self, let view, let url = parent.workspace.start else {
-                    self?.fail("演示文件不可用，请检查应用是否完整。")
+                guard !Task.isCancelled, let self, let view else { return }
+                guard let url = parent.workspace.start else {
+                    fail("演示文件不可用，请检查应用是否完整。")
                     return
                 }
                 if !installed {
@@ -775,13 +794,13 @@ private struct HostedView: UIViewRepresentable {
                 if url.isFileURL {
                     view.loadFileURL(url, allowingReadAccessTo: url)
                 } else {
-                    if !signedIn, let cookie = parent.session, parent.refresh == 0 {
+                    if !parent.browser.signedIn, let cookie = parent.session, parent.refresh == 0 {
                         await view.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
                         guard !Task.isCancelled else {return}
-                        signedIn = true
+                        parent.browser.signedIn = true
                     }
                     // Always use GET. Reloading a failed sign-in must never resubmit the reader.
-                    let target = signedIn ? url.appendingPathComponent("view", isDirectory: true) : url
+                    let target = parent.browser.signedIn ? url.appendingPathComponent("view", isDirectory: true) : url
                     view.load(URLRequest(url: target, cachePolicy: .reloadIgnoringLocalCacheData,
                                          timeoutInterval: 20))
                 }
@@ -789,6 +808,7 @@ private struct HostedView: UIViewRepresentable {
         }
 
         private func fail(_ message: String) {
+            cancel()
             parent.station.detach()
             parent.problem = message
             parent.loading = false
@@ -826,32 +846,44 @@ private struct HostedView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            guard recovery.phase != .idle else { return }
+            recovery.loading(webView, active: parent.active)
             parent.station.detach()
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard recovery.phase == .loading else { return }
+            recovery.finished(webView)
             parent.loading = false
             if parent.problem == nil { parent.station.attach(webView, workspace: parent.workspace) }
             if case .hosted(let server) = parent.workspace, let url = webView.url,
                server.permits(url) {
-                signedIn = url.path(percentEncoded: true) == "/view/"
-                if signedIn { parent.onConnected(server) }
+                parent.browser.signedIn = url.path(percentEncoded: true) == "/view/"
+                if parent.browser.signedIn { parent.onConnected(server) }
             }
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
                      withError error: Error) {
-            if (error as NSError).code != NSURLErrorCancelled {
-                fail("请检查网络、HTTPS 证书和服务器地址。使用本机回环时，请检查此设备的隧道。")
-            }
+            handle(error, in: webView, message: "请检查网络、HTTPS 证书和服务器地址。使用本机回环时，请检查此设备的隧道。")
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            if (error as NSError).code != NSURLErrorCancelled { fail("加载中断，请重试。") }
+            handle(error, in: webView, message: "加载中断，请重试。")
+        }
+
+        private func handle(_ error: Error, in view: WKWebView, message: String) {
+            guard recovery.phase == .loading else { return }
+            if (error as? WKError)?.code == .webContentProcessTerminated {
+                webViewWebContentProcessDidTerminate(view)
+            } else if (error as? URLError)?.code != .cancelled {
+                fail(message)
+            }
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            fail("画布已暂停，请重新载入。")
+            rulesTask?.cancel()
+            recovery.terminated(webView)
         }
     }
 }
