@@ -1,0 +1,91 @@
+/* No pane background or interior mask. Only the outermost screen edges fade. */
+main[data-map] #space {
+  mask-image:linear-gradient(to right, transparent, black 12px, black calc(100% - 12px), transparent);
+}
+main[data-map] :is(footer,.actions,#dispatch,#clusterTabs,#now,#dock) {
+  transition:opacity 160ms ease-out;
+}
+main[data-map].mapPan :is(footer,.actions,#dispatch,#clusterTabs,#now,#dock):not(:focus-within) {
+  pointer-events:none;
+  opacity:.12;
+}
+main[data-map] #dock {
+  right:12px;
+  width:min(366px,calc(100% - 24px));
+}
+main[data-map] footer {
+  left:max(8px, calc(50% - 330px));
+  right:max(8px, calc(50% - 330px));
+  padding-inline:6px;
+  gap:2px;
+}
+main[data-map] footer #live {white-space:nowrap}
+main[data-fold] :is(footer,#dock) {
+  left:calc(var(--control-x) + 8px);
+  right:auto;
+  width:calc(var(--control-w) - 16px);
+  max-width:none;
+  box-sizing:border-box;
+}
+main[data-fold] #dock {
+  top:calc(var(--control-y) + 8px);
+  bottom:78px;
+  height:auto;
+  max-height:none;
+}
+main[data-fold] #dock nav button { min-height:44px; flex:1 }
+main[data-fold] footer { bottom:8px; height:60px }
+main[data-fold] footer :is(#elapsed,#clock) { display:none }
+main[data-fold] footer button { min-width:40px; min-height:44px; padding-inline:3px }
+main[data-fold] footer #play { width:44px; height:44px }
+main[data-fold] footer #live { font-size:12px; min-width:56px }
+main[data-fold] footer #scrub { flex:1; min-width:32px; margin-inline:4px }
+main[data-fold="book"] #dock { top:74px; bottom:122px }
+main[data-fold="book"] footer {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(36px,1fr)) minmax(58px,1.3fr);
+  grid-template-rows:38px 46px;
+  justify-items:center;
+  padding:6px 8px;
+  height:104px;
+  border-radius:26px;
+}
+main[data-fold="book"] footer #scrub { grid-area:1 / 1 / 2 / -1; width:calc(100% - 20px); height:36px }
+main[data-fold="book"] footer #live { font-size:12px; padding:0 4px }
+main[data-fold] #toolbar { padding-inline:10px; gap:8px }
+main[data-fold] #toolbar :is(#modes,.badge) { display:none }
+main[data-fold] #toolbar #barMode:not([hidden]) { display:flex }
+main[data-fold] #toolbar #task { max-width:calc(var(--pane-w) - 86px) }
+main[data-fold] #barMenu { max-height:calc(var(--pane-h) - 72px) }
+main[data-fold] #chooser {
+  left:8px; width:min(400px,calc(var(--pane-w) - 16px)); max-height:calc(var(--pane-h) - 76px); bottom:8px;
+}
+main[data-fold] #clusterTabs { left:8px; bottom:8px; max-width:calc(var(--pane-w) - 156px); overflow:auto }
+main[data-fold] .actions { right:calc(100% - var(--pane-w) + 8px); bottom:8px; gap:0 }
+main[data-fold] .actions :is(#tools,.divider) { display:none }
+main[data-fold] .actions #locate { width:84px; padding-inline:4px }
+main[data-fold] #now { display:none }
+main[data-fold="book"] #dispatch {left:calc(var(--pane-w) / 2)}
+main[data-fold="book"] #title { max-width:calc(var(--pane-w) - 30px) }
+main[data-fold="table"] #toolbar { height:52px; padding-block:4px }
+main[data-fold="table"] :is(#dispatch,#title) { display:none }
+main[data-fold="table"] :is(.actions,#clusterTabs) {bottom:calc(var(--control-h) + 24px)}
+main[data-fold] dialog[open] {
+  position:fixed;
+  inset:var(--control-y) 0 0 var(--control-x);
+  margin:auto;
+  max-width:calc(var(--control-w) - 12px);
+  max-height:calc(var(--control-h) - 12px);
+  box-sizing:border-box;
+  overflow:auto;
+}
+@media (prefers-reduced-motion:reduce) {
+  main[data-map] :is(footer,.actions,#dispatch,#clusterTabs,#now,#dock) {transition:none}
+}
+
+main[data-fold="book"] :is(#activityTip,#agentTip) {
+  max-width:min(calc(var(--pane-w) - 18px), calc(var(--control-w) - 18px));
+}
+main[data-fold="book"] #spotTray { left:calc(var(--control-x) + 8px); right:8px; width:auto; transform:none }
+main[data-fold="table"] #spotTray { max-height:calc(var(--control-h) - 10px) }
+main[data-fold] #space {cursor:grab}
