@@ -6,12 +6,6 @@ const overview = () => id.startsWith("@all:");
 // Two fixed layouts. Never scale the canvas or its text to fit the window.
 const overviewRadius = 50;
 const swatches = ["#126f5e", "#69569f", "#216489", "#95512f"];
-const prettyPath = (p) =>
-  overview()
-    ? (groups.get(p.split("/")[0])?.letter || "") +
-      " · " +
-      (aliases.get(p) || p.slice(p.indexOf("/")))
-    : aliases.get(p) || p;
 function switchMode(was) {
   const enabled = overview();
   window.webkit?.messageHandlers?.flowMode?.postMessage(

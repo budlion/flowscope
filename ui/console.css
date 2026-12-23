@@ -90,11 +90,23 @@ main {
     inset 0 1px 2px #ffffff80,
     0 1px 2px #1a413430;
 }
-#locate {
+.actions #locate {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  white-space:nowrap;
+  min-height:30px;
+  min-width:66px;
+  width:auto;
+  padding-inline:10px;
   max-width: 120px;
-  font-size: 12px;
+  font:500 13px -apple-system, system-ui, sans-serif;
   border-radius: 14px;
 }
+.actions #locate svg { fill:none; stroke:currentColor; stroke-linecap:round; stroke-width:1.75 }
+@media (max-width:650px) { #locate span span { display:none } }
+@media (pointer:coarse) { .actions #locate { min-height:44px } }
 #stepBack,
 #stepNext {
   padding: 5px;

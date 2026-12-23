@@ -239,7 +239,6 @@ function resize() {
   canvasTop = macHost ? board.offsetTop : 0;
   dockWidth = scrubWidth = 0;
   if (!width || !height) return;
-  if ($("locate").length) $("locate").options[0].text = width < 651 ? "定位" : "定位节点";
   const native = devicePixelRatio || 1;
   const d = Math.max(
     native,
@@ -480,6 +479,7 @@ function clearGeometry() {
 }
 signal.addEventListener("abort", clearGeometry, {once:true});
 function choose(v) {
+  nodeNavigator.close();
   activityTip.clear();
   if (v === id && rev) {
     $("chooser").hidden = true;
@@ -629,6 +629,7 @@ async function poll() {
     const sourceRestricted = d.sync?.state === "查看权限失效" ||
       (d.sync?.mode === "server" && rows.some(r => r.origin === "local" || !r.origin));
     if (sourceRestricted) {
+      nodeNavigator.close();
       // Clear private drafts on revocation or a source transition. A later
       // snapshot in the same mode may contain new watched activity.
       if (enteringServer || d.sync?.state === "查看权限失效") review.reset();
@@ -678,6 +679,7 @@ async function poll() {
     const entering = !rev && key;
     acceptSnapshot(d);
     if (sourceRestricted) {
+      nodeNavigator.close();
       activityTip.clear();
       refreshPickers();
     }
@@ -734,9 +736,9 @@ function start() {
 }
 // One outstanding callback per canvas. Sleep until a real visual change
 // when paused, offscreen, or showing only settled nodes.
-let frameHandle = null, lastFrame = 0, dirty = false;
+let frameHandle = null, lastFrame = 0, dirty = false, surfaceLost = false;
 function requestFrame() {
-  if (frameHandle === null && !document.hidden && !signal.aborted)
+  if (frameHandle === null && !surfaceLost && !document.hidden && !signal.aborted)
     frameHandle = requestAnimationFrame(frame);
 }
 function invalidate() {
@@ -770,7 +772,7 @@ function flushSeek() {
   }
 }
 function frame(ts) {
-  if (signal.aborted || document.hidden) return suspend();
+  if (signal.aborted || document.hidden || surfaceLost) return suspend();
   const moving = !!glideState || layoutTime < layoutUntil || motion < textUntil;
   stepGlide(ts);
   if (pixelRatio !== (devicePixelRatio || 1)) resize();
@@ -1054,18 +1056,44 @@ let summaryKey = "", displayedStats = "";
 function cellState(a) {
   return !a.cli && a.depth && a.status === "完成" && a.replyIndex >= 0 ? "已回传" : a.status;
 }
+// Project only the current playback instant, including the children of a folded
+// branch. Opening the directory is the only reason to materialize these rows.
+function directoryItems() {
+  const items = [];
+  const current = rows.find(row => row.id === id);
+  for (const a of agents.values()) {
+    const cluster = groups.get(a.cluster);
+    const row = cluster?.row || current;
+    const add = node => {
+      const runtime = node.cli || node.runtime || row?.runtime || "codex";
+      const label = name(node.path);
+      const state = cellState(node) || "未知";
+      items.push({
+        id:node.path, label,
+        status:cursor === null && row?.stale && ["运行中","等待确认"].includes(state) ? "待同步" : state,
+        group:(cluster ? cluster.letter + " · " : "") + harnessName(runtime),
+      });
+    };
+    add(a);
+    a.concealed?.forEach(add);
+  }
+  return items;
+}
+function revealNode(path) {
+  if (!graph?.representative.has(path)) return;
+  $("chooser").hidden = true;
+  if (small()) toggle(true);
+  locate(path, true);
+  if (glideState) glideState.tip = path;
+  else if (agents.has(path)) tips.show(path);
+}
 const attention = { awaiting: [], returned: [] };
 for (const key of Object.keys(attention)) {
   $(key).onclick = () => {
     const paths = attention[key];
     if (!paths.length) return;
     const path = paths[(paths.indexOf(focusId) + 1) % paths.length];
-    $("chooser").hidden = true;
-    if (small()) toggle(true);
-    locate(path, true);
-    // A remote branch may still be outside the viewport until panning ends.
-    if (glideState) glideState.tip = path;
-    else if (agents.has(path)) tips.show(path);
+    revealNode(path);
   };
 }
 function stateSummary() {
@@ -1270,7 +1298,6 @@ $("live").onclick = () => {
     reveal(cv);
   }
 };
-$("locate").onchange = (e) => locate(e.target.value);
 scope.querySelectorAll("nav button").forEach(
   (b) =>
     (b.onclick = () => {
@@ -1311,6 +1338,33 @@ const tips = installTips(cv);
 const review = installReview();
 const toolbar = installToolbar();
 const spotlight = installSpotlight();
+const nodeNavigator = makeNodeNavigator({
+  root:$("nodeDirectory"), getItems:directoryItems, select:revealNode, signal,
+});
+on($("locate"), "click", () => {
+  tips.close();
+  activityTip.clear();
+  $("chooser").hidden = true;
+  nodeNavigator.open();
+});
+// A 2D context may be discarded under memory pressure on mobile. Leave the
+// model and the camera intact, and rebuild raster assets only after recovery.
+function releaseSurfaces() {
+  shellCache.clear();
+  iconCache.clear();
+  hits = [];
+}
+on(cv, "contextlost", () => {
+  surfaceLost = true;
+  suspend();
+  releaseSurfaces();
+});
+on(cv, "contextrestored", () => {
+  surfaceLost = false;
+  if (playing) lastStep = performance.now();
+  invalidate();
+});
+signal.addEventListener("abort", releaseSurfaces, {once:true});
 cv.onwheel = (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey || drag) return;

@@ -70,7 +70,6 @@ function animateEvents(batch, since) {
     for (const e of burst) packets.push({e, start:motion});
   }
 }
-let locatePaths = [], locateLabels = [];
 let layoutTime = 0,
   scrubbing = false,
   snapLayout = false,
@@ -161,19 +160,7 @@ function layout() {
     )
       a.status = "静默";
   }
-  const picker = $("locate"), paths = [...graph.representative.keys()];
-  // A seek may visit hundreds of agents without changing the picker. Compare
-  // paths in JS and keep the common prefix when crossing dispatch boundaries.
-  let keep = 0;
-  const labels = paths.map(prettyPath);
-  while (keep < paths.length && paths[keep] === locatePaths[keep] &&
-         labels[keep] === locateLabels[keep]) keep++;
-  if (!picker.length) picker.add(new Option(width < 651 ? "定位" : "定位节点", ""));
-  if (keep !== locatePaths.length) picker.length = keep + 1;
-  if (keep < paths.length) picker.append(...paths.slice(keep).map((p, i) => new Option(labels[keep+i], p)));
-  locatePaths = paths;
-  locateLabels = labels;
-  if (picker.selectedIndex !== 0) picker.selectedIndex = 0;
+  nodeNavigator.refresh();
   camera();
 }
 function locate(path, withTip = false) {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.4.0
+
+Build 33 · Development preview
+
+- Search across visible and folded agents in the current playback instant. Filter by status or tool, then jump to a node and see its exchange. The directory renders up to 30 results per page only while open.
+- Preserve keyboard focus through reordering, discard transient results on close and rebuild the canvas after context restoration.
+- Generate a self-contained mobile performance probe with 512 synthetic nodes. It reports animation callback timings, counts slow frames and detects interrupted runs.
+
 ## 5.3.0
 
 Build 32 · Development preview

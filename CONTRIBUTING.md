@@ -54,11 +54,27 @@ Run `python3 -IB tests/reporter_perf.py` with synthetic data. It compares each o
 
 执行 `python3 -IB tests/reporter_perf.py`，在模拟数据上逐字节核对 20 轮更新，检查快照有效性，输出首次和后续快照生成耗时及压缩前后大小。测量不含磁盘扫描和网络延时。
 
-The probe also reconstructs each of 20 incremental uploads against its acknowledged base and compares median gzip body sizes with full snapshots. This is a synthetic transport comparison.
+The probe also reconstructs each of 20 incremental uploads against its acknowledged base and compares median gzip body sizes for full snapshots, detail reuse and row patches. This is a synthetic transport comparison.
 
-基准还会按已确认的基线逐次重建 20 个增量包，验证与全量快照一致并比较 gzip 请求体大小的中位数。结果来自模拟负载。
+基准还会按已确认的基线逐次重建 20 个增量包，验证与全量快照一致并比较全量、复用详情和复用任务行三种 gzip 请求体大小的中位数。结果来自模拟负载。
 
 ## Reproduce startup and interaction measurements
+
+### Offline device probe
+
+After rebuilding the viewer, use a new destination file. The first command only needs Node. The browser checks use Playwright and the Chrome executable in `CHROME`.
+
+```sh
+node tests/device-probe.cjs Demo.html /tmp/RelayComb-DeviceProbe.html
+node tests/device-probe-test.cjs Demo.html
+node tests/navigator.cjs Demo.html
+```
+
+Open the generated page in a browser with JavaScript enabled. The page uses a synthetic 512-node scene, no network access and no user logs. Choose a quick check, about 30 seconds or about 10 minutes. Keep the page visible. A stopped, hidden or stationary run is inconclusive. Record the device, OS, viewport, power mode and the p95 animation callback intervals for pan, scrub and replay. Check the real viewer separately with VoiceOver. Search for a running agent, move between results, select one, then close the sheet and verify where focus lands.
+
+在支持 JavaScript 的浏览器打开生成的 HTML，保持前台。可选快测、约 30 秒或约 10 分钟。页面只使用 512 个合成节点，禁止网络访问。手动停止、切换后台或画面未实际移动时结果无效。请记录设备、系统、视口、节能状态，以及平移、拖动和回放的回调间隔 p95。真机朗读需另在查看器中开启 VoiceOver，核对搜索、筛选、定位和关闭后的焦点。
+
+### Startup and interaction
 
 Build the UI first. Set `CHROMIUM` to the browser executable and make Playwright available to Node. Each run creates a temporary home with 320 synthetic tasks, starts a fresh collector and opens a new browser context. An optional baseline is a second, already built checkout. The browser process is shared, so these results do not include launching Chrome.
 

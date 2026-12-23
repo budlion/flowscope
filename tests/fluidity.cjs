@@ -78,6 +78,17 @@ function install(size) {
       signalTicks:new Set(paints.filter(p=>p.signal).map(p=>p.motion)).size};
   }
   window.ready = () => rev && !busy && graph?.hive && agents.size === size && rack;
+  window.navProbe = {
+    snapshot:()=>({focus:focusId, scheduled:frameHandle!==null, lost:surfaceLost,
+      tiles:shellCache.size+iconCache.size, hits:hits.length, cursor, dx, dy}),
+    seek, invalidate,
+    fold:()=>{folded.add("/root");update();},
+    reorder:()=>{
+      const map = agents;
+      agents = new Map([...map].reverse());
+      nodeNavigator.refresh();
+    },
+  };
   window.measure = async (soak = false) => {
     await document.fonts.ready;
     // Rewind the synthetic source between rounds. Otherwise ordinary history
@@ -179,13 +190,14 @@ function install(size) {
     }
     toggle(true);
     if (feed.childElementCount || $("context").textContent) throw Error("Closed inspector kept content");
-    const picker = $("locate"), rootOption = picker.options[1];
+    const picker = $("locate");
     seek(0);
-    if (picker.length !== 2 || picker.options[1] !== rootOption)
-      throw Error("Picker retained future workers or lost common prefix");
+    if (directoryItems().length !== 1 || directoryItems()[0].id !== "/root")
+      throw Error("Directory retained future workers or lost root");
     seek(firstExchange+21);
-    if (picker.length !== size + 1 || picker.options[1] !== rootOption ||
-        picker.options[size].value !== workers.at(-1).path) throw Error("Picker lost worker on seek");
+    if (directoryItems().length !== size || directoryItems().at(-1).id !== workers.at(-1).path ||
+        picker !== $("locate") || $("nodeDirectory").querySelectorAll("button").length > 40)
+      throw Error("Directory lost worker or materialized unbounded DOM on seek");
     for (let i=0;i<32;i++) move(firstExchange + 90 - i);
     await frameTime();
     move(firstExchange+4);

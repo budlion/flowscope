@@ -87,12 +87,39 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         }
     }
 
+    func verifyDirectory(_ view: WKWebView) async throws {
+        try await wait(view, """
+            document.querySelector('#locate')?.getAttribute('aria-haspopup') === 'dialog' &&
+            document.querySelector('#locate').offsetWidth > 0
+            """, step: "native toolbar keeps node search reachable")
+        _ = try await view.evaluateJavaScript("document.querySelector('#locate').click()")
+        try await wait(view, """
+            document.querySelector('#nodeDirectory dialog')?.open &&
+            document.querySelector('.rc-nav-item')?.offsetHeight >= 44 &&
+            document.querySelectorAll('.rc-nav-item').length <= 30 &&
+            document.querySelector('.rc-nav-filters').offsetHeight >= 44
+            """, step: "accessible node results")
+        _ = try await view.evaluateJavaScript("""
+            const directoryField = document.querySelector('.rc-nav-search');
+            directoryField.value = 'absent-fixture-node';
+            directoryField.dispatchEvent(new Event('input'))
+            """)
+        try await wait(view, "!!document.querySelector('.rc-nav-empty')", step: "empty node search")
+        _ = try await view.evaluateJavaScript("document.querySelector('.rc-nav-close').click()")
+        try await wait(view, """
+            !document.querySelector('#nodeDirectory dialog').open &&
+            !document.querySelector('.rc-nav-search').value &&
+            !document.querySelector('.rc-nav-item')
+            """, step: "clear transient node results")
+    }
+
     func exercise() async throws {
         let reader = readLine()!
         let demo = URL(fileURLWithPath: CommandLine.arguments[2])
         let tablet = try await view(url: demo, size: CGSize(width: 820, height: 1060))
         try await wait(tablet, "window.demo === true && document.querySelector('#space').width > 0 && document.querySelector('#status').textContent.includes('演示')", step: "offline demo")
         try await wait(tablet, "window.flowEmbedToolbar?.() === true && !document.querySelector('#toolbar').offsetHeight", step: "use one native toolbar")
+        try await verifyDirectory(tablet)
         try await wait(tablet, "document.querySelector('#recapOpen').click(), document.querySelector('#recap').open", step: "native review")
         _ = try await tablet.evaluateJavaScript("document.querySelector('#recapClose').click()")
         try await wait(tablet, """
@@ -123,6 +150,7 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         try await wait(phone, "location.pathname==='/view/' && !!document.querySelector('main[data-hosted]')", step: "authenticated view")
         try await wait(phone, "document.querySelector('#status').textContent.includes('已同步')", step: "snapshot")
         try await wait(phone, "window.flowEmbedToolbar?.() === true", step: "phone toolbar")
+        try await verifyDirectory(phone)
         _ = try await phone.evaluateJavaScript("""
             void window.flowFocusNotice('sync.fixture.demo','/root/review')
             """)

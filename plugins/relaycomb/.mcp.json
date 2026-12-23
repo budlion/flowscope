@@ -1,1 +1,1 @@
-{"mcpServers":{"relaycomb":{"command":"python3","args":["-I","-B","plugins/cache/relaycomb-local/relaycomb/5.3.0/monitor.py","--stdio"]}}}
+{"mcpServers":{"relaycomb":{"command":"python3","args":["-I","-B","plugins/cache/relaycomb-local/relaycomb/5.4.0/monitor.py","--stdio"]}}}

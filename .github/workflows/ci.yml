@@ -34,6 +34,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --check ui/console.js && node --check ui/flow.js && node --check src/bridge.js
+      - run: node --check ui/navigator.js && node --check tests/navigator.cjs && node --check tests/device-probe-test.cjs
       - run: node tests/ledger.cjs && node tests/mobile-alerts.cjs && node tests/history.cjs
       - run: node tests/history-pages.cjs && node tests/trace-gap.cjs
       - run: node tests/graph.cjs && node tests/joins.cjs && node tests/recap.cjs && node tests/delivery.cjs && node tests/usage.cjs && node tests/spotlight.cjs && node tests/insights.cjs
@@ -41,6 +42,7 @@ jobs:
       - run: node tests/hive-reuse.cjs
       - run: node tests/attention.cjs && node tests/batch.cjs && node tests/brief.cjs
       - run: node ui/build.cjs && python3 -B ui/demo.py
+      - run: node tests/device-probe.cjs Demo.html "$RUNNER_TEMP/DeviceProbe.html" && test -s "$RUNNER_TEMP/DeviceProbe.html"
       - run: python3 -B ui/demo.py --tools "$RUNNER_TEMP/Harness.html" && test -s "$RUNNER_TEMP/Harness.html"
       - run: python3 -B ui/demo.py --hive "$RUNNER_TEMP/Hive.html" && test -s "$RUNNER_TEMP/Hive.html"
       - run: git diff --exit-code -- src/index.html plugins/relaycomb Demo.html
