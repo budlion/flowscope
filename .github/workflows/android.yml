@@ -2,9 +2,9 @@ name: Android viewer
 on:
   push:
     branches: [main, 'preview/**']
-    paths: ['android/**', 'Demo.html', 'ui/**', 'iPad/App/Assets.xcassets/AppIcon.appiconset/**', 'tests/foldable.cjs', '.github/workflows/android.yml']
+    paths: ['android/**', 'Demo.html', 'ui/**', 'iPad/App/Assets.xcassets/AppIcon.appiconset/**', 'tests/foldable.cjs', 'tests/android-pairing.*', 'src/fs_hosted.py', 'src/fs_pair.py', '.github/workflows/android.yml']
   pull_request:
-    paths: ['android/**', 'Demo.html', 'ui/**', 'iPad/App/Assets.xcassets/AppIcon.appiconset/**', 'tests/foldable.cjs', '.github/workflows/android.yml']
+    paths: ['android/**', 'Demo.html', 'ui/**', 'iPad/App/Assets.xcassets/AppIcon.appiconset/**', 'tests/foldable.cjs', 'tests/android-pairing.*', 'src/fs_hosted.py', 'src/fs_pair.py', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
         with:
           cache-read-only: true
       - name: Run tests and build both Android variants
-        run: android/gradlew -p android --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:lintRelease :app:assembleRelease
+        run: android/gradlew -p android --no-daemon :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:assembleDebug :app:lintRelease :app:assembleRelease
       - name: Verify isolated debug signature and release resources
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
@@ -35,8 +35,9 @@ jobs:
             unzip -p "$file" assets/fold.js | cmp ui/fold.js -
             unzip -p "$file" assets/fold.css | cmp ui/fold.css -
           done
-      - name: Check map continuity on simulated folds
+      - name: Check pairing and map continuity on simulated folds
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright@1.56.1
           export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          python3 -B tests/android-pairing.py "$(command -v google-chrome)"
           node tests/foldable.cjs "$(command -v google-chrome)"

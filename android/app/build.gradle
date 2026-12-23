@@ -10,8 +10,8 @@ android {
         applicationId 'app.relaycomb'
         minSdk 26
         targetSdk 36
-        versionCode 34
-        versionName '5.5.0'
+        versionCode 35
+        versionName '5.6.0'
     }
     buildTypes {
         debug { applicationIdSuffix '.preview'; versionNameSuffix '-debug' }
@@ -28,6 +28,7 @@ android {
 def stageViewer = tasks.register('stageViewer', Sync) {
     into project.layout.buildDirectory.dir('viewer').get().asFile
     from(project.files('../../Demo.html', '../../ui/fold.css', '../../ui/fold.js')) { into 'assets' }
+    from(project.files('../../LICENSE', '../../NOTICE')) { into 'assets/licenses' }
     from('../../iPad/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png') {
         into 'res/drawable-nodpi'
         rename { 'relaycomb.png' }
@@ -38,5 +39,7 @@ tasks.named('preBuild').configure { dependsOn stageViewer }
 dependencies {
     implementation 'androidx.activity:activity:1.10.1'
     implementation 'androidx.window:window-java:1.4.0'
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+    implementation 'com.google.zxing:core:3.5.3'
     testImplementation 'junit:junit:4.13.2'
 }

@@ -1,6 +1,9 @@
 package app.relaycomb.android;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
+import android.app.AlertDialog;
+import android.content.pm.PackageManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
@@ -13,6 +16,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.http.SslError;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -47,6 +51,8 @@ import android.widget.Toast;
 import androidx.activity.ComponentActivity;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.util.Consumer;
@@ -89,7 +95,25 @@ public class MainActivity extends ComponentActivity {
     private int colorBg, colorSurface, colorText, colorMuted, colorAccent, colorOnAccent, colorError, colorOutline;
 
     private FrameLayout root;
-    private View picker;
+    private FrameLayout picker;
+    private ScrollView fields;
+    private PairScanner scanner;
+    private AlertDialog confirmation;
+    private PairInvitation pending;
+    private long scannedAt;
+    private boolean resumeScan;
+    private final ActivityResultLauncher<String> cameraPermission = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> {
+                if (mode != MODE_PICKER || isFinishing() || isDestroyed()) return;
+                if (!granted) {
+                    pickerMessage("未获得相机权限。可手动连接服务器并输入 8 位配对码。");
+                } else {
+                    resumeScan = true;
+                    if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                        startScan();
+                    }
+                }
+            });
     private EditText hostField;
     private EditText portField;
     private TextView pickerError;
@@ -144,7 +168,9 @@ public class MainActivity extends ComponentActivity {
         backCallback = new OnBackPressedCallback(false) {
             @Override
             public void handleOnBackPressed() {
-                if (errorPanel.getVisibility() != View.VISIBLE && webView.canGoBack()) {
+                if (scanner != null) {
+                    closeScan();
+                } else if (errorPanel.getVisibility() != View.VISIBLE && webView.canGoBack()) {
                     webView.goBack();
                 } else {
                     showPicker(null);
@@ -209,31 +235,100 @@ public class MainActivity extends ComponentActivity {
     protected void onResume() {
         super.onResume();
         webView.onResume();
+        if (resumeScan) startScan();
     }
 
     @Override
     protected void onPause() {
+        closeScan();
+        if (confirmation != null) confirmation.dismiss();
         webView.onPause();
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
+        pending = null;
         destroyWebView();
         super.onDestroy();
     }
 
     // ---------------------------------------------------------------- navigation between screens
 
+    private void requestScan() {
+        if (mode != MODE_PICKER || scanner != null) return;
+        hideKeyboard();
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startScan();
+        } else {
+            cameraPermission.launch(Manifest.permission.CAMERA);
+        }
+    }
+
+    private void startScan() {
+        resumeScan = false;
+        if (mode != MODE_PICKER || scanner != null || isFinishing() || isDestroyed()) return;
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
+        pickerError.setVisibility(View.GONE);
+        fields.setVisibility(View.GONE);
+        scanner = new PairScanner(this);
+        picker.addView(scanner);
+        backCallback.setEnabled(true);
+        scanner.start((invitation, error) -> {
+            closeScan();
+            if (error != null) pickerMessage(error);
+            if (invitation != null) confirmScan(invitation);
+        });
+    }
+
+    private void closeScan() {
+        if (scanner == null) return;
+        scanner.close();
+        picker.removeView(scanner);
+        scanner = null;
+        fields.setVisibility(View.VISIBLE);
+        backCallback.setEnabled(false);
+    }
+
+    private void confirmScan(PairInvitation invitation) {
+        scannedAt = SystemClock.elapsedRealtime();
+        confirmation = new AlertDialog.Builder(this)
+                .setTitle("向这台服务器申请查看？")
+                .setMessage(invitation.server.origin() + "\n\n请先核对地址。申请后，在管理设备上核对 6 位数字并批准。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("申请配对", (dialog, which) -> {
+                    if (mode != MODE_PICKER || isFinishing() || isDestroyed()) return;
+                    if (SystemClock.elapsedRealtime() - scannedAt >= 120000) {
+                        pickerMessage("配对码已过期，请重新扫码。");
+                        return;
+                    }
+                    ServerAddress address = invitation.server;
+                    hostField.setText(address.host);
+                    portField.setText(address.port == ServerAddress.DEFAULT_PORT ? "" : String.valueOf(address.port));
+                    pending = invitation;
+                    connectTo(address);
+                }).create();
+        confirmation.setOnDismissListener(dialog -> confirmation = null);
+        confirmation.show();
+    }
+
+    private void pickerMessage(String message) {
+        pickerError.setText(message);
+        pickerError.setVisibility(View.VISIBLE);
+    }
+
     private void connect() {
         ServerAddress address;
         try {
             address = ServerAddress.parse(hostField.getText().toString(), portField.getText().toString());
         } catch (ServerAddress.ParseException e) {
-            pickerError.setText(describe(e.error));
-            pickerError.setVisibility(View.VISIBLE);
+            pickerMessage(describe(e.error));
             return;
         }
+        connectTo(address);
+    }
+
+    private void connectTo(ServerAddress address) {
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(KEY_HOST, address.host)
                 .putString(KEY_PORT, address.port == ServerAddress.DEFAULT_PORT ? "" : String.valueOf(address.port))
@@ -267,6 +362,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void showPicker(String message) {
+        pending = null;
         mode = MODE_PICKER;
         server = null;
         pageGeneration++;
@@ -282,6 +378,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void showError(String message) {
+        pending = null;
         errorText.setText(message);
         errorPanel.setVisibility(View.VISIBLE);
         webView.setVisibility(View.INVISIBLE);
@@ -336,6 +433,23 @@ public class MainActivity extends ComponentActivity {
                 Collections.<String, String>emptyMap(), new ByteArrayInputStream(new byte[0]));
     }
 
+    private void submitInvitation(WebView view, String url) {
+        PairInvitation invitation = pending;
+        if (invitation == null || invitation.server != server) return;
+        pending = null;
+        String script = invitation.submission(url, view.getUrl());
+        if (script == null || SystemClock.elapsedRealtime() - scannedAt >= 120000) {
+            showError("页面已变更或邀请已超时。请重新扫码或手动连接。");
+            return;
+        }
+        final int generation = pageGeneration;
+        view.evaluateJavascript(script, result -> {
+            if (webView == view && generation == pageGeneration && !"true".equals(result)) {
+                Toast.makeText(this, "未能自动配对，请在登录页手动输入配对码。", Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
     private final class Client extends WebViewClient {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -367,6 +481,8 @@ public class MainActivity extends ComponentActivity {
         @Override
         public void onPageFinished(WebView view, String url) {
             if (view != webView || mode == MODE_PICKER || "about:blank".equals(url)) return;
+            submitInvitation(view, url);
+            if (errorPanel.getVisibility() == View.VISIBLE) return;
             progress.setVisibility(View.INVISIBLE);
             if (clearHistoryPending) {
                 clearHistoryPending = false;
@@ -719,9 +835,13 @@ public class MainActivity extends ComponentActivity {
         pickerError.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         form.addView(pickerError, row(dp(12)));
 
-        Button connect = button("连接", true);
+        Button scan = button("扫码登录", true);
+        scan.setOnClickListener(v -> requestScan());
+        form.addView(scan, row(dp(20)));
+
+        Button connect = button("手动连接", false);
         connect.setOnClickListener(v -> connect());
-        form.addView(connect, row(dp(20)));
+        form.addView(connect, row(dp(12)));
 
         Button demo = button("查看离线演示", false);
         demo.setOnClickListener(v -> open(MODE_DEMO, null));
@@ -737,7 +857,9 @@ public class MainActivity extends ComponentActivity {
         scroll.setFillViewport(true);
         scroll.addView(center, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        picker = scroll;
+        fields = scroll;
+        picker = new FrameLayout(this);
+        picker.addView(fields);
         root.addView(picker, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }

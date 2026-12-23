@@ -1,5 +1,19 @@
 # Changelog
 
+## 5.6.0
+
+Build 35 · Android QR sign-in and iOS foreground recovery
+
+- Scan an invitation from **设备与授权 → 添加设备**. Confirm the HTTPS server and match the six digits before approving the viewer. The camera is optional. Manual pairing and the offline demo remain available.
+- On iPhone and iPad, redraw a healthy canvas in place and rebuild a blank or stalled viewer with its existing temporary session. Repeated failures offer manual retry. Rebuilding can reset playback.
+- No changes to server storage, existing authorizations or the scope of shared data.
+
+构建号 35 · Android 扫码登录和 iOS 前台恢复
+
+- 在管理端打开「设备与授权 → 添加设备」。用 Android 客户端扫码，确认服务器并核对两端的六位数字后批准。无需相机也能手动配对或使用离线演示。
+- iPhone 和 iPad 回到前台后，正常画布原地重绘。页面空白或无响应时，应用复用临时会话重建视图。连续失败可手动重试，重建后回放位置可能重置。
+- 服务器存储、已有授权和数据共享范围保持不变。
+
 ## 5.5.0
 
 Build 34 · Android viewer and a continuous map across foldable screens.
