@@ -1,6 +1,6 @@
 /* One type scale for node inspection. Keep the document and canvas independent. */
 .lens {
-  --lens-name: 16px;
+  --lens-name: 14px;
   --lens-body: 13px;
   --lens-meta: 12px;
   font-size: var(--lens-body);
@@ -363,23 +363,6 @@ details[open] > summary .member-id b svg {
 #modal [hidden] {
   display: none;
 }
-.ticket b,
-.ticket > small {
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
-  min-width: 0;
-}
-.ticket > small {
-  display: block;
-}
-#rail .resource summary {
-  font-size: 12px;
-  color: var(--dim);
-}
-#rail .resource {
-  padding: 12px 4px;
-}
 #maptop {
   padding: 0;
   flex-wrap: nowrap;
@@ -459,12 +442,6 @@ details[open] > summary .member-id b svg {
     display: none;
   }
 }
-.railfoot .ctrl {
-  justify-content: flex-start;
-  gap: 9px;
-  padding: 7px 10px;
-  font-weight: 560;
-}
 /* The dock keeps its own grid row. Status messages take up only their actual
    height above it, even when the composer is hidden or wraps on a small Mac. */
 .team-shelf {
@@ -515,10 +492,6 @@ details[open] > summary .member-id b svg {
   }
 }
 @media (max-height: 680px) {
-  .railfoot .ctrl {
-    min-height: 27px;
-    padding: 3px 8px;
-  }
   #rail {
     gap: 5px;
   }

@@ -30,12 +30,49 @@ async function assertInspector(page, count) {
       overflow: lens.scrollWidth - lens.clientWidth,
     };
   });
-  assert.deepEqual(view.typography, ['12px', '13px', '16px']);
+  assert.deepEqual(view.typography, ['12px', '13px', '14px']);
   assert.deepEqual(view.title, ['13px']);
-  assert.deepEqual(view.names, Array(count).fill('16px'));
+  assert.deepEqual(view.names, Array(count).fill('14px'));
   assert.deepEqual(view.statuses, Array(count).fill('12px'));
   assert.equal(view.clipped, 0);
   assert(view.overflow <= 1);
+}
+
+async function assertTaskNavigation(page) {
+  const rail = page.locator('#rail');
+  const selected = rail.locator('.ticket[aria-pressed=true]');
+  assert.doesNotMatch(await rail.innerText(), /工作法|·\s*r\d/);
+  assert.match(await page.locator('#top .title small').innerText(), /已完成 2\s*\/\s*11 步/);
+  assert.equal(await selected.locator('.ticket-meta > span').innerText(), '待你评审');
+  assert.equal(await selected.locator('.ticket-meta small').innerText(), 'T-1');
+  assert.match(await selected.getAttribute('title'), /T-1.*r1/);
+  assert((await selected.boundingBox()).height <= 60);
+  assert((await rail.locator('.railfoot').boundingBox()).height <= 48);
+  for (const action of ['initialize', 'library']) {
+    const icon = rail.locator('[data-act="' + action + '"]');
+    assert(await icon.isVisible());
+    assert(await icon.getAttribute('aria-label'));
+  }
+  const seats = rail.locator('.resource summary');
+  await seats.press('Enter');
+  assert(await rail.locator('.resource .row').first().isVisible());
+  await seats.press('Enter');
+  const recipe = page.locator('[data-act="tab:recipe"]');
+  assert.equal(await recipe.count(), 1);
+  await recipe.click();
+  await page.locator('#rule').waitFor();
+  await page.locator('[data-act="tab:graph"]').click();
+  const original = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#top [data-act=tasks]').click();
+  const picker = page.locator('dialog[open]');
+  assert.equal(await picker.locator('.ticket-meta').count(), 2);
+  assert.equal(await picker.locator('.resource[open]').count(), 0);
+  await picker.locator('.resource summary').click();
+  assert(await picker.locator('.resource .row').first().isVisible());
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(original);
+  console.log('PASS two-line tasks, compact project tools, review order still accessible via orchestration');
 }
 
 async function assertQuietInspector(page) {
@@ -135,6 +172,7 @@ async function check(page) {
   await expectRoster();
   await act('switch:T-1');
   await assertQuietInspector(page);
+  await assertTaskNavigation(page);
   await enter('创建需求，优化搜索结果');
   await control('apply').waitFor();
   assert.equal(count('create'), 0);
@@ -320,6 +358,7 @@ async function checkRunControls(page, url) {
     if (mode === 'running') {
       await lens.locator('.member-info .run-stop').waitFor();
       assert.equal(await button('stop').count(), 1);
+      assert.match(await page.locator('#rail .ticket[aria-pressed=true]').innerText(), /设计师 · 执行中/);
       await button('stop').click();
       await page.locator('dialog[open]').getByText('停止这次工作？').waitFor();
       await page.keyboard.press('Escape');

@@ -312,9 +312,13 @@ const canWork = () => localOwner() || (data.remote && data.allowRun);
 const retired = (k) => data.retired?.some((r) => r.id === k);
 const canEdit = (t, k) => !retired(k) && (localOwner() || (canWork() && !!t && !locked(t, k)));
 const free = () => data.freeCalls ?? data.remaining;
-function onChecked(result) {
+function updateCheckStatus(result) {
   const n = result.checks.filter((c) => c.status === 'blocked').length;
+  setupAttention = n > 0;
   setupLabel = n ? '项目检查 · ' + n + ' 项待处理' : '项目检查 · 就绪';
+}
+function onChecked(result) {
+  updateCheckStatus(result);
   chrome(task());
 }
 const extras = {
@@ -423,6 +427,7 @@ function showContacts() {
   highlightContacts($('#canvas'), contacts.length ? contacts : person ? [person] : []);
 }
 let setupLabel = '项目检查';
+let setupAttention = false;
 // A queued or running call belongs on its member row. Keep exceptional and older calls
 // in runLine, which also exposes their recovery controls and revision.
 function inlineCalls(t, k) {
@@ -930,32 +935,106 @@ function progressOf(t) {
   const sum = steps.filter((k) => t.done[k]).length;
   return sum + ' / ' + steps.length;
 }
+// The list shows the most useful action. The tooltip retains all concurrent stages.
+function ticketState(t) {
+  const status = (label, icon, tone = 'quiet') => ({ label, icon, tone });
+  if (t.draft) return status('修订待处理', 'edit', 'wait');
+  const runs = active(t).filter((r) => r.stage !== 'chat');
+  const stages = new Set(runs.map((r) => r.stage));
+  const ready = t.ready.filter((k) => !stages.has(k));
+  const paused = runs.find((r) => r.status === 'unknown') || runs.find((r) => r.status === 'paused');
+  if (paused)
+    return status(
+      statuses[paused.status] + ' · ' + titles[paused.stage],
+      paused.status === 'paused' ? 'pause' : 'warn',
+      'wait',
+    );
+  const problem = ready.find((k) => t.problems[k]);
+  if (problem) return status('需核对 · ' + titles[problem], 'warn', 'wait');
+  const choice = ready.find((k) => t.choices?.[k]?.length);
+  if (choice) return status('待选用 · ' + titles[choice], 'inspect', 'wait');
+  const decisions = ready.filter((k) => human[k]);
+  if (decisions.length)
+    return status(
+      decisions.length > 1 ? decisions.length + ' 项待处理' : human[decisions[0]],
+      'clock',
+      'wait',
+    );
+  if (stages.size > 1) {
+    const live = runs.some((r) => r.status === 'running');
+    return status(stages.size + ' 个阶段' + (live ? '进行中' : '待执行'), 'flow', live ? 'live' : 'quiet');
+  }
+  if (runs.length) {
+    const k = runs[0].stage;
+    const live = runs.some((r) => r.status === 'running');
+    return status(titles[k] + ' · ' + state(t, k), live ? 'wave' : 'clock', live ? 'live' : 'quiet');
+  }
+  if (!ready.length) return status('决定已记录', 'check');
+  if (ready.length > 1) return status(ready.length + ' 个阶段可领取', 'flow');
+  const k = ready[0];
+  return status(titles[k] + ' · ' + state(t, k), 'play');
+}
+
+const taskProgress = (t) => '已完成 ' + progressOf(t) + ' 步';
+
 function tickets() {
   return (
     data.tasks
-      .map((t) =>
-        btn(
+      .map((t) => {
+        const { label, icon, tone } = ticketState(t);
+        const hint = t.title + ' · ' + t.id + ' · r' + t.rev + '\n' + explain(t) + ' · ' + taskProgress(t);
+        return btn(
           'switch:' + t.id,
-          `<div class="split"><small>${t.id}　·　r${t.rev}　·　${progressOf(t)}</small><i class="dot ${t.draft || t.ready.some((k) => human[k] || t.problems[k]) ? 'wait' : ''}"></i></div><b>${esc(t.title)}</b><small>${esc(explain(t))}</small>`,
+          '<b>' +
+            esc(t.title) +
+            '</b><span class="ticket-meta ' +
+            tone +
+            '">' +
+            ic(icon, 14) +
+            '<span>' +
+            esc(label) +
+            '</span><small>' +
+            esc(t.id) +
+            '</small></span>',
           'ticket',
-          '',
-          press(t.id === id),
-        ),
-      )
+          t.title + ' · ' + label + ' · ' + t.id,
+          press(t.id === id) + ' title="' + esc(hint) + '"',
+        );
+      })
       .join('') || note('还没有需求')
   );
 }
+
+function railTool(action, label, icon, attention = false) {
+  return btn(
+    action,
+    ic(icon, 17),
+    'rail-tool' + (attention ? ' attention' : ''),
+    label,
+    'title="' + esc(label) + '"',
+  );
+}
+
+function railFooter(open = false) {
+  const count = data.runs.filter((r) =>
+    ['running', 'reserved', 'unknown', 'stopping'].includes(r.status),
+  ).length;
+  const check = data.writable
+    ? railTool('initialize', setupLabel, setupAttention ? 'warn' : 'inspect', setupAttention)
+    : '';
+  return `<div class="railfoot"><details class="resource" ${open ? 'open' : ''}><summary>执行席位 ${count}/4</summary>${seats()}</details>
+ <div class="rail-tools">${check}${railTool('library', '角色库', 'memory')}</div></div>`;
+}
+
 function chrome(t) {
   const rail = $('#rail'),
     offset = rail.querySelector('.tickets')?.scrollTop || 0;
   const open = rail.querySelector('.resource')?.open;
-  const count = data.runs.filter((r) =>
-    ['running', 'reserved', 'unknown', 'stopping'].includes(r.status),
-  ).length;
-  rail.innerHTML = `<div class="brand">${svg('logo', 32)}<div>RelayComb<small>${esc(data.project)}</small></div></div>
- <div class="split"><h4>项目需求　${data.tasks.length}</h4>${data.writable ? tiny('new', '新建需求', 'plus') : ''}</div>
- <div class="tickets">${tickets()}</div><details class="resource" ${open ? 'open' : ''}><summary>执行席位　${count} / 4</summary>${seats()}</details>
- <div class="railfoot">${(data.writable ? ctl('initialize', setupLabel, 'inspect', 'text') : '') + ctl('library', '角色库', 'memory', 'text')}${ctl('tab:recipe', '项目工作法 v' + data.policy.version, 'fork', 'text')}</div>`;
+  const project = esc(data.project || 'RelayComb');
+  rail.innerHTML = `<div class="brand" title="${project}">${svg('logo', 24)}<span>${project}</span></div>
+ <div class="split"><h4>需求 <span>${data.tasks.length}</span></h4>${data.writable ? tiny('new', '新建需求', 'plus') : ''}</div>
+ <div class="tickets">${tickets()}</div>
+ ${railFooter(open)}`;
   rail.querySelector('.tickets').scrollTop = offset;
   const access = !data.writable
     ? '只读'
@@ -969,7 +1048,7 @@ function chrome(t) {
           ? '可用 ' + free() + ' 次'
           : '执行关闭';
   $('#top').innerHTML =
-    `<div class="toolbar"><div class="title">${tiny('tasks', '选择需求', 'menu')}<div><h1>${esc(t?.title || '团队工作台')}</h1><small>${t ? t.id + ' · r' + t.rev + ' · 工作法 v' + t.flow : esc(data.project)}</small></div></div>
+    `<div class="toolbar"><div class="title">${tiny('tasks', '选择需求', 'menu')}<div><h1>${esc(t?.title || '团队工作台')}</h1><small>${t ? taskProgress(t) : project}</small></div></div>
  <div class="switch">${[
    ['graph', '协作图', 'flow'],
    ['history', '记忆', 'memory'],
@@ -1321,7 +1400,7 @@ function preview() {
     ) +
     ctl(
       'policy',
-      trial.mode === data.policy.mode ? '与当前工作法一致' : '设为新需求默认',
+      trial.mode === data.policy.mode ? '与当前复核顺序一致' : '设为新需求默认',
       'lock',
       '',
       trial.mode === data.policy.mode,
@@ -1459,7 +1538,7 @@ function render() {
     '</div><div class="lensbody">' +
     (tab === 'recipe'
       ? heading('版本范围') +
-        note('新需求沿用确认后的工作法，已有需求保持各自的复核顺序。') +
+        note('调整复核顺序只影响新需求。') +
         group(...data.tasks.map((a) => row(a.id + ' · ' + a.title, modeName(a.mode), badge('v' + a.flow))))
       : inspect(t, k) +
         (t && data.execute && !free()
@@ -1554,12 +1633,13 @@ async function refresh(force = false) {
   if (firstLoad && data.writable && !data.remote && data.preview !== 'sample') {
     api({ op: 'initialize' })
       .then((result) => {
-        const issues = result.checks.filter((c) => c.status === 'blocked').length;
-        setupLabel = issues ? '项目检查 · ' + issues + ' 项待处理' : '项目检查 · 就绪';
+        updateCheckStatus(result);
         if (!modal.open) chrome(task());
       })
       .catch(() => {
+        setupAttention = true;
         setupLabel = '重新检查项目';
+        if (!modal.open) chrome(task());
       });
   }
   for (const role of [...(data.retired || []), ...data.extra]) {
@@ -1705,7 +1785,7 @@ function dialogFor(op, k) {
     return openBox(
       '仅应用于新需求？',
       note(modeName(trial.mode) + '。既有需求保持原版本。'),
-      '确认工作法',
+      '确认复核顺序',
       () =>
         submit({
           op: 'policy',
@@ -1807,7 +1887,7 @@ function dialogFor(op, k) {
       ? ['暂停自动领取？', '已启动的工作继续完成。']
       : [
           '开启自动领取？',
-          '将按本需求工作法传递材料并自动调用 Claude Code 和 Antigravity。仅发送分支对应的已选文件，仍需明确批准方案。',
+          '将按本需求的流程传递材料并自动调用 Claude Code 和 Antigravity。仅发送分支对应的已选文件，仍需明确批准方案。',
         ],
     resume: ['继续上次领取？', '会向对应工具发送原任务快照。'],
   };
@@ -1882,7 +1962,7 @@ async function submit(body, { inline = false } = {}) {
   flash(
     {
       retireRole: '默认流程已更新，已有需求保持不变',
-      policy: '工作法已更新',
+      policy: '复核顺序已更新',
       ask: '已交给超级节点',
       agents: '成员配置已保存',
       assign: '配置已应用',
@@ -1943,15 +2023,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     if (op === 'tasks')
-      return openBox(
-        '项目需求',
-        (data.writable ? ctl('initialize', setupLabel, 'inspect', 'text') : '') +
-          ctl('library', '角色库', 'memory', 'text') +
-          '<div class="listing">' +
-          tickets() +
-          '</div>' +
-          group(seats()),
-      );
+      return openBox('项目需求', '<div class="listing">' + tickets() + '</div>' + railFooter());
     if (op === 'switch') {
       remember();
       const saved = views.get(k);
