@@ -193,6 +193,9 @@ async function main() {
     ]);
     assert(/^http:\/\/127\.0\.0\.1:\d+\/#[-\w]+$/.test(url));
     const page = await browser.newPage({ viewport: { width: 1460, height: 958 }, colorScheme: 'light' });
+    const side = await browser.newPage({ viewport: { width: 1300, height: 800 }, colorScheme: 'light' });
+    await require('./team-ask.cjs')(side, url);
+    await side.close();
     await page.goto(url);
     await check(page);
   } finally {

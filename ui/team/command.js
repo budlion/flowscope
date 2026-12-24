@@ -871,7 +871,14 @@ export function createCommand({
       else if (command === 'dispatch') direct(recipients(), true);
       else if (command === 'preview' || engine) preview(engine);
     };
-    mounted = { signature, key, input, update, insert, listen };
+    // Only stage text. Never interrupt a draft, composition or unconfirmed command.
+    function importSuggestion(text) {
+      if (!current() || busy || pending || composing || input.value || getData().remote) return false;
+      input.value = text;
+      edit();
+      return true;
+    }
+    mounted = { signature, key, input, update, insert, listen, importSuggestion };
     update();
     resize();
     if (cursor != null) {
@@ -886,5 +893,5 @@ export function createCommand({
     if (k && !mounted.input.readOnly) mounted.insert(getData().people[k] || titles[k], false);
     else mounted.input.focus();
   }
-  return { openCommand, syncCommand };
+  return { openCommand, syncCommand, importSuggestion: (text) => mounted?.importSuggestion(text) };
 }

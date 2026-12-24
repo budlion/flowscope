@@ -409,7 +409,7 @@ class Team(unittest.TestCase):
         origin = "http://" + server.authority
         self.assertEqual(call("/state")[0], 403)
         self.assertEqual(call("/state", server.owner, Host="elsewhere")[0], 403)
-        for path in ("/", "/app.css", "/client.js", "/graph.js", "/graph.css"):
+        for path in ("/", "/app.css", "/client.js", "/ask.css", "/ask.js", "/ask-data.js", "/graph.js", "/graph.css"):
             status, raw = call(path)
             self.assertEqual(status, 200)
             self.assertNotIn(server.owner.encode(), raw)

@@ -11,6 +11,8 @@
 - 首页优先显示已打开的项目、队列和等待状态。项目多时可按名称搜索。返回首页再切换项目会保留原项目的进程和草稿。
 - 协作图逐人显示成员。点成员查看状态与职责。超级节点到各角色的细虚线表示可以直接沟通，点名时高亮相关路径。执行顺序仍由交付依赖决定。
 - 在常驻对话框按回车发送，Shift + 回车换行。中文输入法选词或 @ 候选展开时，回车只确认候选。创建需求与配置修改会先显示预览，确认后才生效。
+- 点右上角星光图标或按 `⌘⇧J` 打开「随手问」。可查项目队列、当前角色或成员的分工、质量验收与设计复核的证据。结果取自提问时已加载的项目数据，不调用模型，不执行任务。点时钟行展开历史，点「+」再次选择快捷问题。
+- 「…」里可查看来源、存草稿。本机可写窗口还能核对摘要后填入主对话，已有输入或待确认指令会保留。发送需在主对话中完成。按需求和修订分别保留最近 24 轮，记录和草稿仅在当前页面有效。
 
 | 想做的事 | 在对话框输入 |
 | --- | --- |
@@ -111,6 +113,8 @@ The published Beta 3 disk image uses the previous interface. In the source previ
 
 Press Return to send and Shift + Return for a new line. An active input method or mention menu takes priority over sending. Try `帮我问问设计师首页的层级是否清楚` to ask the designer about the home screen, or `@产品经理 改用 Claude 和 Antigravity 并行` to preview a parallel assignment. Review and confirm before creating a requirement or applying settings.
 
+Open **随手问** with the sparkle button or `⌘⇧J` to check the queue, role or member assignments, and QA and design review evidence. Answers use the current snapshot without calling a model or executing a task. Expand the clock row for history or use **+** for shortcuts. The **…** menu shows the source and saves drafts. A local owner can confirm a summary and stage it in an empty main composer. Sending is a separate step. The last 24 turns per requirement revision and saved drafts are held in page memory only.
+
 Edit a member’s responsibilities on the host, or use `把 @IvyQA 的职责设为 检查全键盘操作与焦点顺序` with a real team member's name. Clearing the field restores the role default. Responsibilities are private to the project and member and are included in new calls to the assigned tool. Keep secrets out. Queued and running calls retain their original instructions. Remote clients cannot read or change these overrides.
 
 ### Host setup
@@ -139,6 +143,7 @@ node --check ui/team/brief.js
 node --check ui/team/client.js
 node --check ui/team/graph.js
 node tests/team-directory.mjs
+node --test tests/team-ask-data.mjs
 # With Playwright available to Node and a local Chrome executable
 node tests/team-composer.cjs /path/to/chrome
 ```

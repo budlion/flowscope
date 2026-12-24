@@ -1,5 +1,6 @@
 import { createDirectory } from './directory.js';
 import { createSetup } from './setup.js';
+import { createAsk } from './ask.js';
 import { createCommand } from './command.js';
 import { createLearning } from './learning.js';
 import { brief } from './brief.js';
@@ -76,6 +77,11 @@ const btn = (act, body, cls = '', label = '', extra = '') =>
 const press = (v) => 'aria-pressed="' + Boolean(v) + '"';
 
 Object.assign(paths, {
+  ask: 'M9 3Q9 12 1 13Q9 14 9 22Q10 14 18 13Q10 12 9 3ZM18 1Q18 6 14 6Q18 6 18 11Q18 6 23 6Q18 6 18 1',
+  pin: 'M14 3l7 7-3 1-3 4v4l-5-5-5-5h4l4-3zM10 14l-7 7',
+  minus: 'M4 12h16',
+  copy: 'M8 8h12v13H8zM4 16H3V3h12v1',
+  branch: 'M6 3v12m0 2a2 2 0 1 0 .01 0M18 4a2 2 0 1 0 .01 0M6 15q12 0 12-7',
   mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3',
   plus: 'M5 12h14M12 5v14',
   back: 'm15 5-7 7 7 7',
@@ -371,7 +377,7 @@ function openLibrary() {
       : null,
   );
 }
-const { openCommand, syncCommand } = createCommand({
+const { openCommand, syncCommand, importSuggestion } = createCommand({
   ...extras,
   submit,
   focus,
@@ -396,6 +402,17 @@ const { openCommand, syncCommand } = createCommand({
     if (!localOwner() || retired(k)) return false;
     openLearning(k, text);
     return true;
+  },
+});
+const quickAsk = createAsk({
+  root: $('#team-ask'),
+  modal, ic, esc, openBox, localOwner, importSuggestion,
+  context: () => {
+    const activeTask = taskSafe();
+    return {
+      data, task: activeTask, role: selected || (activeTask ? stepNow(activeTask) : 'lead'),
+      member: person, titles, peopleFor, state, memberStatus, explain, stepNow,
+    };
   },
 });
 function showContacts() {
@@ -869,8 +886,9 @@ function chrome(t) {
  ]
    .map(([k, s, i]) => btn('tab:' + k, ic(i, 16) + s, '', '', press(tab === k)))
    .join('')}</div>
- <div class="tools">${badge(access, data.execute ? '' : 'dim')}${data.writable ? tiny('new', '向超级节点提需求', 'plus') : ''}${tiny('theme', '切换外观', 'moon')}</div></div>`;
+ <div class="tools">${badge(access, data.execute ? '' : 'dim')}${quickAsk.trigger()}${data.writable ? tiny('new', '向超级节点提需求', 'plus') : ''}${tiny('theme', '切换外观', 'moon')}</div></div>`;
   syncCommand();
+  quickAsk.sync();
 }
 function conditions(t) {
   return group(
@@ -1775,6 +1793,7 @@ document.addEventListener('click', async (e) => {
       if (saved && tab === 'graph') $('#canvas .rc6g-port').scrollTo(saved.x, saved.y);
       return;
     }
+    if (op === 'ask-panel') return quickAsk.toggle();
     if (op === 'theme') {
       document.documentElement.classList.toggle('alternate');
       return;
@@ -1852,6 +1871,7 @@ document.addEventListener('visibilitychange', () => {
 poll();
 
 document.addEventListener('keydown', (e) => {
+  if (e.target.closest('#team-ask')) return;
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.isComposing && !modal.open && data?.writable) {
     e.preventDefault();
     openCommand();

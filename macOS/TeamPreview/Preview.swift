@@ -1662,6 +1662,27 @@ private struct TeamWindow: View {
                 })()
                 """)) as? Bool == true
         }
+        await verify("floating local query keeps history folded, graph size and main draft intact") {
+            (try? await view.evaluateJavaScript("""
+                (() => {
+                    const panel = document.querySelector('#team-ask');
+                    const graph = document.querySelector('#canvas');
+                    const draft = document.querySelector('#dock textarea');
+                    if (!panel || !graph || !draft) return false;
+                    const frame = () => JSON.stringify(graph.getBoundingClientRect());
+                    const before = frame(), text = draft.value;
+                    document.querySelector('[data-act="ask-panel"]').click();
+                    panel.querySelector('.askList [data-index="0"]').click();
+                    panel.querySelector('[data-ask=more]').click();
+                    panel.querySelector('.moreAsk [data-index="1"]').click();
+                    const ok = panel.offsetWidth > 0 && panel.querySelector('.askPrevious')?.hidden &&
+                        panel.querySelector('.askQ')?.textContent === '查看当前分工' &&
+                        frame() === before && draft.value === text;
+                    panel.querySelector('[data-ask=close]').click();
+                    return ok;
+                })()
+                """)) as? Bool == true
+        }
         await verify("close and quit guards attached to the live workspace") {
             window.delegate is TeamCloseObserver.Gate && termination.workspace === workspace &&
             workspace.exitDetails?.contains("草稿") == true

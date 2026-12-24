@@ -23,6 +23,9 @@ from fs_team_profiles import workflows
 
 UI = Path(__file__).resolve().parents[1] / "ui" / "team"
 ASSETS = {
+    "/ask.css": ("ask.css", "text/css"),
+    "/ask.js": ("ask.js", "text/javascript"),
+    "/ask-data.js": ("ask-data.js", "text/javascript"),
     "/setup.css": ("setup.css", "text/css"),
     "/setup.js": ("setup.js", "text/javascript"),
     "/learning.css": ("learning.css", "text/css"),
