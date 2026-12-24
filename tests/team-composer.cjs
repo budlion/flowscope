@@ -38,6 +38,53 @@ async function assertInspector(page, count) {
   assert(view.overflow <= 1);
 }
 
+function memberMenu(page, key) {
+  return page.locator('#lens .member-info[data-person="' + key + '"] details[data-member-key]');
+}
+
+async function assertMenusClosed(page) {
+  const menus = page.locator('#lens .member-info details[data-member-key]');
+  assert((await menus.count()) > 0);
+  assert.equal(await menus.evaluateAll((rows) => rows.some((row) => row.open)), false);
+  assert.equal(await menus.locator('.member-actions button:visible').count(), 0);
+}
+
+async function assertMemberMenu(menu, running = false) {
+  await menu.locator('.member-actions').waitFor();
+  const { key, logo, text } = await menu.evaluate((el) => {
+    const row = el.closest('.member-info');
+    const icon = row.querySelector('.person > svg use');
+    return { key: row.dataset.person, logo: icon?.getAttribute('href'), text: row.innerText };
+  });
+  assert.equal(logo, '#r6-' + key.split('.')[1]);
+  assert.doesNotMatch(text, /Claude|Antigravity|Codex/i);
+  assert.equal(await menu.locator('.member-actions button').count(), 2);
+  for (const action of ['rename', 'duty']) {
+    const button = menu.locator('.member-actions button[data-act="' + action + ':' + key + '"]');
+    assert(await button.locator('svg').isVisible());
+    assert.equal((await button.textContent()).trim(), '');
+    for (const attr of ['title', 'aria-label']) assert((await button.getAttribute(attr))?.trim());
+  }
+  const meta = menu.locator('.member-meta');
+  assert.equal(await meta.count(), running ? 1 : 0);
+  if (running) assert.match(await meta.innerText(), /^r1\s*·\s*\d{2}:\d{2}$/);
+  const layout = await menu.evaluate((el) => {
+    const lens = el.closest('#lens');
+    const panel = el.querySelector('.member-actions');
+    const rects = [...el.querySelectorAll('.member-actions button, .member-meta')]
+      .map((item) => item.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+    const centers = rects.map((r) => r.top + r.height / 2);
+    const bounds = lens.getBoundingClientRect();
+    return {
+      aligned: Math.max(...centers) - Math.min(...centers) <= 1,
+      separate: rects.every((r, i) => !i || rects[i - 1].right <= r.left + 1),
+      fits: rects.every((r) => r.left >= bounds.left - 1 && r.right <= bounds.right + 1),
+      overflow: [lens, el, panel].some((node) => node.scrollWidth > node.clientWidth + 1),
+    };
+  });
+  assert.deepEqual(layout, { aligned: true, separate: true, fits: true, overflow: false });
+}
+
 async function assertTaskNavigation(page) {
   const rail = page.locator('#rail');
   const selected = rail.locator('.ticket[aria-pressed=true]');
@@ -225,15 +272,35 @@ async function check(page) {
   assert(await template.isVisible());
   assert(await get('#lens [data-act="learning:pm"]').isVisible());
   await settings.press('Enter');
-  const profile = get('#lens [data-person="pm.agy"] summary');
+  const profile = memberMenu(page, 'pm.agy').locator('summary');
+  const second = memberMenu(page, 'pm.claude').locator('summary');
+  await assertMenusClosed(page);
   await profile.press('Enter');
-  assert(await get('#lens [data-act="rename:pm.agy"]').isVisible());
+  await assertMemberMenu(memberMenu(page, 'pm.agy'));
+  for (const action of ['rename', 'duty']) {
+    await page.keyboard.press('Tab');
+    const button = memberMenu(page, 'pm.agy').locator('[data-act="' + action + ':pm.agy"]');
+    assert(await button.evaluate((el) => el.matches(':focus')));
+  }
+  await page.keyboard.press('Escape');
+  await assertMenusClosed(page);
+  assert(await profile.evaluate((el) => el.matches(':focus')));
   await profile.press('Enter');
-  assert(await get('#lens [data-act="rename:pm.agy"]').isHidden());
+  await second.click();
+  await memberMenu(page, 'pm.claude').locator('.member-actions').waitFor();
+  assert.equal(await page.locator('#lens details[data-member-key][open]').count(), 1);
+  await profile.click();
+  await memberMenu(page, 'pm.agy').locator('.member-actions').waitFor();
+  assert.equal(await page.locator('#lens details[data-member-key][open]').count(), 1);
+  await page.locator('#lens .node-title h2').click();
+  await assertMenusClosed(page);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   console.log('PASS pinned inspector typography, parallel members and keyboard disclosures');
 
   await member('pm.agy').click();
+  await get('.member-info[data-person="pm.agy"][aria-current=true]').waitFor();
+  await assertMenusClosed(page);
+  await profile.click();
   await act('rename:pm.agy');
   await get('[name=alias]').fill('IvyQA');
   await act('confirm');
@@ -243,13 +310,19 @@ async function check(page) {
     .waitFor();
   await member('pm.claude').click();
   await get('.member-info[data-person="pm.claude"][aria-current=true]').waitFor();
+  await assertMenusClosed(page);
   await member('pm.agy').click();
+  await get('.member-info[data-person="pm.agy"][aria-current=true]').waitFor();
+  await assertMenusClosed(page);
   assert(await member('pm.agy').evaluate((el) => el.classList.contains('rc6g-mentioned')));
   assert(!(await member('pm.claude').evaluate((el) => el.classList.contains('rc6g-mentioned'))));
+  await profile.press('Enter');
   await act('duty:pm.agy');
   await get('[name=duty]').fill('梳理键盘路径');
   await act('confirm');
-  await get('.defined').waitFor();
+  await memberMenu(page, 'pm.agy')
+    .locator('[data-act="duty:pm.agy"][title*="梳理键盘路径"]')
+    .waitFor({ state: 'attached' });
   await enter('把 @IvyQA 的职责设为 检查全键盘操作与焦点顺序');
   await control('apply').waitFor();
   assert.equal(count('duty'), 1);
@@ -257,8 +330,11 @@ async function check(page) {
   await capture('duties');
   await apply();
   assert.equal(count('duty'), 2);
-  assert.equal(await get('[data-act="duty:pm.agy"]').textContent(), '检查全键盘操作与焦点顺序');
-  assert.equal(await get('[data-act="duty:pm.claude"]').textContent(), '自定义职责');
+  for (const attr of ['title', 'aria-label']) {
+    const duty = (key) => memberMenu(page, key).locator('[data-act="duty:' + key + '"]').getAttribute(attr);
+    assert.match(await duty('pm.agy'), /检查全键盘操作与焦点顺序/);
+    assert.match(await duty('pm.claude'), /自定义职责/);
+  }
   await act('switch:T-1');
   await act('switch:T-3');
   await member('pm.agy').click();
@@ -376,12 +452,20 @@ async function checkRestoredDelivery(page, url) {
   await page.goto(url);
   const lens = page.locator('#lens');
   await lens.locator('.member-info[data-person="pm.claude"][aria-current=true]').waitFor();
+  await assertMenusClosed(page);
   assert.deepEqual(await page.evaluate(() => window.views), [
     { id: 'T-1', tab: 'graph', selected: 'pm', person: 'pm.claude' },
   ]);
   await lens.getByText('恢复自动领取', { exact: true }).waitFor();
   const section = lens.locator('.delivery');
   await section.locator('summary').click();
+  const summary = memberMenu(page, 'pm.claude').locator('summary');
+  await summary.press('Enter');
+  await assertMemberMenu(memberMenu(page, 'pm.claude'));
+  await page.keyboard.press('Escape');
+  await assertMenusClosed(page);
+  assert(await summary.evaluate((el) => el.matches(':focus')));
+  assert(await section.evaluate((el) => el.open));
   assert.equal(await section.locator('h1').innerText(), '需求说明');
   assert.equal(await section.locator('h2').innerText(), '产品目标');
   assert.equal(await section.locator('li strong').innerText(), '可离线阅读');
@@ -403,6 +487,7 @@ async function checkRestoredDelivery(page, url) {
 }
 
 async function checkRunControls(page, url) {
+  await page.addInitScript(() => { window.relayCombRestoredView = {}; });
   page.setDefaultTimeout(12000);
   const lens = page.locator('#lens');
   let mode;
@@ -421,11 +506,15 @@ async function checkRunControls(page, url) {
         task.ready = ['design'];
         run.status = mode === 'guest' ? 'running' : mode;
         if (mode === 'guest') Object.assign(json, { writable: false, remote: true, allowRun: false });
+        if (mode === 'failed') {
+          Object.assign(json, { preview: 'project', execute: false, remaining: 0 });
+          task.problems.design = '输出格式、文件范围或签收不符';
+        }
       }
     }
     await route.fulfill({ response, json });
   });
-  for (mode of ['running', 'paused', 'unknown', 'guest', 'prior']) {
+  for (mode of ['running', 'paused', 'unknown', 'guest', 'prior', 'failed']) {
     await page.goto('about:blank');
     await page.goto(url);
     await page.locator('[data-act="switch:T-1"]:visible').first().click();
@@ -438,25 +527,30 @@ async function checkRunControls(page, url) {
         await page.locator('#rail .ticket[aria-pressed=true]').getAttribute('aria-label'),
         /设计师 · 执行中/,
       );
-      const profile = lens.locator('.member-info details').first();
+      const profile = memberMenu(page, 'design.agy');
       const summary = profile.locator('summary');
+      await assertMenusClosed(page);
       await summary.click();
-      const layout = await profile.evaluate((el) => {
-        const [a, b] = [...el.querySelectorAll('.member-actions button')].map((x) => x.getBoundingClientRect());
-        const info = el.querySelector('.member-meta');
-        return [Math.abs(a.top - b.top), info.getBoundingClientRect().bottom <= a.top, el.scrollWidth <= el.clientWidth + 1];
-      });
-      assert.ok(layout[0] <= 1 && layout[1] && layout[2], 'running member controls should align below metadata ' + JSON.stringify(layout));
+      await assertMemberMenu(profile, true);
       await summary.click();
+      await assertMenusClosed(page);
       await button('stop').click();
       await page.locator('dialog[open]').getByText('停止这次工作？').waitFor();
       await page.keyboard.press('Escape');
     } else if (mode === 'guest') {
       await lens.locator('.member-state').filter({ hasText: '执行中' }).waitFor();
-      for (const action of ['chat', 'stop', 'duty', 'setup']) assert.equal(await button(action).count(), 0);
+      for (const action of ['chat', 'stop', 'rename', 'duty', 'setup'])
+        assert.equal(await button(action).count(), 0);
+      assert.equal(await lens.locator('.member-info .member-actions button').count(), 0);
+    } else if (mode === 'failed') {
+      await lens.getByText('旧版未记录原因。开启调用后可重试。').waitFor();
+      assert.equal(await lens.locator('.info').count(), 1);
+      assert.equal(await button('run').count(), 0);
+      await assertMenusClosed(page);
     } else if (mode === 'prior') {
       await lens.locator('.delivery summary small').filter({ hasText: '沿用 r1' }).waitFor();
     } else await button(mode === 'paused' ? 'resume' : 'reconcile').waitFor();
+    if (!['running', 'guest'].includes(mode)) assert.equal(await lens.locator('.member-meta').count(), 0);
   }
   console.log('PASS inline stop confirmation, recovery controls, viewer restrictions and prior delivery notice');
 }

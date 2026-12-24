@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 import WebKit
 
@@ -884,63 +885,102 @@ struct Workbench: NSViewRepresentable {
     }
 }
 
+/// Prefill only: last confirmed call limit per local project. Grants no authority, launches nothing.
+private struct CallLimit {
+    static let initial = 12, range = 1...100
+    var defaults: UserDefaults = .standard
+    /// `project` must already be canonical; nil (sample/remote) is never read or written.
+    private func key(_ project: URL?) -> String? {
+        guard let project, project.isFileURL else { return nil }
+        let hex = SHA256.hash(data: Data(project.path.utf8)).map { String(format: "%02x", $0) }
+        return "lastCallLimit." + hex.joined()
+    }
+    func prefill(for project: URL?) -> Int {
+        guard let key = key(project), let value = defaults.object(forKey: key) as? Int,
+              Self.range.contains(value) else { return Self.initial }
+        return value
+    }
+    func recordConfirmed(_ limit: Int, for project: URL?) {
+        guard let key = key(project), Self.range.contains(limit) else { return }
+        defaults.set(limit, forKey: key)
+    }
+}
+
 private struct CallBudget: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var input = "12"
+    @State private var input: String
     @State private var available = Session.tools(on: Session.launchPath)
     let projectName: String
     let hosting: Bool
     let confirm: (Int) -> Void
 
+    init(projectName: String, hosting: Bool, initialLimit: Int, confirm: @escaping (Int) -> Void) {
+        self.projectName = projectName
+        self.hosting = hosting
+        self.confirm = confirm
+        _input = State(initialValue: String(initialLimit))
+    }
+
     private var limit: Int? {
-        guard let count = Int(input), (1...100).contains(count) else { return nil }
+        guard let count = Int(input), CallLimit.range.contains(count) else { return nil }
         return count
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label("为「\(projectName)」开启模型调用", systemImage: "bolt.fill")
-                .font(.title2.weight(.semibold)).lineLimit(2).truncationMode(.middle)
-            Text("按各节点配置，需求、交接材料、选定文件和候选差异可能会发送给 Claude Code 或 Antigravity。请确认项目允许共享这些内容。")
-            if available.isEmpty {
-                Label("未检测到 claude 或 agy。请先安装并登录至少一种工具，当前项目保持打开。", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-                Button("重新检测工具") { available = Session.tools(on: Session.launchPath) }
-            } else {
-                Text("已检测到 " + available.joined(separator: "、") + "。执行时验证登录状态。")
-                    .font(.callout).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 9) {
+                Image(systemName: "bolt.fill").foregroundStyle(.teal)
+                Text("开启模型调用").font(.title3.weight(.semibold))
+                Spacer(minLength: 8)
+                Text(projectName).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle).help(projectName)
             }
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("本次调用上限")
-                    Text("可设为 1 到 100 次").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("本次上限").fontWeight(.medium)
+                    Text(limit == nil ? "请输入 1 至 100 的整数" : "下次为此项目预填，仍需确认")
+                        .font(.caption).foregroundStyle(limit == nil ? Color.orange : Color.secondary)
                 }
-                Spacer()
-                TextField("调用次数", text: $input)
+                Spacer(minLength: 4)
+                TextField("1–100", text: $input)
                     .labelsHidden().multilineTextAlignment(.center)
-                    .monospacedDigit().frame(width: 54)
-                    .accessibilityLabel("本次调用次数上限")
+                    .monospacedDigit().frame(width: 56)
+                    .accessibilityLabel("调用上限，1 至 100 次")
+                Text("次").foregroundStyle(.secondary)
                 Stepper("调整次数", value: Binding(
-                    get: { limit ?? 12 },
+                    get: { limit ?? CallLimit.initial },
                     set: { input = String($0) }
-                ), in: 1...100)
-                .labelsHidden()
+                ), in: CallLimit.range).labelsHidden()
             }
             .padding(12)
             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
-            Text("调用可能产生费用，失败也计入次数。仅重启此项目的会话，当前任务会停止，未提交的输入会丢失。")
-                .foregroundStyle(.secondary)
-            if hosting {
-                Label("托管会停止，控制端将断开。重新托管后请发送新邀请。", systemImage: "network")
-                    .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 8) {
+                if available.isEmpty {
+                    Label("未检测到工具，请安装并登录 Claude Code 或 Antigravity。", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                    Button("重新检测工具") { available = Session.tools(on: Session.launchPath) }
+                } else {
+                    Label("允许按节点配置向 \(available.joined(separator: "、")) 发送需求、交接材料、选定文件和候选差异。", systemImage: "arrow.up.right.square")
+                }
+                Label("调用可能收费，失败也计次。", systemImage: "creditcard")
+                Label("仅重启此项目，运行中的任务会停止，未发送的草稿会丢失。", systemImage: "arrow.clockwise")
+                if hosting {
+                    Label("托管将停止。再次托管后需发送新邀请。", systemImage: "network")
+                        .foregroundStyle(.orange)
+                }
             }
-            HStack(spacing: 12) {
+            .font(.callout).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("确认并开启") {
                     guard let limit else { return }
-                    available = Session.tools(on: Session.launchPath)
-                    guard !available.isEmpty else { return }
+                    let detected = Session.tools(on: Session.launchPath)
+                    guard detected == available, !detected.isEmpty else {
+                        available = detected
+                        return
+                    }
                     dismiss()
                     confirm(limit)
                 }
@@ -950,7 +990,7 @@ private struct CallBudget: View {
             .controlSize(.large).buttonBorderShape(.capsule)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(24).frame(width: 400)
+        .padding(20).frame(width: 400)
         .presentationBackground(.ultraThinMaterial)
     }
 }
@@ -1656,7 +1696,11 @@ private struct TeamSurface: View {
             ToolbarItemGroup(placement: .primaryAction) { projectButtons }
         }
         .sheet(isPresented: $budget) {
-            CallBudget(projectName: session.name, hosting: session.hosting) { limit in session.open(budget: limit) }
+            CallBudget(projectName: session.name, hosting: session.hosting,
+                       initialLimit: CallLimit().prefill(for: session.project)) { limit in
+                CallLimit().recordConfirmed(limit, for: session.project)
+                session.open(budget: limit)
+            }
         }
         .sheet(isPresented: $reconnecting) { RelaySheet(workspace: workspace, project: nil, replacing: session) }
         .sheet(isPresented: $sharing) { RelaySheet(workspace: workspace, project: session) }
@@ -1827,6 +1871,21 @@ private struct TeamWindow: View {
             }
         }
         await captureHome("start")
+        await verify("project-specific call limit prefill, bounded, no grant", attempts: 1) {
+            let key = "app.relaycomb.team.limit-test." + UUID().uuidString
+            guard let defaults = UserDefaults(suiteName: key) else { return false }
+            defer { defaults.removePersistentDomain(forName: key) }
+            let pref = CallLimit(defaults: defaults)
+            let a = URL(fileURLWithPath: "/tmp/a/App"), b = URL(fileURLWithPath: "/tmp/b/App")
+            guard pref.prefill(for: a) == 12 else { return false }
+            pref.recordConfirmed(100, for: a)
+            pref.recordConfirmed(1, for: b)
+            for bad in [-1, 0, 101] { pref.recordConfirmed(bad, for: a) }
+            pref.recordConfirmed(50, for: nil)
+            return CallLimit(defaults: defaults).prefill(for: a) == 100 &&
+                pref.prefill(for: b) == 1 && pref.prefill(for: nil) == 12 &&
+                Session(project: a).calls == 0
+        }
         await verify("isolated project restore, home, recency, zero calls, replaced folder and explicit close", attempts: 1) {
             (try? TeamWorkspace.checkRestore()) == true
         }
@@ -1891,13 +1950,16 @@ private struct TeamWindow: View {
                     const settings = lens.querySelector('.node-settings');
                     if (!profile || !settings) return false;
                     const size = sel => getComputedStyle(lens.querySelector(sel)).fontSize;
-                    const ready = size('.node-title h2') === '13px' &&
+                    const ready = !profile.open && !profile.querySelector('.member-actions')?.offsetHeight &&
+                        !profile.innerText.includes('Antigravity') && size('.node-title h2') === '13px' &&
                         size('.member-id b') === '13px' && size('.member-state') === '12px' &&
                         lens.scrollWidth <= lens.clientWidth + 1 &&
                         profile.getBoundingClientRect().bottom <= lens.getBoundingClientRect().bottom;
                     profile.open = settings.open = true;
                     const actions = [...profile.querySelectorAll('.member-actions button')].map(b => b.getBoundingClientRect());
-                    const visible = actions.length === 2 && Math.abs(actions[0].top - actions[1].top) <= 1 &&
+                    const icons = [...profile.querySelectorAll('.member-actions button')].every(b =>
+                        b.querySelector('svg') && b.title && b.getAttribute('aria-label') && !b.textContent);
+                    const visible = icons && actions.length === 2 && Math.abs(actions[0].top - actions[1].top) <= 1 &&
                         profile.scrollWidth <= profile.clientWidth + 1 &&
                         !!profile.querySelector('.member-duty')?.offsetHeight &&
                         !!settings.querySelector('[data-act="template:design"]')?.offsetHeight;

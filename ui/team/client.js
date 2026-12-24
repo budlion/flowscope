@@ -20,6 +20,7 @@ const paths = {
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   page: 'M6 3h8l5 5v12q0 1-1 1H6q-1 0-1-1V4q0-1 1-1Zm8 0v5h5M9 12h6m-6 4h4',
   pause: 'M8 5v14M16 5v14',
+  duties: 'M8 5H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M8 3h8v4H8zM8 12h8m-8 4h5',
   edit: 'M14 5l5 5m-13 3 11-11 5 5-11 11-7 2z',
   expand: 'M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6',
   side: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16',
@@ -450,15 +451,18 @@ function memberRow(t, key, inline) {
   const editable = localOwner() && !retired(role);
   const duty = data.duties?.[key];
   const name = who(key);
+  const dutyHint = duty ? '编辑职责 · ' + duty : '自定义职责';
   const controls = editable
-    ? btn('rename:' + key, ic('edit', 14) + '修改名字', 'ctrl text', '修改 ' + name + ' 的名字') +
+    ? '<div class="member-actions" role="group" aria-label="' + esc(name + ' 的设置') + '">' +
+      btn('rename:' + key, ic('edit', 16), 'icon', '修改 ' + name + ' 的名字', 'title="修改名字"') +
       btn(
         'duty:' + key,
-        '<span>' + esc(duty || '自定义职责') + '</span>' + ic('next', 12),
-        'member-duty' + (duty ? ' defined' : ''),
-        '编辑 ' + name + ' 的职责' + (duty ? ' · ' + duty : ''),
-        duty ? ' title="' + esc(duty) + '"' : '',
-      )
+        ic('duties', 16),
+        'icon member-duty' + (duty ? ' defined' : ''),
+        name + ' · ' + dutyHint,
+        'title="' + esc(dutyHint) + '"',
+      ) +
+      '</div>'
     : duty
       ? '<small>' + esc(duty) + '</small>'
       : '';
@@ -471,41 +475,31 @@ function memberRow(t, key, inline) {
   const live = status === '执行中';
   const returned = status === '已返回';
   const icon = live ? '<span class="signal"></span>' : returned ? ic('check', 14) : '';
-  return (
-    '<div class="member-info" data-person="' +
-    esc(key) +
-    '"' +
-    (person === key ? ' aria-current="true"' : '') +
-    '>' +
-    '<details data-member-key="' +
-    esc(key) +
-    '"' +
-    (person === key ? ' open' : '') +
-    '>' +
-    '<summary class="person" title="' +
-    esc(tools[tool] + ' · 查看成员详情') +
-    '">' +
+  const expandable = !!(controls || run);
+  const identity =
     svg(tool, 17) +
     '<span class="member-id"><b>' +
     esc(name) +
-    ic('next', 12) +
+    (expandable ? ic('next', 12) : '') +
     '</b></span>' +
-    '<small class="member-state' +
-    (live || returned ? ' live' : '') +
-    '">' +
-    icon +
-    status +
-    '</small></summary>' +
-    '<div class="member-tools"><small class="member-meta"><span>' +
-    tools[tool] +
-    '</span>' +
-    (run
-      ? '<span title="' + esc(runInfo(run)) + '" aria-label="' + esc(runInfo(run)) + '">' +
-        'r' + esc(String(run.rev)) + ' · ' + esc(clock) + '</span>'
-      : '') +
-    '</small>' +
-    (editable ? '<div class="member-actions">' + controls + '</div>' : controls) +
-    '</div></details>' +
+    '<small class="member-state' + (live || returned ? ' live' : '') + '">' +
+    icon + status + '</small>';
+  const label = esc([name, tools[tool], status, expandable ? '成员详情' : ''].filter(Boolean).join(' · '));
+  const meta = run
+    ? '<small class="member-meta" title="' + esc(runInfo(run)) + '" aria-label="' + esc(runInfo(run)) +
+      '">r' + esc(String(run.rev)) + ' · ' + esc(clock) + '</small>'
+    : '';
+  // Selecting a member focuses the row. Only the user opens the secondary controls.
+  const row = expandable
+    ? '<details data-member-key="' + esc(key) + '">' +
+      '<summary class="person" aria-label="' + label + '" title="' + esc(tools[tool]) + '">' +
+      identity + '</summary><div class="member-tools">' + controls + meta + '</div></details>'
+    : '<div class="person" role="group" aria-label="' + label + '" title="' + esc(tools[tool]) + '">' +
+      identity + '</div>';
+  return (
+    '<div class="member-info" data-person="' + esc(key) + '"' +
+    (person === key ? ' aria-current="true"' : '') + '>' +
+    row +
     (canWork() && run
       ? btn(
           'stop:' + run.id,
@@ -1142,6 +1136,14 @@ function conditions(t) {
     ),
   );
 }
+function disabledRetry(t, k) {
+  return (
+    !data.execute && localOwner() && data.preview === 'project' && t?.problems[k] &&
+    t.ready.includes(k) && providers[k] && !t.opinions[k] && !t.choices?.[k]?.length &&
+    !active(t).some((r) => r.stage === k)
+  );
+}
+
 function execution(t, k, inline = new Map()) {
   const runs = active(t).filter((r) => r.stage === k);
   if (runs.length) {
@@ -1161,8 +1163,12 @@ function execution(t, k, inline = new Map()) {
     );
   const problem = t.problems[k];
   const legacy = problem === '输出格式、文件范围或签收不符' && ['pm', 'tech', 'design', 'art'].includes(k);
+  // A disabled retry and a separate quota banner repeat the same instruction.
+  if (disabledRetry(t, k)) {
+    return note(legacy ? '旧版未记录原因。开启调用后可重试。' : '开启调用后可重试。' + problem, 'amber retry-hint');
+  }
   return (
-    (problem ? note(legacy ? '旧版未记录具体原因。请核对调用额度后重试。' : problem, 'amber') : '') +
+    (problem ? note(legacy ? '旧版未记录失败原因，可重试此节点。' : problem, 'amber') : '') +
     main(
       'run:' + k,
       t.problems[k]
@@ -1504,6 +1510,18 @@ function inspectorHeader(t, k, showBack) {
 const disclosureKey = (d) =>
   d.dataset.section || d.dataset.memberKey || d.querySelector('summary').textContent;
 
+function closeMemberActions(except) {
+  for (const menu of document.querySelectorAll('#lens details[data-member-key][open]')) {
+    if (!menu.contains(except)) menu.open = false;
+  }
+}
+
+// Collapse on click, not pointerdown. The following row must stay under the pointer until the click lands.
+document.addEventListener('click', (e) => closeMemberActions(e.target), true);
+document.addEventListener('focusin', (e) => {
+  if (e.target.matches(':focus-visible')) closeMemberActions(e.target);
+});
+
 // Attach only after restoring disclosures, so polling never replays an open animation.
 function watchDisclosure(section) {
   let open = section.open;
@@ -1645,7 +1663,7 @@ function render() {
               'amber',
             )
           : '') +
-        (t && !data.execute
+        (t && !data.execute && !disabledRetry(t, k)
           ? note(
               data.remote
                 ? '当前可登记和查看需求。如需执行，请主机开启调用并重新授权邀请。'
@@ -1683,12 +1701,11 @@ function focus(k, edge = null, member = '') {
   if (member) {
     const row = lens.querySelector('[aria-current="true"]');
     if (row) {
-      for (const d of lens.querySelectorAll('details[data-member-key]'))
-        d.open = d.dataset.memberKey === member;
+      closeMemberActions();
       const a = row.getBoundingClientRect(),
         b = lens.getBoundingClientRect();
       if (a.bottom > b.bottom) lens.scrollTop = a.top - b.top - 30;
-      row.querySelector('button.member-duty, button[data-act^="chat:"]')?.focus({ preventScroll: true });
+      row.querySelector('summary, button[data-act^="chat:"]')?.focus({ preventScroll: true });
     }
   }
   if (innerWidth < 800) $('#lens').scrollIntoView({ block: 'start' });
@@ -2086,6 +2103,11 @@ document.addEventListener('input', (e) => {
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || busy) return;
+  const menu = b.closest('details[data-member-key]');
+  if (menu) {
+    menu.open = false;
+    menu.querySelector('summary').focus({ preventScroll: true });
+  }
   const [op, k] = b.dataset.act.split(':');
   try {
     if (op === 'close') {
