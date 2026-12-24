@@ -4,6 +4,24 @@
 
 在主机上协调多个 Git 项目和多条需求，也可从另一台 Mac 接入已托管的项目。超级节点负责派工和转达，图上的连线表示工作之间的交付关系。工作台可用独立 Mac 测试版或从源码启动。5.9.0 客户端、上报服务、远程网页和 MCP 插件没有执行入口。
 
+## 预览分支的新交互
+
+以下功能位于 Beta 3 之后的源码分支。已发布的 Beta 3 安装盘仍使用原界面。
+
+- 首页优先显示已打开的项目、队列和等待状态。项目多时可按名称搜索。返回首页再切换项目会保留原项目的进程和草稿。
+- 协作图逐人显示成员。点成员查看状态与职责。超级节点到各角色的细虚线表示可以直接沟通，点名时高亮相关路径。执行顺序仍由交付依赖决定。
+- 在常驻对话框按回车发送，Shift + 回车换行。中文输入法选词或 @ 候选展开时，回车只确认候选。创建需求与配置修改会先显示预览，确认后才生效。
+
+| 想做的事 | 在对话框输入 |
+| --- | --- |
+| 请超级节点代问 | 帮我问问设计师首页的层级是否清楚 |
+| 打开成员配置 | 配置设计师节点 |
+| 预览多个工具并行 | @产品经理 改用 Claude 和 Antigravity 并行 |
+| 修改成员职责 | 把 @IvyQA 的职责设为 检查全键盘操作与焦点顺序 |
+| 起草需求 | 创建需求，优化搜索结果 |
+
+将 IvyQA 换成图上的成员名。也可在主机的成员详情里编辑职责。职责按项目和成员保存，清空会恢复角色默认分工。新职责从下一次调用入队时生效，已排队和正在执行的调用保留原分工。职责会发送给对应工具，请勿填写密钥。远程端不能查看或编辑自定义职责。
+
 ## 从 Mac 测试版开始
 
 适用于 Apple 芯片 Mac、macOS 14 及以上。需已安装 Git、Python 3（建议 3.10 及以上）。打开 [Beta 3 安装盘](https://github.com/budlion/relaycomb/releases/tag/v6.0.0-beta.3)，将 **RelayComb Team Preview** 拖入「应用程序」。可与 RelayComb 5.9.0 共存，手动更新。
@@ -87,6 +105,16 @@
 
 ## English
 
+### Source preview after Beta 3
+
+The published Beta 3 disk image uses the previous interface. In the source preview, return to an open project from the home queue or search by project name. Switching projects keeps each host and draft alive. Choose a person in the graph to inspect their status. Mentioning them highlights their contact path to the coordinator. These dashed paths leave delivery dependencies unchanged.
+
+Press Return to send and Shift + Return for a new line. An active input method or mention menu takes priority over sending. Try `帮我问问设计师首页的层级是否清楚` to ask the designer about the home screen, or `@产品经理 改用 Claude 和 Antigravity 并行` to preview a parallel assignment. Review and confirm before creating a requirement or applying settings.
+
+Edit a member’s responsibilities on the host, or use `把 @IvyQA 的职责设为 检查全键盘操作与焦点顺序` with a real team member's name. Clearing the field restores the role default. Responsibilities are private to the project and member and are included in new calls to the assigned tool. Keep secrets out. Queued and running calls retain their original instructions. Remote clients cannot read or change these overrides.
+
+### Host setup
+
 The project check inspects local prerequisites first. GitHub Actions changes require a separate host confirmation for the displayed repository. Use the coordinator with typed Chinese or macOS Dictation. Review changes before confirming. Browse role templates and review suggested practices on the host. Only the latest five accepted practices for that role and project inform future requests.
 
 To share a project, enable calls first if needed, then use the Mac hosting menu. On a second Mac, connect from project home. Both ends need the same free local port and a trusted SSH jump host with loopback-only forwarding or the standalone TLS service described above. The relay terminates connections and may read project data and authorization headers. Share invitations privately. Invitations allow viewing and registration by default and expire after eight hours. Enabling remote execution also allows changes to current task assignments and uses the host budget. Stop hosting to revoke access. The regular viewer and reporting service remain separate.
@@ -110,6 +138,9 @@ python3 -B -m unittest discover -s tests -p 'test_team*.py'
 node --check ui/team/brief.js
 node --check ui/team/client.js
 node --check ui/team/graph.js
+node tests/team-directory.mjs
+# With Playwright available to Node and a local Chrome executable
+node tests/team-composer.cjs /path/to/chrome
 ```
 
 The offline suite uses temporary Git repositories, simulated responses and a loopback HTTP service. [The separate live smoke test](../tests/team-live.py) requires explicit consent for six real CLI calls on a synthetic fixture. CI does not run it.

@@ -2,8 +2,16 @@
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const source = await readFile(new URL('../ui/team/directory.js', import.meta.url));
-const { mentionRange, replaceMention, matchMembers, askBlocker, selectionStatus, missingTools } =
-  await import('data:text/javascript;base64,' + source.toString('base64'));
+const {
+  addressedIntent,
+  spokenRecipient,
+  mentionRange,
+  replaceMention,
+  matchMembers,
+  askBlocker,
+  selectionStatus,
+  missingTools,
+} = await import('data:text/javascript;base64,' + source.toString('base64'));
 const roster = ['apple.claude', 'apple.agy', 'ui.claude'];
 const names = {
   roster,
@@ -44,3 +52,50 @@ assert.deepEqual(
   ['ui.claude'],
 );
 console.log('PASS inline Chinese mentions, caret, space, node alias and punctuation');
+
+const team = {
+  roster: ['pm.claude', 'pm.agy', 'design.agy'],
+  people: { 'pm.claude': 'Ada', 'pm.agy': 'Liz', 'design.agy': 'May' },
+  titles: { pm: '产品经理', design: '设计师' },
+};
+const intent = (text) => addressedIntent(text, matchMembers(text, team), team.titles);
+for (const text of [
+  '@产品经理 给我看看原型',
+  '@设计师 不要改用 Claude',
+  '“@设计师 改用 Claude”要怎么操作？',
+  '@设计师 改用 Claude 可以吗？',
+  '@Ada 使用屏幕阅读器看看',
+  '@设计师 @Ada 讨论界面',
+])
+  assert.equal(intent(text).kind, 'chat', text);
+for (const text of ['给 @设计师 配置 Apple 设计师模板', '@设计师 改用 Claude 和 Antigravity 并行']) {
+  const r = intent(text);
+  assert.equal(r.kind, 'assign');
+  assert.equal(r.step, 'design');
+  assert(!r.text.includes('@'));
+}
+assert.equal(intent('配置 @产品经理').text, '配置当前节点');
+assert.equal(intent('新建需求，支持 @设计师 的消息').kind, 'create');
+assert.deepEqual(intent('把 ＠Ada 的职责设为 核对键盘'), { kind: 'duty', duty: '核对键盘' });
+assert.deepEqual(intent('@Ada 职责：把关 iOS 交互'), { kind: 'duty', duty: '把关 iOS 交互' });
+for (const text of [
+  '给@设计师 和 @产品经理 配置 Claude',
+  '@产品经理 职责：测试',
+  '@Adam 问题',
+  '@Ada 职责：',
+]) {
+  assert.equal(intent(text).kind, 'block', text);
+}
+for (const [line, to] of [
+  ['请帮我问问设计师首页怎么改', '设计师'],
+  ['跟产品经理聊聊进度', '产品经理'],
+  ['Ada，给我建议', 'ada'],
+  ['设计师配置 Claude', ''],
+  ['新建需求，支持登录', ''],
+  ['Adam，请检查', ''],
+]) {
+  assert.equal(spokenRecipient(line, team), to);
+}
+console.log(
+  'PASS routing of explicit configuration, duties, chat, plain names, questions and unknown recipients',
+);

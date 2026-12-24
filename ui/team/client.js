@@ -3,7 +3,7 @@ import { createSetup } from './setup.js';
 import { createCommand } from './command.js';
 import { createLearning } from './learning.js';
 import { brief } from './brief.js';
-import { drawGraph } from './graph.js';
+import { drawGraph, highlightContacts } from './graph.js';
 const svg = (id, size = 20, cls = '') =>
   '<svg aria-hidden="true" class="' +
   cls +
@@ -169,6 +169,8 @@ const token = location.hash.slice(1);
 let data,
   id,
   selected = '',
+  person = '',
+  contacts = [],
   tab = 'graph',
   action,
   trial,
@@ -183,6 +185,7 @@ const remember = () => {
   if (id)
     views.set(id, {
       selected,
+      person,
       tab,
       x: port?.scrollLeft,
       y: port?.scrollTop,
@@ -194,6 +197,7 @@ const active = (t) => data.runs.filter((r) => r.task === t.id && pending(r));
 let edgeSelection = null,
   lastStep,
   viewWidth,
+  lastCanvasWidth,
   graphKey;
 new ResizeObserver(([entry]) => {
   const width = entry.contentRect.width;
@@ -203,12 +207,19 @@ new ResizeObserver(([entry]) => {
   const port = $('#canvas .rc6g-port');
   viewWidth = geometry;
   if (!port) return;
+  // When a centered map becomes compact keep the entire team in view.
+  // A deliberate horizontal pan, on the other hand, belongs to the user.
+  const centered =
+    lastCanvasWidth !== width &&
+    (!lastCanvasWidth ||
+      Math.abs(port.scrollLeft - Math.max(0, port.scrollWidth - lastCanvasWidth) / 2) <= 2);
+  lastCanvasWidth = width;
   if (!!$('#canvas .rc6g-compact') !== width < 680) render();
   const resized = $('#canvas .rc6g-port');
   if (!resized) return;
   const activeNode = resized.querySelector('[data-stage][aria-pressed=true]');
-  if (!activeNode) resized.scrollLeft = (resized.scrollWidth - resized.clientWidth) / 2;
-  else {
+  if (centered) resized.scrollLeft = (resized.scrollWidth - resized.clientWidth) / 2;
+  if (activeNode) {
     const a = activeNode.getBoundingClientRect(),
       b = resized.getBoundingClientRect();
     if (a.left < b.left || a.right > b.right) resized.scrollLeft += a.left - b.left + (a.width - b.width) / 2;
@@ -371,6 +382,15 @@ const { openCommand, syncCommand } = createCommand({
   providers,
   identity,
   getSelected: () => selected,
+  openNode: (role) => {
+    if (!canEdit(task(), role)) throw Error('这个节点需要在项目主机上配置。');
+    focus(role);
+    configure(task(), role, false);
+  },
+  onContacts: (keys) => {
+    contacts = keys;
+    showContacts();
+  },
   peopleFor,
   rememberAdvice: (k, text) => {
     if (!localOwner() || retired(k)) return false;
@@ -378,6 +398,9 @@ const { openCommand, syncCommand } = createCommand({
     return true;
   },
 });
+function showContacts() {
+  highlightContacts($('#canvas'), contacts.length ? contacts : person ? [person] : []);
+}
 let setupLabel = '项目检查';
 function configPanel(t, k) {
   const spec = specOf(t, k);
@@ -410,7 +433,11 @@ function configPanel(t, k) {
       .map((key) => {
         const tool = key.split('.')[1];
         return (
-          '<div class="person">' +
+          '<section class="member-info" data-person="' +
+          esc(key) +
+          '"' +
+          (person === key ? ' aria-current="true"' : '') +
+          '><div class="person">' +
           svg(tool, 22) +
           '<div><b>' +
           esc(who(key)) +
@@ -421,7 +448,18 @@ function configPanel(t, k) {
           '</small>' +
           (localOwner() && !retired(k) ? tiny('rename:' + key, '修改 ' + who(key) + ' 的名字', 'edit') : '') +
           (canWork() ? tiny('chat:' + key, '请超级节点联系 ' + who(key), 'chat') : '') +
-          '</div>'
+          '</div>' +
+          (localOwner() && !retired(k)
+            ? btn(
+                'duty:' + key,
+                '<span>' + esc(data.duties?.[key] || '自定义职责') + '</span>' + ic('next', 13),
+                'member-duty' + (data.duties?.[key] ? ' defined' : ''),
+                '编辑 ' + who(key) + ' 的职责',
+              )
+            : data.duties?.[key]
+              ? '<small>' + esc(data.duties[key]) + '</small>'
+              : '') +
+          '</section>'
         );
       })
       .join('') +
@@ -739,6 +777,7 @@ function state(t, k) {
   if (t.choices?.[k]?.length) return '待选用';
   if (t.draft?.[k]) return '已交付';
   if (k === 'lead') return '统筹中';
+  if ((k === 'impact' || k === 'art') && !t.draft) return '待命';
   if (k === 'change') return '评审变更';
   if (t.done[k]) return completed[k] || '已交付';
   const list = active(t).filter((r) => r.stage === k);
@@ -1144,6 +1183,7 @@ function preview() {
 function render() {
   const t = task();
   const k = selected || (t ? stepNow(t) : 'lead');
+  if (person && !peopleFor(t, k).includes(person)) person = '';
   chrome(t);
   const doc = $('#document'),
     graph = $('#canvas');
@@ -1171,6 +1211,10 @@ function render() {
     states.mode = t?.mode || data.policy.mode;
     states.assignments = t?.agents || data.defaults;
     states.extra = t ? t.extra || [] : data.extra;
+    const roster = Object.keys(states.assignments).flatMap((role) => peopleFor(t, role));
+    states.people = data.people;
+    states.duties = data.duties;
+    states.memberStates = Object.fromEntries(roster.map((key) => [key, memberStatus(t, key)]));
     states.flowScope = JSON.stringify([data.project, t?.id || '@team']);
     states.flows = ((t || data.discussion).flows || [])
       .filter((f) => f.rev === (t?.rev || 1))
@@ -1185,7 +1229,8 @@ function render() {
     const first = !graph.firstChild || lastScreen !== id;
     const key = JSON.stringify([id, states, k, affected, graph.clientWidth < 680]);
     if (graphKey !== key) {
-      drawGraph(graph, states, k, affected, focus);
+      drawGraph(graph, states, k, affected, focus, (key) => focus(key.split('.')[0], null, key));
+      showContacts();
       graphKey = key;
     }
     const port = graph.querySelector('.rc6g-port');
@@ -1256,12 +1301,24 @@ function render() {
   }
   lens.scrollTop = scroll;
 }
-function focus(k, edge = null) {
+function focus(k, edge = null, member = '') {
+  person = member;
   edgeSelection = edge;
   selected = k;
   tab = 'graph';
   render();
-  $('#lens').scrollTop = 0;
+  showContacts();
+  const lens = $('#lens');
+  lens.scrollTop = 0;
+  if (member) {
+    const row = lens.querySelector('[aria-current="true"]');
+    if (row) {
+      const a = row.getBoundingClientRect(),
+        b = lens.getBoundingClientRect();
+      if (a.bottom > b.bottom) lens.scrollTop = a.top - b.top - 30;
+      row.querySelector('button.member-duty, button[data-act^="chat:"]')?.focus({ preventScroll: true });
+    }
+  }
   if (innerWidth < 800) $('#lens').scrollIntoView({ block: 'start' });
 }
 function flash(text, sticky = false) {
@@ -1299,8 +1356,8 @@ async function refresh(force = false) {
     (data.discussion.seq !== next.discussion.seq ||
       data.remaining !== next.remaining ||
       data.queued !== next.queued ||
-      JSON.stringify([data.people, data.defaults, data.templates, data.learning]) !==
-        JSON.stringify([next.people, next.defaults, next.templates, next.learning]));
+      JSON.stringify([data.people, data.duties, data.defaults, data.templates, data.learning]) !==
+        JSON.stringify([next.people, next.duties, next.defaults, next.templates, next.learning]));
   const firstLoad = !data;
   data = next;
   if (firstLoad && data.writable && !data.remote && data.preview !== 'sample') {
@@ -1393,6 +1450,23 @@ function dialogFor(op, k) {
   if (op === 'new') return brief({ api, submit, openBox, esc, ic, flow, remote: data.remote });
   if (op === 'addRole') return addRole(t);
   if (op === 'setup') return configure(t, k, false);
+  if (op === 'duty' && localOwner()) {
+    const previous = data.duties?.[k] || '',
+      addressed = data.people[k];
+    const role = k.split('.')[0];
+    return openBox(
+      '@' + addressed + ' · 个人职责',
+      '<label>在' +
+        esc(titles[role]) +
+        '节点负责什么？<textarea name="duty" rows="4" maxlength="600" placeholder="例如，专门核对键盘操作和无障碍体验">' +
+        esc(previous) +
+        '</textarea></label>' +
+        note('从本项目下次调用起提供给该成员，请勿填写密钥。已排队和运行中的调用不变。留空恢复默认职责。') +
+        detail('角色默认职责', specOf(t, role).instructions),
+      '保存职责',
+      () => submit({ op: 'duty', member: k, addressed, previous, duty: value('duty') }),
+    );
+  }
   if (op === 'rename')
     return openBox(
       '成员名字',
@@ -1595,6 +1669,7 @@ async function submit(body, { inline = false } = {}) {
     id = result.id;
     tab = 'graph';
     selected = '';
+    person = '';
     edgeSelection = null;
   }
   if (body.op === 'retireRole' && !task()) selected = 'lead';
@@ -1620,6 +1695,7 @@ async function submit(body, { inline = false } = {}) {
       assign: '配置已应用',
       template: '模板已保存',
       rename: '名字已更新',
+      duty: '成员职责已保存 · 从下次调用生效',
       addRole: body.id ? '新角色已加入流程' : '新角色已加入默认流程',
     }[body.op] || '已保存 · ' + result.id,
   );
@@ -1689,6 +1765,7 @@ document.addEventListener('click', async (e) => {
       lastScreen = '';
       id = k;
       selected = saved?.selected || '';
+      person = saved?.person || '';
       edgeSelection = saved?.edgeSelection || null;
       tab = saved?.tab || 'graph';
       if (selected?.startsWith('role_') && !specOf(task(), selected)) selected = 'lead';
@@ -1707,6 +1784,7 @@ document.addEventListener('click', async (e) => {
       tab = op === 'next' ? 'graph' : k;
       if (op === 'next') {
         selected = '';
+        person = '';
         edgeSelection = null;
       }
       render();

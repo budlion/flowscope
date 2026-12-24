@@ -126,6 +126,17 @@ class ParseTests(unittest.TestCase):
         self.check("搞错了，应该是核心开发", "ask", hold="correct", step="core")
         self.check("刚才说错了，设计师改为微软设计师", "ask", hold="correct")
 
+    def test_opening_a_node_is_not_an_assignment_or_a_message(self):
+        self.check("配置设计师节点", "configure", step="design")
+        self.check("调整当前节点成员", "configure")
+        self.check("设置界面开发", "configure", step="ui")
+        self.check("配置UI节点", "configure", step="ui")
+        self.check("设置UI节点的成员", "configure", step="ui")
+        self.check("设计师改用 Claude", "assign", step="design", tools=["claude"])
+        self.check("给界面开发配置 Claude 和 Antigravity 并行", "assign", tools=["claude", "agy"])
+        self.check("不要配置设计师节点", "ask", hold="negative")
+        self.check("怎么配置设计师节点", "ask", hold="doubt")
+
     def test_everyday_commands_still_resolve(self):
         self.check("查看测试进度", "show", step="qa")
         self.check("界面开发进度怎么样了", "show", step="ui")

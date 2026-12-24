@@ -53,7 +53,7 @@ function continues(name, after) {
  */
 export function matchMembers(text, known = {}) {
   const roster = known.roster || [];
-  const index = mentionIndex(known);
+  const index = known.index || mentionIndex(known);
   const plain = String(text ?? '')
     .normalize('NFKC')
     .replace(/\s+/g, ' ');
@@ -349,4 +349,74 @@ export function replaceMention(text, range, label) {
     .replace(/^[@＠]/, '');
   const head = before + (before && !/\s$/u.test(before) ? ' ' : '') + '@' + name;
   return { text: head + (after.startsWith(' ') ? '' : ' ') + after, caret: head.length + 1 };
+}
+
+// Only turn a spoken addressee into an implicit @ when it is unambiguous.
+// "设计师，帮我看看" is a conversation. "设计师改用 Claude" is a setting.
+export function spokenRecipient(text, known) {
+  const plain = normalizeName(text).trim();
+  if (!plain || plain.includes('@')) return '';
+  const start = plain.match(
+    /^(?:请|麻烦)?\s*(?:帮我)?\s*(?:问问|问一下|问一问|咨询一下|问|请教|跟|和|找|让)\s*/u,
+  );
+  const raw = plain.slice(start?.[0].length || 0);
+  for (const { name } of known.index || mentionIndex(known)) {
+    if (!raw.startsWith(name)) continue;
+    const rest = raw.slice(name.length);
+    if (continues(name, rest) || !rest.trim()) continue;
+    if (/^\s*(?:节点)?\s*(?:改用|设置|改为|配置|切换|换成|并行|使用|用|设为)/u.test(rest)) return '';
+    if (start || /^\s*(?:[,:]|请|帮我|你觉得|你看|能不能|能否)/u.test(rest)) return name;
+  }
+  return '';
+}
+
+// Recognise an addressed command before falling back to chat. Only previews may change settings.
+export function addressedIntent(text, match, titles) {
+  const s = normalizeName(text).trim();
+  const chat = { kind: 'chat' };
+  const block = (error) => ({ kind: 'block', error });
+  const asking = /\?|[吗呢么][。.!~ ]*$|怎么|如何|是否|能不能|能否|要不要|可不可以|你觉得|如果/u.test(s);
+  if (/^(?:请|帮我)?(?:创建|新建|登记)(?:一个|一条|一项)?(?:需求|任务)\s*[:,]?\s*\S/u.test(s))
+    return { kind: 'create', text };
+  if (match.unknown.length) return block('未识别 ' + match.unknown.join('、') + '，请核对收件人。');
+  if (!match.mentions.length || asking || /["'“‘「『][^"”’」』]*@/u.test(s)) return chat;
+  // Replace only the first known mention, never interpolate user text into a pattern.
+  const original = text.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  const at = original.indexOf(match.mentions[0].raw);
+  if (at < 0) return chat;
+  const before = original.slice(0, at).trim();
+  const tail = original
+    .slice(at + match.mentions[0].raw.length)
+    .replace(/^[,:\s]+/u, '')
+    .replace(/^(?:的)?(?:工具|执行工具|成员|节点|角色模板)\s*(?=改为|切换到|设置为|设为|换成|改成)/u, '');
+  const picker = /^(?:请|帮我)?(?:配置|设置|调整)\s*$/u.test(before) && /^(?:节点)?(?:成员)?$/u.test(tail);
+  if (!picker && !/^(?:请|麻烦|帮我)?\s*(?:给|为|把|将|让)?$/u.test(before)) return chat;
+  const duty = tail.match(/^(?:的\s*)?(?:个人)?职责\s*(?::|设为|设置为|设成|改为|改成|定为)\s*:?\s*(.*)$/u);
+  if (duty) {
+    if (match.members.length !== 1 || match.mentions.length !== 1)
+      return block('个人职责一次只设置一人，请 @ 具体成员。');
+    if (!duty[1]) return block('请说明职责内容，或在个人职责中清空以恢复默认值。');
+    return { kind: 'duty', duty: duty[1] };
+  }
+  if (/不要|不用|不必|不能|不是|不可|无需|请勿|别再|先不|暂不|取消|撤销|算了/u.test(s)) return chat;
+  const config =
+    /^(?:请|帮我)?(?:节点)?\s*(?:配置(?!文件|项|好|完|的)|改用|换成|换用|切换到|设为|改为|改成|设置为|使用|用)/u;
+  if (
+    !picker &&
+    !config.test(tail) &&
+    !(/(?:给|为|把|将|让)$/u.test(before) && /配置|改用|切换|并行/u.test(tail))
+  )
+    return chat;
+  if (match.mentions.length !== 1) return block('一次只能配置一个角色，请只 @ 一个角色。');
+  const step = match.members[0]?.split('.')[0];
+  if (!step || !titles[step]) return block('请指定要配置的节点。');
+  if (picker || /^(?:配置|设置)(?:节点|成员)?$/u.test(tail))
+    return { kind: 'assign', step, text: '配置当前节点' };
+  // A tool mentioned in general feedback is not necessarily a reassignment.
+  if (
+    /^(?:请)?(?:使用|用)/u.test(tail) &&
+    !/并行|执行成员|模板|作为|^用\s*(?:Claude(?: Code)?|Antigravity|agy)$/i.test(tail)
+  )
+    return chat;
+  return { kind: 'assign', step, text: '给' + titles[step] + '配置 ' + tail };
 }

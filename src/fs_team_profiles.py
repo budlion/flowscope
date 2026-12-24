@@ -69,6 +69,25 @@ def rename(db, member, name):
     save(db, settings)
 
 
+def set_duty(db, member, duty, previous, addressed):
+    """Compare the preview with the live profile under the store's write transaction."""
+    settings = config(db)
+    if not isinstance(member, str) or member not in settings["people"]:
+        raise ValueError("请选择项目中的成员。")
+    if member.partition(".")[0] not in settings["templates"]:
+        raise ValueError("该角色已停用，保留原成员职责。")
+    duties = settings.setdefault("duties", {})
+    if addressed != settings["people"][member] or previous != duties.get(member, ""):
+        raise ValueError("成员名字或职责已更新，请重新核对后保存。")
+    if not isinstance(duty, str) or len(duty) > 600 or re.search(r"[\x00\ud800-\udfff]", duty):
+        raise ValueError("成员职责最多 600 字，不能包含无效字符。")
+    if duty.strip():
+        duties[member] = duty.strip()
+    else:
+        duties.pop(member, None)
+    save(db, settings)
+
+
 def patch_template(db, task, step, data, root, base):
     settings = config(db)
     if not isinstance(step, str) or step not in (task or settings)["templates"] or not isinstance(data, dict):

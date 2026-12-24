@@ -358,6 +358,8 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
     @Published private(set) var sessions: [Session] = []
     @Published private(set) var current: Session?
     @Published var picking = false
+    // Keep recency in memory only. The dashboard never reopens files or starts a host.
+    private(set) var lastVisited: UUID?
     private var connecting: Session?
     private var confirmingClose = false
     private var terminating = false
@@ -419,6 +421,7 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
 
     func show(_ session: Session?) {
         picking = false
+        if let session { lastVisited = session.id }
         current = session
     }
 
@@ -458,6 +461,7 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
 
     func close(_ session: Session) {
         if current === session { current = nil }
+        if lastVisited == session.id { lastVisited = nil }
         sessions.removeAll { $0 === session }
         session.stop()
     }
@@ -467,6 +471,7 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
         connecting = nil
         for session in sessions { session.stop() }
         sessions.removeAll()
+        lastVisited = nil
         current = nil
     }
 }
@@ -869,6 +874,7 @@ private struct ProjectRow: View {
     @ObservedObject var session: Session
     let selected: Bool
     let highlighted: Bool
+    let recent: Bool
     let parentName: String?
     let choose: () -> Void
     let close: () -> Void
@@ -927,7 +933,12 @@ private struct ProjectRow: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
                             Text(session.name).font(.headline).truncationMode(.middle)
-                            if selected {
+                            if recent {
+                                Text("上次访问").font(.caption.weight(.medium))
+                                    .padding(.horizontal, 8).padding(.vertical, 3)
+                                    .background(.teal.opacity(0.12), in: Capsule())
+                                    .fixedSize()
+                            } else if selected {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.teal)
                                     .accessibilityLabel("当前项目")
                             }
@@ -969,6 +980,7 @@ private struct ProjectList: View {
                 let duplicate = workspace.projects.contains { $0 !== item && $0.name == item.name }
                 ProjectRow(session: item, selected: item === workspace.current,
                            highlighted: highlight == item.id,
+                           recent: !workspace.picking && workspace.lastVisited == item.id,
                            parentName: duplicate ? item.project?.deletingLastPathComponent().lastPathComponent : nil,
                            choose: { workspace.show(item) }, close: { workspace.close(item) })
             }
@@ -1043,58 +1055,238 @@ private struct QueueButton: View {
     }
 }
 
+// Decorative brand artwork, independent of project activity and team membership.
+private struct HomeOrbit: View {
+    @Environment(\.colorScheme) private var scheme
+    private let symbols = ["chevron.left.forwardslash.chevron.right", "checkmark", "paperplane.fill",
+                           "bubble.left.and.bubble.right.fill", "paintbrush.pointed.fill", "point.3.connected.trianglepath.dotted"]
+    private var links: [CGPoint] {
+        [CGPoint(x: 40, y: 94), CGPoint(x: 92, y: 25), CGPoint(x: 196, y: 25),
+         CGPoint(x: 248, y: 94), CGPoint(x: 196, y: 163), CGPoint(x: 92, y: 163)]
+    }
+
+    var body: some View {
+        ZStack {
+            let center = CGPoint(x: 144, y: 94)
+            Path { path in
+                path.addLines(links)
+                path.closeSubpath()
+            }
+            .stroke(.teal.opacity(0.28), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [1, 6]))
+            Path { path in
+                for point in links {
+                    path.move(to: point)
+                    path.addLine(to: center)
+                }
+            }
+            .stroke(.teal.opacity(0.32), lineWidth: 1.5)
+            ForEach(symbols.indices, id: \.self) { index in
+                Image(systemName: symbols[index])
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(index.isMultiple(of: 3) ? Color.indigo :
+                        scheme == .dark ? Color.mint : Color(red: 0.02, green: 0.42, blue: 0.39))
+                    .frame(width: 44, height: 44)
+                    .background(.regularMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(.white.opacity(scheme == .dark ? 0.20 : 0.85)))
+                    .shadow(color: .teal.opacity(0.13), radius: 8, y: 5)
+                    .position(links[index])
+            }
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable().frame(width: 100, height: 100)
+                .shadow(color: .teal.opacity(0.18), radius: 14, y: 8)
+        }
+        .frame(width: 288, height: 188)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct HomeEntry: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    let accent: Color
+    var primary = false
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+    private let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+
+    @ViewBuilder private var plate: some View {
+        if primary {
+            shape.fill(LinearGradient(colors: [Color(red: 0.02, green: 0.50, blue: 0.43),
+                                               Color(red: 0.01, green: 0.32, blue: 0.32)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing))
+        } else if opaque {
+            shape.fill(Color(nsColor: .controlBackgroundColor))
+        } else {
+            #if compiler(>=6.2)
+            if #available(macOS 26, *) {
+                shape.fill(.clear).glassEffect(.regular.interactive(), in: shape)
+            } else {
+                shape.fill(.regularMaterial)
+            }
+            #else
+            shape.fill(.regularMaterial)
+            #endif
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Image(systemName: symbol)
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(primary ? .white : accent)
+                        .frame(width: 38, height: 38)
+                        .background(primary ? .white.opacity(0.15) : accent.opacity(0.12), in: Circle())
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                        .font(.body.weight(.semibold))
+                        .offset(x: hovering && !reduceMotion ? 2 : 0, y: hovering && !reduceMotion ? -2 : 0)
+                }
+                .padding(.bottom, 10)
+                Text(title).font(.system(size: 17, weight: .semibold))
+                Text(detail).font(.callout)
+                    .foregroundStyle(primary ? Color.white.opacity(0.93) : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(primary ? Color.white : .primary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(20)
+            .background { plate }
+            .overlay(shape.strokeBorder(primary ? .white.opacity(0.24) :
+                .primary.opacity(contrast == .increased ? 0.48 : 0.06)))
+            .shadow(color: (primary ? accent : .black).opacity(hovering ? 0.14 : 0.06), radius: 12, y: 5)
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .offset(y: hovering && !reduceMotion ? -2 : 0)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.17), value: hovering)
+        .onHover { hovering = $0 && enabled }
+        .accessibilityLabel(title).accessibilityHint(detail)
+    }
+}
+
 private struct ProjectHome: View {
     @ObservedObject var workspace: TeamWorkspace
     let showMonitor: () -> Void
     @State private var joining = false
+    @State private var query = ""
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var opaque
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
-                HStack(spacing: 18) {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable().frame(width: 76, height: 76)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("项目总览").font(.largeTitle.bold())
-                        Text(workspace.projects.isEmpty ? "打开一个或多个 Git 项目，开始团队协作" :
-                             "\(workspace.projects.count) 个项目 · 切换时保持运行")
-                            .foregroundStyle(.secondary)
+    private var visible: [Session] {
+        var items = workspace.sessions.filter { query.isEmpty || $0.name.localizedStandardContains(query) }
+        if let index = items.firstIndex(where: { $0.id == workspace.lastVisited }) {
+            let latest = items.remove(at: index)
+            items.insert(latest, at: 0)
+        }
+        return items
+    }
+
+    private var hero: some View {
+        HStack(spacing: 24) {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("团队工作台", systemImage: "hexagon.fill")
+                    .font(.headline)
+                    .foregroundStyle(scheme == .dark ? Color.mint : Color(red: 0.02, green: 0.40, blue: 0.36))
+                Text("项目总览")
+                    .font(.system(size: 40, weight: .bold)).accessibilityAddTraits(.isHeader)
+                Text(workspace.sessions.isEmpty ? "选择一个项目，或先用离线示例体验团队协作。" :
+                        "切换项目时，任务继续运行，草稿独立保留。")
+                    .font(.title3).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            HomeOrbit()
+        }
+    }
+
+    private var entries: some View {
+        HStack(spacing: 16) {
+            HomeEntry(symbol: "folder.badge.plus", title: "打开项目…", detail: "选择一个或多个 Git 仓库",
+                      accent: .teal, primary: true) { workspace.choose() }
+                .keyboardShortcut("o")
+            HomeEntry(symbol: "network", title: "连接远程开发", detail: "通过 SSH 或 TLS 中继加入",
+                      accent: .indigo) { joining = true }
+                .disabled(checkingSample)
+            HomeEntry(symbol: "play.fill", title: "离线示例", detail: "模拟团队协作，关闭后重置",
+                      accent: .teal) { workspace.open() }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var queue: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 10) {
+                Text("继续工作").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Text("\(workspace.sessions.count)").font(.headline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.primary.opacity(0.06), in: Capsule())
+                Spacer()
+                if workspace.sessions.count > 3 || !query.isEmpty {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("搜索项目", text: $query)
+                            .textFieldStyle(.plain)
+                            .onSubmit { if let first = visible.first { workspace.show(first) } }
+                        if !query.isEmpty {
+                            Button("清除搜索", systemImage: "xmark.circle.fill") { query = "" }
+                                .labelStyle(.iconOnly).buttonStyle(.plain)
+                        }
                     }
-                    Spacer()
-                    Button("连接远程开发", systemImage: "network") { joining = true }
-                        .teamBarButtons().disabled(checkingSample)
-                    Button("离线示例", systemImage: "play.rectangle") { workspace.open() }
-                        .teamBarButtons()
-                    Button("打开项目…", systemImage: "folder.badge.plus") { workspace.choose() }
-                        .buttonStyle(.borderedProminent).tint(.teal).keyboardShortcut("o")
-                }
-                .controlSize(.large).buttonBorderShape(.capsule)
-                if workspace.sessions.isEmpty {
-                    ContentUnavailableView {
-                        Label("从项目文件夹开始", systemImage: "folder.badge.plus")
-                    } description: {
-                        Text("各项目独立保留任务、草稿和调用额度。也可以先体验离线示例。")
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 244)
-                } else {
-                    ProjectList(workspace: workspace, sessions: workspace.sessions)
-                        .padding(8)
-                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22))
-                        .overlay(RoundedRectangle(cornerRadius: 22).stroke(.primary.opacity(0.06)))
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .frame(width: 200)
+                    .background(.thinMaterial, in: Capsule())
                 }
             }
-            .frame(maxWidth: 920)
-            .padding(.horizontal, 40).padding(.vertical, 54)
-            .frame(maxWidth: .infinity)
+            Group {
+                if visible.isEmpty {
+                    Text("没有匹配的项目").foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 64)
+                } else {
+                    ProjectList(workspace: workspace, sessions: visible)
+                }
+            }
+            .padding(8)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(.primary.opacity(0.06)))
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 32) {
+                    hero
+                    if !workspace.sessions.isEmpty { queue }
+                    entries
+                }
+                .frame(maxWidth: 940)
+                .padding(.horizontal, 44).padding(.vertical, 38)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height,
+                       alignment: workspace.sessions.isEmpty ? .center : .top)
+            }
         }
         .background {
-            LinearGradient(colors: [.teal.opacity(0.10), .clear, .indigo.opacity(0.07)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                .ignoresSafeArea()
+            ZStack {
+                Color(nsColor: .windowBackgroundColor)
+                if !opaque {
+                    LinearGradient(colors: [.mint.opacity(0.10), .clear, .indigo.opacity(0.07)],
+                                   startPoint: .bottomLeading, endPoint: .topTrailing)
+                    RadialGradient(colors: [.teal.opacity(0.17), .clear],
+                                   center: UnitPoint(x: 0.74, y: 0.29), startRadius: 0, endRadius: 390)
+                }
+            }.ignoresSafeArea()
         }
         .frame(minWidth: 820, minHeight: 580)
         .navigationTitle("RelayComb Team")
-        .navigationSubtitle("本机项目")
         .sheet(isPresented: $joining) { RelaySheet(workspace: workspace, project: nil) }
         .toolbarBackground(.hidden, for: .windowToolbar)
         .toolbar {
@@ -1398,6 +1590,27 @@ private struct TeamWindow: View {
             print("FAIL · \(message)")
             exit(1)
         }
+        // Optional offline fixture only. Render this view, never the desktop or another window.
+        func captureHome(_ name: String) async {
+            guard checkingSample, CommandLine.arguments.contains("--capture-home") else { return }
+            try? await Task.sleep(for: .milliseconds(320))
+            await verify("offline project home " + name) {
+                guard homeVisible, !monitoring, workspace.current == nil,
+                      workspace.sessions.allSatisfy(\.sample),
+                      let root = NSApp.windows.first(where: {
+                          ($0.delegate as? TeamCloseObserver.Gate)?.workspace === workspace
+                      })?.contentView,
+                      let bitmap = root.bitmapImageRepForCachingDisplay(in: root.bounds) else { return false }
+                root.cacheDisplay(in: root.bounds, to: bitmap)
+                guard let data = bitmap.representation(using: .png, properties: [:]) else { return false }
+                let url = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("RelayComb-home-\(name)-\(UUID()).png")
+                do { try data.write(to: url, options: .withoutOverwriting) } catch { return false }
+                print("QA · \(url.path)")
+                return true
+            }
+        }
+        await captureHome("start")
         await verify("offline invitation validation, loopback SSH and TLS launch options") { ProjectRelay.checkOffline() }
         await verify("opt-in remote execution, missing tools, transient failure, revocation and disconnection") {
             ShareRequest(enable: true).allowRun == false && ShareRequest(enable: true, allowRun: true).allowRun == true &&
@@ -1422,7 +1635,7 @@ private struct TeamWindow: View {
             exit(1)
         }
         let view = browser.view
-        await verify("inline composer, role suggestions and direct targeting without a sheet") {
+        await verify("all members, 13 direct contacts, Shift+Enter and keyboard mention without a sheet") {
             (try? await view.evaluateJavaScript("""
                 (() => {
                     const input = document.querySelector('#dock textarea[name=command]');
@@ -1431,8 +1644,17 @@ private struct TeamWindow: View {
                     fill('＠设计');
                     const option = [...document.querySelectorAll('#dock .target')].find(b =>
                         b.querySelector('span')?.textContent === '设计师');
-                    option?.click();
-                    const ok = input.value.trim() === '@设计师' &&
+                    if (!option) return false;
+                    const rows = [...document.querySelectorAll('#canvas [data-member]')];
+                    const links = [...document.querySelectorAll('#canvas path[data-contact]')];
+                    const press = (options = {}) => input.dispatchEvent(new KeyboardEvent(
+                        'keydown', { key:'Enter', cancelable:true, bubbles:true, ...options }
+                    ));
+                    const untouched = press({shiftKey:true}) && input.value === '＠设计';
+                    const choose = !press() && input.value.trim() === '@设计师';
+                    const ok = untouched && choose && rows.length === 14 && links.length === 13 &&
+                        !!document.querySelector('[data-contact=design].rc6g-direct') &&
+                        !!document.querySelector('[data-member^="design."].rc6g-mentioned') &&
                         document.querySelector('#dock .route small')?.textContent.includes('@') &&
                         !document.querySelector('dialog[open]');
                     fill('');
@@ -1540,8 +1762,10 @@ private struct TeamWindow: View {
         workspace.show(nil)
         await verify("project home shows both active summaries") {
             homeVisible && workspace.sessions.count == 2 && session.summary?.total == 2 &&
-                second.summary?.total == 2 && firstHost.isRunning && secondHost.isRunning
+                second.summary?.total == 2 && firstHost.isRunning && secondHost.isRunning &&
+                workspace.lastVisited == second.id
         }
+        await captureHome("queue")
         workspace.show(session)
         await verify("first workbench and draft restored after visiting project home") {
             guard session.browser === browser, view.window === window else { return false }
@@ -1552,7 +1776,7 @@ private struct TeamWindow: View {
         workspace.close(second)
         await verify("closing just the second project leaves the first host active") {
             workspace.sessions.count == 1 && workspace.current === session && firstHost.isRunning &&
-                session.sampleProcess === firstHost && second.browser == nil && !secondHost.isRunning
+                workspace.lastVisited == session.id && session.sampleProcess === firstHost && second.browser == nil && !secondHost.isRunning
         }
         let bridge = CanvasBridge()
         sampleBridge = bridge

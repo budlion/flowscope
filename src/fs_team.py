@@ -259,6 +259,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         result["engines"]=dict(host.control.engines)
                     if remote or not owner:
                         result.pop("learning",None)
+                        result.pop("duties", None)
                     allow_run = owner and (not remote or host.control.allow_run)
                     result.update(writable=owner, remote=remote, allowRun=allow_run,
                                   execute=bool(host.transport and allow_run), remaining=host.remaining,

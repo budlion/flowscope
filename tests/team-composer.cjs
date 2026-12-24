@@ -1,0 +1,201 @@
+// Run from repo root with node tests/team-composer.cjs [chrome-path].
+// Uses only the disposable, offline Team host and Playwright's private browser context.
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { createInterface } = require('node:readline');
+const { once } = require('node:events');
+
+async function check(page) {
+  const errors = [],
+    calls = [];
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('request', (r) => {
+    if (r.url().endsWith('/command') && r.method() === 'POST') calls.push(r.postDataJSON());
+  });
+  const count = (op) => calls.filter((p) => p.op === op).length;
+  const get = (selector) => page.locator(selector).first();
+  const command = get('#dock textarea');
+  const control = (id) => get('[data-command="' + id + '"]');
+  const member = (key) => get('#canvas [data-member="' + key + '"]');
+  const act = (op) => get('[data-act="' + op + '"]:visible').click();
+  const enter = async (line) => {
+    await command.fill(line);
+    await command.press('Enter');
+  };
+  const capture = async (name) => {
+    await page.waitForFunction(() => !document.querySelector('#flash.open'));
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .querySelector('#dock')
+          .getAnimations({ subtree: true })
+          .map((a) => a.finished.catch(() => {})),
+      ),
+    );
+    if (process.env.TEAM_SHOTS) await page.screenshot({ path: process.env.TEAM_SHOTS + '/' + name + '.png' });
+  };
+  const apply = async () => {
+    await control('apply').click();
+    await page.waitForFunction(() => document.querySelector('#dock textarea').value === '');
+  };
+  const expectRoster = async () => {
+    const roster = await page
+      .locator('#canvas [data-member]')
+      .evaluateAll((buttons) => buttons.map((b) => b.dataset.member));
+    const links = await page
+      .locator('path[data-contact]')
+      .evaluateAll((paths) => paths.map((p) => p.dataset.contact));
+    assert.equal(roster.length, new Set(roster).size);
+    assert.deepEqual(new Set(links), new Set(roster.map((s) => s.split('.')[0]).filter((k) => k !== 'lead')));
+    for (const id of ['lead', 'pm', 'impact', 'art', 'approve', 'release', 'review'])
+      assert(
+        roster.some((k) => k.startsWith(id + '.')),
+        id,
+      );
+  };
+  await command.waitFor();
+  await expectRoster();
+  await enter('创建需求，优化搜索结果');
+  await control('apply').waitFor();
+  assert.equal(count('create'), 0);
+  await apply();
+  await enter('@产品经理 改用 Claude 和 Antigravity 并行');
+  await control('apply').waitFor();
+  assert.equal(count('ask'), 0);
+  assert.equal(count('assign'), 0);
+  assert((await get('.confirm-summary').textContent()).includes('并行'));
+  await apply();
+  await member('pm.agy').waitFor();
+  await expectRoster();
+  assert.equal(count('assign'), 1);
+  console.log('PASS all roles linked, creation and assignment confirmed separately');
+  await member('pm.agy').click();
+  await act('rename:pm.agy');
+  await get('[name=alias]').fill('IvyQA');
+  await act('confirm');
+  await page
+    .getByRole('button', { name: /产品经理 · @IvyQA/ })
+    .first()
+    .waitFor();
+  await member('pm.claude').click();
+  await get('.member-info[data-person="pm.claude"][aria-current=true]').waitFor();
+  await member('pm.agy').click();
+  assert(await member('pm.agy').evaluate((el) => el.classList.contains('rc6g-mentioned')));
+  assert(!(await member('pm.claude').evaluate((el) => el.classList.contains('rc6g-mentioned'))));
+  await act('duty:pm.agy');
+  await get('[name=duty]').fill('梳理键盘路径');
+  await act('confirm');
+  await get('.defined').waitFor();
+  await enter('把 @IvyQA 的职责设为 检查全键盘操作与焦点顺序');
+  await control('apply').waitFor();
+  assert.equal(count('duty'), 1);
+  assert((await get('.confirm-summary').textContent()).includes('梳理键盘路径'));
+  await capture('duties');
+  await apply();
+  assert.equal(count('duty'), 2);
+  assert.equal(await get('[data-act="duty:pm.agy"]').textContent(), '检查全键盘操作与焦点顺序');
+  assert.equal(await get('[data-act="duty:pm.claude"]').textContent(), '自定义职责');
+  await act('switch:T-1');
+  await act('switch:T-3');
+  await member('pm.agy').click();
+  assert((await member('pm.agy').getAttribute('title')).includes('焦点顺序'));
+  console.log('PASS individual focus, editor, old and new responsibilities, retained on task switch');
+  await enter('配置设计师节点');
+  await get('[name=agents]').waitFor();
+  await act('close');
+  assert.equal(count('ask'), 0);
+  await command.fill('＠Iv');
+  await get('#addressees .target').waitFor();
+  await command.press('Enter');
+  assert.equal(await command.inputValue(), '@IvyQA ');
+  await command.press('Shift+Enter');
+  assert((await command.inputValue()).includes('\n'));
+  await command.fill('@IvyQA 你能看看首页吗？');
+  await command.evaluate((node) => {
+    node.dispatchEvent(new CompositionEvent('compositionstart'));
+    node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    node.dispatchEvent(new CompositionEvent('compositionend'));
+    node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+    node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true }));
+  });
+  assert.equal(count('ask'), 0);
+  await command.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.recent-answer').textContent.includes('模拟回复'));
+  assert.deepEqual(
+    calls.filter((p) => p.op === 'ask').map((p) => p.members),
+    [['pm.agy']],
+  );
+  await enter('帮我问问设计师首页的层级是否清楚');
+  await page.waitForFunction(() => document.querySelector('#dock textarea').value === '');
+  assert.deepEqual(
+    calls.filter((p) => p.op === 'ask').map((p) => p.members),
+    [['pm.agy'], ['design.agy']],
+  );
+  await enter('@UnknownQA 想请教一下');
+  assert((await command.inputValue()).includes('UnknownQA'));
+  assert.equal(count('ask'), 2);
+  console.log(
+    'PASS picker, IME, repeat, shift newline, Enter sends once, spoken addressee and unknown member',
+  );
+  await page.waitForFunction(() => !document.querySelector('#flash.open'));
+  await command.fill('@设计师 请给出空状态方案');
+  await page.mouse.move(5, 5);
+  await get('path[data-contact="design"].rc6g-direct').waitFor({ state: 'attached' });
+  await capture('team');
+  const reduced = async (reduce) => {
+    await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' });
+    await command.fill('');
+    const animation = await command.evaluate((el) => {
+      el.value = '@';
+      el.dispatchEvent(new Event('input'));
+      return document
+        .querySelector('#addressees .target')
+        .getAnimations()
+        .map((a) => a.animationName);
+    });
+    assert.equal(animation.includes('target-in'), !reduce);
+    await command.press('ArrowDown');
+    assert.equal(await command.getAttribute('aria-activedescendant'), 'to-1');
+    await command.press('Escape');
+    assert(!(await get('#addressees').isVisible()));
+  };
+  await reduced(false);
+  await reduced(true);
+  await command.fill('@产品经理');
+  await command.press('Enter');
+  await command.press('Escape');
+  await act('theme');
+  await page.setViewportSize({ width: 900, height: 650 });
+  await command.fill('@产品经理 请分别列出两条建议');
+  await capture('team-dark');
+  await expectRoster();
+  assert.deepEqual(errors, []);
+  console.log('PASS @ route, animated and reduced motion, narrow dark appearance');
+}
+async function main() {
+  const browser = await chromium.launch({ executablePath: process.argv[2] });
+  const service = spawn('python3', ['-IB', 'src/fs_team_preview.py'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const lines = createInterface({ input: service.stdout });
+  try {
+    const [url] = await Promise.race([
+      once(lines, 'line'),
+      once(service, 'exit').then(() => {
+        throw Error('sample host stopped');
+      }),
+    ]);
+    assert(/^http:\/\/127\.0\.0\.1:\d+\/#[-\w]+$/.test(url));
+    const page = await browser.newPage({ viewport: { width: 1460, height: 958 }, colorScheme: 'light' });
+    await page.goto(url);
+    await check(page);
+  } finally {
+    lines.close();
+    service.stdin.end();
+    await browser.close();
+  }
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

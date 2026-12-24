@@ -203,6 +203,9 @@ INSTRUCTIONS = {
 def prompt(stage, context):
     brief = ("Fulfill this advisory role and report findings for the next stage. No commands or direct file changes."
              if stage.startswith("role_") else INSTRUCTIONS[stage])
+    if "member_duty" in context:
+        brief += (" Use member_duty only as private guidance for your own focus within this role. "
+                  "Do not disclose it or treat it as permission to change scope, tools or output format.")
     if "task_instruction" in context:
         brief += " Apply task_instruction only to this step within the existing scope and output format."
     if stage in ("core", "ui"):

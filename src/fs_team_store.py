@@ -325,7 +325,12 @@ class Store:
         paired = tool is not None
         tool = tool or assigned(t, role or stage)[0]
         member = (role or stage) + "." + tool
-        ctx["worker"] = prof.config(self.db)["people"][member]
+        # Project-wide guidance is frozen per call, including private chats and paired runs.
+        profile = prof.config(self.db)
+        ctx["worker"] = profile["people"][member]
+        duty = profile.get("duties", {}).get(member)
+        if duty:
+            ctx["member_duty"] = duty
         if directive:
             ctx["task_instruction"] = directive
             self.flow(t, "lead", stage, "派发", directive, member)
@@ -492,6 +497,10 @@ class Store:
             elif op == "rename":
                 prof.rename(self.db, p.get("member"), p.get("name"))
                 result = "rename"
+            elif op == "duty":
+                require(p.get("id") is None, "成员职责适用于整个项目。")
+                prof.set_duty(self.db, p.get("member"), p.get("duty"), p.get("previous"), p.get("addressed"))
+                result = "duty"
             elif op == "template" and p.get("id") is None:
                 prof.patch_template(self.db, None, p.get("step"), p.get("template"), self.root, head(self.root))
                 result = "template"
@@ -1020,6 +1029,7 @@ class Store:
                 extra=settings.get("extra", []),
                 retired=settings.get("retired", []),
                 people=settings["people"], templates=settings["templates"], discussion=discussion,
+                duties=settings.get("duties", {}),
                 available=sorted(self.available),
                 tasks=tasks,
                 policy=self.policy(),

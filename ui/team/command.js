@@ -1,5 +1,8 @@
 import {
   matchMembers,
+  mentionIndex,
+  addressedIntent,
+  spokenRecipient,
   normalizeName,
   mentionRange,
   replaceMention,
@@ -7,7 +10,13 @@ import {
   missingTools,
 } from './directory.js';
 const engines = { claude: 'Claude Code', agy: 'Antigravity' };
-const operations = { create: '确认创建', auto: '确认调整', assign: '确认配置', run: '确认启动' };
+const operations = {
+  create: '确认创建',
+  auto: '确认调整',
+  assign: '确认配置',
+  duty: '保存个人职责',
+  run: '确认启动',
+};
 const microphone = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
   <rect x="8.5" y="2" width="7" height="13" rx="3.5"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/>
@@ -54,6 +63,7 @@ function examplesFor(data, hasTask) {
   const items = [['plus', data.execute ? '创建需求，支持深色模式并开始执行' : '创建需求，支持深色模式']];
   if (!data.remote || (hasTask && data.allowRun)) {
     items.push(['group', '给界面开发配置 iOS 开发者，用 Claude 和 Antigravity 并行']);
+    items.push(['chat', '@设计师 请看看首页的层级是否清楚']);
   }
   items.push(['inspect', '查看测试进度']);
   if (data.execute && hasTask) {
@@ -98,6 +108,8 @@ export function createCommand({
   providers,
   identity,
   getSelected,
+  onContacts,
+  openNode,
   peopleFor,
   esc,
   ic,
@@ -198,14 +210,14 @@ export function createCommand({
       '<div class="route" hidden><small role="status"></small><button type="button" data-command="dispatch">派发任务</button></div>' +
       '<div class="command-editor">' +
       '<button type="button" data-command="mention" title="选择节点、角色或成员" aria-label="选择节点、角色或成员">@</button>' +
-      '<textarea name="command" rows="1" aria-label="给超级节点的指令" placeholder="告诉超级节点，或 @ 成员…" aria-autocomplete="list" aria-controls="addressees"></textarea>' +
+      '<textarea name="command" rows="1" aria-label="给超级节点的指令" placeholder="提需求、配节点，或 @ 成员对话…" title="回车发送，Shift + 回车换行" aria-autocomplete="list" aria-controls="addressees"></textarea>' +
       '<button type="button" data-command="more" aria-expanded="false" title="指令示例和模型" aria-label="指令示例和模型">' +
       ic('wave', 18) +
       '</button>' +
       '<button type="button" data-team-dictate aria-label="系统听写" title="系统听写">' +
       microphone +
       '</button>' +
-      '<button type="button" data-command="preview" aria-keyshortcuts="Meta+Enter Control+Enter" disabled>' +
+      '<button type="button" data-command="preview" aria-keyshortcuts="Enter Meta+Enter Control+Enter" disabled>' +
       ic('send', 18) +
       '</button></div></div>';
     const view = dock.firstElementChild;
@@ -223,6 +235,7 @@ export function createCommand({
     input.value = drafts.get(key) || '';
     let pending = null,
       busy = false,
+      composing = false,
       choices = [],
       range,
       index = 0,
@@ -254,11 +267,14 @@ export function createCommand({
       if (next === stamp) return false;
       stamp = next;
       known = { roster, people: d.people, titles, aliases, options: options.filter((x) => x.label) };
+      known.index = mentionIndex(known);
       return true;
     }
     function recipients() {
-      const text = input.value.trim(),
-        match = matchMembers(text, known);
+      const text = input.value.trim();
+      const spoken = spokenRecipient(text, known);
+      const match = matchMembers(spoken ? '@' + spoken : text, known);
+      const intent = match.active && !spoken ? addressedIntent(text, match, titles) : { kind: 'chat' };
       const members = match.members,
         addressed = members.map((m) => known.people[m]);
       const first = members[0]?.split('.')[0];
@@ -279,9 +295,11 @@ export function createCommand({
               : members.length > remaining
                 ? '调用余额不足'
                 : '');
-      const message = match.mentions
-        .reduce((s, m) => s.replace(m.raw, ''), text.normalize('NFKC').replace(/\s+/g, ' '))
-        .trim();
+      const message = spoken
+        ? text
+        : match.mentions
+            .reduce((s, m) => s.replace(m.raw, ''), text.normalize('NFKC').replace(/\s+/g, ' '))
+            .trim();
       const canRun =
         single &&
         providers[first] &&
@@ -299,7 +317,18 @@ export function createCommand({
         !d.remote &&
         /^[@＠].+?\s+(?:记住|请记住|以后|今后|下次|务必|不要再|总是|优先).+/u.test(text) &&
         (!d.execute || !remaining || /记住/.test(message));
-      return { ...match, first, canRun, correction, addressed, message, err, remaining };
+      if (ambiguous && intent.kind !== 'create') intent.kind = 'block';
+      return {
+        ...match,
+        intent,
+        first,
+        canRun: canRun && !spoken,
+        correction,
+        addressed,
+        message,
+        err,
+        remaining,
+      };
     }
     function latest() {
       const area = view.querySelector('.recent-answer');
@@ -326,30 +355,37 @@ export function createCommand({
     function reflect() {
       latest();
       const r = recipients();
-      const action = r.active && !r.correction ? (r.members.length > 1 ? '发送讨论' : '发消息') : '预览指令';
-      const label = action + ' (⌘/Ctrl + Enter)';
+      const { kind } = r.intent;
+      const chat = r.active && !r.correction && kind === 'chat';
+      const action = chat ? (r.members.length > 1 ? '发送讨论' : '发消息') : '预览指令';
+      const label = action + ' · 回车发送，Shift + 回车换行';
+      if (targets.hidden) onContacts(kind === 'block' || kind === 'create' ? [] : r.members);
       send.title = label;
       send.setAttribute('aria-label', action);
       route.hidden = !r.active || !!pending || !targets.hidden;
       const status = route.querySelector('small');
-      const caption =
-        r.correction && !r.unknown.length
-          ? '保存为待复核经验'
-          : r.err ||
-            r.addressed.map((n) => '@' + n).join('、') +
-              ' · ' +
-              action +
-              ' · ' +
-              r.members.length +
-              ' 次 / 余 ' +
-              r.remaining +
-              ' 次';
+      let caption = r.err;
+      if (kind === 'assign') caption = '配置 ' + titles[r.first] + ' · 先预览，不调用';
+      else if (kind === 'duty') caption = '修改 @' + r.addressed[0] + ' 的职责 · 本项目，下次调用生效';
+      else if (kind === 'create') caption = '新建需求 · 先核对内容';
+      else if (kind === 'block') caption = r.intent.error || r.err;
+      else if (r.correction) caption = '保存为待复核经验';
+      else if (!caption)
+        caption =
+          r.addressed.map((n) => '@' + n).join('、') +
+          ' · ' +
+          action +
+          ' · ' +
+          r.members.length +
+          ' 次 / 余 ' +
+          r.remaining +
+          ' 次';
       if (status.textContent !== caption) status.textContent = caption;
       status.title = caption;
-      route.classList.toggle('invalid', !!r.err && !r.correction);
-      dispatch.hidden = !r.canRun || r.correction || !!r.err;
+      route.classList.toggle('invalid', kind === 'block' || (chat && !!r.err));
+      dispatch.hidden = !chat || !r.canRun || !!r.err;
       dispatch.title = '按本条指令启动' + (titles[r.first] || '') + '，确认后执行';
-      for (const button of view.querySelectorAll('button')) {
+      for (const button of view.querySelectorAll('button:not(.target)')) {
         button.disabled =
           busy ||
           (pending && ['mention', 'more'].includes(button.dataset.command)) ||
@@ -374,15 +410,42 @@ export function createCommand({
         b.setAttribute('aria-selected', String(i === index));
       const b = targets.children[index];
       if (b) {
+        const choice = choices[index];
+        onContacts(choice.member ? [choice.member] : peopleFor(getTask(), choice.role));
         input.setAttribute('aria-activedescendant', b.id);
         b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       } else input.removeAttribute('aria-activedescendant');
+    }
+    // Reuse the outgoing chips for the exit animation. Keyboard routing changes immediately.
+    function closeTargets() {
+      if (targets.hidden) return;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && targets.animate) {
+        const offset = targets.scrollLeft;
+        const ghost = document.createElement('div');
+        ghost.className = 'departing';
+        ghost.append(...targets.children);
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.inert = true;
+        ghost.querySelectorAll('button').forEach((button) => {
+          button.removeAttribute('id');
+          button.removeAttribute('role');
+          button.removeAttribute('data-pick');
+        });
+        view.append(ghost);
+        ghost.scrollLeft = offset;
+        const exit = ghost.animate([{ opacity: 0.82 }, { opacity: 0, transform: 'translateY(6px)' }], {
+          duration: 116,
+          easing: 'ease-out',
+        });
+        exit.onfinish = exit.oncancel = () => ghost.remove();
+      }
+      targets.hidden = true;
     }
     function suggest(show = true) {
       range = show && !pending && mentionRange(input.value, input.selectionStart);
       const q = range && normalizeName(range.query);
       const selected = getSelected();
-      choices = range
+      const next = range
         ? known.options
             .filter((o) => normalizeName(o.label).includes(q))
             .sort(
@@ -391,24 +454,32 @@ export function createCommand({
                 Number(normalizeName(b.label) === q) - Number(normalizeName(a.label) === q),
             )
         : [];
-      targets.hidden = !choices.length;
-      index = 0;
-      targets.innerHTML = choices
-        .map(
-          (o, i) =>
-            '<button type="button" role="option" class="target" id="to-' +
-            i +
-            '" data-pick="' +
-            i +
-            '">' +
-            (o.member ? svg(o.member.split('.')[1], 17) : ic('nodes', 15)) +
-            '<span>' +
-            esc(o.label) +
-            '</span><small>' +
-            esc(o.kind) +
-            '</small></button>',
-        )
-        .join('');
+      const changed = next.length !== choices.length || next.some((item, i) => item !== choices[i]);
+      choices = next;
+      if (!choices.length) closeTargets();
+      else {
+        view.querySelector('.departing')?.remove();
+        targets.hidden = false;
+      }
+      if (changed) {
+        index = 0;
+        targets.innerHTML = choices
+          .map(
+            (o, i) =>
+              '<button type="button" role="option" class="target" id="to-' +
+              i +
+              '" data-pick="' +
+              i +
+              '">' +
+              (o.member ? svg(o.member.split('.')[1], 17) : ic('nodes', 15)) +
+              '<span>' +
+              esc(o.label) +
+              '</span><small>' +
+              esc(o.kind) +
+              '</small></button>',
+          )
+          .join('');
+      }
       highlight();
       if (!targets.hidden) route.hidden = true;
       else reflect();
@@ -437,10 +508,14 @@ export function createCommand({
       input.setSelectionRange(next.caret, next.caret);
       edit();
       suggest(false);
+      if (!route.hidden) route.classList.add('just-picked');
     }
+    route.addEventListener('animationend', (e) => {
+      if (e.animationName === 'route-pulse') route.classList.remove('just-picked');
+    });
     function update() {
       const changed = directory();
-      if (changed && input.value && seen && !busy && /[@＠]/.test(input.value)) {
+      if (changed && input.value && seen && !busy) {
         notice('团队配置已更新，请核对接收人。', true);
         suggest(false);
       }
@@ -530,7 +605,7 @@ export function createCommand({
     }
     async function preview(tool) {
       const text = input.value.trim();
-      if (!text || busy || !current()) return;
+      if (!text || busy || pending || composing || !current()) return;
       if (Array.from(text).length > 1200) return notice('指令最多 1200 字，请精简后再试。', true);
       if (!sameTask()) return notice('当前项目或需求已切换，请重新输入。', true);
       if (tool && getData().remote) return notice('远程工作台已禁用按模型提炼，请使用规则解析。', true);
@@ -539,7 +614,29 @@ export function createCommand({
       suggest(false);
       hint.textContent = '';
       const picked = recipients();
-      if (picked.active) {
+      const intent = picked.intent;
+      if (intent.kind === 'block') return notice(intent.error || picked.err, true);
+      if (intent.kind === 'duty') {
+        const d = getData(),
+          member = picked.members[0];
+        if (!d.duties || d.remote) return notice('请在本机项目中修改个人职责。', true);
+        if (Array.from(intent.duty).length > 600) return notice('个人职责最多 600 字。', true);
+        const previous = d.duties[member] || '';
+        return confirm(
+          { op: 'duty', member, addressed: d.people[member], previous, duty: intent.duty },
+          titles[picked.first] +
+            ' · @' +
+            d.people[member] +
+            '\n' +
+            (previous || '角色默认职责') +
+            ' → ' +
+            intent.duty +
+            '\n仅此项目，下次调用时提供给该成员。已排队和运行中的调用不变。',
+          false,
+          '确认修改个人职责',
+        );
+      }
+      if (picked.active && intent.kind === 'chat') {
         if (
           picked.correction &&
           !picked.unknown.length &&
@@ -549,15 +646,29 @@ export function createCommand({
           return;
         return direct(picked);
       }
-      const step = getSelected() || 'lead';
+      const step = intent.step || getSelected() || 'lead';
       busy = true;
       reflect();
       notice(tool ? '正在用 ' + engines[tool] + ' 提炼…' : '正在本机解析…');
 
       try {
-        const reply = await api({ op: 'intent', text, step, id: taskId, ...(tool ? { tool } : {}) });
+        const reply = await api({
+          op: 'intent',
+          text: intent.text || text,
+          step,
+          id: taskId,
+          ...(tool ? { tool } : {}),
+        });
         if (!current() || input.value.trim() !== text) return;
         if (!sameTask()) throw Error('当前项目或需求已切换，请重新预览。');
+        if (intent.kind === 'assign' && reply.action === 'configure' && reply.step === step) {
+          openNode(step);
+          return clear();
+        }
+        if (intent.kind === 'assign' && (reply.body?.op !== 'assign' || reply.body.step !== step))
+          return notice('请明确指定该节点的工具或模板，例如「@设计师 改用 Claude」。', true);
+        if (intent.kind === 'create' && reply.body?.op !== 'create')
+          return notice('请写明新需求的目标。', true);
         const mode = getData();
         if (mode.remote) {
           if (reply.action === 'role' || (reply.body?.op === 'assign' && (!mode.allowRun || !reply.body.id)))
@@ -613,6 +724,7 @@ export function createCommand({
         }
         let navigate;
         if (reply.action === 'show' && known) navigate = () => focus(target);
+        if (reply.action === 'configure' && known) navigate = () => openNode(target);
         if (reply.action === 'init') navigate = openSetup;
         if (reply.action === 'library') navigate = openLibrary;
         if (reply.action === 'role' && hasText) navigate = () => roleDraft(reply.text, reply.skill);
@@ -665,12 +777,31 @@ export function createCommand({
     }
     input.oninput = (event) => {
       edit();
-      suggest(!event.isComposing);
+      suggest(!composing && !event.isComposing);
     };
-    input.oncompositionend = () => suggest();
+    // Composition events need actual listeners in Chromium/WebKit. On Safari
+    // the keydown committing a candidate may even follow compositionend.
+    let committedAt = -Infinity;
+    input.addEventListener('compositionstart', () => {
+      composing = true;
+      suggest(false);
+    });
+    input.addEventListener('compositionend', (event) => {
+      composing = false;
+      if (event.isTrusted) committedAt = event.timeStamp;
+      suggest();
+    });
     input.onclick = () => suggest();
     input.onkeydown = (e) => {
-      if (e.isComposing || e.keyCode === 229 || e.repeat) return;
+      if (e.isComposing || composing || e.keyCode === 229) return;
+      if (e.key === 'Enter' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat || busy || pending || e.timeStamp - committedAt < 40) return;
+        if (!targets.hidden) insert(choices[index].label);
+        else if (!send.disabled) preview();
+        return;
+      }
       if (e.key === 'Escape') {
         if (!targets.hidden) suggest(false);
         else if (!more.hidden) showMore(false);
@@ -688,16 +819,6 @@ export function createCommand({
           highlight();
           return;
         }
-        if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
-          e.preventDefault();
-          insert(choices[index].label);
-          return;
-        }
-      }
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!send.disabled) preview();
       }
     };
     view.onclick = (event) => {

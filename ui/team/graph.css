@@ -87,7 +87,7 @@
 .rc6g-canvas {
   position: relative;
   width: 760px;
-  height: 924px;
+  height: 100%;
   margin: 0 auto;
   isolation: isolate;
 }
@@ -100,7 +100,7 @@
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 924px;
+  height: 100%;
   pointer-events: none;
 }
 
@@ -489,124 +489,104 @@
   pointer-events: none;
 }
 
-/* Fixed stage coordinates (760 x 924 canvas) */
-.rc6g-pos-lead {
-  left: 380px;
-  top: 66px;
+/* The visual bus intentionally has no arrowheads or "ready" state. */
+.rc6g-channels {
+  stroke: light-dark(#b2a8cf, #776d98);
+  opacity: 0.8;
+  fill: none;
 }
-.rc6g-pos-pm {
-  left: 204px;
-  top: 220px;
+.rc6g-channel {
+  stroke-dasharray: 3 6;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  transition:
+    stroke 180ms ease-out,
+    stroke-width 180ms ease-out;
 }
-.rc6g-pos-design {
-  left: 556px;
-  top: 220px;
+.rc6g-porthole {
+  fill: var(--rc6g-clear);
+  stroke-width: 1.25;
 }
-.rc6g-pos-approve {
-  left: 380px;
-  top: 310px;
+.rc6g-connected,
+.rc6g-connected + .rc6g-porthole {
+  stroke: light-dark(#8365bb, #ba9bf2);
+  stroke-width: 1.9;
 }
-.rc6g-pos-tech {
-  left: 204px;
-  top: 428px;
+.rc6g-direct,
+.rc6g-direct + .rc6g-porthole {
+  stroke: var(--rc6g-violet);
+  stroke-width: 2.3;
 }
-.rc6g-pos-handoff {
-  left: 556px;
-  top: 428px;
+@media (prefers-reduced-motion: no-preference) {
+  .rc6g-channel.rc6g-direct {
+    animation: rc6g-signal-arrives 0.42s ease-out;
+  }
 }
-.rc6g-pos-core {
-  left: 204px;
-  top: 584px;
+@keyframes rc6g-signal-arrives {
+  from {
+    stroke-dashoffset: 18;
+  }
 }
-.rc6g-pos-ui {
-  left: 556px;
-  top: 584px;
+.rc6g-roster {
+  position: absolute;
+  margin-left: var(--rail-offset);
+  transform: translate(-50%, -50%);
+  display: flex;
+  gap: 4px;
+  z-index: 4;
+  width: max-content;
 }
-.rc6g-pos-integrate {
-  left: 380px;
-  top: 674px;
+.rc6g-person {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  gap: 4px;
+  max-width: 86px;
+  padding: 4px 7px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--rc6g-glass) 60%, var(--rc6g-clear));
+  box-shadow:
+    var(--rc6g-elev),
+    0 0 0 0.5px var(--rc6g-line);
 }
-.rc6g-pos-qa {
-  left: 204px;
-  top: 794px;
+.rc6g-person:only-child {
+  max-width: 150px;
 }
-.rc6g-pos-review {
-  left: 556px;
-  top: 794px;
+.rc6g-person b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  font-weight: 560;
+  line-height: 1.25;
 }
-.rc6g-pos-release {
-  left: 380px;
-  top: 884px;
+.rc6g-person:hover,
+.rc6g-person.rc6g-mentioned {
+  background: var(--rc6g-clear);
+  color: var(--rc6g-violet);
+  box-shadow:
+    var(--rc6g-elev),
+    0 0 0 1px var(--rc6g-violet),
+    0 2px 10px #745ac029;
 }
-
-/* Fixed edge tag coordinates */
-.rc6g-tag-lead-pm {
-  left: 292px;
-  top: 148px;
+.rc6g-signal {
+  height: 6px;
+  width: 6px;
+  flex: none;
+  margin-left: 1px;
+  border-radius: 50%;
+  background: currentColor;
+  color: var(--rc6g-wire-later);
 }
-.rc6g-tag-pm-design {
-  left: 380px;
-  top: 220px;
+.rc6g-signal.rc6g-active {
+  color: var(--rc6g-teal);
+  box-shadow: 0 0 0 2px var(--rc6g-tint);
 }
-.rc6g-tag-pm-approve {
-  left: 248px;
-  top: 310px;
+.rc6g-signal.rc6g-urgent {
+  color: var(--rc6g-amber);
 }
-.rc6g-tag-design-approve {
-  left: 512px;
-  top: 310px;
-}
-.rc6g-tag-approve-tech {
-  left: 284px;
-  top: 354px;
-}
-.rc6g-tag-approve-handoff {
-  left: 476px;
-  top: 354px;
-}
-.rc6g-tag-design-handoff {
-  left: 690px;
-  top: 324px;
-}
-.rc6g-tag-tech-handoff {
-  left: 366px;
-  top: 428px;
-}
-.rc6g-tag-tech-core {
-  left: 204px;
-  top: 502px;
-}
-.rc6g-tag-handoff-ui {
-  left: 556px;
-  top: 488px;
-}
-.rc6g-tag-core-integrate {
-  left: 248px;
-  top: 674px;
-}
-.rc6g-tag-ui-integrate {
-  left: 512px;
-  top: 674px;
-}
-.rc6g-tag-integrate-qa {
-  left: 284px;
-  top: 719px;
-}
-.rc6g-tag-integrate-review {
-  left: 476px;
-  top: 719px;
-}
-.rc6g-tag-qa-review {
-  left: 380px;
-  top: 794px;
-}
-.rc6g-tag-qa-release {
-  left: 248px;
-  top: 884px;
-}
-.rc6g-tag-review-release {
-  left: 512px;
-  top: 884px;
+.rc6g-signal.rc6g-done {
+  color: var(--rc6g-blue);
 }
 
 /* The legend is outside the scrolling map, so its actual height, including
@@ -685,6 +665,10 @@
 
 .rc6g-swatch-later {
   border-top-color: var(--rc6g-wire-later);
+}
+
+.rc6g-swatch-contact {
+  border-top: 2px dotted var(--rc6g-violet);
 }
 
 .rc6g-swatch-impact {
@@ -865,32 +849,6 @@
   font-size: 11px;
   padding: 5px;
 }
-.rc6g-compact :is(.rc6g-pos-pm, .rc6g-pos-core, .rc6g-pos-qa, .rc6g-pos-tech, .rc6g-tag-tech-core) {
-  left: 288px;
-}
-.rc6g-compact :is(.rc6g-pos-design, .rc6g-pos-handoff, .rc6g-pos-ui, .rc6g-pos-review, .rc6g-tag-handoff-ui) {
-  left: 472px;
-}
-.rc6g-compact :is(.rc6g-tag-pm-approve, .rc6g-tag-core-integrate, .rc6g-tag-qa-release) {
-  left: 274px;
-}
-.rc6g-compact :is(.rc6g-tag-design-approve, .rc6g-tag-ui-integrate, .rc6g-tag-review-release) {
-  left: 486px;
-}
-.rc6g-compact :is(.rc6g-tag-lead-pm, .rc6g-tag-approve-tech, .rc6g-tag-integrate-qa) {
-  left: 324px;
-}
-.rc6g-compact :is(.rc6g-tag-approve-handoff, .rc6g-tag-integrate-review) {
-  left: 436px;
-}
-.rc6g-compact .rc6g-tag-design-handoff {
-  left: 516px;
-  top: 354px;
-}
-.rc6g-compact .rc6g-tag-tech-handoff {
-  left: 376px;
-}
-
 @keyframes rc6g-progress {
   from {
     opacity: 0.15;
@@ -908,5 +866,32 @@
   }
   .rc6g [data-status='执行中'] :is(.rc6g-glyph, .rc6g-slot-ic) {
     animation: rc6g-listening 1.4s ease-in-out infinite alternate;
+  }
+}
+/* Compact advisor seats leave a gap around the lead and its mention targets. */
+.rc6g-compact .rc6g-advisors .rc6g-person {
+  max-width: 70px;
+  gap: 3px;
+  padding-inline: 5px;
+}
+.rc6g-compact .rc6g-advisors .rc6g-person:only-child {
+  max-width: 132px;
+}
+@container canvas (max-width: 380px) {
+  .rc6g-person {
+    max-width: 72px;
+    padding-inline: 5px;
+    gap: 3px;
+  }
+  .rc6g-compact .rc6g-advisors:has(:nth-child(2)) {
+    flex-direction: column;
+    gap: 54px;
+    margin-top: -40px;
+    pointer-events: none;
+  }
+  .rc6g-compact .rc6g-advisors .rc6g-person,
+  .rc6g-compact .rc6g-advisors .rc6g-person:only-child {
+    pointer-events: auto;
+    max-width: 88px;
   }
 }

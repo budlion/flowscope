@@ -27,7 +27,7 @@ _CREATE = re.compile(
 )
 _LEAD = re.compile("实现|开发|增加|新增|优化|修复|支持|改进|制作|做一个|做个")
 _CONFIG = re.compile(
-    r"配置|分配|切换|设为|换成|改为|使用|(?<!应)用(?!户|途|例|量|时|法|品|水|地|餐)|并行|指派|指定|交给"
+    r"配置|分配|切换|设为|换成|改为|改用|换用|使用|(?<!应)用(?!户|途|例|量|时|法|品|水|地|餐)|并行|指派|指定|交给"
 )
 _TOOLS = (("claude", r"claude|克劳德|克劳迪"), ("agy", r"anti[- ]?gravity|agy|反重力"))
 # Commands that this parser never turns into an action.
@@ -54,7 +54,7 @@ _DOUBT = re.compile(
 )
 _CORRECT = re.compile(r"不是|说的是|我是说|应该是|搞错|弄错|说错|错了|纠正|更正")
 _ALIASES = {
-    "ui": ("界面", "前端"),
+    "ui": ("界面", "前端", "UI节点"),
     "core": ("核心", "后端"),
     "qa": ("测试", "质量"),
     "pm": ("产品",),
@@ -128,8 +128,17 @@ def parse(text, roles):
         return dict(action="show", step=role)
     if role and re.match("开始|运行|启动|执行", raw) and not _CONFIG.search(raw):
         return dict(action="run", step=role)
+    # Resolve "配置设计师节点" before inferring a skill from the node's own name.
+    picker = re.fullmatch(r"(?:打开|修改|编辑)?(?:配置|设置|调整)\s*(.{1,40})", raw)
+    if picker and not tools:
+        node = re.sub(r"的?成员$", "", picker[1]).strip()
+        target = re.sub(r"节点$", "", node).strip()
+        if target in ("", "当前", "这个", "角色", "当前角色"):
+            return dict(action="configure")
+        if role and any(label in (node, target) for label in (roles[role], *_ALIASES.get(role, ()))):
+            return dict(action="configure", step=role)
     if _CONFIG.search(raw):
-        tail = re.split(r"配置|切换到|设为|换成|改为|分配|指定|使用|用", raw)
+        tail = re.split(r"配置|切换到|设为|换成|改为|改用|换用|分配|指定|使用|用", raw)
         skill = skills.suggest(" ".join(tail[1:]))
         if role == "design":
             for k, names in (
@@ -338,6 +347,7 @@ def draft(store, p, execute, infer=None, *, remaining=None):
             "init": "检查项目",
             "library": "浏览角色库",
             "show": "查看" + roles[step],
+            "configure": "选择成员 · " + roles[step],
             "ask": "交给超级节点转达",
         }[action],
     )

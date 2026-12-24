@@ -1,6 +1,5 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CANVAS_W = 760;
-const CANVAS_H = 924;
 
 const ICON_PATHS = {
   checkCircle: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Zm-13 .2 2.6 2.6 5.4-5.6',
@@ -33,284 +32,228 @@ const TOOLS = new Map([
   ['agy', 'Antigravity'],
 ]);
 
-const BASE_EDGES = [
-  {
-    id: 'lead-pm',
-    from: 'lead',
-    to: 'pm',
-    label: '派发',
-    d: 'M 380 126 V 136 Q 380 148 366 148 H 218 Q 204 148 204 164',
-    tip: [204, 163, 90],
-  },
-  {
-    id: 'pm-design',
-    from: 'pm',
-    to: 'design',
-    label: '需求场景',
-    d: 'M 251 220 H 506',
-    tip: [505, 220, 0],
-  },
-  {
-    id: 'pm-approve',
-    from: 'pm',
-    to: 'approve',
-    label: '方案版本',
-    d: 'M 204 273 V 292 Q 204 310 222 310 H 301',
-    tip: [300, 310, 0],
-  },
-  {
-    id: 'design-approve',
-    from: 'design',
-    to: 'approve',
-    label: '设计入稿',
-    d: 'M 556 273 V 292 Q 556 310 538 310 H 459',
-    tip: [460, 310, 180],
-  },
-  {
-    id: 'approve-tech',
-    from: 'approve',
-    to: 'tech',
-    label: '批准范围',
-    d: 'M 362 333 V 342 Q 362 354 348 354 H 218 Q 204 354 204 372',
-    tip: [204, 371, 90],
-  },
-  {
-    id: 'approve-handoff',
-    from: 'approve',
-    to: 'handoff',
-    label: '批准版本',
-    d: 'M 398 333 V 342 Q 398 354 412 354 H 526 Q 540 354 540 402',
-    tip: [540, 401, 90],
-  },
-  {
-    id: 'design-handoff',
-    from: 'design',
-    to: 'handoff',
-    label: '设计稿',
-    d: 'M 603 220 H 670 Q 690 220 690 240 V 408 Q 690 428 670 428 H 635',
-    tip: [636, 428, 180],
-  },
-  {
-    id: 'tech-handoff',
-    from: 'tech',
-    to: 'handoff',
-    label: '接口契约',
-    d: 'M 251 428 H 477',
-    tip: [476, 428, 0],
-  },
-  {
-    id: 'tech-core',
-    from: 'tech',
-    to: 'core',
-    label: '技术方案',
-    d: 'M 204 481 V 528',
-    tip: [204, 527, 90],
-  },
-  {
-    id: 'handoff-ui',
-    from: 'handoff',
-    to: 'ui',
-    label: '交接签收',
-    d: 'M 556 451 V 528',
-    tip: [556, 527, 90],
-  },
-  {
-    id: 'core-integrate',
-    from: 'core',
-    to: 'integrate',
-    label: '核心产物',
-    d: 'M 204 637 V 656 Q 204 674 222 674 H 301',
-    tip: [300, 674, 0],
-  },
-  {
-    id: 'ui-integrate',
-    from: 'ui',
-    to: 'integrate',
-    label: '界面产物',
-    d: 'M 556 637 V 656 Q 556 674 538 674 H 459',
-    tip: [460, 674, 180],
-  },
-  {
-    id: 'integrate-qa',
-    from: 'integrate',
-    to: 'qa',
-    label: '候选版本',
-    d: 'M 362 697 V 707 Q 362 719 348 719 H 218 Q 204 719 204 738',
-    tip: [204, 737, 90],
-  },
-];
-
-const PARALLEL_EDGES = [
-  {
-    id: 'integrate-review',
-    from: 'integrate',
-    to: 'review',
-    label: '并行复核',
-    d: 'M 398 697 V 707 Q 398 719 412 719 H 542 Q 556 719 556 738',
-    tip: [556, 737, 90],
-  },
-  {
-    id: 'qa-release',
-    from: 'qa',
-    to: 'release',
-    label: '验收通过',
-    d: 'M 204 847 V 866 Q 204 884 222 884 H 301',
-    tip: [300, 884, 0],
-  },
-  {
-    id: 'review-release',
-    from: 'review',
-    to: 'release',
-    label: '复核通过',
-    d: 'M 556 847 V 866 Q 556 884 538 884 H 459',
-    tip: [460, 884, 180],
-  },
-];
-
-const SERIAL_EDGES = [
-  {
-    id: 'qa-review',
-    from: 'qa',
-    to: 'review',
-    label: '质量通过后',
-    d: 'M 251 794 H 506',
-    tip: [505, 794, 0],
-  },
-  {
-    id: 'review-release',
-    from: 'review',
-    to: 'release',
-    label: '复核通过',
-    d: 'M 556 847 V 866 Q 556 884 538 884 H 459',
-    tip: [460, 884, 180],
-  },
-];
-
-// Narrow paths preserve fixed-size targets and the same dependency IDs.
-const COMPACT = {
-  'lead-pm': ['M380 126 V136 Q380 148 368 148 H300 Q288 148 288 164', 288, 163, 90],
-  'pm-design': ['M335 220 H422', 421, 220, 0],
-  'pm-approve': ['M288 273 V298 Q288 310 300 310 H324', 323, 310, 0],
-  'design-approve': ['M472 273 V298 Q472 310 460 310 H436', 437, 310, 180],
-  'approve-tech': ['M362 333 V342 Q362 354 350 354 H300 Q288 354 288 372', 288, 371, 90],
-  'approve-handoff': ['M398 333 V342 Q398 354 410 354 H460 Q472 354 472 402', 472, 401, 90],
-  'design-handoff': ['M519 220 Q534 220 534 238 V406 Q534 428 528 428', 530, 428, 180],
-  'tech-handoff': ['M335 428 H416', 415, 428, 0],
-  'tech-core': ['M288 481 V528', 288, 527, 90],
-  'handoff-ui': ['M472 451 V528', 472, 527, 90],
-  'core-integrate': ['M288 637 V662 Q288 674 300 674 H324', 323, 674, 0],
-  'ui-integrate': ['M472 637 V662 Q472 674 460 674 H436', 437, 674, 180],
-  'integrate-qa': ['M362 697 V707 Q362 719 350 719 H300 Q288 719 288 738', 288, 737, 90],
-  'integrate-review': ['M398 697 V707 Q398 719 410 719 H460 Q472 719 472 738', 472, 737, 90],
-  'qa-review': ['M335 794 H422', 421, 794, 0],
-  'qa-release': ['M288 847 V872 Q288 884 300 884 H324', 323, 884, 0],
-  'review-release': ['M472 847 V872 Q472 884 460 884 H436', 437, 884, 180],
-};
-
-// Side branches use the free channels between rows. Keep the main path centred even
-// if all extra roles sit on just one side. Coordinates are in the original SVG space.
-function branches(items, edges, compact, serial) {
-  const stages = [...STAGES];
-  const links = [...edges];
-  const count = new Map();
-  const left = compact ? 288 : 204;
-  const right = CANVAS_W - left;
+// The dependency map, its labels and the roster use one coordinate system.
+// Space below each stage belongs to the people assigned to it, including idle
+// advisors on human gates. Extra stages grow the canvas, not the node size.
+function layout(st, compact) {
+  const mid = CANVAS_W / 2,
+    left = compact ? 284 : 236,
+    right = CANVAS_W - left;
   const gate = compact ? 52 : 76;
-  // Side, centre y, incoming bus y, outgoing bus y, source ports, destination port.
-  const routes = {
-    pm: [-1, 142, 66, 220, [[327, 66]], [left - 47, 220]],
-    design: [1, 116, 54, 184, [[left + 44, 202, 202]], [right + 34, 184]],
-    tech: [-1, 346, 281, 410, [[380 - gate + 14, 288]], [left - 45, 410]],
-    core: [-1, 504, 444, 568, [[left - 45, 444]], [left - 45, 568]],
-    ui: [1, 514, 458, 576, [[right + 32, 451]], [right + 47, 576]],
-    integrate: [
-      -1,
-      649,
-      591,
-      707,
-      [
-        [left - 47, 591],
-        [right - 28, 624, 645],
-      ],
-      [380 - gate + 14, 696],
-    ],
-    qa: [-1, 790, 733, 852, [[380 - gate + 16, 696]], [left - 26, 837]],
-    review: [
-      1,
-      722,
-      660,
-      782,
-      serial ? [[left + 38, 768, 756]] : [[380 + gate - 12, 652]],
-      [right + 45, 782],
-    ],
-    release: [
-      1,
-      856,
-      800,
-      917,
-      [...(serial ? [] : [[left + 28, 835, 850]]), [right + 47, 800]],
-      [380 + gate - 14, 906],
-    ],
+  const extras = Array.isArray(st.extra) ? st.extra.slice(0, 8) : [];
+  // A gate occupies less vertical space than an adviser. Only widen its row
+  // when the gate has an extra role, leaving the ordinary graph compact.
+  const atIntegration = extras.some((item) => item?.before === 'integrate');
+  const atRelease = extras.some((item) => item?.before === 'release');
+  const integrateY = atIntegration ? 942 : 902;
+  const qaY = integrateY + (atIntegration ? 194 : 154);
+  const releaseY = qaY + (atRelease ? 192 : 152);
+  const positions = {
+    lead: [mid, 66],
+    impact: [compact ? 250 : 175, 66],
+    art: [compact ? 510 : 585, 66],
+    pm: [left, 252],
+    design: [right, 252],
+    approve: [mid, 402],
+    tech: [left, 557],
+    handoff: [right, 557],
+    core: [left, 750],
+    ui: [right, 750],
+    integrate: [mid, integrateY],
+    qa: [left, qaY],
+    review: [right, qaY],
+    release: [mid, releaseY],
   };
-  let gutter = 0;
-  for (const role of Array.isArray(items) ? items.slice(0, 8) : []) {
-    if (
-      !role ||
-      !Object.hasOwn(routes, role.before) ||
-      !/^role_[a-z0-9_-]+$/i.test(role.id) ||
-      stages.some((s) => s.id === role.id)
-    )
-      continue;
-    const [side, y, enter, exit, ports, [tx, ty]] = routes[role.before];
-    const lane = count.get(role.before) || 0;
-    count.set(role.before, lane + 1);
-    const x = 380 + side * ((compact ? 196 : 288) + lane * 122);
-    gutter = Math.max(gutter, Math.abs(x - 380) + 65 - 380);
-    stages.push({ id: role.id, title: role.title, kind: 'hex', icon: 'nodes', x, y });
-    function connect(from, to, label, points, tagX, tagY) {
-      const [px, py] = points.at(-2);
-      const [endX, endY] = points.at(-1);
-      const angle = (Math.atan2(endY - py, endX - px) * 180) / Math.PI;
-      links.push({
-        id: from + '-' + to,
-        from,
-        to,
-        label,
-        x: tagX,
-        y: tagY,
-        d: roundedRoute(points),
-        tip: [endX, endY, angle],
-      });
+  const stages = STAGES.map((base) => {
+    const [x, y] = positions[base.id];
+    return { ...base, x, y };
+  });
+  // Change advisors can receive a message even outside a revision.
+  for (const [id, title] of [
+    ['impact', '影响核对'],
+    ['art', '设计修订'],
+  ]) {
+    if (st.assignments?.[id]?.length) {
+      const [x, y] = positions[id];
+      stages.push({ id, title, x, y, kind: 'slot', icon: id === 'art' ? 'inspect' : 'route' });
     }
-    const upstream = edges.filter((edge) => edge.to === role.before);
-    upstream.forEach(({ from }, index) => {
-      const [sx, sy, via] = ports[index];
-      const bx = x + (index - (upstream.length - 1) / 2) * 30;
-      const gap = role.before === 'design' ? right - 60 : side < 0 ? left - 68 : right + 68;
-      const head = via
-        ? [
-            [sx, sy],
-            [sx, via],
-            [gap, via],
-            [gap, enter],
-          ]
-        : [
-            [sx, sy],
-            [sx, enter],
-          ];
-      // The compact design handoff passes just below the lead rather than under its icon.
-      if (compact && role.before === 'design') head.splice(-1, 1, [gap, 137], [452, 137], [452, enter]);
-      connect(from, role.id, '交接', [...head, [bx, enter], [bx, y - 51]], bx, Math.min(enter, y - 60));
-    });
-    const tail = [
-      [x, y + 53],
-      [x, exit],
-      [tx, exit],
-    ];
-    if (ty !== exit) tail.push([tx, ty]);
-    connect(role.id, role.before, '前置完成', tail, x, Math.min(exit, y + 60));
   }
-  return { stages, links, gutter };
+  const nodes = new Map(stages.map((s) => [s.id, s]));
+  const links = [];
+  function link(from, to, label, points, x, y) {
+    const [px, py] = points.at(-2),
+      [tx, ty] = points.at(-1);
+    const angle = (Math.atan2(ty - py, tx - px) * 180) / Math.PI;
+    links.push({ id: from + '-' + to, from, to, label, x, y, d: roundedRoute(points), tip: [tx, ty, angle] });
+  }
+  function dispatch(from, to, label) {
+    const origin = nodes.get(from),
+      target = nodes.get(to);
+    const side = Math.sign(target.x - mid),
+      x = mid + (from === 'lead' ? 0 : side * 13);
+    const y = origin.y + (from === 'lead' ? 92 : 56);
+    const end = target.y - (target.kind === 'slot' ? 27 : 57);
+    const row = Math.round((y + end) / 2);
+    link(
+      from,
+      to,
+      label,
+      [
+        [x, y],
+        [x, row],
+        [target.x, row],
+        [target.x, end],
+      ],
+      (x + target.x) / 2,
+      row,
+    );
+  }
+  function across(from, to, label) {
+    const target = nodes.get(to),
+      y = target.y;
+    const end = right - (target.kind === 'slot' ? gate : 47) - 4;
+    link(
+      from,
+      to,
+      label,
+      [
+        [left + 47, y],
+        [end, y],
+      ],
+      (left + 47 + end) / 2,
+      y,
+    );
+  }
+  function collect(from, to, label) {
+    const { x, y } = nodes.get(from),
+      row = nodes.get(to).y,
+      side = Math.sign(x - mid);
+    link(
+      from,
+      to,
+      label,
+      [
+        [x, y + 85],
+        [x, row],
+        [mid + side * (gate + 4), row],
+      ],
+      x + side * (compact ? 13 : -25),
+      row,
+    );
+  }
+  dispatch('lead', 'pm', '派发');
+  across('pm', 'design', '需求场景');
+  collect('pm', 'approve', '方案版本');
+  collect('design', 'approve', '设计入稿');
+  dispatch('approve', 'tech', '批准范围');
+  dispatch('approve', 'handoff', '批准版本');
+  const detour = right + 96;
+  link(
+    'design',
+    'handoff',
+    '设计稿',
+    [
+      [right + 47, 252],
+      [detour, 252],
+      [detour, 557],
+      [right + gate + 4, 557],
+    ],
+    detour,
+    402,
+  );
+  across('tech', 'handoff', '接口契约');
+  link(
+    'tech',
+    'core',
+    '技术方案',
+    [
+      [left, 642],
+      [left, 693],
+    ],
+    left,
+    667,
+  );
+  link(
+    'handoff',
+    'ui',
+    '交接签收',
+    [
+      [right, 613],
+      [right, 693],
+    ],
+    right,
+    652,
+  );
+  collect('core', 'integrate', '核心产物');
+  collect('ui', 'integrate', '界面产物');
+  dispatch('integrate', 'qa', '候选版本');
+  dispatch('integrate', 'review', st.mode === 'serial' ? '候选版本' : '并行复核');
+  if (st.mode === 'serial') across('qa', 'review', '质量通过后');
+  collect('qa', 'release', '验收通过');
+  collect('review', 'release', '复核通过');
+
+  // Keep advisor ports in the open lanes above/below the paired stages.
+  // Each advisor has its own column within a row, including repeated anchors.
+  const columns = new Map();
+  const upstream = links.slice();
+  let gutter = 0;
+  for (const role of extras) {
+    if (!role || !/^role_[a-z0-9_-]+$/i.test(role.id) || nodes.has(role.id)) continue;
+    const parents = upstream.filter((edge) => edge.to === role.before);
+    if (!parents.length) continue;
+    const target = nodes.get(role.before);
+    const side = target.x > mid || target.id === 'release' ? 1 : -1;
+    const col = columns.get(target.id) || 0;
+    columns.set(target.id, col + 1);
+    const x = (side === 1 ? right : left) + side * (220 + col * 188),
+      y = target.y;
+    const stage = { id: role.id, title: role.title, kind: 'hex', icon: 'nodes', x, y };
+    stages.push(stage);
+    nodes.set(stage.id, stage);
+    gutter = Math.max(gutter, Math.abs(x - mid) + 100 - mid);
+    const entry = y - 66,
+      exit = y + 98;
+    parents.forEach(({ from }, i) => {
+      const source = nodes.get(from);
+      const dx = x + (i - (parents.length - 1) / 2) * 30;
+      const sy = source.y === y ? y - 26 : source.y + 18;
+      const sx = source.x + side * (source.kind === 'slot' ? gate - 4 : 45);
+      const bend = source.x + side * (source.y === y || source.kind === 'master' ? 66 : 96);
+      const bus = source.y === y ? y - 88 : entry;
+      link(
+        from,
+        stage.id,
+        '交接',
+        [
+          [sx, sy],
+          [bend, sy],
+          [bend, bus],
+          [dx, bus],
+          [dx, y - 55],
+        ],
+        dx,
+        bus,
+      );
+    });
+    const end = target.x + side * (target.kind === 'slot' ? gate : 46);
+    const corner = target.x + side * 95;
+    const row = target.y + 13;
+    link(
+      stage.id,
+      target.id,
+      '前置完成',
+      [
+        [x, y + 85],
+        [x, exit],
+        [corner, exit],
+        [corner, row],
+        [end, row],
+      ],
+      x,
+      exit,
+    );
+  }
+  return { stages, links, gutter, height: releaseY + 112 };
 }
 
 function roundedRoute(points) {
@@ -593,6 +536,7 @@ function makeLegend(doc, mode, port, hostId, compact) {
   bar.append(toggle, key);
 
   const items = [
+    ['rc6g-swatch-contact', '超级节点直连'],
     ['rc6g-swatch-ready', '就绪或运行中'],
     ['rc6g-swatch-later', '待上游'],
     ['rc6g-swatch-impact', '变更影响'],
@@ -608,7 +552,143 @@ function makeLegend(doc, mode, port, hostId, compact) {
   return bar;
 }
 
-export function drawGraph(host, states, selected, impacted, select) {
+// Contact routes are communication channels, not runnable prerequisites.
+// All paths share the same two spines. Painting each spine with an opaque
+// stroke inside one translucent group avoids a dark seam on shared segments.
+function contacts(doc, svg, stages, compact, selected) {
+  const mid = CANVAS_W / 2;
+  const layer = svgEl(doc, 'g', { class: 'rc6g-channels' });
+  svg.appendChild(layer);
+  for (const stage of stages) {
+    if (stage.id === 'lead') continue;
+    const side = stage.x > mid ? 1 : -1;
+    const edge = stage.kind === 'slot' ? (compact ? 52 : 76) : 46;
+    const outside = stage.id.startsWith('role_') || stage.y === 66;
+    const end = stage.x + (outside ? -side : side) * edge;
+    const y = stage.y === 66 ? 66 : stage.y - 12;
+    const rail = mid + side * (compact ? 210 : 270);
+    const neck = mid + side * (compact ? 56 : 96);
+    const bendY = compact ? 125 : 143;
+    const points =
+      stage.y === 66
+        ? [
+            [mid + side * 52, y],
+            [end, y],
+          ]
+        : [
+            [mid + side * 48, 84],
+            [neck, 84],
+            [neck, bendY],
+            [rail, bendY],
+            [rail, y],
+            [end, y],
+          ];
+    const channel = svgEl(doc, 'path', {
+      class: 'rc6g-channel',
+      d: roundedRoute(points),
+      'data-contact': stage.id,
+    });
+    layer.appendChild(channel);
+    layer.appendChild(svgEl(doc, 'circle', { class: 'rc6g-porthole', cx: end, cy: y, r: 2.4 }));
+  }
+
+  const routes = [...layer.querySelectorAll('[data-contact]')];
+  let pointed = '',
+    focused = '',
+    mentions = [];
+  function update() {
+    const current = mentions.length ? '' : pointed || focused;
+    const targets = new Set(mentions.map((key) => key.split('.')[0]));
+    for (const route of routes) {
+      const role = route.dataset.contact;
+      const direct = targets.has(role) || targets.has('lead') || current === role || current === 'lead';
+      route.classList.toggle('rc6g-direct', direct);
+      const selectedRoute = !current && !targets.size && (role === selected || selected === 'lead');
+      route.classList.toggle('rc6g-connected', selectedRoute);
+      // Draw the emphasized spine last so sibling segments can't cover it.
+      if ((direct || selectedRoute) && layer.lastElementChild !== route.nextElementSibling)
+        layer.append(route, route.nextElementSibling);
+    }
+  }
+  const canvas = svg.parentElement;
+  for (const [event, field] of [
+    ['pointerover', 'target'],
+    ['pointerout', 'relatedTarget'],
+    ['focusin', 'target'],
+    ['focusout', 'relatedTarget'],
+  ]) {
+    canvas.addEventListener(event, (e) => {
+      const node = e[field]?.closest?.('[data-stage], [data-member]');
+      const role =
+        node && canvas.contains(node) ? node.dataset.stage || node.dataset.member.split('.')[0] : '';
+      if (event.startsWith('focus')) {
+        if (focused === role) return;
+        focused = role;
+      } else {
+        if (pointed === role) return;
+        pointed = role;
+      }
+      update();
+    });
+  }
+  update();
+  return (members) => {
+    if (mentions.length === members.length && mentions.every((k, i) => k === members[i])) return;
+    mentions = members.slice();
+    const picked = new Set(mentions);
+    for (const member of canvas.querySelectorAll('[data-member]'))
+      member.classList.toggle('rc6g-mentioned', picked.has(member.dataset.member));
+    update();
+  };
+}
+
+const contactHighlights = new WeakMap();
+
+export function highlightContacts(host, members = []) {
+  contactHighlights.get(host)?.(members);
+}
+
+function roster(doc, canvas, stage, tools, st, onMember, onSelect) {
+  if (!tools.length) return;
+  const strip = el(doc, 'div', 'rc6g-roster');
+  strip.setAttribute('role', 'group');
+  if (stage.id === 'impact' || stage.id === 'art') strip.classList.add('rc6g-advisors');
+  strip.setAttribute('aria-label', stage.title + '成员');
+  locate(strip, { x: stage.x, y: stage.y + { slot: 40, master: 77, hex: 70 }[stage.kind] });
+  for (const tool of tools) {
+    const key = stage.id + '.' + tool,
+      name = st.people?.[key];
+    if (!name) continue;
+    const state = st.memberStates?.[key] || '';
+    const summary = [stage.title, '@' + name, TOOLS.get(tool), state, st.duties?.[key]]
+      .filter(Boolean)
+      .join(' · ');
+    const member = el(doc, 'button', 'rc6g-person');
+    member.type = 'button';
+    member.dataset.member = key;
+    member.dataset.focusKey = 'member:' + key;
+    member.title = summary;
+    member.setAttribute('aria-label', summary);
+    member.append(makeSymbolIcon(doc, 'r6-' + tool, 14), el(doc, 'b', '', name));
+    if (state) {
+      const tone = /待命|已取消/.test(state)
+        ? 'later'
+        : /已返回/.test(state)
+          ? 'done'
+          : /未安装|待核实|待选用/.test(state)
+            ? 'urgent'
+            : classifyStatus(state);
+      const dot = el(doc, 'i', 'rc6g-signal rc6g-' + tone);
+      dot.setAttribute('aria-hidden', 'true');
+      member.append(dot);
+    }
+    member.addEventListener('click', () => (onMember ? onMember(key) : onSelect?.(stage.id)));
+    strip.appendChild(member);
+  }
+  if (strip.childElementCount) canvas.appendChild(strip);
+}
+
+export function drawGraph(host, states, selected, impacted, select, onMember) {
   if (!host) return;
 
   const doc = host.ownerDocument || document;
@@ -626,12 +706,7 @@ export function drawGraph(host, states, selected, impacted, select) {
   const hostId = getHostId(host);
 
   const compact = host.clientWidth < 680;
-  const { stages, links, gutter } = branches(
-    st.extra,
-    BASE_EDGES.concat(mode === 'serial' ? SERIAL_EDGES : PARALLEL_EDGES),
-    compact,
-    mode === 'serial',
-  );
+  const { stages, links, gutter, height } = layout(st, compact);
   const names = new Map(stages.map((stage) => [stage.id, stage.title]));
   const flows = messages(host, st, names);
   const prevPort = host.querySelector('.rc6g-port');
@@ -661,27 +736,29 @@ export function drawGraph(host, states, selected, impacted, select) {
   attachPan(port);
 
   const canvas = el(doc, 'div', 'rc6g-canvas');
+  canvas.style.height = height + 'px';
   canvas.style.width = CANVAS_W + gutter * 2 + 'px';
   canvas.style.setProperty('--rail-offset', gutter + 'px');
   root.classList.toggle('rc6g-compact', compact);
 
   const wireSvg = svgEl(doc, 'svg', {
     class: 'rc6g-wires',
-    viewBox: `${-gutter} 0 ${CANVAS_W + gutter * 2} ${CANVAS_H}`,
+    viewBox: `${-gutter} 0 ${CANVAS_W + gutter * 2} ${height}`,
     width: CANVAS_W + gutter * 2,
-    height: CANVAS_H,
+    height,
     'aria-hidden': 'true',
     focusable: 'false',
   });
 
+  canvas.appendChild(wireSvg);
+  contactHighlights.set(host, contacts(doc, wireSvg, stages, compact, selectedStage));
   const tagFrag = doc.createDocumentFragment();
 
   for (const edge of links) {
     const { kind, marked } = buildEdgeState(edge, tones, selectedStage, impactedSet);
     const stateClasses = `rc6g-state-${kind}${marked ? ' rc6g-marked' : ''}`;
 
-    const route = compact && COMPACT[edge.id];
-    const d = route ? route[0] : edge.d;
+    const d = edge.d;
     wireSvg.appendChild(
       svgEl(doc, 'path', {
         class: `rc6g-wire ${stateClasses}`,
@@ -689,7 +766,7 @@ export function drawGraph(host, states, selected, impacted, select) {
       }),
     );
 
-    const [tx, ty, angle] = route ? route.slice(1) : edge.tip;
+    const [tx, ty, angle] = edge.tip;
     const transform = angle ? `translate(${tx} ${ty}) rotate(${angle})` : `translate(${tx} ${ty})`;
     wireSvg.appendChild(
       svgEl(doc, 'polygon', {
@@ -704,9 +781,9 @@ export function drawGraph(host, states, selected, impacted, select) {
     const depText = `${fromName} → ${toName} · ${edge.label}`;
 
     const tagBtn = el(doc, 'button', `rc6g-tag rc6g-tag-${edge.id} ${stateClasses}`, edge.label);
-    if (edge.x != null) {
+    locate(tagBtn, edge);
+    if (edge.from.startsWith('role_') || edge.to.startsWith('role_')) {
       tagBtn.classList.add('rc6g-joint');
-      locate(tagBtn, edge);
       tagBtn.replaceChildren();
     }
     tagBtn.type = 'button';
@@ -726,8 +803,6 @@ export function drawGraph(host, states, selected, impacted, select) {
     });
     tagFrag.appendChild(tagBtn);
   }
-
-  canvas.appendChild(wireSvg);
 
   for (const stage of stages) {
     const statusText = labels[stage.id];
@@ -759,6 +834,7 @@ export function drawGraph(host, states, selected, impacted, select) {
 
       const btn = el(doc, 'button', classes.join(' '));
       btn.type = 'button';
+      locate(btn, stage);
       btn.dataset.stage = stage.id;
       markProgress(btn);
       btn.dataset.focusKey = `stage:${stage.id}`;
@@ -781,6 +857,7 @@ export function drawGraph(host, states, selected, impacted, select) {
       });
       flows.bind(btn);
       canvas.appendChild(btn);
+      roster(doc, canvas, stage, tools, st, onMember, onSelect);
       continue;
     }
 
@@ -801,14 +878,14 @@ export function drawGraph(host, states, selected, impacted, select) {
     btn.setAttribute('aria-label', summaryText);
     btn.title = summaryText;
 
-    if (stage.x != null) locate(btn, stage);
+    locate(btn, stage);
     flows.bind(btn);
     btn.appendChild(makeHexGem(doc, hostId, stage.id, isMaster, isUrgent && !isMaster));
     if (isImpacted) {
       btn.appendChild(makeImpactHalo(doc));
     }
 
-    if (tools.length && (stage.x != null || stage.id === 'ui' || stage.id === 'core')) {
+    if (tools.length && (stage.id.startsWith('role_') || stage.id === 'ui' || stage.id === 'core')) {
       const icons = el(doc, 'span', 'rc6g-glyph rc6g-tools');
       for (const tool of tools)
         icons.appendChild(makeSymbolIcon(doc, 'r6-' + tool, tools.length > 1 ? 21 : 24));
@@ -832,6 +909,7 @@ export function drawGraph(host, states, selected, impacted, select) {
       if (onSelect) onSelect(stage.id);
     });
     canvas.appendChild(btn);
+    roster(doc, canvas, stage, tools, st, onMember, onSelect);
   }
 
   // The primary roles come before the optional dependency details in Tab order.
@@ -1074,7 +1152,9 @@ function positionMessage(port, bubble, anchors) {
   const y = anchor ? anchor.top + anchor.height / 2 - bounds.top : 0;
   const vertical = anchor ? anchor.height / 2 + 9 : 8;
   const horizontal = anchor ? anchor.width / 2 + 9 : 8;
-  const avoid = [...port.querySelectorAll('[data-stage]')].map((node) => node.getBoundingClientRect());
+  const avoid = [...port.querySelectorAll('[data-stage], [data-member]')].map((node) =>
+    node.getBoundingClientRect(),
+  );
   const selected = port.querySelector('[data-stage][aria-pressed="true"]')?.getBoundingClientRect();
   function overlap(rect, left, top) {
     const dx = Math.min(rect.right, left + width) - Math.max(rect.left, left);
