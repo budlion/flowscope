@@ -102,9 +102,15 @@ async function check(page) {
   await member('pm.agy').click();
   assert((await member('pm.agy').getAttribute('title')).includes('焦点顺序'));
   console.log('PASS individual focus, editor, old and new responsibilities, retained on task switch');
-  await enter('配置设计师节点');
-  await get('[name=agents]').waitFor();
-  await act('close');
+  for (const [phrase, title] of [
+    ['配置 UI 节点', '界面开发成员'],
+    ['配置设计师节点', '设计师成员'],
+  ]) {
+    await enter(phrase);
+    await get('#modal [name=agents]').waitFor();
+    assert.equal(await get('#modalTitle').textContent(), title);
+    await act('close');
+  }
   assert.equal(count('ask'), 0);
   await command.fill('＠Iv');
   await get('#addressees .target').waitFor();

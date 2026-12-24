@@ -53,8 +53,9 @@ _DOUBT = re.compile(
     r"\?|吗|呢\s*$|是否|要不要|能不能|可不可以|是不是|该不该|还是|或者|或许|也许|可能|大概|好像|要么|怎么|如何|为什么|哪个|哪位"
 )
 _CORRECT = re.compile(r"不是|说的是|我是说|应该是|搞错|弄错|说错|错了|纠正|更正")
+_UI_NODE = re.compile(r"(?<![a-z0-9_])ui\s*节点", re.I)
 _ALIASES = {
-    "ui": ("界面", "前端", "UI节点"),
+    "ui": ("界面", "前端"),
     "core": ("核心", "后端"),
     "qa": ("测试", "质量"),
     "pm": ("产品",),
@@ -93,6 +94,9 @@ def parse(text, roles):
             for label in names
             if label in raw
         ]
+        # Dictation may space or case the acronym differently. Keep the original brief intact.
+        if "ui" in roles and (ui := _UI_NODE.search(raw)):
+            candidates.append((ui.start(), -len(ui[0]), "ui"))
     role = min(candidates)[2] if candidates else ""
     tools = [k for k, pattern in _TOOLS if re.search(pattern, raw, re.I)]
     adding = bool(
@@ -135,6 +139,8 @@ def parse(text, roles):
         target = re.sub(r"节点$", "", node).strip()
         if target in ("", "当前", "这个", "角色", "当前角色"):
             return dict(action="configure")
+        if role == "ui" and _UI_NODE.fullmatch(node):
+            return dict(action="configure", step=role)
         if role and any(label in (node, target) for label in (roles[role], *_ALIASES.get(role, ()))):
             return dict(action="configure", step=role)
     if _CONFIG.search(raw):
