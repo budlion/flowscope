@@ -3,6 +3,7 @@ import { createSetup } from './setup.js';
 import { createAsk } from './ask.js';
 import { createCommand } from './command.js';
 import { createLearning } from './learning.js';
+import { bindDelivery, deliveryPreview } from './delivery.js';
 import { brief } from './brief.js';
 import { drawGraph, highlightContacts } from './graph.js';
 const svg = (id, size = 20, cls = '') =>
@@ -456,11 +457,16 @@ function memberRow(t, key, inline) {
         '<span>' + esc(duty || '自定义职责') + '</span>' + ic('next', 12),
         'member-duty' + (duty ? ' defined' : ''),
         '编辑 ' + name + ' 的职责' + (duty ? ' · ' + duty : ''),
+        duty ? ' title="' + esc(duty) + '"' : '',
       )
     : duty
       ? '<small>' + esc(duty) + '</small>'
       : '';
   const run = inline.get(tool);
+  const clock = run && new Date((run.started || run.queued) * 1000).toLocaleTimeString('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
   const status = run ? statuses[run.status] : memberStatus(t, key);
   const live = status === '执行中';
   const returned = status === '已返回';
@@ -490,11 +496,15 @@ function memberRow(t, key, inline) {
     icon +
     status +
     '</small></summary>' +
-    '<div class="member-tools"><small>' +
+    '<div class="member-tools"><small class="member-meta"><span>' +
     tools[tool] +
+    '</span>' +
+    (run
+      ? '<span title="' + esc(runInfo(run)) + '" aria-label="' + esc(runInfo(run)) + '">' +
+        'r' + esc(String(run.rev)) + ' · ' + esc(clock) + '</span>'
+      : '') +
     '</small>' +
-    (run ? '<small>' + esc(runInfo(run)) + '</small>' : '') +
-    controls +
+    (editable ? '<div class="member-actions">' + controls + '</div>' : controls) +
     '</div></details>' +
     (canWork() && run
       ? btn(
@@ -510,9 +520,13 @@ function memberRow(t, key, inline) {
   );
 }
 
+function resumePending(t) {
+  return t?.resumeAuto && !t.auto && localOwner() && !t.done.release;
+}
+
 function autoControl(t) {
   return data.execute && t && canWork() && !t.done.release
-    ? ctl('auto', t.auto ? '暂停自动领取' : '开启自动领取', t.auto ? 'pause' : 'play', 'text')
+    ? ctl('auto', t.auto ? '暂停自动领取' : resumePending(t) ? '恢复自动领取' : '开启自动领取', t.auto ? 'pause' : 'play', 'text')
     : '';
 }
 
@@ -547,7 +561,7 @@ function nodeSettings(t, k, context) {
     (localOwner() && data.extra.some((r) => r.id === k)
       ? ctl('retire:' + k, '从默认流程移除', 'close', 'text')
       : '') +
-    autoControl(t) +
+    (resumePending(t) ? '' : autoControl(t)) +
     context +
     '</div></details>'
   );
@@ -558,9 +572,7 @@ function delivery(t, k) {
   if (!record) return '';
   const prior = record.revision && record.revision !== t.rev ? '沿用 r' + record.revision : '';
   const label = '交付记录' + (prior ? ' · ' + prior : '');
-  const text = (record.text || '').trim();
-  const preview = Array.from(text.slice(0, 132).split(/\r?\n/, 1)[0]).slice(0, 64).join('');
-  const excerpt = preview ? preview + (preview.length < text.length ? '…' : '') : '交付记录';
+  const excerpt = deliveryPreview(record.text);
   return (
     '<details class="delivery" data-section="delivery-' +
     esc(String(record.revision || t.rev)) +
@@ -577,9 +589,7 @@ function delivery(t, k) {
     '</span>' +
     '<span class="full-label">交付记录</span><span class="fold">' +
     ic('next', 13) +
-    '</span></summary><div class="details">' +
-    esc(record.text) +
-    '</div></details>'
+    '</span></summary><div class="details"></div></details>'
   );
 }
 
@@ -1149,8 +1159,10 @@ function execution(t, k, inline = new Map()) {
       '本次需要 ' + needed + ' 次调用，扣除排队后可用 ' + free() + ' 次。请在主机增加额度。',
       'amber',
     );
+  const problem = t.problems[k];
+  const legacy = problem === '输出格式、文件范围或签收不符' && ['pm', 'tech', 'design', 'art'].includes(k);
   return (
-    (t.problems[k] ? note(t.problems[k], 'amber') : '') +
+    (problem ? note(legacy ? '旧版未记录具体原因。请核对调用额度后重试。' : problem, 'amber') : '') +
     main(
       'run:' + k,
       t.problems[k]
@@ -1502,6 +1514,28 @@ function watchDisclosure(section) {
   });
 }
 
+// Persist identifiers only. Never pass project content, drafts or execution grants to the bridge.
+let lastView;
+function rememberView() {
+  const bridge = window.webkit?.messageHandlers?.teamView;
+  if (!id || !bridge || data.preview !== 'project' || !localOwner()) return;
+  const view = { id, tab, selected, person };
+  const key = JSON.stringify(view);
+  if (lastView === key) return;
+  bridge.postMessage(view);
+  lastView = key;
+}
+
+function restoreView(view) {
+  const t = data.tasks.find((item) => item.id === view.id);
+  if (!t) return;
+  id = t.id;
+  if (['graph', 'history', 'recipe'].includes(view.tab)) tab = view.tab;
+  const k = view.selected;
+  if (typeof k === 'string' && (Object.hasOwn(t.agents, k) || (k === 'change' && t.draft))) selected = k;
+  if (selected && peopleFor(t, selected).includes(view.person)) person = view.person;
+}
+
 function render() {
   const t = task();
   const k = selected || (t ? stepNow(t) : 'lead');
@@ -1577,6 +1611,7 @@ function render() {
   const lens = $('#lens');
   const same = lens.dataset.node === id + '|' + k + '|' + tab;
   const scroll = same ? lens.scrollTop : 0;
+  const sourceView = same && lens.querySelector('.delivery-source[aria-pressed=true]')?.closest('details');
   lens.dataset.node = id + '|' + k + '|' + tab;
   const expanded = same
     ? new Map([...lens.querySelectorAll('details')].map((d) => [disclosureKey(d), d.open]))
@@ -1615,20 +1650,26 @@ function render() {
               data.remote
                 ? '当前可登记和查看需求。如需执行，请主机开启调用并重新授权邀请。'
                 : data.preview === 'project'
-                  ? '工具执行已关闭。点窗口工具栏的「开启调用」设置本次上限。'
+                  ? window.relayCombRestoredView
+                    ? '已恢复项目进度。点顶部「开启调用」设置本次额度，再继续任务。'
+                    : '工具执行已关闭。点窗口工具栏的「开启调用」设置本次上限。'
                   : '工具执行已关闭。在本机启动工作台时使用 --execute 和 --max-calls 开启。',
             )
           : '') +
-        (showOptions ? '' : autoControl(t))) +
+        (showOptions && !resumePending(t) ? '' : autoControl(t))) +
     '</div>';
   for (const d of lens.querySelectorAll('details')) {
     const key = disclosureKey(d);
     if (expanded.has(key)) d.open = expanded.get(key);
+    if (d.matches('.delivery')) {
+      bindDelivery(d, t.done[k].text || '', sourceView?.dataset?.section === d.dataset.section);
+    }
     if (d.matches('.delivery, .node-settings, [data-member-key]')) {
       watchDisclosure(d);
     }
   }
   lens.scrollTop = scroll;
+  rememberView();
 }
 function focus(k, edge = null, member = '') {
   person = member;
@@ -1691,7 +1732,8 @@ async function refresh(force = false) {
         JSON.stringify([next.people, next.duties, next.defaults, next.templates, next.learning]));
   const firstLoad = !data;
   data = next;
-  if (firstLoad && data.writable && !data.remote && data.preview !== 'sample') {
+  const restored = firstLoad && localOwner() && data.preview === 'project' && window.relayCombRestoredView;
+  if (firstLoad && localOwner() && data.preview !== 'sample' && !restored) {
     api({ op: 'initialize' })
       .then((result) => {
         updateCheckStatus(result);
@@ -1708,6 +1750,7 @@ async function refresh(force = false) {
     icons[role.id] = 'product';
     providers[role.id] = true;
   }
+  if (restored) restoreView(restored);
   id = task()?.id || data.tasks[0]?.id;
   const focused = document.activeElement;
   const panel = focused?.closest('#rail,#bar,#lens,#dock,#document,#maptop,header');

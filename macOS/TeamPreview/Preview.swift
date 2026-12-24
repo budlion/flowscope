@@ -3,6 +3,88 @@ import WebKit
 
 private let checkingSample = CommandLine.arguments.contains("--check-sample")
 
+// Only these four opaque identifiers can cross the local page's restoration bridge.
+private struct TeamViewState: Codable, Equatable {
+    let id, tab, selected, person: String
+
+    var valid: Bool {
+        guard id.utf8.count <= 21, tab.utf8.count <= 8, selected.utf8.count <= 32, person.utf8.count <= 40,
+              id.range(of: #"\AT-[0-9]{1,19}\z"#, options: .regularExpression) != nil,
+              ["graph", "history", "recipe"].contains(tab) else { return false }
+        func node(_ key: String) -> Bool {
+            ["lead", "pm", "design", "approve", "tech", "handoff", "core", "ui", "integrate", "qa",
+             "review", "release", "impact", "art", "change", "chat", "claude", "agy"].contains(key)
+                || key.range(of: #"\Arole_[0-9a-f]{12}\z"#, options: .regularExpression) != nil
+        }
+        guard selected.isEmpty || node(selected) else { return false }
+        if person.isEmpty { return true }
+        let parts = person.components(separatedBy: ".")
+        return parts.count == 2 && node(parts[0]) && ["claude", "agy"].contains(parts[1])
+    }
+
+    static func message(_ body: Any) -> Self? {
+        guard let fields = body as? [String: String], fields.count == 4,
+              let id = fields["id"], let tab = fields["tab"],
+              let selected = fields["selected"], let person = fields["person"] else { return nil }
+        let state = Self(id: id, tab: tab, selected: selected, person: person)
+        return state.valid ? state : nil
+    }
+}
+
+private struct SavedProject: Codable {
+    let path, volume: String
+    let inode: UInt64
+    var view: TeamViewState?
+
+    // Capture once when opened. A later save must never adopt a replacement directory.
+    init?(_ root: URL) {
+        let fm = FileManager.default
+        guard root.isFileURL, root.path == root.standardizedFileURL.resolvingSymlinksInPath().path,
+              let attrs = try? fm.attributesOfItem(atPath: root.path),
+              attrs[.type] as? FileAttributeType == .typeDirectory,
+              let number = attrs[.systemFileNumber] as? NSNumber,
+              let values = try? root.resourceValues(forKeys: [.volumeUUIDStringKey, .volumeIsLocalKey]),
+              values.volumeIsLocal == true, let uuid = values.volumeUUIDString, !uuid.isEmpty,
+              fm.fileExists(atPath: root.appendingPathComponent(".git").path) else { return nil }
+        path = root.path
+        volume = uuid
+        inode = number.uint64Value
+    }
+
+    func matches(_ root: URL) -> Bool {
+        guard let found = SavedProject(root) else { return false }
+        return path == found.path && volume == found.volume && inode == found.inode
+    }
+}
+
+private struct WorkspaceSnapshot: Codable {
+    let version: Int
+    let projects: [SavedProject]
+    let current, lastVisited: String?
+
+    static var location: URL? {
+        guard !checkingSample, let bundle = Bundle.main.bundleIdentifier else { return nil }
+        return URL.applicationSupportDirectory.appending(component: bundle, directoryHint: .isDirectory)
+            .appending(component: "workspace-v1.json")
+    }
+
+    static func read(_ file: URL) -> Self? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: file.path),
+              attrs[.type] as? FileAttributeType == .typeRegular,
+              let size = attrs[.size] as? NSNumber, size.intValue <= 1_048_576,
+              let data = try? Data(contentsOf: file),
+              let value = try? JSONDecoder().decode(Self.self, from: data), value.version == 1 else { return nil }
+        return value
+    }
+
+    func write(_ file: URL) throws {
+        let fm = FileManager.default, folder = file.deletingLastPathComponent()
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try JSONEncoder().encode(self).write(to: file, options: .atomic)
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+}
+
 private struct ProjectSummary: Decodable, Equatable {
     let running, queued, waiting, total, paused, remaining: Int
 }
@@ -81,6 +163,9 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
 @MainActor private final class Session: ObservableObject, Identifiable {
     let id = UUID()
     let project: URL?
+    var savedProject: SavedProject?
+    weak var workspace: TeamWorkspace?
+    private(set) var restored = false
     let remoteName: String?
     var remote: Bool { remoteName != nil }
     var sample: Bool { project == nil && !remote }
@@ -103,9 +188,11 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
     private var parentPipe: Pipe?
     private let runner = DispatchQueue(label: "app.relaycomb.team.host", qos: .userInitiated)
 
-    init(project: URL?, remoteName: String? = nil) {
+    init(project: URL?, remoteName: String? = nil, restoring saved: SavedProject? = nil) {
         self.project = project
         self.remoteName = remoteName
+        savedProject = saved ?? project.flatMap(SavedProject.init)
+        restored = saved != nil
     }
 
     var sampleProcess: Process? { checkingSample ? child : nil }
@@ -296,6 +383,10 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
 
     func open(budget: Int = 0) {
         guard !remote, !checkingSample || (project == nil && budget == 0) else { return }
+        if let project, let savedProject, !savedProject.matches(project) {
+            relayNotice = "项目目录已移动或更换。请关闭项目并重新选择可信的 Git 根目录。"
+            return
+        }
         let path = Self.launchPath
         if budget > 0 && Self.tools(on: path).isEmpty {
             relayNotice = "未找到 Claude Code 或 Antigravity。当前会话已保留，请安装并登录至少一种工具后重新检测。"
@@ -332,7 +423,8 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
                        let token = url.fragment, !token.isEmpty {
                         if checkingSample { print("PASS · sample service ready") }
                         self.watch(SummaryReader(port: port, bearer: token))
-                        self.browser = Workbench.Browser(endpoint: url, port: port)
+                        self.browser = Workbench.Browser(endpoint: url, port: port, local: self.project == nil ? nil : self)
+                        self.restored = self.project != nil
                     } else {
                         self.error = [
                             "tools": "请安装并登录至少一款工具（Claude Code 或 Antigravity CLI），或关闭执行后重试。",
@@ -358,12 +450,46 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
     @Published private(set) var sessions: [Session] = []
     @Published private(set) var current: Session?
     @Published var picking = false
-    // Keep recency in memory only. The dashboard never reopens files or starts a host.
     private(set) var lastVisited: UUID?
+    private var lastLocal: String?
+    private let snapshot: URL?
     private var connecting: Session?
     private var confirmingClose = false
     private var terminating = false
     var projects: [Session] { sessions.filter { !$0.sample } }
+
+    init(snapshot: URL? = WorkspaceSnapshot.location) {
+        self.snapshot = snapshot
+    }
+
+    func restore() {
+        guard sessions.isEmpty, let snapshot, let state = WorkspaceSnapshot.read(snapshot) else { return }
+        var seen = Set<String>()
+        for var item in state.projects {
+            guard item.path.hasPrefix("/"), !item.path.contains("\0") else { continue }
+            let root = URL(fileURLWithPath: item.path, isDirectory: true)
+            guard item.matches(root), seen.insert("\(item.volume):\(item.inode)").inserted else { continue }
+            if item.view?.valid == false { item.view = nil }
+            let session = Session(project: root, restoring: item)
+            session.workspace = self
+            sessions.append(session)
+            if state.current == item.path { current = session }
+            if state.lastVisited == item.path {
+                lastVisited = session.id
+                lastLocal = item.path
+            }
+            session.open() // Always starts with zero calls and no relay.
+        }
+        if sessions.count != state.projects.count { save() }
+    }
+
+    func save() {
+        guard let snapshot else { return }
+        let state = WorkspaceSnapshot(version: 1, projects: sessions.compactMap(\.savedProject),
+                                      current: current?.savedProject?.path, lastVisited: lastLocal)
+        do { try state.write(snapshot) }
+        catch { NSLog("RelayComb Team could not save the workspace for next launch.") }
+    }
 
     var exitDetails: String? {
         let active = sessions.filter { $0.browser != nil || $0.error.isEmpty }
@@ -379,6 +505,7 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
             let counts = local.allSatisfy { $0.summary != nil && !$0.unavailable }
                 ? "（\(running) 项运行，\(queued) 项排队）" : ""
             lines.append("\(local.count) 个本机项目\(counts)将停止执行。已登记的需求仍保存在本机。")
+            lines.append("下次启动会尝试重新打开原目录中的项目。继续执行前需重新开启调用。")
         }
         if hosts > 0 { lines.append("\(hosts) 个项目的托管和邀请将失效，控制端会断开。") }
         if remote > 0 { lines.append("\(remote) 个远程连接将断开，主机任务继续运行。") }
@@ -422,7 +549,9 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
     func show(_ session: Session?) {
         picking = false
         if let session { lastVisited = session.id }
+        if let path = session?.savedProject?.path { lastLocal = path }
         current = session
+        save()
     }
 
     func open(_ directory: URL? = nil, secondSample: Bool = false) {
@@ -441,6 +570,7 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
             return
         }
         let session = Session(project: root)
+        session.workspace = self
         sessions.append(session)
         show(session)
         session.open()
@@ -462,17 +592,67 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
     func close(_ session: Session) {
         if current === session { current = nil }
         if lastVisited == session.id { lastVisited = nil }
+        if lastLocal == session.savedProject?.path { lastLocal = nil }
         sessions.removeAll { $0 === session }
         session.stop()
+        save()
     }
 
     func stopAll() {
+        // The window is going away. Keep its last saved selection for next launch.
         connecting?.stop()
         connecting = nil
         for session in sessions { session.stop() }
         sessions.removeAll()
         lastVisited = nil
+        lastLocal = nil
         current = nil
+    }
+
+    static func checkRestore() throws -> Bool {
+        guard checkingSample, WorkspaceSnapshot.location == nil else { return false }
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("state/workspace-v1.json")
+        let one = folder.appendingPathComponent("项目 A"), two = folder.appendingPathComponent("项目 B")
+        for root in [one, two] {
+            try fm.createDirectory(at: root.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        }
+        let workspace = TeamWorkspace(snapshot: file)
+        let first = Session(project: one), second = Session(project: two)
+        workspace.sessions = [first, Session(project: nil), Session(project: nil, remoteName: "test"), second]
+        guard let focus = TeamViewState.message(["id": "T-7", "tab": "history", "selected": "design",
+                                                 "person": "design.agy"]),
+              TeamViewState.message(["id": "T-7", "tab": "graph", "selected": "../", "person": ""]) == nil,
+              TeamViewState.message(["id": "T-7", "tab": "graph", "selected": "", "person": "", "draft": "x"]) == nil
+        else { return false }
+        first.savedProject?.view = focus
+        workspace.show(first)
+        workspace.stopAll()
+        workspace.restore()
+        guard workspace.sessions.count == 2, let restored = workspace.current,
+              restored.project?.path == one.path, restored.savedProject?.view == focus,
+              workspace.sessions.allSatisfy({ $0.calls == 0 && $0.sampleProcess == nil && !$0.hosting }) else { return false }
+        workspace.show(nil)
+        workspace.stopAll()
+        workspace.restore()
+        guard workspace.current == nil, let recent = workspace.sessions.first,
+              workspace.lastVisited == recent.id else { return false }
+        // Replace the second folder at the same path before saving another change.
+        try fm.moveItem(at: two, to: folder.appendingPathComponent("old"))
+        try fm.createDirectory(at: two.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        workspace.show(recent)
+        workspace.stopAll()
+        workspace.restore()
+        guard workspace.sessions.count == 1, let local = workspace.current, local.project?.path == one.path else { return false }
+        workspace.close(local)
+        workspace.restore()
+        guard workspace.sessions.isEmpty else { return false }
+        try Data("invalid".utf8).write(to: file)
+        workspace.restore()
+        return workspace.sessions.isEmpty
     }
 }
 
@@ -602,6 +782,35 @@ final class TeamWebView: WKWebView {
     }
 }
 
+@MainActor private final class TeamViewBridge: NSObject, WKScriptMessageHandler {
+    private weak var session: Session?
+    private let port: Int
+
+    init(session: Session, port: Int, controller: WKUserContentController) {
+        self.session = session
+        self.port = port
+        super.init()
+        controller.add(self, name: "teamView")
+        guard session.restored else { return }
+        let encoded = session.savedProject?.view.flatMap { try? JSONEncoder().encode($0) }
+        let json = encoded.map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        controller.addUserScript(WKUserScript(source: """
+            if (location.origin === 'http://127.0.0.1:\(port)' && location.pathname === '/')
+                window.relayCombRestoredView = \(json);
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        let origin = message.frameInfo.securityOrigin
+        guard message.name == "teamView", message.frameInfo.isMainFrame, origin.protocol == "http",
+              origin.host == "127.0.0.1", origin.port == port, let session, let web = session.browser?.view,
+              message.webView === web, web.url?.path == "/",
+              let value = TeamViewState.message(message.body), value != session.savedProject?.view else { return }
+        session.savedProject?.view = value
+        session.workspace?.save()
+    }
+}
+
 struct Workbench: NSViewRepresentable {
     let browser: Browser
     @Binding var fullScreen: Bool
@@ -620,11 +829,14 @@ struct Workbench: NSViewRepresentable {
         let view: TeamWebView
         private let port: Int
 
-        init(endpoint: URL, port: Int) {
+        fileprivate init(endpoint: URL, port: Int, local: Session? = nil) {
             self.port = port
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()
             let dictation = TeamDictation(port: port, controller: config.userContentController)
+            if let local, local.savedProject != nil {
+                _ = TeamViewBridge(session: local, port: port, controller: config.userContentController)
+            }
             config.userContentController.addUserScript(WKUserScript(source: """
                 document.documentElement.classList.add('native-team');
                 document.documentElement.style.setProperty('--team-inset','\(Int(TeamWebView.barHeight))px');
@@ -643,6 +855,7 @@ struct Workbench: NSViewRepresentable {
         }
         func shutdown() {
             view.configuration.userContentController.removeScriptMessageHandler(forName: "teamDictate")
+            view.configuration.userContentController.removeScriptMessageHandler(forName: "teamView")
             view.navigationDelegate = nil
             view.stopLoading()
             view.loadHTMLString("", baseURL: nil)
@@ -964,7 +1177,7 @@ private struct ProjectRow: View {
             Text(session.remote ? "只断开本机连接，主机上的任务会继续运行。" :
                 session.sample ? "此示例的任务与草稿会清空。" :
                 (session.hosting ? "托管将停止，邀请将失效。" : "") +
-                "这个项目正在执行的任务会停止，未提交的输入会丢失。已登记的需求和其他项目不受影响。")
+                "该项目下次不会自动打开。正在执行的任务会停止，未提交的输入会丢失。已登记的需求和其他项目不受影响。")
         }
     }
 }
@@ -1567,7 +1780,10 @@ private struct TeamWindow: View {
             }
         }
         .background { TeamCloseObserver(workspace: workspace) }
-        .onAppear { termination.workspace = workspace }
+        .onAppear {
+            termination.workspace = workspace
+            workspace.restore()
+        }
         .sheet(isPresented: $workspace.picking) { ProjectPicker(workspace: workspace) }
         .task {
             if checkingSample {
@@ -1611,6 +1827,9 @@ private struct TeamWindow: View {
             }
         }
         await captureHome("start")
+        await verify("isolated project restore, home, recency, zero calls, replaced folder and explicit close", attempts: 1) {
+            (try? TeamWorkspace.checkRestore()) == true
+        }
         await verify("offline invitation validation, loopback SSH and TLS launch options") { ProjectRelay.checkOffline() }
         await verify("opt-in remote execution, missing tools, transient failure, revocation and disconnection") {
             ShareRequest(enable: true).allowRun == false && ShareRequest(enable: true, allowRun: true).allowRun == true &&
@@ -1624,6 +1843,7 @@ private struct TeamWindow: View {
                 document.querySelectorAll('.ticket').length === 2 &&
                 !!document.querySelector('#canvas .rc6g-port') &&
                 typeof window.webkit?.messageHandlers?.teamDictate?.postMessage === 'function' &&
+                !window.webkit?.messageHandlers?.teamView && !window.relayCombRestoredView &&
                 document.querySelector('#rail').textContent.includes('离线示例')
                 """)) as? Bool == true
         }
@@ -1676,7 +1896,10 @@ private struct TeamWindow: View {
                         lens.scrollWidth <= lens.clientWidth + 1 &&
                         profile.getBoundingClientRect().bottom <= lens.getBoundingClientRect().bottom;
                     profile.open = settings.open = true;
-                    const visible = !!profile.querySelector('.member-duty')?.offsetHeight &&
+                    const actions = [...profile.querySelectorAll('.member-actions button')].map(b => b.getBoundingClientRect());
+                    const visible = actions.length === 2 && Math.abs(actions[0].top - actions[1].top) <= 1 &&
+                        profile.scrollWidth <= profile.clientWidth + 1 &&
+                        !!profile.querySelector('.member-duty')?.offsetHeight &&
                         !!settings.querySelector('[data-act="template:design"]')?.offsetHeight;
                     profile.open = settings.open = false;
                     return ready && visible;
@@ -1684,6 +1907,22 @@ private struct TeamWindow: View {
                 """)) as? Bool == true
         }
 
+        await verify("local Markdown and exact original text in WebKit", attempts: 1) {
+            (try? await view.callAsyncJavaScript("""
+                const { bindDelivery } = await import(location.origin + '/delivery.js');
+                const section = document.createElement('details');
+                const body = document.createElement('div');
+                body.className = 'details';
+                section.append(body);
+                section.open = true;
+                const text = '# 标题\\n\\n- **验收**\\n\\n<img src="bad">';
+                bindDelivery(section, text);
+                const ok = body.querySelector('h1')?.textContent === '标题' &&
+                    body.querySelector('li strong')?.textContent === '验收' && !body.querySelector('img');
+                body.querySelector('button').click();
+                return ok && body.querySelector('.delivery-raw')?.textContent === text;
+                """, arguments: [:], in: nil, contentWorld: .page)) as? Bool == true
+        }
         await verify("floating local query keeps history folded, graph size and main draft intact") {
             (try? await view.evaluateJavaScript("""
                 (() => {

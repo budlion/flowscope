@@ -1,0 +1,119 @@
+.delivery-source {
+  float: inline-end;
+  margin-inline-start: 6px;
+  min-height: 24px;
+  padding-inline: 6px;
+  border-radius: 6px;
+  color: var(--dim);
+  font-size: var(--lens-meta);
+  user-select: none;
+}
+.delivery-source[aria-pressed='true'] {
+  color: var(--teal);
+  background: var(--low);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.delivery-source:focus-visible {
+  outline-offset: -2px;
+}
+.delivery-markdown {
+  color: var(--ink);
+  font-size: var(--lens-body);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.delivery-markdown p {
+  margin: 6px 0;
+  font: inherit;
+  color: inherit;
+}
+.lens .delivery-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 10px 0 4px;
+  color: var(--ink);
+  font-size: var(--lens-heading);
+  line-height: 1.45;
+  letter-spacing: normal;
+  font-weight: 600;
+  white-space: normal;
+  overflow: visible;
+}
+.lens .delivery-markdown h1 {
+  font-weight: 750;
+}
+.lens .delivery-markdown h2 {
+  color: var(--teal);
+  font-weight: 650;
+}
+.delivery-markdown :is(ul, ol) {
+  padding-inline-start: 16px;
+  margin: 4px 0;
+}
+.delivery-markdown li + li {
+  margin-top: 4px;
+}
+.delivery-markdown li::marker,
+.delivery-check {
+  color: var(--teal);
+}
+.delivery-task {
+  list-style: none;
+}
+.delivery-check {
+  display: inline-block;
+  width: 16px;
+  margin-inline-start: -16px;
+}
+.delivery-markdown blockquote {
+  margin: 6px 0;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--line);
+  color: var(--dim);
+}
+.delivery-markdown hr {
+  margin: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.delivery-markdown code {
+  font:
+    12px/1.55 ui-monospace,
+    monospace;
+}
+.delivery-markdown :not(pre) > code,
+.delivery-markdown pre {
+  background: var(--low);
+  border-radius: 4px;
+  padding: 1px 3px;
+}
+.delivery-markdown pre,
+.delivery-table {
+  max-width: 100%;
+  margin: 6px 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.delivery-markdown pre {
+  white-space: pre;
+  padding: 6px 8px;
+}
+.delivery-table table {
+  border-collapse: collapse;
+  text-align: start;
+}
+.delivery-table :is(th, td) {
+  min-width: 5em;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+}
+.delivery-table th {
+  background: var(--low);
+  text-align: start;
+}
+.lens .delivery-markdown > :first-child {
+  margin-top: 0;
+}
+.lens .delivery-markdown > :last-child {
+  margin-bottom: 0;
+}

@@ -16,7 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import fs_team
 from fs_team_store import Store, obligations
-from fs_team_worker import Transport, output_for
+from fs_team_worker import StageOutputError, Transport, output_for
 
 
 def git(root, *args, **kw):
@@ -127,6 +127,70 @@ class Team(unittest.TestCase):
         self.send("proposal", text="Add focus", items=["A", "B", "C"])
         self.do("impact", "art")
 
+    def test_long_documents_survive_approval_and_handoff(self):
+        documents = {}
+        for stage in ("pm", "design", "tech"):
+            if stage == "tech":
+                self.send("approve")
+            r = self.launch(stage)
+            self.assertEqual(documents, json.loads(r["input"])["materials"])
+            documents[stage] = "# " + stage + "\n" + "设" * 5000
+            self.assertEqual("returned", self.store.finish(r["id"], documents[stage]))
+            self.assertEqual(documents[stage], self.t()["done"][stage]["text"])
+        r = self.launch("handoff")
+        self.assertEqual(documents, json.loads(r["input"])["materials"])
+        self.assertEqual("returned", self.finish(r))
+
+    def test_design_errors_are_specific_and_retryable(self):
+        self.do("pm")
+        for reply, reason in ((" \n\t", "为空"), ("设" * 22000, "66000.*65536")):
+            r = self.launch("design")
+            self.assertEqual("failed", self.store.finish(r["id"], reply))
+            task = self.store.view()["tasks"][0]
+            self.assertNotIn("design", task["done"])
+            self.assertRegex(task["problems"]["design"], reason)
+            self.assertIn("重试", task["problems"]["design"])
+            self.assertNotIn("设" * 10, str(task))
+        self.do("design")
+        self.assertNotIn("design", self.t()["problems"])
+
+    def test_output_limits_are_stage_specific_utf8_bytes(self):
+        document = "设" * 21845 + "x"
+        for stage in ("pm", "design", "tech", "art"):
+            self.assertEqual(document, output_for(stage, document, {})["text"])
+            with self.assertRaisesRegex(StageOutputError, "65537.*65536"):
+                output_for(stage, document + "x", {})
+        for stage in ("chat", "role_custom", "qa", "review", "handoff", "impact"):
+            with self.assertRaisesRegex(StageOutputError, "12001.*12000"):
+                output_for(stage, "设" * 4000 + "x", {})
+        for stage in ("core", "ui"):
+            ctx = dict(files={"a.py": "old"})
+            with self.assertRaisesRegex(StageOutputError, "144001.*144000"):
+                output_for(stage, "x" * 144001, ctx)
+            with self.assertRaisesRegex(StageOutputError, "96001.*96000"):
+                output_for(stage, json.dumps({"files": {"a.py": "x" * 96001}}), ctx)
+
+    def test_invalid_code_replies_stay_out_of_results_and_errors(self):
+        self.plan()
+        for reply, reason in (
+            ('{"files": "private-marker"', "JSON"),
+            ('{"files":{"private-marker":"x"}}', "文件名"),
+            ('{"files":{"a.py":"old"},"summary":"private-marker"}', "未修改"),
+        ):
+            r = self.launch("core")
+            self.assertEqual("failed", self.store.finish(r["id"], reply))
+            problem = self.t()["problems"]["core"]
+            self.assertIn(reason, problem)
+            self.assertNotIn("private-marker", str(self.t()))
+            result = self.store.db.execute("SELECT result FROM runs WHERE id=?", (r["id"],)).fetchone()
+            self.assertEqual({}, json.loads(result[0]))
+            detail = self.store.db.execute("SELECT detail FROM events ORDER BY seq DESC LIMIT 1").fetchone()
+            self.assertEqual({"error": problem, "id": r["id"]}, json.loads(detail[0]))
+        with patch("fs_team_store.output_for", side_effect=ValueError("private-marker")):
+            self.assertEqual("failed", self.store.finish(self.launch("core")["id"], "invalid"))
+        self.assertNotIn("private-marker", str(self.t()))
+        self.do("core")
+
     def test_persist_pinned_and_approval(self):
         self.do("pm")
         with self.assertRaises(ValueError):
@@ -157,6 +221,24 @@ class Team(unittest.TestCase):
         self.assertEqual("parallel", self.store.get(key)["mode"])
         self.assertEqual("serial", self.t()["mode"])
         self.assertIsNone(self.store.reserve())
+
+    def test_restart_resumes_same_queue_only_on_confirmation(self):
+        self.send("auto", auto=True)
+        before = self.store.live(self.id)[0]["id"]
+        for _ in range(2):
+            self.store.recover()
+            self.assertFalse(self.t()["auto"])
+            self.assertTrue(self.t()["resumeAuto"])
+            self.assertIsNone(self.store.reserve())
+            self.assertEqual([(r["id"], r["status"]) for r in self.store.live(self.id)], [(before, "paused")])
+        self.send("auto", auto=True)
+        self.assertNotIn("resumeAuto", self.t())
+        self.assertEqual(self.store.reserve()["id"], before)
+        self.assertIsNone(self.store.reserve())
+        self.store.recover()
+        self.send("auto", auto=True)
+        self.assertIsNone(self.store.reserve())
+        self.assertEqual([r["status"] for r in self.store.live(self.id)], ["unknown"])
 
     def test_seats_and_crash(self):
         self.send("run", step="pm")
@@ -208,6 +290,8 @@ class Team(unittest.TestCase):
         self.assertNotIn("ui", self.t()["done"])
         bad = self.launch("handoff")
         self.assertEqual("failed", self.store.finish(bad["id"], json.dumps({"received": old})))
+        self.assertIn("签收", self.t()["problems"]["handoff"])
+        self.assertNotIn(old["design"], self.t()["problems"]["handoff"])
         with self.assertRaises(ValueError):
             self.send("run", step="ui")
         self.do("handoff", "ui")
@@ -312,6 +396,7 @@ class Team(unittest.TestCase):
         self.send("reject", step="qa", text="evidence", reviewer="QA", lane="core", instruction="fix")
         r = self.launch("core")
         self.assertEqual("failed", self.store.finish(r["id"], '{"files":{"a.py":"old"}}'))
+        self.assertIn("基线", self.t()["problems"]["core"])
         self.assertIn("core", self.t()["rework"])
         self.do("core")
         self.send("integrate")
@@ -409,7 +494,7 @@ class Team(unittest.TestCase):
         origin = "http://" + server.authority
         self.assertEqual(call("/state")[0], 403)
         self.assertEqual(call("/state", server.owner, Host="elsewhere")[0], 403)
-        for path in ("/", "/app.css", "/client.js", "/ask.css", "/ask.js", "/ask-data.js", "/graph.js", "/graph.css"):
+        for path in ("/", "/app.css", "/client.js", "/delivery.js", "/delivery.css", "/marked.esm.js", "/Marked-LICENSE.txt", "/ask.css", "/ask.js", "/ask-data.js", "/graph.js", "/graph.css"):
             status, raw = call(path)
             self.assertEqual(status, 200)
             self.assertNotIn(server.owner.encode(), raw)

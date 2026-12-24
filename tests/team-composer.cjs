@@ -344,6 +344,64 @@ async function check(page) {
 }
 
 // Replay only local demo data. No calls are scheduled and stop is never confirmed.
+async function checkRestoredDelivery(page, url) {
+  page.setDefaultTimeout(12000);
+  const source = [
+    '# 需求说明', '', '## 产品目标', '', '- **可离线阅读**', '- 继续阅读',
+    '', '| 名称 | 状态 |', '| --- | --- |', '| 章节 | 同步 |', '',
+    '~~~js', 'const value = "' + 'x'.repeat(200) + '";', '~~~', '',
+    '<img src="bad" onerror="alert(1)">', '', '[链接](javascript:alert) ![图片](https://example.invalid/x)',
+  ].join('\n');
+  await page.addInitScript(() => {
+    window.relayCombRestoredView = { id: 'T-1', tab: 'graph', selected: 'pm', person: 'pm.claude' };
+    window.views = [];
+    window.webkit = { messageHandlers: { teamView: { postMessage: (view) => window.views.push(view) } } };
+  });
+  let commands = 0;
+  await page.route('**/command', (route) => {
+    commands++;
+    return route.abort();
+  });
+  await page.route('**/state', async (route) => {
+    const response = await route.fetch();
+    if (response.status() !== 200) return route.fulfill({ response });
+    const json = await response.json();
+    json.preview = 'project';
+    const task = json.tasks.find((t) => t.id === 'T-1');
+    task.done.pm.text = source;
+    task.auto = false;
+    task.resumeAuto = true;
+    await route.fulfill({ response, json });
+  });
+  await page.goto(url);
+  const lens = page.locator('#lens');
+  await lens.locator('.member-info[data-person="pm.claude"][aria-current=true]').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.views), [
+    { id: 'T-1', tab: 'graph', selected: 'pm', person: 'pm.claude' },
+  ]);
+  await lens.getByText('恢复自动领取', { exact: true }).waitFor();
+  const section = lens.locator('.delivery');
+  await section.locator('summary').click();
+  assert.equal(await section.locator('h1').innerText(), '需求说明');
+  assert.equal(await section.locator('h2').innerText(), '产品目标');
+  assert.equal(await section.locator('li strong').innerText(), '可离线阅读');
+  assert.equal(await section.locator('table tbody tr').count(), 1);
+  assert.equal(await section.locator('pre code').count(), 1);
+  assert.equal(await section.locator('a,img,script').count(), 0);
+  assert.ok(await lens.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await section.locator('.delivery-source').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await section.locator('.delivery-raw').textContent(), source);
+  await section.locator('.delivery-source').click();
+  await section.locator('h1').waitFor();
+  await page.locator('#canvas [data-stage=design]').first().click();
+  const view = await page.evaluate(() => window.views.at(-1));
+  assert.equal(view.selected, 'design');
+  assert.equal(commands, 0);
+  await page.close();
+  console.log('PASS project and member restore, no dispatch, Markdown, untrusted HTML, code and original text');
+}
+
 async function checkRunControls(page, url) {
   page.setDefaultTimeout(12000);
   const lens = page.locator('#lens');
@@ -380,6 +438,16 @@ async function checkRunControls(page, url) {
         await page.locator('#rail .ticket[aria-pressed=true]').getAttribute('aria-label'),
         /设计师 · 执行中/,
       );
+      const profile = lens.locator('.member-info details').first();
+      const summary = profile.locator('summary');
+      await summary.click();
+      const layout = await profile.evaluate((el) => {
+        const [a, b] = [...el.querySelectorAll('.member-actions button')].map((x) => x.getBoundingClientRect());
+        const info = el.querySelector('.member-meta');
+        return [Math.abs(a.top - b.top), info.getBoundingClientRect().bottom <= a.top, el.scrollWidth <= el.clientWidth + 1];
+      });
+      assert.ok(layout[0] <= 1 && layout[1] && layout[2], 'running member controls should align below metadata ' + JSON.stringify(layout));
+      await summary.click();
       await button('stop').click();
       await page.locator('dialog[open]').getByText('停止这次工作？').waitFor();
       await page.keyboard.press('Escape');
@@ -409,6 +477,7 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1460, height: 958 }, colorScheme: 'light' });
     const side = await browser.newPage({ viewport: { width: 1300, height: 800 }, colorScheme: 'light' });
     await require('./team-ask.cjs')(side, url);
+    await checkRestoredDelivery(await browser.newPage({ reducedMotion: 'reduce' }), url);
     await checkRunControls(await browser.newPage({ reducedMotion: 'reduce' }), url);
     await side.close();
     await page.goto(url);

@@ -25,7 +25,14 @@ TOOLS = {
     "art": "agy",
 }
 LIMIT = 48000
+DOCUMENT_STAGES = ("pm", "design", "tech", "art")
+DOCUMENT_LIMIT = 64 * 1024
+DEFAULT_OUTPUT_LIMIT = 12000
 GIT = shutil.which("git")
+
+
+class StageOutputError(ValueError):
+    """Safe to display and persist. Include only fixed guidance and byte counts."""
 
 
 def run_git(*args, **options):
@@ -141,46 +148,59 @@ def checked_diff(before, after):
     return patch
 
 
-def decode(text):
+def decode(text, guidance):
     text = text.strip()
     if text.startswith("```") and text.endswith("```"):
         text = text.partition("\n")[2][:-3]
-    result = json.loads(text)
+    try:
+        result = json.loads(text)
+    except (ValueError, RecursionError):
+        raise StageOutputError(guidance) from None
     if not isinstance(result, dict):
-        raise ValueError("Expected one JSON object")
+        raise StageOutputError(guidance)
     return result
 
 
 def output_for(stage, text, context):
+    if not isinstance(text, str):
+        raise StageOutputError("工具未返回文本，请检查输出格式后重试。")
     text = text.strip()
-    if not text or len(text.encode()) > (LIMIT * 3 if stage in ("core", "ui") else 12000):
-        raise ValueError("Empty or oversized answer")
+    if not text:
+        raise StageOutputError("工具返回的内容为空，请要求工具给出完整答复后重试。")
+    limit = DOCUMENT_LIMIT if stage in DOCUMENT_STAGES else DEFAULT_OUTPUT_LIMIT
     if stage in ("core", "ui"):
-        obj = decode(text)
+        limit = LIMIT * 3
+    size = len(text.encode())
+    if size > limit:
+        raise StageOutputError(f"输出过长（{size} 字节，上限 {limit} 字节），请精简内容后重试。")
+    if stage in ("core", "ui"):
+        obj = decode(text, "代码输出格式有误，请只返回包含 files 的有效 JSON 对象后重试。")
         files = obj.get("files")
-        if (
-            not isinstance(files, dict)
-            or set(files) != set(context["files"])
-            or not all(isinstance(x, str) and x and "\0" not in x for x in files.values())
-            or sum(len(x.encode()) for x in files.values()) > LIMIT * 2
-        ):
-            raise ValueError("Incomplete or out-of-scope response")
+        if not isinstance(files, dict):
+            raise StageOutputError("缺少有效的 files 对象，请按文件名提供完整内容后重试。")
+        if set(files) != set(context["files"]):
+            raise StageOutputError("文件名与分配范围不符，请仅提交全部指定文件后重试。")
+        if not all(isinstance(x, str) and x and "\0" not in x for x in files.values()):
+            raise StageOutputError("文件内容无效，请为每个文件提供不含空字符的非空文本后重试。")
+        size = sum(len(x.encode()) for x in files.values())
+        if size > LIMIT * 2:
+            raise StageOutputError(f"文件内容共 {size} 字节，超过上限 {LIMIT * 2} 字节，请精简后重试。")
         if files == context["files"]:
-            raise ValueError("No changes returned")
+            raise StageOutputError("未修改任何指定文件，请核对任务要求并提交实际改动后重试。")
         return {"files": files, "text": str(obj.get("summary", ""))[:1200] or " · ".join(files)}
     if stage == "handoff":
-        obj = decode(text)
+        obj = decode(text, "签收格式有误，请只返回包含 received 的有效 JSON 对象后重试。")
         if obj.get("received") != context["receipt"]:
-            raise ValueError("Delivery does not match every requirement, design and interface")
+            raise StageOutputError("签收与当前材料不符，请将本轮完整的 receipt 原样填入 received 后重试。")
         return {"text": "全部材料已核对", "received": obj["received"]}
     if stage == "impact":
-        obj = decode(text)
+        obj = decode(text, "影响评估格式有误，请只返回包含 compatible 和 reason 的有效 JSON 对象后重试。")
         if (
             type(obj.get("compatible")) is not bool
             or not isinstance(obj.get("reason"), str)
             or not obj["reason"].strip()
         ):
-            raise ValueError("Impact assessment incomplete")
+            raise StageOutputError("影响评估不完整，请用布尔值填写 compatible 并在 reason 说明原因后重试。")
         return {"text": obj["reason"], "compatible": obj["compatible"]}
     return {"text": text}
 

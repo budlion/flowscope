@@ -9,6 +9,9 @@
 以下功能位于 Beta 3 之后的源码分支。已发布的 Beta 3 安装盘仍使用原界面。
 
 - 首页优先显示已打开的项目、队列和等待状态。项目多时可按名称搜索。返回首页再切换项目会保留原项目的进程和草稿。
+- 退出 Mac 预览版会记住仍打开的本机 Git 项目、上次选择的需求、页签和成员。下次启动只恢复原目录中的项目。关闭单个项目可将它移出恢复列表。恢复记录位于应用支持目录的 `workspace-v1.json`，只存目录、文件系统标识和视图标识。草稿、远程连接、托管和调用授权不会随应用重启恢复。
+- 继续执行时，先在顶部「开启调用」设置本次额度。已排队的工作可手动继续，或在原先开启自动领取的需求里选「恢复自动领取」。如果出现「核实」，先确认旧进程确实已结束。失败任务需明确重试。
+- 展开「交付记录」可阅读 Markdown 或切到原文。标题、列表、表格和代码块在本机排版，链接和图片只显示文字，HTML 按普通文本处理。产品、设计、技术方案和设计修订每次支持最多 64 KiB 的 UTF-8 文本。解析使用随包附带的 [Marked 18.4.4](../ui/team/Marked-LICENSE.txt)。
 - 协作图逐人显示成员。点成员查看状态与职责。超级节点到各角色的细虚线表示可以直接沟通，点名时高亮相关路径。执行顺序仍由交付依赖决定。
 - 在常驻对话框按回车发送，Shift + 回车换行。中文输入法选词或 @ 候选展开时，回车只确认候选。创建需求与配置修改会先显示预览，确认后才生效。
 - 点右上角星光图标或按 `⌘⇧J` 打开「随手问」。可查项目队列、当前角色或成员的分工、质量验收与设计复核的证据。结果取自提问时已加载的项目数据，不调用模型，不执行任务。点时钟行展开历史，点「+」再次选择快捷问题。
@@ -110,6 +113,10 @@
 ### Source preview after Beta 3
 
 The published Beta 3 disk image uses the previous interface. In the source preview, return to an open project from the home queue or search by project name. Switching projects keeps each host and draft alive. Choose a person in the graph to inspect their status. Mentioning them highlights their contact path to the coordinator. These dashed paths leave delivery dependencies unchanged.
+
+The Mac preview remembers open local Git projects and your last task, tab, node and member. It stores only paths, directory identities and view identifiers in `workspace-v1.json` in the app's Application Support folder. Closing a project removes it from the list. Relaunch skips moved or replaced folders. Remote sessions, hosting, unsent drafts and call permissions expire on exit. Set a new limit with **开启调用**, then continue a paused call or choose **恢复自动领取** for a previously automatic task. Verify uncertain processes have stopped before reconciling them. Failed work requires an explicit retry.
+
+Expand **交付记录** for local Markdown rendering with bundled [Marked 18.4.4](../ui/team/Marked-LICENSE.txt). Choose **原文** for the original text. HTML stays literal and links and images show only their labels. Product, design, technical plan and design revision replies allow up to 64 KiB of UTF-8 text each.
 
 Press Return to send and Shift + Return for a new line. An active input method or mention menu takes priority over sending. Try `帮我问问设计师首页的层级是否清楚` to ask the designer about the home screen, or `@产品经理 改用 Claude 和 Antigravity 并行` to preview a parallel assignment. Review and confirm before creating a requirement or applying settings.
 

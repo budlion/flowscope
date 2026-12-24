@@ -15,7 +15,7 @@ import fs_team_profiles as prof
 import fs_team_learning as learning
 import fs_team_skills as skills
 from fs_team_scope import plan
-from fs_team_worker import TOOLS, checked_diff, head, output_for, source
+from fs_team_worker import TOOLS, StageOutputError, checked_diff, head, output_for, source
 
 ACTIVE = ("reserved", "running", "stopping", "unknown")
 DEVELOPMENT = ("core", "ui")
@@ -227,6 +227,8 @@ class Store:
                 t = json.loads(row[0])
                 if t["auto"]:
                     t["auto"] = False
+                    if not t["done"].get("release"):
+                        t["resumeAuto"] = True
                     self.log(t, "重启后暂停自动领取")
 
     def get(self, key):
@@ -577,6 +579,7 @@ class Store:
             self.assign(t,p)
         elif op == "auto":
             require(execute)
+            t.pop("resumeAuto", None)
             t["auto"] = p.get("auto") is True
             if not t["auto"]:
                 self.db.execute(
@@ -906,9 +909,12 @@ class Store:
                     if stage in DEVELOPMENT and all(
                         t["before"][k] == v for k, v in result["files"].items()
                     ):
-                        raise ValueError("Branch reverted to original files")
+                        raise StageOutputError("文件已全部还原至原始基线，请核对返工要求并保留有效改动后重试。")
+                except StageOutputError as exc:
+                    error = str(exc)
+                    state = "failed"
                 except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
-                    error = "输出格式、文件范围或签收不符"
+                    error = "无法校验工具输出，请核对本阶段的输出要求后重试。"
                     state = "failed"
             if state == "returned":
                 if stage == "chat":
