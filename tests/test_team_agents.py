@@ -344,7 +344,7 @@ class Agents(unittest.TestCase):
         self.assertEqual(2, self.t()["rev"])
         self.assertEqual(1, self.t()["done"]["core"]["revision"])
 
-    def test_budget_counts_each_tool_and_chat_uses_primary(self):
+    def test_scheduler_returns_both_candidates_and_chat_uses_primary(self):
         self.cmd("agents", step="pm", tools=["agy", "claude"])
         self.create()
         self.send("ask", roles=["pm"], text="status?")
@@ -359,7 +359,7 @@ class Agents(unittest.TestCase):
                 started(321)
                 return reply(stage, context), "fake"
 
-        host = fs_team.Host(self.store, Fake(), 1)
+        host = fs_team.Host(self.store, Fake())
         host.start()
         self.addCleanup(host.close)
         self.send("auto", auto=True)
@@ -369,12 +369,12 @@ class Agents(unittest.TestCase):
         def pm():
             return sorted(r["status"] for r in self.store.view()["runs"] if r["stage"] == "pm")
 
-        while pm() != ["queued", "returned"] and time.monotonic() < until:
+        while pm() != ["returned", "returned"] and time.monotonic() < until:
             time.sleep(0.01)
-        self.assertEqual(["queued", "returned"], pm())
-        self.assertEqual(0, host.remaining)
+        self.assertEqual(["returned", "returned"], pm())
         task = self.task()
-        self.assertFalse(task["choices"])
+        self.assertCountEqual(["agy", "claude"], [r["tool"] for r in task["choices"]["pm"]])
+        self.assertNotIn("design", task["ready"])
         self.assertNotIn("pm", task["done"])
 
 

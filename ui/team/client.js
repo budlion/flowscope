@@ -314,7 +314,6 @@ const localOwner = () => data.writable && !data.remote;
 const canWork = () => localOwner() || (data.remote && data.allowRun);
 const retired = (k) => data.retired?.some((r) => r.id === k);
 const canEdit = (t, k) => !retired(k) && (localOwner() || (canWork() && !!t && !locked(t, k)));
-const free = () => data.freeCalls ?? data.remaining;
 function updateCheckStatus(result) {
   const n = result.checks.filter((c) => c.status === 'blocked').length;
   setupAttention = n > 0;
@@ -779,7 +778,7 @@ function configure(t, k, isTemplate, workflows = [], suggested) {
   draw();
 }
 function addRole(t) {
-  const enabled = !data.remote && data.execute && free() && data.preview !== 'sample';
+  const enabled = !data.remote && data.execute && data.preview !== 'sample';
   const engines = {
     ...Object.fromEntries((enabled ? data.available : []).map((k) => [k, tools[k] + ' · 1 次调用'])),
     local: '本地提取 · 不调用模型',
@@ -884,7 +883,7 @@ function candidates(t, k) {
           '重试 ' + tools[a],
           'run',
           '',
-          !data.writable || !data.execute || !free(),
+          !data.writable || !data.execute,
         ),
       )
       .join('')
@@ -1105,13 +1104,13 @@ function chrome(t) {
     ? '只读'
     : data.remote
       ? data.allowRun
-        ? '远程 · ' + free() + ' 次'
+        ? data.execute ? '远程 · 调用已开启' : '远程 · 调用已关闭'
         : '远程 · 查看与登记'
       : data.preview === 'sample'
         ? '离线模拟'
         : data.execute
-          ? '可用 ' + free() + ' 次'
-          : '执行关闭';
+          ? '调用已开启'
+          : '调用已关闭';
   $('#top').innerHTML =
     `<div class="toolbar"><div class="title">${tiny('tasks', '选择需求', 'menu')}<div><h1>${esc(t?.title || '团队工作台')}</h1><small>${t ? taskProgress(t) : project}</small></div></div>
  <div class="switch">${[
@@ -1152,18 +1151,12 @@ function execution(t, k, inline = new Map()) {
   }
   if (t.choices?.[k]?.length) return candidates(t, k);
   if (!canWork() || !t.ready.includes(k) || !providers[k] || t.opinions[k]) return '';
-  const needed = members(t, k).length || 1;
   const unavailable = members(t, k).filter((tool) => !data.available.includes(tool));
   if (data.execute && unavailable.length)
     return note('主机缺少 ' + unavailable.map((t) => tools[t]).join('、') + '，请安装或更换成员。', 'amber');
-  if (data.execute && needed > free())
-    return note(
-      '本次需要 ' + needed + ' 次调用，扣除排队后可用 ' + free() + ' 次。请在主机增加额度。',
-      'amber',
-    );
   const problem = t.problems[k];
   const legacy = problem === '输出格式、文件范围或签收不符' && ['pm', 'tech', 'design', 'art'].includes(k);
-  // A disabled retry and a separate quota banner repeat the same instruction.
+  // A disabled retry and a separate activation banner repeat the same instruction.
   if (disabledRetry(t, k)) {
     return note(legacy ? '旧版未记录原因。开启调用后可重试。' : '开启调用后可重试。' + problem, 'amber retry-hint');
   }
@@ -1178,10 +1171,10 @@ function execution(t, k, inline = new Map()) {
           : k === 'qa' || k === 'review'
             ? '请求复核意见'
             : members(t, k).length > 1
-              ? '并行执行 · 2 次调用'
+              ? '并行执行'
               : '交给 ' + toolText(t, k),
       'send',
-      !data.execute || !free(),
+      !data.execute,
     )
   );
 }
@@ -1655,23 +1648,15 @@ function render() {
         note('调整复核顺序只影响新需求。') +
         group(...data.tasks.map((a) => row(a.id + ' · ' + a.title, modeName(a.mode), badge('v' + a.flow))))
       : inspect(t, k) +
-        (t && data.execute && !free()
-          ? note(
-              '本次可用调用额度已用尽。队列已保留。' +
-                (data.queued > data.remaining ? ' 尚缺 ' + (data.queued - data.remaining) + ' 次。' : '') +
-                '请在主机调整额度，再继续队列。',
-              'amber',
-            )
-          : '') +
         (t && !data.execute && !disabledRetry(t, k)
           ? note(
               data.remote
                 ? '当前可登记和查看需求。如需执行，请主机开启调用并重新授权邀请。'
                 : data.preview === 'project'
                   ? window.relayCombRestoredView
-                    ? '已恢复项目进度。点顶部「开启调用」设置本次额度，再继续任务。'
-                    : '工具执行已关闭。点窗口工具栏的「开启调用」设置本次上限。'
-                  : '工具执行已关闭。在本机启动工作台时使用 --execute 和 --max-calls 开启。',
+                    ? '已恢复项目进度。点顶部「开启调用」后可继续任务。'
+                    : '需要执行任务时，点顶部「开启调用」。'
+                  : '工具执行已关闭。在本机启动工作台时使用 --execute 开启。',
             )
           : '') +
         (showOptions && !resumePending(t) ? '' : autoControl(t))) +
@@ -1743,7 +1728,6 @@ async function refresh(force = false) {
   const changedProfile =
     data &&
     (data.discussion.seq !== next.discussion.seq ||
-      data.remaining !== next.remaining ||
       data.queued !== next.queued ||
       JSON.stringify([data.people, data.duties, data.defaults, data.templates, data.learning]) !==
         JSON.stringify([next.people, next.duties, next.defaults, next.templates, next.learning]));

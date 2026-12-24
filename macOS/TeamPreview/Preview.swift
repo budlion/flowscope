@@ -1,4 +1,3 @@
-import CryptoKit
 import SwiftUI
 import WebKit
 
@@ -87,7 +86,7 @@ private struct WorkspaceSnapshot: Codable {
 }
 
 private struct ProjectSummary: Decodable, Equatable {
-    let running, queued, waiting, total, paused, remaining: Int
+    let running, queued, waiting, total, paused: Int
 }
 
 private enum SummaryState {
@@ -160,7 +159,7 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
     func stop() { client.invalidateAndCancel() }
 }
 
-// One process, private WebKit data store, read-only status request and budget per project.
+// One process, private WebKit data store, read-only status request and execution consent per project.
 @MainActor private final class Session: ObservableObject, Identifiable {
     let id = UUID()
     let project: URL?
@@ -179,7 +178,7 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
     private var invitationStamp: Int?
     @Published private(set) var browser: Workbench.Browser?
     @Published private(set) var error = ""
-    @Published private(set) var calls = 0
+    @Published private(set) var callsEnabled = false
     @Published private(set) var summary: ProjectSummary?
     @Published private(set) var unavailable = false
     private var reader: SummaryReader?
@@ -244,7 +243,7 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
         demo.update(.unavailable)
         demo.update(.unavailable)
         guard demo.error.isEmpty && demo.unavailable else { return false }
-        demo.update(.available(ProjectSummary(running: 0, queued: 0, waiting: 0, total: 0, paused: 0, remaining: 0)))
+        demo.update(.available(ProjectSummary(running: 0, queued: 0, waiting: 0, total: 0, paused: 0)))
         demo.update(.unavailable)
         guard demo.error.isEmpty else { return false }
         demo.update(.revoked)
@@ -382,19 +381,23 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
         }
     }
 
-    func open(budget: Int = 0) {
-        guard !remote, !checkingSample || (project == nil && budget == 0) else { return }
+    static func projectArguments(_ project: URL?, enabled: Bool) -> [String] {
+        project.map { [$0.path, enabled ? "--execute" : "0"] } ?? []
+    }
+
+    func open(enableCalls: Bool = false) {
+        guard !remote, !enableCalls || project != nil, !checkingSample || project == nil else { return }
         if let project, let savedProject, !savedProject.matches(project) {
             relayNotice = "项目目录已移动或更换。请关闭项目并重新选择可信的 Git 根目录。"
             return
         }
         let path = Self.launchPath
-        if budget > 0 && Self.tools(on: path).isEmpty {
+        if enableCalls && Self.tools(on: path).isEmpty {
             relayNotice = "未找到 Claude Code 或 Antigravity。当前会话已保留，请安装并登录至少一种工具后重新检测。"
             return
         }
         stop()
-        calls = budget
+        callsEnabled = enableCalls
         error = ""
         let task = Process(), parent = Pipe(), answer = Pipe()
         child = task
@@ -405,7 +408,7 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
         task.environment = env
         task.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         let entry = Bundle.main.resourceURL!.appendingPathComponent("src/fs_team_preview.py")
-        task.arguments = ["python3", "-ISB", entry.path] + (project.map { [$0.path, String(budget)] } ?? [])
+        task.arguments = ["python3", "-ISB", entry.path] + Self.projectArguments(project, enabled: enableCalls)
         task.currentDirectoryURL = Bundle.main.resourceURL!
         task.standardInput = parent
         task.standardOutput = answer
@@ -479,7 +482,7 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
                 lastVisited = session.id
                 lastLocal = item.path
             }
-            session.open() // Always starts with zero calls and no relay.
+            session.open() // Always starts with calls disabled and no relay.
         }
         if sessions.count != state.projects.count { save() }
     }
@@ -635,7 +638,7 @@ private final class SummaryReader: NSObject, URLSessionTaskDelegate {
         workspace.restore()
         guard workspace.sessions.count == 2, let restored = workspace.current,
               restored.project?.path == one.path, restored.savedProject?.view == focus,
-              workspace.sessions.allSatisfy({ $0.calls == 0 && $0.sampleProcess == nil && !$0.hosting }) else { return false }
+              workspace.sessions.allSatisfy({ !$0.callsEnabled && $0.sampleProcess == nil && !$0.hosting }) else { return false }
         workspace.show(nil)
         workspace.stopAll()
         workspace.restore()
@@ -885,46 +888,12 @@ struct Workbench: NSViewRepresentable {
     }
 }
 
-/// Prefill only: last confirmed call limit per local project. Grants no authority, launches nothing.
-private struct CallLimit {
-    static let initial = 12, range = 1...100
-    var defaults: UserDefaults = .standard
-    /// `project` must already be canonical; nil (sample/remote) is never read or written.
-    private func key(_ project: URL?) -> String? {
-        guard let project, project.isFileURL else { return nil }
-        let hex = SHA256.hash(data: Data(project.path.utf8)).map { String(format: "%02x", $0) }
-        return "lastCallLimit." + hex.joined()
-    }
-    func prefill(for project: URL?) -> Int {
-        guard let key = key(project), let value = defaults.object(forKey: key) as? Int,
-              Self.range.contains(value) else { return Self.initial }
-        return value
-    }
-    func recordConfirmed(_ limit: Int, for project: URL?) {
-        guard let key = key(project), Self.range.contains(limit) else { return }
-        defaults.set(limit, forKey: key)
-    }
-}
-
-private struct CallBudget: View {
+private struct EnableCalls: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var input: String
     @State private var available = Session.tools(on: Session.launchPath)
     let projectName: String
     let hosting: Bool
-    let confirm: (Int) -> Void
-
-    init(projectName: String, hosting: Bool, initialLimit: Int, confirm: @escaping (Int) -> Void) {
-        self.projectName = projectName
-        self.hosting = hosting
-        self.confirm = confirm
-        _input = State(initialValue: String(initialLimit))
-    }
-
-    private var limit: Int? {
-        guard let count = Int(input), CallLimit.range.contains(count) else { return nil }
-        return count
-    }
+    let confirm: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -935,25 +904,6 @@ private struct CallBudget: View {
                 Text(projectName).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle).help(projectName)
             }
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("本次上限").fontWeight(.medium)
-                    Text(limit == nil ? "请输入 1 至 100 的整数" : "下次为此项目预填，仍需确认")
-                        .font(.caption).foregroundStyle(limit == nil ? Color.orange : Color.secondary)
-                }
-                Spacer(minLength: 4)
-                TextField("1–100", text: $input)
-                    .labelsHidden().multilineTextAlignment(.center)
-                    .monospacedDigit().frame(width: 56)
-                    .accessibilityLabel("调用上限，1 至 100 次")
-                Text("次").foregroundStyle(.secondary)
-                Stepper("调整次数", value: Binding(
-                    get: { limit ?? CallLimit.initial },
-                    set: { input = String($0) }
-                ), in: CallLimit.range).labelsHidden()
-            }
-            .padding(12)
-            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 8) {
                 if available.isEmpty {
                     Label("未检测到工具，请安装并登录 Claude Code 或 Antigravity。", systemImage: "exclamationmark.triangle")
@@ -962,8 +912,8 @@ private struct CallBudget: View {
                 } else {
                     Label("允许按节点配置向 \(available.joined(separator: "、")) 发送需求、交接材料、选定文件和候选差异。", systemImage: "arrow.up.right.square")
                 }
-                Label("调用可能收费，失败也计次。", systemImage: "creditcard")
-                Label("仅重启此项目，运行中的任务会停止，未发送的草稿会丢失。", systemImage: "arrow.clockwise")
+                Label("不限调用次数，工具服务商可能按用量收费。", systemImage: "creditcard")
+                Label("此项目会重启，运行中的任务会停止，未发送的草稿会丢失。", systemImage: "arrow.clockwise")
                 if hosting {
                     Label("托管将停止。再次托管后需发送新邀请。", systemImage: "network")
                         .foregroundStyle(.orange)
@@ -975,16 +925,15 @@ private struct CallBudget: View {
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("确认并开启") {
-                    guard let limit else { return }
                     let detected = Session.tools(on: Session.launchPath)
                     guard detected == available, !detected.isEmpty else {
                         available = detected
                         return
                     }
                     dismiss()
-                    confirm(limit)
+                    confirm()
                 }
-                .disabled(limit == nil || available.isEmpty)
+                .disabled(available.isEmpty)
                 .buttonStyle(.borderedProminent).tint(.teal)
             }
             .controlSize(.large).buttonBorderShape(.capsule)
@@ -1054,7 +1003,7 @@ private struct RelaySheet: View {
             }
             Text(kind == .ssh
                  ? "请先配好 SSH 免交互登录并核验主机密钥。中转机须设置 GatewayPorts=no，只监听回环。"
-                 : "TLS 在中继服务器解密。中继管理员能读取项目内容和邀请令牌，也能在授权范围内提交变更。授权执行后，还可动用主机调用额度。")
+                 : "TLS 在中继服务器解密。中继管理员能读取项目内容和邀请令牌，也能在授权范围内提交变更。授权执行后，还可通过主机调用模型。")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1062,11 +1011,11 @@ private struct RelaySheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("授权范围 · 最长 8 小时").font(.headline)
                 Text("默认只允许查看项目内容和登记需求。无法修改项目默认配置、管理托管或发布。")
-                Toggle("允许使用主机额度执行任务和调整当前需求成员", isOn: $allowRun)
+                Toggle("允许通过主机执行任务和调整当前需求成员", isOn: $allowRun)
                     .onChange(of: allowRun) { consent = false }
                 if allowRun {
-                    Text(project.calls > 0
-                         ? "将消耗本项目的调用额度，可能产生费用。"
+                    Text(project.callsEnabled
+                         ? "允许不限次调用主机上的模型，可能产生费用。"
                          : "主机调用已关闭，仅可调整当前需求成员。建议先开启调用，再托管以避免重启断线。")
                         .foregroundStyle(.orange)
                 }
@@ -1165,12 +1114,8 @@ private struct ProjectRow: View {
             info.append("\(summary.total) 项需求")
             if summary.paused > 0 { info.append("\(summary.paused) 项暂停") }
         }
-        if session.remote {
-            if let summary = session.summary { info.append("余 \(summary.remaining) 次") }
-        } else if session.calls == 0 {
-            info.append("调用已关闭")
-        } else if let summary = session.summary {
-            info.append("余 \(summary.remaining) / \(session.calls) 次")
+        if !session.remote {
+            info.append(session.callsEnabled ? "调用已开启" : "调用已关闭")
         }
         return info.joined(separator: " · ")
     }
@@ -1557,7 +1502,7 @@ private struct TeamSurface: View {
     @ObservedObject var session: Session
     let showMonitor: () -> Void
     @State private var fullScreen = false
-    @State private var budget = false
+    @State private var showEnableCalls = false
     @State private var disabling = false
     @State private var sharing = false
     @State private var reconnecting = false
@@ -1608,9 +1553,9 @@ private struct TeamSurface: View {
             } label: {
                 Label(session.hosting ? "托管中" : "远程", systemImage: "network")
             }.labelStyle(.titleAndIcon)
-            Button(session.calls == 0 ? "开启调用…" : "关闭调用",
-                   systemImage: session.calls == 0 ? "bolt" : "bolt.fill") {
-                if session.calls == 0 { budget = true } else { disabling = true }
+            Button(!session.callsEnabled ? "开启调用…" : "关闭调用",
+                   systemImage: !session.callsEnabled ? "bolt" : "bolt.fill") {
+                if !session.callsEnabled { showEnableCalls = true } else { disabling = true }
             }.labelStyle(.titleAndIcon)
         }
         Button("打开项目…", systemImage: "folder") { workspace.choose() }
@@ -1670,7 +1615,7 @@ private struct TeamSurface: View {
                         Button("重新连接…") { reconnecting = true }
                         Button("回到项目总览") { workspace.close(session) }
                     } else {
-                        Button(session.calls > 0 ? "关闭调用并重新打开" : "重试") { session.open() }
+                        Button(session.callsEnabled ? "关闭调用并重新打开" : "重试") { session.open() }
                     }
                 }
             } else {
@@ -1695,11 +1640,9 @@ private struct TeamSurface: View {
             ToolbarItemGroup(placement: .navigation) { navigationButtons }
             ToolbarItemGroup(placement: .primaryAction) { projectButtons }
         }
-        .sheet(isPresented: $budget) {
-            CallBudget(projectName: session.name, hosting: session.hosting,
-                       initialLimit: CallLimit().prefill(for: session.project)) { limit in
-                CallLimit().recordConfirmed(limit, for: session.project)
-                session.open(budget: limit)
+        .sheet(isPresented: $showEnableCalls) {
+            EnableCalls(projectName: session.name, hosting: session.hosting) {
+                session.open(enableCalls: true)
             }
         }
         .sheet(isPresented: $reconnecting) { RelaySheet(workspace: workspace, project: nil, replacing: session) }
@@ -1871,20 +1814,12 @@ private struct TeamWindow: View {
             }
         }
         await captureHome("start")
-        await verify("project-specific call limit prefill, bounded, no grant", attempts: 1) {
-            let key = "app.relaycomb.team.limit-test." + UUID().uuidString
-            guard let defaults = UserDefaults(suiteName: key) else { return false }
-            defer { defaults.removePersistentDomain(forName: key) }
-            let pref = CallLimit(defaults: defaults)
-            let a = URL(fileURLWithPath: "/tmp/a/App"), b = URL(fileURLWithPath: "/tmp/b/App")
-            guard pref.prefill(for: a) == 12 else { return false }
-            pref.recordConfirmed(100, for: a)
-            pref.recordConfirmed(1, for: b)
-            for bad in [-1, 0, 101] { pref.recordConfirmed(bad, for: a) }
-            pref.recordConfirmed(50, for: nil)
-            return CallLimit(defaults: defaults).prefill(for: a) == 100 &&
-                pref.prefill(for: b) == 1 && pref.prefill(for: nil) == 12 &&
-                Session(project: a).calls == 0
+        await verify("calls off by default, explicit activation without a count, no model in sample", attempts: 1) {
+            let project = URL(fileURLWithPath: "/tmp/sample App")
+            return !Session(project: project).callsEnabled &&
+                Session.projectArguments(project, enabled: false) == [project.path, "0"] &&
+                Session.projectArguments(project, enabled: true) == [project.path, "--execute"] &&
+                Session.projectArguments(nil, enabled: true).isEmpty
         }
         await verify("isolated project restore, home, recency, zero calls, replaced folder and explicit close", attempts: 1) {
             (try? TeamWorkspace.checkRestore()) == true

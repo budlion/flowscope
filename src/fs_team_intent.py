@@ -189,7 +189,7 @@ def _members(tools):
     return names + ("（并行）" if len(tools) > 1 else "")
 
 
-def draft(store, p, execute, infer=None, *, remaining=None):
+def draft(store, p, execute, infer=None):
     text = p.get("text")
     if not isinstance(text, str) or not 1 <= len(text.strip()) <= 1200:
         raise ValueError("请用一句话描述目标，最多 1200 字")
@@ -227,10 +227,6 @@ def draft(store, p, execute, infer=None, *, remaining=None):
         except (ValueError, TypeError, KeyError):
             raise ValueError("没有得到有效方案。请用本机解析或换一种说法。") from None
 
-    # A one-off model preview may have spent the last free call.
-    if infer and remaining is not None:
-        remaining = max(0, remaining - 1)
-
     def apply(lines, detail, **body):
         return dict(action="apply", summary="\n".join(lines), detail=detail, body=body)
 
@@ -243,23 +239,21 @@ def draft(store, p, execute, infer=None, *, remaining=None):
         if not goal:
             raise ValueError("请补充要实现的内容")
         wanted = local.get("auto") is True
-        auto = bool(execute and wanted and remaining != 0)
+        auto = bool(execute and wanted)
         scope = "本项目 · 新需求"
+        note = ""
         if auto:
-            info, quota, note = "自动领取，使用本项目调用额度", "占用本项目调用额度（领取后每一步各计一次）", ""
+            info = "自动领取"
         elif wanted:
-            info, quota = "仅登记，不自动执行", "不占用调用额度"
-            note = (
-                "本次额度不足，改为仅登记。请主机补充额度。"
-                if execute
-                else "主机未开启调用，已改为仅登记。" + _ENABLE
-            )
+            info = "仅登记，不自动执行"
+            note = "主机未开启调用，已改为仅登记。" + _ENABLE
         else:
-            info, quota, note = "先登记，等待领取", "不占用调用额度", ""
-        lines = [f"新建需求 · {info}", goal, "作用域：" + scope, "额度：" + quota] + ([note] if note else [])
+            info = "先登记，等待领取"
+        effect = "自动执行会调用模型，可能产生费用" if auto else "仅登记，不调用模型"
+        lines = [f"新建需求 · {info}", goal, "作用域：" + scope, effect] + ([note] if note else [])
         return apply(
             lines,
-            dict(scope=scope, quota=auto, requested=wanted, note=note),
+            dict(scope=scope, callsModel=auto, requested=wanted, note=note),
             op="create",
             goal=goal,
             flow=version,
@@ -291,19 +285,19 @@ def draft(store, p, execute, infer=None, *, remaining=None):
         new_name = skills.SKILLS[skill]["name"] if skill else old_name
         new_tools = tools or old_tools
         scope = "本项目新需求默认，不影响已有需求" if default else "仅需求 " + task["id"]
-        quota = "保存配置不占用调用额度" + ("；并行执行时每位成员各占用一次" if len(new_tools) > 1 else "")
+        effect = "保存配置不调用模型" + ("。并行执行时每位成员都会调用模型，可能产生费用" if len(new_tools) > 1 else "")
         lines = [
             " · ".join([label, roles[step]] + choices) + (" · 并行" if len(tools) == 2 else ""),
             "作用域：" + scope,
             f"模板：{old_name} → {new_name}" + ("" if skill else "（不变）"),
             f"成员：{_members(old_tools)} → {_members(new_tools)}" + ("" if tools else "（不变）"),
-            "额度：" + quota,
+            effect,
         ]
         return apply(
             lines,
             dict(
                 scope=scope,
-                quota=False,
+                callsModel=False,
                 before=dict(skill=old_skill, name=old_name, tools=old_tools),
                 after=dict(skill=skill or old_skill, name=new_name, tools=new_tools),
             ),
@@ -318,27 +312,25 @@ def draft(store, p, execute, infer=None, *, remaining=None):
             raise ValueError("请先选择一个需求，再说开始执行")
         if not execute:
             raise ValueError("主机未开启调用，暂时不能执行。请先在主机开启调用后重试，现在可以先登记需求")
-        if remaining == 0 and (action == "run" or result.get("enabled") is True):
-            raise ValueError("没有可用调用额度，请主机调整额度后继续")
         scope = "仅需求 " + task["id"]
         if action == "auto":
             enabled = result.get("enabled") is True
-            head = " · 开启自动领取，使用本项目调用额度" if enabled else " · 暂停领取，运行中的工作继续"
-            quota = "领取后每一步占用本项目调用额度" if enabled else "不占用调用额度"
+            head = " · 开启自动领取" if enabled else " · 暂停领取，运行中的工作继续"
+            effect = "自动执行会调用模型，可能产生费用" if enabled else "暂停操作不调用模型"
             return apply(
-                [task["id"] + head, "作用域：" + scope, "额度：" + quota],
-                dict(scope=scope, quota=enabled),
+                [task["id"] + head, "作用域：" + scope, effect],
+                dict(scope=scope, callsModel=enabled),
                 op="auto",
                 auto=enabled,
                 **identity,
             )
         return apply(
             [
-                task["id"] + " · 启动" + roles[step] + "，使用本项目调用额度",
+                task["id"] + " · 启动" + roles[step],
                 "作用域：" + scope + " · " + roles[step],
-                "额度：占用本项目调用额度",
+                "执行会调用模型，可能产生费用",
             ],
-            dict(scope=scope, quota=True),
+            dict(scope=scope, callsModel=True),
             op="run",
             step=step,
             **identity,

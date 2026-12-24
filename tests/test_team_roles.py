@@ -130,7 +130,7 @@ class RoleFlow(unittest.TestCase):
         self.store = Store(root, root.parent / "db")
         self.addCleanup(self.store.db.close)
         self.client = SimpleNamespace(bins={"claude": "mock", "agy": "mock"}, call=Mock())
-        self.host = Host(self.store, self.client, calls=1)
+        self.host = Host(self.store, self.client)
         self.addCleanup(self.host.close)
 
     def command(self, op, task=None, **fields):
@@ -163,22 +163,15 @@ class RoleFlow(unittest.TestCase):
         request = dict(op="rolePreview", text=DESCRIPTION, tool="claude")
         draft = self.host.command(request)
         self.assertEqual([], self.store.view()["extra"])
-        self.assertEqual(0, self.host.remaining)
-        with self.assertRaises(ValueError):
-            self.host.command(request)
-        self.client.call.assert_called_once()
+        self.assertEqual(draft, self.host.command(request))
+        self.assertEqual(2, self.client.call.call_count)
+        self.assertEqual([], self.store.view()["extra"])
         key = self.command("addRole", current, role=draft["role"], tools=["claude", "agy"])
         future = self.create()
         self.assertNotIn(key, self.store.get(older)["agents"])
         self.assertEqual(["claude", "agy"], self.store.get(future)["agents"][key])
         with self.assertRaises(ValueError):
             self.command("run", current, step="pm")
-        for remaining in (0, 1):
-            self.host.remaining = remaining
-            with self.assertRaisesRegex(ValueError, "额度不足"):
-                self.command("run", current, step=key)
-            self.assertFalse(self.store.live(current, key))
-        self.host.remaining = 2
         self.command("run", current, step=key)
         runs = [self.store.reserve(), self.store.reserve()]
         self.assertEqual(["claude", "agy"], [r["tool"] for r in runs])
@@ -234,7 +227,6 @@ class RoleFlow(unittest.TestCase):
         self.assertEqual(new, self.complete(task, release)["candidate"])
         self.command("decision", task, text="ready for handoff")
         self.assertFalse(self.store.get(task)["done"]["release"]["handoff"]["published"])
-        self.assertEqual(1, self.host.remaining)
         self.client.call.assert_not_called()
 
 

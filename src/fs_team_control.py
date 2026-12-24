@@ -125,7 +125,7 @@ class Control:
             dict(
                 name="调用",
                 status="ready" if self.host.transport else "skipped",
-                message=f"剩余 {self.host.remaining} 次" if self.host.transport else "已关闭，可先登记需求",
+                message="已开启" if self.host.transport else "已关闭，可先登记需求",
             )
         )
         if online:
@@ -175,12 +175,10 @@ class Control:
             with self.store.lock:
                 require(
                     h.transport
-                    and h.free_calls() > 0
                     and tool in self.store.available
                     and getattr(h, "preview", "") != "sample",
                     "请先开启可用工具或选择本地模式",
                 )
-                h.remaining -= 1
                 self.store.version = secrets.token_hex(16)
             try:
                 text, _ = h.transport.call(tool, "chat", ctx, uuid.uuid4().hex, lambda _: None, h.closed)
@@ -240,7 +238,6 @@ class Control:
                 p,
                 bool(h.transport and (not remote or self.allow_run)),
                 (lambda ctx: self.infer(p, ctx)) if p.get("tool") else None,
-                remaining=h.free_calls(),
             )
         if op == "learnEngine":
             role, tool = p.get("role"), p.get("tool")
@@ -251,7 +248,6 @@ class Control:
                     or (
                         tool in self.store.available
                         and h.transport
-                        and h.free_calls() > 0
                         and getattr(h, "preview", "") != "sample"
                     ),
                     "当前执行工具不可用",

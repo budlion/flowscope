@@ -33,11 +33,12 @@ for (const [msg, ids] of [
   assert.deepEqual(found.unknown, []);
 }
 assert.deepEqual(matchMembers('@Adam', names).unknown, ['@Adam']);
-assert(askBlocker({ remote: true, allowRun: false, execute: true, remaining: 5 }));
-assert(askBlocker({ execute: true, remaining: 2, freeCalls: 0 }));
-assert(selectionStatus({ names: ['Ada', 'Eli'], remaining: 1 }).warn);
+assert(askBlocker({ remote: true, allowRun: false, execute: true }));
+assert(askBlocker({ execute: false }));
+assert.equal(askBlocker({ execute: true }), '');
+assert.deepEqual(selectionStatus({ names: ['Ada', 'Eli'] }), { text: '已选择 Ada、Eli 共 2 人', warn: false });
 assert.deepEqual(missingTools({ execute: true, available: ['claude'] }, roster), ['apple.agy']);
-console.log('PASS recipients, roles, email, aliases, unknown names, permissions and budget');
+console.log('PASS recipients, roles, email, aliases, unknown names, permissions and unrestricted member selection');
 
 assert.deepEqual(mentionRange('你好＠设'), { start: 2, end: 4, query: '设' });
 assert.equal(mentionRange('a@site.org'), null);

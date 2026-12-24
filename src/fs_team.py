@@ -49,15 +49,14 @@ ASSETS = {
 
 
 class Host:
-    """Bounded scheduler. Holds one project lock until all owned processes have stopped."""
+    """Concurrency-limited scheduler. Holds one project lock until all owned processes have stopped."""
 
-    def __init__(self, store, transport=None, calls=0):
+    def __init__(self, store, transport=None):
         self.store = store
         self.control = Control(self)
         self.transport = transport
         if hasattr(transport, "bins"):
             store.available = {tool for tool, binary in transport.bins.items() if binary}
-        self.remaining = calls
         self.events = {}
         self.planning = threading.Lock()
         self.closed = threading.Event()
@@ -101,7 +100,7 @@ class Host:
         except Exception as err:
             # Provider errors can contain command lines, paths or data. Never mirror those.
             self.store.finish(
-                key, error="工具未完成，请检查本机登录、可用额度或超时设置 · " + type(err).__name__
+                key, error="工具未完成，请检查本机登录、服务状态或超时设置 · " + type(err).__name__
             )
         finally:
             self.wake.set()
@@ -109,6 +108,8 @@ class Host:
     def loop(self):
         while not self.closed.is_set():
             self.wake.clear()
+            if self.closed.is_set():
+                break
             for key, (stop, thread) in list(self.events.items()):
                 if not thread.is_alive():
                     del self.events[key]
@@ -119,25 +120,16 @@ class Host:
                         == "stopping"
                     ):
                         stop.set()
-            while self.remaining and not self.closed.is_set():
+            while not self.closed.is_set():
                 with self.store.lock:
-                    if not self.remaining:
-                        break
                     run = self.store.reserve()
                     if not run:
                         break
-                    self.remaining -= 1
                 stop = threading.Event()
                 thread = threading.Thread(target=self.process, args=(run, stop), daemon=True)
                 self.events[run["id"]] = (stop, thread)
                 thread.start()
             self.wake.wait(1)
-
-    def free_calls(self):
-        with self.store.lock:
-            return max(0, self.remaining - self.store.db.execute(
-                "SELECT COUNT(*) FROM runs WHERE status='queued'"
-            ).fetchone()[0])
 
     def command(self, p, remote=False):
         require(isinstance(p,dict) and isinstance(p.get("op"),str))
@@ -160,9 +152,8 @@ class Host:
             require(self.planning.acquire(blocking=False), "已有角色解析进行中")
             try:
                 with self.store.lock:
-                    require(self.transport and self.free_calls() and tool in self.store.available
+                    require(self.transport and tool in self.store.available
                             and getattr(self, "preview", "") != "sample", "请开启调用或使用本地提取")
-                    self.remaining -= 1
                     self.store.version = secrets.token_hex(16)
                 role=preview_role(p.get("text"), tool, self.transport, self.closed)
                 return dict(role=role,suggested=suggest(role["title"]))
@@ -175,7 +166,7 @@ class Host:
             if observe:
                 from fs_team_learning import items
                 known = {x["id"] for x in items(self.store.db)}
-            result = self.store.change(p, self.transport is not None, budget=self.remaining)
+            result = self.store.change(p, self.transport is not None)
             if observe:
                 self.control.inspect_new(known)
         self.wake.set()
@@ -252,7 +243,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 seq = int(self.path[len("/archive/") :])
                 return self.answer(200, dict(patch=host.store.archived_patch(seq)))
             if self.path == "/summary":
-                return self.answer(200, dict(host.store.summary(), remaining=host.remaining))
+                return self.answer(200, host.store.summary())
             if self.path == "/state":
                 with host.store.lock:
                     if self.headers.get("If-None-Match") == host.store.version:
@@ -269,8 +260,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         result.pop("duties", None)
                     allow_run = owner and (not remote or host.control.allow_run)
                     result.update(writable=owner, remote=remote, allowRun=allow_run,
-                                  execute=bool(host.transport and allow_run), remaining=host.remaining,
-                                  freeCalls=host.free_calls(),
+                                  execute=bool(host.transport and allow_run),
                                   queued=host.store.db.execute("SELECT COUNT(*) FROM runs WHERE status='queued'").fetchone()[0])
                 return self.answer(200, result)
             return self.answer(404, {})
@@ -327,9 +317,8 @@ def main(args):
     parser.add_argument(
         "--execute",
         action="store_true",
-        help="Permit this session to send selected briefs and files to Claude Code and Antigravity",
+        help="Allow unlimited calls to Claude Code and Antigravity with selected briefs and files. Charges may apply.",
     )
-    parser.add_argument("--max-calls", type=int, help="Required session call limit with --execute")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument(
         "--no-open", action="store_true", help="Print private local access URL instead of opening it"
@@ -340,17 +329,10 @@ def main(args):
         help="Also print a separate private read-only URL for this machine",
     )
     opts = parser.parse_args(args)
-    if (
-        opts.execute
-        and not 1 <= (opts.max_calls or 0) <= 100
-        or not opts.execute
-        and opts.max_calls is not None
-    ):
-        parser.error("Specify both --execute and --max-calls 1..100 to enable calls")
     if not 0 <= opts.port <= 65535:
         parser.error("Invalid port")
     with project_store(opts.project) as store:
-        host = Host(store, Transport() if opts.execute else None, opts.max_calls or 0)
+        host = Host(store, Transport() if opts.execute else None)
         with serve(host, opts.port) as server:
             host.start()
             try:

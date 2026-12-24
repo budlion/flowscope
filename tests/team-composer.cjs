@@ -457,6 +457,8 @@ async function checkRestoredDelivery(page, url) {
     { id: 'T-1', tab: 'graph', selected: 'pm', person: 'pm.claude' },
   ]);
   await lens.getByText('恢复自动领取', { exact: true }).waitFor();
+  await page.locator('#top').getByText('调用已开启', { exact: true }).waitFor();
+  assert.doesNotMatch(await page.locator('body').innerText(), /额度|可用 \d+ 次|undefined 次/);
   const section = lens.locator('.delivery');
   await section.locator('summary').click();
   const summary = memberMenu(page, 'pm.claude').locator('summary');
@@ -507,7 +509,7 @@ async function checkRunControls(page, url) {
         run.status = mode === 'guest' ? 'running' : mode;
         if (mode === 'guest') Object.assign(json, { writable: false, remote: true, allowRun: false });
         if (mode === 'failed') {
-          Object.assign(json, { preview: 'project', execute: false, remaining: 0 });
+          Object.assign(json, { preview: 'project', execute: false });
           task.problems.design = '输出格式、文件范围或签收不符';
         }
       }

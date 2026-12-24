@@ -172,7 +172,7 @@ class DraftTests(unittest.TestCase):
         self.addCleanup(self.store.db.close)
         self.model = Mock()
         self.model.bins = dict(claude=True, agy=True)
-        self.host = Host(self.store, self.model, 10)
+        self.host = Host(self.store, self.model)
         self.host.preview = "project"
         self.addCleanup(self.host.close)
 
@@ -209,31 +209,35 @@ class DraftTests(unittest.TestCase):
                 self.call(op,**ref,step="pm",members=[member],addressed=[person],text="询问",directive="测试")
         self.assertFalse(self.store.view()["runs"])
 
-    def test_role_dispatch_is_parallel_and_bounded(self):
+    def test_role_dispatch_queues_both_members_only_when_enabled(self):
         ref=self.addressed_task()
         members=["pm.claude","pm.agy"]
         names=prof.config(self.store.db)["people"]
         body=dict(**ref,step="pm",members=members,addressed=[names[m] for m in members],directive="列出三条准则")
-        self.host.remaining=1
+        disabled = Host(self.store)
+        self.addCleanup(disabled.close)
         with self.assertRaises(ValueError):
-            self.call("run",**body)
+            disabled.command(dict(op="run", request="disabled-pair", **body))
         self.assertFalse(self.store.view()["runs"])
-        self.host.remaining=2
         self.call("run",**body)
         jobs=self.store.db.execute("SELECT tool,input FROM runs").fetchall()
         self.assertEqual({x[0] for x in jobs},{"claude","agy"})
         self.assertTrue(all(json.loads(x[1])["task_instruction"]==body["directive"] for x in jobs))
 
-    def test_create_preview_states_scope_and_quota(self):
+    def assert_model_notice(self, plan, calls_model):
+        self.assertIs(plan["detail"]["callsModel"], calls_model)
+        self.assertNotIn("quota", plan["detail"])
+        self.assertNotIn("额度", plan["summary"])
+        self.assertIn("可能产生费用" if calls_model else "不调用模型", plan["summary"])
+
+    def test_create_preview_states_scope_and_model_use(self):
         plan = self.text("创建并执行一个需求：支持上传头像")
         self.assertEqual(plan["body"], dict(op="create", goal="支持上传头像", flow=1, auto=True))
         self.assertIn("作用域：本项目 · 新需求", plan["summary"])
-        self.assertIn("额度：占用本项目调用额度", plan["summary"])
-        self.assertTrue(plan["detail"]["quota"])
+        self.assert_model_notice(plan, True)
         plain = self.text("实现删除评论的二次确认")
         self.assertEqual(plain["body"], dict(op="create", goal="实现删除评论的二次确认", flow=1, auto=False))
-        self.assertIn("额度：不占用调用额度", plain["summary"])
-        self.assertFalse(plain["detail"]["quota"])
+        self.assert_model_notice(plain, False)
         self.assertFalse(self.store.view()["tasks"])
         self.model.call.assert_not_called()
 
@@ -243,9 +247,8 @@ class DraftTests(unittest.TestCase):
         self.assertIn("仅登记", plan["summary"])
         self.assertIn("主机未开启调用，已改为仅登记", plan["summary"])
         self.assertIn("开启调用后", plan["summary"])
-        self.assertIn("不占用调用额度", plan["summary"])
         self.assertTrue(plan["detail"]["requested"])
-        self.assertFalse(plan["detail"]["quota"])
+        self.assert_model_notice(plan, False)
         quiet = draft(self.store, {"text": "创建需求，登录"}, False)
         self.assertNotIn("未开启调用", quiet["summary"])
         first = self.call("create", goal="新功能", flow=1)["id"]
@@ -262,8 +265,8 @@ class DraftTests(unittest.TestCase):
         self.assertEqual("作用域：仅需求 " + first, lines[1])
         self.assertRegex(lines[2], r"^模板：.+ → .+")
         self.assertRegex(lines[3], r"^成员：.+ → Claude Code、Antigravity（并行）$")
-        self.assertIn("不占用调用额度", lines[4])
-        self.assertIn("各占用一次", lines[4])
+        self.assert_model_notice(plan, False)
+        self.assertIn("可能产生费用", lines[4])
         self.assertEqual(["claude", "agy"], plan["detail"]["after"]["tools"])
         self.assertEqual("ios", plan["detail"]["after"]["skill"])
         self.assertNotEqual(plan["detail"]["before"], plan["detail"]["after"])
@@ -277,18 +280,18 @@ class DraftTests(unittest.TestCase):
         self.assertIn("作用域：本项目新需求默认，不影响已有需求", default["summary"])
         self.assertIn("（不变）", default["summary"].split("\n")[3])
 
-    def test_run_and_auto_previews_state_quota(self):
+    def test_run_and_auto_previews_state_model_use(self):
         first = self.call("create", goal="新功能", flow=1)["id"]
         on = self.text("开始执行这个需求", id=first)
         self.assertTrue(on["body"]["auto"])
         self.assertIn("作用域：仅需求 " + first, on["summary"])
-        self.assertTrue(on["detail"]["quota"])
+        self.assert_model_notice(on, True)
         off = self.text("暂停自动执行", id=first)
         self.assertFalse(off["body"]["auto"])
-        self.assertIn("不占用调用额度", off["summary"])
+        self.assert_model_notice(off, False)
         run = self.text("启动核心开发", id=first)
         self.assertEqual("core", run["body"]["step"])
-        self.assertIn("占用本项目调用额度", run["summary"])
+        self.assert_model_notice(run, True)
 
     def test_held_briefs_are_inert_even_with_a_model_suggestion(self):
         first = self.call("create", goal="新功能", flow=1)["id"]

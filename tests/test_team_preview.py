@@ -78,13 +78,41 @@ class Preview(unittest.TestCase):
         with self.assertRaises(OSError):
             self.request()
 
-    def test_real_project_starts_idle_without_samples(self):
+    def init_project(self):
         for args in (["init", "-q"], ["commit", "--allow-empty", "-qm", "initial"]):
             subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                             *args], cwd=self.home, env=self.env, check=True)
+
+    def test_real_project_starts_idle_without_samples(self):
+        self.init_project()
         with self.launch(str(self.home), "0"):
             state = self.request()
             self.assertEqual(state["preview"], "project")
             self.assertFalse(state["execute"])
             self.assertEqual(state["tasks"], [])
-            self.assertEqual(state["remaining"], 0)
+            self.assertNotIn("remaining", state)
+            self.assertNotIn("freeCalls", state)
+
+    def test_execute_enables_only_an_explicit_project_and_starts_idle(self):
+        self.init_project()
+        stub = self.home / "claude"
+        stub.write_text("#!/bin/sh\nexit 1\n")
+        stub.chmod(0o700)
+        self.env["PATH"] = str(self.home) + os.pathsep + self.env["PATH"]
+        with self.launch(str(self.home), "--execute"):
+            state = self.request()
+            self.assertEqual("project", state["preview"])
+            self.assertTrue(state["execute"])
+            self.assertFalse(state["runs"])
+            self.assertNotIn("remaining", state)
+            self.assertNotIn("freeCalls", state)
+
+    def test_numeric_grants_cannot_enable_execution_or_fall_back_to_sample(self):
+        self.init_project()
+        for grant in ("1", "100", "101"):
+            with self.subTest(grant=grant):
+                result = subprocess.run(
+                    [sys.executable, "-IB", str(ENTRY), str(self.home), grant],
+                    env=self.env, cwd=self.home, stdin=subprocess.DEVNULL, capture_output=True, timeout=10,
+                )
+                self.assertEqual(b"project", result.stdout.strip())

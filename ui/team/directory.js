@@ -98,8 +98,7 @@ export function matchMembers(text, known = {}) {
 export function askBlocker(data) {
   if (data.remote && !data.allowRun)
     return '当前是远程查看，不能在这里发起代问或征询。请在运行工作台的电脑上操作。';
-  if (!data.execute) return '调用尚未启用。请先开启调用并设置上限。';
-  if (!(data.freeCalls ?? data.remaining)) return '本次调用额度已用完。请提高上限后再发送。';
+  if (!data.execute) return '请先在主机开启调用。';
   return '';
 }
 
@@ -109,25 +108,15 @@ export function missingTools(data, members) {
   return members.filter((member) => !data.available.includes(member.split('.')[1]));
 }
 
-// Text for the status area: who is selected, how many, and what it costs.
-export function selectionStatus({ names = [], unknown = [], remaining, mentioned, fixed, blocked, meeting }) {
+// Text for the status area: who is selected and how many.
+export function selectionStatus({ names = [], unknown = [], mentioned, fixed, meeting }) {
   if (unknown.length)
     return { text: '未识别 ' + unknown.join('、') + '，请核对成员名或角色名。', warn: true };
   const count = names.length;
   if (!count) return { text: meeting ? '尚未选择成员，讨论至少两人。' : '尚未选择成员。', warn: false };
   const listed = names.slice(0, 4).join('、') + (count > 4 ? ' 等' : '');
   const lead = fixed ? '将分别征询 ' : mentioned ? '按 @ 提及选择 ' : '已选择 ';
-  const over = !blocked && count > remaining;
-  return {
-    text:
-      lead +
-      listed +
-      ' 共 ' +
-      count +
-      ' 人' +
-      (blocked ? '' : ' · 需 ' + count + ' 次调用，余 ' + remaining + ' 次' + (over ? '，余额不足' : '')),
-    warn: over,
-  };
+  return { text: lead + listed + ' 共 ' + count + ' 人', warn: false };
 }
 
 export function createDirectory({
@@ -238,7 +227,6 @@ export function createDirectory({
           throw Error(meeting ? '请填写问题并选择至少两人。' : '请填写问题并选择成员。');
         const gone = missingTools(now, members);
         if (gone.length) throw Error(gone.map(toolLabel).join('、') + ' 的工具未安装，请取消选择后再发送。');
-        if (members.length > (now.freeCalls ?? now.remaining)) throw Error('调用余额不足以覆盖所选成员。');
         await submit({
           op: 'ask',
           parallel: separate,
@@ -268,10 +256,8 @@ export function createDirectory({
       const state = selectionStatus({
         names: chosen.map(label),
         unknown: found.unknown,
-        remaining: getData().freeCalls ?? getData().remaining,
         mentioned: found.active,
         fixed: separate,
-        blocked: !!blocker,
         meeting,
       });
       show(extra ? { text: state.text + ' ' + extra, warn: state.warn } : state);

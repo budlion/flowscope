@@ -450,23 +450,95 @@ class Team(unittest.TestCase):
                 output_for("core", text, dict(files={"a.py": "same"}))
         self.assertNotIn("before", self.store.view()["tasks"][0])
 
-    def test_budget_and_idle(self):
+    def test_scheduler_is_idle_until_enabled_and_waits_for_approval(self):
         class Fake:
             def call(self, tool, stage, context, run, started, stop):
                 started(321)
                 return demo_transport(stage, context), "fake"
 
-        host = fs_team.Host(self.store, Fake(), 1)
+        host = fs_team.Host(self.store, Fake())
         host.start()
         self.addCleanup(host.close)
-        self.assertEqual(host.remaining, 1)
-        self.send("auto", auto=True)
-        host.wake.set()
-        until = time.monotonic() + 3
-        while len(self.store.view()["runs"]) != 2 and time.monotonic() < until:
+        self.assertFalse(self.store.view()["runs"])
+        host.command(dict(op="auto", auto=True, request="enable", id=self.id, rev=1, seq=self.t()["seq"]))
+        until = time.monotonic() + 5
+        while "approve" not in self.store.view()["tasks"][0]["ready"] and time.monotonic() < until:
             time.sleep(0.01)
-        self.assertEqual(["queued", "returned"], [r["status"] for r in self.store.view()["runs"]])
-        self.assertEqual(host.remaining, 0)
+        view = self.store.view()
+        self.assertEqual(["approve"], view["tasks"][0]["ready"])
+        self.assertEqual([("design", "returned"), ("pm", "returned")],
+                         [(r["stage"], r["status"]) for r in view["runs"]])
+
+    def test_scheduler_completes_101_distinct_requests_once_each(self):
+        calls = []
+
+        class Fake:
+            def call(self, tool, stage, context, run, started, stop):
+                started(321)
+                calls.append(run)
+                return "reply", "fake"
+
+        host = fs_team.Host(self.store, Fake())
+        host.start()
+        self.addCleanup(host.close)
+        for n in range(101):
+            payload = dict(op="ask", id=self.id, rev=1, roles=["pm"], text=f"status {n}", request=f"ask-{n}")
+            host.command(payload)
+        host.command(payload)  # Replay the final request without another dispatch.
+        until = time.monotonic() + 15
+        while time.monotonic() < until:
+            counts = self.store.summary()
+            if not (counts["queued"] or counts["running"]):
+                break
+            time.sleep(0.01)
+        runs = self.store.view()["runs"]
+        self.assertEqual(101, len(runs))
+        self.assertEqual({"returned"}, {r["status"] for r in runs})
+        self.assertEqual([r["id"] for r in reversed(runs)], calls)
+
+    def test_scheduler_stop_signals_transport_and_discards_late_reply(self):
+        running = threading.Event()
+        stopped = threading.Event()
+
+        class Fake:
+            def call(self, tool, stage, context, run, started, stop):
+                started(321)
+                running.set()
+                if stop.wait(5):
+                    stopped.set()
+                return "late reply", "fake"
+
+        host = fs_team.Host(self.store, Fake())
+        host.start()
+        self.addCleanup(host.close)
+        host.command(dict(op="ask", id=self.id, rev=1, roles=["pm"], text="status?", request="ask"))
+        self.assertTrue(running.wait(3))
+        view = self.store.view()
+        host.command(dict(op="stop", id=self.id, rev=1, seq=view["tasks"][0]["seq"],
+                          run=view["runs"][0]["id"], request="stop"))
+        self.assertTrue(stopped.wait(3))
+        until = time.monotonic() + 3
+        while self.store.summary()["running"] and time.monotonic() < until:
+            time.sleep(0.01)
+        view = self.store.view()
+        self.assertEqual(["cancelled"], [r["status"] for r in view["runs"]])
+        self.assertNotIn("answer", view["tasks"][0]["messages"][0])
+
+    def test_team_cli_requires_explicit_execution_and_rejects_old_grants(self):
+        args = ["--project", str(self.root), "--no-open"]
+        with patch("fs_team.project_store") as project, patch("fs_team.serve"), patch("fs_team.Host") as host, \
+                patch("fs_team.Transport") as transport, patch("builtins.print"):
+            project.return_value.__enter__.return_value = self.store
+            fs_team.main(args)
+            transport.assert_not_called()
+            host.assert_called_once_with(self.store, None)
+            fs_team.main(args + ["--execute"])
+            host.assert_called_with(self.store, transport.return_value)
+            for flags in ([], ["--execute"]):
+                with patch("sys.stderr"), self.assertRaises(SystemExit) as err:
+                    fs_team.main(args + flags + ["--max-calls", "10"])
+                self.assertEqual(2, err.exception.code)
+            self.assertEqual(2, project.call_count)
 
     def test_owner_lock(self):
         with patch.dict(os.environ, RELAYCOMB_CONFIG_DIR=str(self.root.parent / "config")):
@@ -500,6 +572,14 @@ class Team(unittest.TestCase):
             self.assertNotIn(server.owner.encode(), raw)
         viewer = json.loads(call("/state", server.viewer)[1])
         self.assertFalse(viewer["writable"])
+        self.assertFalse(viewer["execute"])
+        for path in ("/state", "/summary"):
+            status, raw = call(path, server.owner)
+            self.assertEqual(status, 200)
+            data = json.loads(raw)
+            self.assertEqual(0, data["queued"])
+            self.assertNotIn("remaining", data)
+            self.assertNotIn("freeCalls", data)
         self.assertEqual(call("/state", server.viewer, **{"If-None-Match": viewer["version"]})[0], 304)
         self.assertEqual(call("/archive/1")[0], 403)
         self.assertNotIn(b"<!--symbols-->", call("/")[1])

@@ -67,29 +67,29 @@ def seed(store):
                           core=[key + ".txt"], ui=[key + "-view.txt"], auto=True), True)
 
 
-def launch(project=None, calls=0):
+def launch(project=None, mode="0"):
     if not GIT:
         raise FileNotFoundError
-    if not 0 <= calls <= 100 or (not project and calls):
+    if mode not in ("0", "--execute") or (not project and mode != "0"):
         raise ValueError
     with contextlib.ExitStack() as stack:
         if project:
             root = Path(project)
             head(root)
-            transport = Transport() if calls else None
+            transport = Transport() if mode == "--execute" else None
             if transport and not any(transport.bins.values()):
                 print("tools", flush=True)
                 return
         else:
             parent = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="relaycomb-sample-")))
             os.environ["RELAYCOMB_CONFIG_DIR"] = str(parent / "config")
-            root, transport, calls = sample_project(parent), Sample(), 100
+            root, transport = sample_project(parent), Sample()
         store = stack.enter_context(project_store(root))
-        if project and not calls:
+        if project and transport is None:
             installed = {k for k, v in Transport().bins.items() if v}
             if installed:
                 store.available = installed
-        host = Host(store, transport, calls)
+        host = Host(store, transport)
         host.preview = "project" if project else "sample"
         server = stack.enter_context(serve(host))
         host.start()
@@ -107,7 +107,9 @@ def launch(project=None, calls=0):
 if __name__ == "__main__":
     os.umask(0o077)
     try:
-        launch(*([sys.argv[1], int(sys.argv[2])] if len(sys.argv) == 3 else []))
+        if len(sys.argv) not in (1, 3):
+            raise ValueError
+        launch(*sys.argv[1:])
     except (FileNotFoundError, subprocess.SubprocessError):
         print("git", flush=True)
     except ValueError:

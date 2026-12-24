@@ -19,7 +19,6 @@ export function createLearning({ api, openBox, modal, esc, ic, getData, getTask,
     return (
       Object.hasOwn(engines, tool) &&
       data.execute &&
-      data.remaining > 0 &&
       data.preview !== 'sample' &&
       data.available?.includes(tool)
     );
@@ -271,7 +270,7 @@ export function createLearning({ api, openBox, modal, esc, ic, getData, getTask,
         const tool = body.querySelector('select').value;
         if (tool === 'local') return edit(localDraft(item.text), true);
         if (!toolReady(tool)) {
-          feedback.textContent = '工具或调用额度不可用，请改用本机规则。';
+          feedback.textContent = '工具不可用，请改用本机规则。';
           return;
         }
         return request({ op: 'learnModel', key, tool });

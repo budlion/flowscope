@@ -83,7 +83,6 @@ function modelUnavailableText(data) {
   if (data.preview === 'sample') return '离线示例仅支持规则解析，不调用模型。';
   if (data.writable === false) return '只读模式仅支持规则解析，不调用模型。';
   if (!data.execute) return '当前未开启工具调用，仅支持规则解析。';
-  if (!((data.freeCalls ?? data.remaining) > 0)) return '本次会话调用额度已用完，仅支持规则解析。';
   return '本机未检测到可用模型工具，仅支持规则解析。';
 }
 
@@ -124,15 +123,8 @@ export function createCommand({
   titles,
 }) {
   function available() {
-    const { remote, preview, execute, remaining, available, writable } = getData();
-    if (
-      remote ||
-      preview === 'sample' ||
-      !execute ||
-      !((getData().freeCalls ?? remaining) > 0) ||
-      writable === false
-    )
-      return [];
+    const { remote, preview, execute, available, writable } = getData();
+    if (remote || preview === 'sample' || !execute || writable === false) return [];
     return Object.keys(engines).filter((tool) => available?.includes(tool));
   }
 
@@ -283,18 +275,12 @@ export function createCommand({
         (item) => new Set(item.members.map((m) => m.split('.')[0])).size > 1,
       );
       const d = getData(),
-        t = getTask(),
-        remaining = d.freeCalls ?? d.remaining;
+        t = getTask();
       const err = match.unknown.length
         ? '未识别 ' + match.unknown.join('、')
         : ambiguous
           ? '重名角色，请改用成员名'
-          : askBlocker(d) ||
-            (missingTools(d, members).length
-              ? '所选成员工具未安装'
-              : members.length > remaining
-                ? '调用余额不足'
-                : '');
+          : askBlocker(d) || (missingTools(d, members).length ? '所选成员工具未安装' : '');
       const message = spoken
         ? text
         : match.mentions
@@ -316,7 +302,7 @@ export function createCommand({
         single &&
         !d.remote &&
         /^[@＠].+?\s+(?:记住|请记住|以后|今后|下次|务必|不要再|总是|优先).+/u.test(text) &&
-        (!d.execute || !remaining || /记住/.test(message));
+        (!d.execute || /记住/.test(message));
       if (ambiguous && intent.kind !== 'create') intent.kind = 'block';
       return {
         ...match,
@@ -327,7 +313,6 @@ export function createCommand({
         addressed,
         message,
         err,
-        remaining,
       };
     }
     function latest() {
@@ -370,16 +355,7 @@ export function createCommand({
       else if (kind === 'create') caption = '新建需求 · 先核对内容';
       else if (kind === 'block') caption = r.intent.error || r.err;
       else if (r.correction) caption = '保存为待复核经验';
-      else if (!caption)
-        caption =
-          r.addressed.map((n) => '@' + n).join('、') +
-          ' · ' +
-          action +
-          ' · ' +
-          r.members.length +
-          ' 次 / 余 ' +
-          r.remaining +
-          ' 次';
+      else if (!caption) caption = r.addressed.map((n) => '@' + n).join('、') + ' · ' + action;
       if (status.textContent !== caption) status.textContent = caption;
       status.title = caption;
       route.classList.toggle('invalid', kind === 'block' || (chat && !!r.err));
@@ -543,7 +519,7 @@ export function createCommand({
         '">' +
         ic(calls ? 'wave' : 'lock', 14) +
         '<span>' +
-        (calls ? '确认后调用工具并占用项目额度。' : '不会调用工具。') +
+        (calls ? '确认后将调用工具，可能产生费用。' : '不会调用工具。') +
         '</span></div></div>' +
         '<div class="command-confirm"><button type="button" class="ctrl" data-command="edit">继续修改</button>' +
         '<button type="button" class="ctrl cta" data-command="apply">' +

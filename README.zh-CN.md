@@ -1,6 +1,6 @@
 # RelayComb
 
-**[团队工作台 · Mac Beta 3](https://github.com/budlion/relaycomb/releases/tag/v6.0.0-beta.3)** · [体验离线示例](docs/Team.md)，或在源码目录执行 `./relaycomb team --project .`。调用 Claude Code 和 Antigravity 要单独开启并指定次数上限。Mac 预览中可随时切换至原监控。在常驻对话框直接 @节点、角色或成员。支持中文与系统听写、项目检查、角色库和经验复核。两台 Mac 可通过可信 SSH 主机或独立 TLS 中继协作。
+**[团队工作台 · Mac Beta 3](https://github.com/budlion/relaycomb/releases/tag/v6.0.0-beta.3)** · [体验离线示例](docs/Team.md)，或在源码目录执行 `./relaycomb team --project .`。源码版需手动开启模型调用，开启后不限次数，可能产生费用。Mac 预览中可随时切换至原监控。在常驻对话框直接 @节点、角色或成员。支持中文与系统听写、项目检查、角色库和经验复核。两台 Mac 可通过可信 SSH 主机或独立 TLS 中继协作。
 
 **[下载 Android 正式版](https://github.com/budlion/relaycomb/releases/download/v5.9.0/RelayComb-5.9.0-android.apk)** · [自动更新](android/README.md#自动更新) · [扫码登录](android/README.md#扫码登录) · [离线体验折叠屏](https://github.com/budlion/relaycomb/releases/download/v5.9.0/Foldable.html)。展开后原画布延伸到内屏，保留当前任务和回放位置。
 

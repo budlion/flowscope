@@ -453,7 +453,7 @@ class Store:
         settings = prof.config(self.db)
         return dict(t, agents=self.defaults(), templates=settings["templates"], extra=settings.get("extra", []))
 
-    def change(self, p, execute, budget=None):
+    def change(self, p, execute):
         op = p.get("op")
         request = clean(p.get("request"), 80)
         with self.tx():
@@ -540,9 +540,6 @@ class Store:
                     self.schedule(t)
                 self.db.execute("UPDATE tasks SET data=? WHERE id=?", (encode(t), t["id"]))
                 result = t["id"]
-            if budget is not None and op in ("run", "ask", "resume", "retry"):
-                queued = self.db.execute("SELECT count(*) FROM runs WHERE status='queued'").fetchone()[0]
-                require(queued <= budget, "剩余额度不足，未新增调用。请在主机增加额度。")
             self.db.execute("INSERT INTO requests VALUES(?,?)", (request, encode(result)))
             return result
 

@@ -29,7 +29,7 @@ class ControlTests(unittest.TestCase):
         self.addCleanup(self.store.db.close)
         self.model = Mock()
         self.model.bins = dict(claude=True, agy=True)
-        self.host = Host(self.store, self.model, 10)
+        self.host = Host(self.store, self.model)
         self.host.preview = "project"
         self.addCleanup(self.host.close)
 
@@ -116,7 +116,7 @@ class ControlTests(unittest.TestCase):
                 self.text("帮我看看", tool="claude")
         self.model.call.return_value = ('{"action":"auto","enabled":true}', "sample")
         self.assertEqual("ask", self.text("协助评估", tool="claude")["action"])
-        self.assertEqual(6, self.host.remaining)
+        self.assertEqual(4, self.model.call.call_count)
         self.assertFalse(self.store.view()["runs"])
 
     def test_learning_review_and_revocation(self):
@@ -136,21 +136,20 @@ class ControlTests(unittest.TestCase):
         self.assertIn("交互设计", ctx[1]["role_skill"])
         self.assertFalse(self.store.view()["learning"])
 
-    def test_async_learning_spends_once_and_never_adopts(self):
+    def test_async_learning_calls_once_and_never_adopts(self):
         self.model.call.return_value = ("优先采用原生控件并检查焦点", "sample")
         self.call("learnEngine", role="design", tool="agy")
         self.call("ask", text="请记住优先用原生控件", id="@team", rev=1, members=["design.agy"])
         self.host.control.worker.join(2)
         self.assertFalse(self.host.control.worker.is_alive())
-        self.assertEqual(9, self.host.remaining)
+        self.model.call.assert_called_once()
         rows = self.store.view()["learning"]
         self.assertEqual(len(rows), 2)
         self.assertTrue(all(r["status"] == "pending" for r in rows))
         self.call("learnEngine", role="design", tool="")
         self.assertFalse(self.host.control.engines)
 
-    def test_commands_respect_project_wide_queue_reservations(self):
-        self.host.remaining = 2
+    def test_distinct_requests_queue_and_replay_does_not_duplicate(self):
         first, second = [self.call("create", goal=title, flow=1)["id"] for title in ("a", "b")]
         self.call(**self.text("给产品经理配置 Claude 和 Antigravity 并行", id=first)["body"])
 
@@ -160,12 +159,15 @@ class ControlTests(unittest.TestCase):
 
         payload = run(first)
         self.host.command(payload)
-        self.assertEqual(0, self.host.free_calls())
+        pair = [r["id"] for r in self.store.live(first)]
+        self.assertEqual(2, len(pair))
         self.host.command(payload)
-        with self.assertRaisesRegex(ValueError, "额度不足"):
-            self.host.command(run(second))
-        self.assertFalse(self.store.live(second))
-        self.assertFalse(self.text("创建需求，增加单元测试并开始执行")["body"]["auto"])
+        self.assertEqual(pair, [r["id"] for r in self.store.live(first)])
+        self.host.command(run(second))
+        self.assertEqual(1, len(self.store.live(second)))
+        self.assertTrue(self.text("创建需求，增加单元测试并开始执行")["body"]["auto"])
+        self.assertEqual(3, self.store.summary()["queued"])
+        self.model.call.assert_not_called()
 
     def test_client_session_scope_rotation_and_immediate_revoke(self):
         server = serve(self.host)
