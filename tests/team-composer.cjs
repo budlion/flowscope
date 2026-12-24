@@ -6,6 +6,39 @@ const { spawn } = require('node:child_process');
 const { createInterface } = require('node:readline');
 const { once } = require('node:events');
 
+// Measure the first paint without scrolling members into view.
+async function assertInspector(page, count) {
+  const view = await page.locator('#lens').evaluate((lens) => {
+    const bounds = lens.getBoundingClientRect();
+    const sizes = (selector) => [...lens.querySelectorAll(selector)].map((el) => getComputedStyle(el).fontSize);
+    const typography = new Set();
+    for (const el of lens.querySelectorAll('*')) {
+      if (el.getClientRects().length && [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))
+        typography.add(getComputedStyle(el).fontSize);
+    }
+    const clipped = [...lens.querySelectorAll('.person b, .person small')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return !el.contains(hit) || r.top < bounds.top - 1 || r.bottom > bounds.bottom + 1;
+    });
+    return {
+      typography: [...typography].sort(),
+      title: sizes('.node-title h2'),
+      names: sizes('.person b'),
+      statuses: sizes('.person .member-state'),
+      clipped: clipped.length,
+      overflow: lens.scrollWidth - lens.clientWidth,
+    };
+  });
+  assert.deepEqual(view.typography, ['12px', '13px', '16px']);
+  assert.deepEqual(view.title, ['13px']);
+  assert.deepEqual(view.names, Array(count).fill('16px'));
+  assert.deepEqual(view.statuses, Array(count).fill('12px'));
+  assert.equal(view.clipped, 0);
+  assert(view.overflow <= 1);
+}
+
+
 async function check(page) {
   const errors = [],
     calls = [];
@@ -71,6 +104,34 @@ async function check(page) {
   await expectRoster();
   assert.equal(count('assign'), 1);
   console.log('PASS all roles linked, creation and assignment confirmed separately');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await get('#canvas [data-stage=pm]').click();
+  await page.setViewportSize({ width: 820, height: 580 });
+  await act('ask-panel');
+  await get('#team-ask [data-ask=prompt]').click();
+  await get('#team-ask [data-ask=pin]').click();
+  await page.waitForFunction(() => {
+    const ask = document.querySelector('#team-ask').getBoundingClientRect();
+    return ask.height > 200 && document.querySelector('#lens').getBoundingClientRect().top >= ask.bottom + 7;
+  });
+  await assertInspector(page, 2);
+  await get('#team-ask [data-ask=close]').click();
+  await page.setViewportSize({ width: 1460, height: 958 });
+  const settings = get('#lens .node-settings summary');
+  const template = get('#lens [data-act="template:pm"]');
+  assert(await template.isHidden());
+  await settings.press('Enter');
+  assert(await template.isVisible());
+  assert(await get('#lens [data-act="learning:pm"]').isVisible());
+  await settings.press('Enter');
+  const profile = get('#lens [data-person="pm.agy"] summary');
+  await profile.press('Enter');
+  assert(await get('#lens [data-act="rename:pm.agy"]').isVisible());
+  await profile.press('Enter');
+  assert(await get('#lens [data-act="rename:pm.agy"]').isHidden());
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  console.log('PASS pinned inspector typography, parallel members and keyboard disclosures');
+
   await member('pm.agy').click();
   await act('rename:pm.agy');
   await get('[name=alias]').fill('IvyQA');

@@ -1662,6 +1662,28 @@ private struct TeamWindow: View {
                 })()
                 """)) as? Bool == true
         }
+        await verify("member-first inspector in WebKit, including member and node controls") {
+            (try? await view.evaluateJavaScript("""
+                (() => {
+                    document.querySelector('#canvas [data-stage="design"]')?.click();
+                    const lens = document.querySelector('#lens');
+                    const profile = lens.querySelector('.member-info details');
+                    const settings = lens.querySelector('.node-settings');
+                    if (!profile || !settings) return false;
+                    const size = sel => getComputedStyle(lens.querySelector(sel)).fontSize;
+                    const ready = size('.node-title h2') === '13px' &&
+                        size('.member-id b') === '16px' && size('.member-state') === '12px' &&
+                        lens.scrollWidth <= lens.clientWidth + 1 &&
+                        profile.getBoundingClientRect().bottom <= lens.getBoundingClientRect().bottom;
+                    profile.open = settings.open = true;
+                    const visible = !!profile.querySelector('.member-duty')?.offsetHeight &&
+                        !!settings.querySelector('[data-act="template:design"]')?.offsetHeight;
+                    profile.open = settings.open = false;
+                    return ready && visible;
+                })()
+                """)) as? Bool == true
+        }
+
         await verify("floating local query keeps history folded, graph size and main draft intact") {
             (try? await view.evaluateJavaScript("""
                 (() => {

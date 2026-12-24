@@ -419,67 +419,66 @@ function showContacts() {
   highlightContacts($('#canvas'), contacts.length ? contacts : person ? [person] : []);
 }
 let setupLabel = '项目检查';
-function configPanel(t, k) {
+function memberRow(t, key) {
+  const [role, tool] = key.split('.');
+  const editable = localOwner() && !retired(role);
+  const duty = data.duties?.[key];
+  const name = who(key);
+  const controls = editable
+    ? btn('rename:' + key, ic('edit', 14) + '修改名字', 'ctrl text', '修改 ' + name + ' 的名字') +
+      btn(
+        'duty:' + key,
+        '<span>' + esc(duty || '自定义职责') + '</span>' + ic('next', 12),
+        'member-duty' + (duty ? ' defined' : ''),
+        '编辑 ' + name + ' 的职责' + (duty ? ' · ' + duty : ''),
+      )
+    : duty
+      ? '<small>' + esc(duty) + '</small>'
+      : '';
+  const memberState = memberStatus(t, key);
+  const identity =
+    svg(tool, 17) +
+    '<span class="member-id"><b>' +
+    esc(name) +
+    (controls ? ic('next', 13) : '') +
+    '</b>' +
+    '<small>' +
+    tools[tool] +
+    '</small></span>' +
+    '<small class="member-state' +
+    (memberState === '执行中' ? ' live' : '') +
+    '">' +
+    memberState +
+    '</small>';
+  return (
+    '<div class="member-info" data-person="' +
+    esc(key) +
+    '"' +
+    (person === key ? ' aria-current="true"' : '') +
+    '>' +
+    (controls
+      ? '<details data-member-key="' +
+        esc(key) +
+        '"' +
+        (person === key ? ' open' : '') +
+        '>' +
+        '<summary class="person">' +
+        identity +
+        '</summary><div class="member-tools">' +
+        controls +
+        '</div></details>'
+      : '<div class="person">' + identity + '</div>') +
+    (canWork() ? tiny('chat:' + key, '请超级节点联系 ' + name, 'chat') : '') +
+    '</div>'
+  );
+}
+
+function nodeSettings(t, k) {
   const spec = specOf(t, k);
   const kind = kinds[spec.kind] || data.skills[spec.skill || k]?.name || spec.name;
-  const status = t ? state(t, k) : '项目默认';
-  const manual = !providers[k];
   return (
-    '<div class="node-title">' +
-    (icons[k] ? svg(icons[k], 31) : ic(k === 'release' ? 'send' : 'nodes', 25)) +
-    heading(titles[k]) +
-    badge(status) +
-    (canWork() ? tiny('chat:' + k, '在对话中提及' + titles[k], 'chat') : '') +
-    '</div>' +
-    (t?.done[k]
-      ? detail(
-          '交付记录' +
-            (t.done[k].revision && t.done[k].revision !== t.rev ? ' · 沿用 r' + t.done[k].revision : ''),
-          t.done[k].text,
-          true,
-        )
-      : '') +
-    '<div class="config">' +
-    '<div class="split"><h4>' +
-    (manual ? '协作顾问' : '执行成员') +
-    (members(t, k).length > 1 ? ' · ' + (manual ? '两人' : '并行') : '') +
-    '</h4>' +
-    (canEdit(t, k) ? ctl('setup:' + k, locked(t, k) ? '改默认' : '配置成员', '', 'text') : '') +
-    '</div>' +
-    peopleFor(t, k)
-      .map((key) => {
-        const tool = key.split('.')[1];
-        return (
-          '<section class="member-info" data-person="' +
-          esc(key) +
-          '"' +
-          (person === key ? ' aria-current="true"' : '') +
-          '><div class="person">' +
-          svg(tool, 22) +
-          '<div><b>' +
-          esc(who(key)) +
-          '</b><small>' +
-          tools[tool] +
-          '</small></div><small>' +
-          memberStatus(t, key) +
-          '</small>' +
-          (localOwner() && !retired(k) ? tiny('rename:' + key, '修改 ' + who(key) + ' 的名字', 'edit') : '') +
-          (canWork() ? tiny('chat:' + key, '请超级节点联系 ' + who(key), 'chat') : '') +
-          '</div>' +
-          (localOwner() && !retired(k)
-            ? btn(
-                'duty:' + key,
-                '<span>' + esc(data.duties?.[key] || '自定义职责') + '</span>' + ic('next', 13),
-                'member-duty' + (data.duties?.[key] ? ' defined' : ''),
-                '编辑 ' + who(key) + ' 的职责',
-              )
-            : data.duties?.[key]
-              ? '<small>' + esc(data.duties[key]) + '</small>'
-              : '') +
-          '</section>'
-        );
-      })
-      .join('') +
+    '<details class="node-settings"><summary>节点设置</summary>' +
+    (canEdit(t, k) ? ctl('setup:' + k, locked(t, k) ? '修改默认成员' : '配置成员', 'group', 'text') : '') +
     (canEdit(t, k)
       ? btn(
           'template:' + k,
@@ -491,10 +490,34 @@ function configPanel(t, k) {
           '模板 · ' + kind,
           spec.instructions + '\n' + (data.skills[spec.skill || k]?.definition || ''),
         )) +
-    '</div>' +
     (localOwner() && !retired(k) ? learningRow(k) : '') +
     (localOwner() && data.extra.some((r) => r.id === k)
       ? ctl('retire:' + k, '从默认流程移除', 'close', 'text')
+      : '') +
+    '</details>'
+  );
+}
+
+function nodeSummary(t, k) {
+  const spec = specOf(t, k);
+  const manual = !providers[k];
+  const people = peopleFor(t, k);
+  const label =
+    (manual ? '协作顾问' : '执行成员') + (people.length > 1 ? (manual ? ' · 两人' : ' · 并行') : '');
+  return (
+    '<div class="node-overview" role="group" aria-label="' +
+    label +
+    '">' +
+    (manual || people.length > 1 ? '<small class="member-label">' + label + '</small>' : '') +
+    people.map((key) => memberRow(t, key)).join('') +
+    '</div>' +
+    (t?.done[k]
+      ? detail(
+          '交付记录' +
+            (t.done[k].revision && t.done[k].revision !== t.rev ? ' · 沿用 r' + t.done[k].revision : ''),
+          t.done[k].text,
+          true,
+        )
       : '') +
     (retired(k) ? note('已从默认流程移除，此需求保留原角色。') : '') +
     (members(t, k).length === 2 && canWork()
@@ -970,7 +993,8 @@ function changePanel(t) {
 function inspect(t, k) {
   if (k === 'change' && t?.draft) return changePanel(t);
   if (!specOf(t, k)) return '';
-  let body = configPanel(t, k) + (t && k !== 'lead' ? execution(t, k) : '');
+  const settings = nodeSettings(t, k);
+  let body = nodeSummary(t, k) + (t && k !== 'lead' ? execution(t, k) : '');
   const recent = (t || data.discussion).messages.filter((m) => m.role === k).slice(-2);
   if (recent.length)
     body += detail(
@@ -986,10 +1010,11 @@ function inspect(t, k) {
         )
         .join('\n\n'),
     );
-  if (!t) return body + (k === 'lead' && data.writable ? main('new', '新建需求', 'plus') : '');
+  if (!t) return body + settings + (k === 'lead' && data.writable ? main('new', '新建需求', 'plus') : '');
   if (k === 'lead')
     return (
       body +
+      settings +
       conditions(t) +
       group(
         ...Object.keys(t.agents)
@@ -1054,14 +1079,27 @@ function inspect(t, k) {
   }
   if (parents.length)
     body +=
-      '<h4>直接前置</h4>' +
-      group(
-        ...parents.map((p) =>
-          row(titles[p], state(t, p), ctl('focus:' + p, '查看', 'next', 'text'), icons[p]),
-        ),
-      );
+      '<section class="node-parents"><h4>直接前置</h4><div>' +
+      parents
+        .map((p) =>
+          btn(
+            'focus:' + p,
+            (icons[p] ? svg(icons[p], 17) : '') +
+              '<span>' +
+              esc(titles[p]) +
+              '</span>' +
+              '<small>' +
+              esc(state(t, p)) +
+              '</small>' +
+              ic('next', 13),
+            'parent-link',
+            '查看' + titles[p] + ' · ' + state(t, p),
+          ),
+        )
+        .join('') +
+      '</div></section>';
 
-  return body;
+  return body + settings;
 }
 function history(t) {
   const project = () =>
@@ -1198,6 +1236,28 @@ function preview() {
   );
 }
 
+function inspectorHeader(t, k, showBack) {
+  if (tab === 'recipe' || (k === 'change' && t?.draft) || !specOf(t, k))
+    return showBack ? ctl('next', '当前进展', 'back', 'text') : '<h4>下一步</h4>';
+  const status = t ? state(t, k) : '项目默认';
+  const people = peopleFor(t, k);
+  const repeated = people.length === 1 && memberStatus(t, people[0]) === status;
+  return (
+    '<div class="node-title">' +
+    (showBack ? btn('next', ic('back'), 'icon', '返回当前进展', 'title="返回当前进展"') : '') +
+    (icons[k] ? svg(icons[k], 18) : ic(k === 'release' ? 'send' : 'nodes', 18)) +
+    '<h2>' +
+    esc(titles[k]) +
+    '</h2>' +
+    (repeated ? '' : badge(status)) +
+    (canWork() ? tiny('chat:' + k, '在对话中提及' + titles[k], 'chat') : '') +
+    '</div>'
+  );
+}
+
+// A member's label and run state change independently of its disclosure.
+const disclosureKey = (d) => d.dataset.memberKey || d.querySelector('summary').textContent;
+
 function render() {
   const t = task();
   const k = selected || (t ? stepNow(t) : 'lead');
@@ -1275,13 +1335,11 @@ function render() {
   const scroll = same ? lens.scrollTop : 0;
   lens.dataset.node = id + '|' + k + '|' + tab;
   const expanded = same
-    ? new Map(
-        [...lens.querySelectorAll('details')].map((d) => [d.querySelector('summary').textContent, d.open]),
-      )
+    ? new Map([...lens.querySelectorAll('details')].map((d) => [disclosureKey(d), d.open]))
     : new Map();
   lens.innerHTML =
     '<div class="split sidecap">' +
-    (selected || graph.hidden ? ctl('next', '当前进展', 'back', 'text') : '<h4>下一步</h4>') +
+    inspectorHeader(t, k, selected || graph.hidden) +
     '<div class="wrap">' +
     badge(t ? t.id + ' · r' + t.rev : '团队设置', 'dim') +
     tiny('expand', $('.shell').classList.contains('expanded') ? '收起详情' : '展开详情', 'expand') +
@@ -1314,7 +1372,7 @@ function render() {
           : '')) +
     '</div>';
   for (const d of lens.querySelectorAll('details')) {
-    const key = d.querySelector('summary').textContent;
+    const key = disclosureKey(d);
     if (expanded.has(key)) d.open = expanded.get(key);
   }
   lens.scrollTop = scroll;
@@ -1331,6 +1389,8 @@ function focus(k, edge = null, member = '') {
   if (member) {
     const row = lens.querySelector('[aria-current="true"]');
     if (row) {
+      for (const d of lens.querySelectorAll('details[data-member-key]'))
+        d.open = d.dataset.memberKey === member;
       const a = row.getBoundingClientRect(),
         b = lens.getBoundingClientRect();
       if (a.bottom > b.bottom) lens.scrollTop = a.top - b.top - 30;
@@ -1400,7 +1460,7 @@ async function refresh(force = false) {
   const key = focused?.dataset.act;
   const where = panel?.id ? '#' + panel.id : 'header';
   const actionKey = key ? '[data-act="' + CSS.escape(key) + '"]' : null;
-  const oldLabel = focused?.matches('summary') ? focused.textContent : null;
+  const oldLabel = focused?.matches('summary') ? disclosureKey(focused.parentElement) : null;
   if (!force && tab === 'recipe' && document.activeElement?.id === 'rule') {
     chrome(task());
     return;
@@ -1415,7 +1475,9 @@ async function refresh(force = false) {
     const target = actionKey
       ? activePanel?.querySelector(actionKey)
       : oldLabel
-        ? [...activePanel.querySelectorAll('summary')].find((n) => n.textContent === oldLabel)
+        ? [...activePanel.querySelectorAll('summary')].find(
+            (n) => disclosureKey(n.parentElement) === oldLabel,
+          )
         : null;
     target?.focus({ preventScroll: true });
   }
