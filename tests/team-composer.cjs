@@ -38,6 +38,49 @@ async function assertInspector(page, count) {
   assert(view.overflow <= 1);
 }
 
+async function assertQuietInspector(page) {
+  const lens = page.locator('#lens');
+  const press = async (selector, open) => {
+    const details = lens.locator(selector);
+    await details.locator(':scope > summary').press('Enter');
+    assert.equal(await details.evaluate((el) => el.open), open);
+  };
+  await page.locator('#canvas [data-stage=design]').first().click();
+  await lens.locator('.delivery').waitFor({ timeout: 12000 });
+  await assertInspector(page, 1);
+  for (const selector of ['.member-info details', '.delivery', '.node-settings'])
+    assert.equal(await lens.locator(selector).evaluate((el) => el.open), false);
+  assert((await lens.boundingBox()).height <= 175);
+  const controls = lens.locator('[data-act=auto], .parent-link');
+  assert.equal(await controls.count(), 2);
+  for (const button of await controls.all()) assert(await button.isHidden());
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await press('.delivery', true);
+  const animation = (selector) => lens.locator(selector).evaluate((el) => getComputedStyle(el).animationName);
+  const nextPaint = () =>
+    page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await nextPaint();
+  assert.equal(await animation('.delivery .details'), 'lens-reveal');
+  // The same node can be rendered again by a refresh or by changing the panel width.
+  for (let i = 0; i < 2; i++) {
+    await lens.locator('[data-act=expand]').click();
+    await nextPaint();
+    assert(await lens.locator('.delivery .details').isVisible());
+    assert.equal(await animation('.delivery .details'), 'none');
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await press('.delivery', false);
+  await press('.node-settings', true);
+  await lens.locator('.node-options').waitFor();
+  await nextPaint();
+  assert.equal(await animation('.node-options'), 'none');
+  for (const button of await controls.all()) assert(await button.isVisible());
+  await lens.locator('.node-settings > summary').press('Escape');
+  assert.equal(await lens.locator('.node-settings[open]').count(), 0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  assert((await lens.boundingBox()).height <= 175);
+  console.log('PASS compact delivery, member-first inspector and secondary controls by keyboard');
+}
 
 async function check(page) {
   const errors = [],
@@ -90,6 +133,8 @@ async function check(page) {
   };
   await command.waitFor();
   await expectRoster();
+  await act('switch:T-1');
+  await assertQuietInspector(page);
   await enter('创建需求，优化搜索结果');
   await control('apply').waitFor();
   assert.equal(count('create'), 0);
@@ -241,6 +286,54 @@ async function check(page) {
   assert.deepEqual(errors, []);
   console.log('PASS @ route, animated and reduced motion, narrow dark appearance');
 }
+
+// Replay only local demo data. No calls are scheduled and stop is never confirmed.
+async function checkRunControls(page, url) {
+  page.setDefaultTimeout(12000);
+  const lens = page.locator('#lens');
+  let mode;
+  await page.route('**/state', async (route) => {
+    const response = await route.fetch();
+    if (response.status() !== 200) return route.fulfill({ response });
+    const json = await response.json();
+    const task = json.tasks.find((t) => t.id === 'T-1');
+    const run = json.runs.find((r) => r.task === task?.id && r.stage === 'design' && r.rev === task.rev);
+    if (task?.done.design && run) {
+      if (mode === 'prior') {
+        task.done.design.revision = task.rev;
+        task.rev++;
+      } else {
+        delete task.done.design;
+        task.ready = ['design'];
+        run.status = mode === 'guest' ? 'running' : mode;
+        if (mode === 'guest') Object.assign(json, { writable: false, remote: true, allowRun: false });
+      }
+    }
+    await route.fulfill({ response, json });
+  });
+  for (mode of ['running', 'paused', 'unknown', 'guest', 'prior']) {
+    await page.goto('about:blank');
+    await page.goto(url);
+    await page.locator('[data-act="switch:T-1"]:visible').first().click();
+    await page.locator('#canvas [data-stage=design]').first().click();
+    const button = (action) => lens.locator('[data-act^="' + action + ':"]');
+    if (mode === 'running') {
+      await lens.locator('.member-info .run-stop').waitFor();
+      assert.equal(await button('stop').count(), 1);
+      await button('stop').click();
+      await page.locator('dialog[open]').getByText('停止这次工作？').waitFor();
+      await page.keyboard.press('Escape');
+    } else if (mode === 'guest') {
+      await lens.locator('.member-state').filter({ hasText: '执行中' }).waitFor();
+      for (const action of ['chat', 'stop', 'duty', 'setup']) assert.equal(await button(action).count(), 0);
+    } else if (mode === 'prior') {
+      await lens.locator('.delivery summary small').filter({ hasText: '沿用 r1' }).waitFor();
+    } else await button(mode === 'paused' ? 'resume' : 'reconcile').waitFor();
+  }
+  console.log('PASS inline stop confirmation, recovery controls, viewer restrictions and prior delivery notice');
+}
+
+
 async function main() {
   const browser = await chromium.launch({ executablePath: process.argv[2] });
   const service = spawn('python3', ['-IB', 'src/fs_team_preview.py'], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -256,6 +349,7 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1460, height: 958 }, colorScheme: 'light' });
     const side = await browser.newPage({ viewport: { width: 1300, height: 800 }, colorScheme: 'light' });
     await require('./team-ask.cjs')(side, url);
+    await checkRunControls(await browser.newPage({ reducedMotion: 'reduce' }), url);
     await side.close();
     await page.goto(url);
     await check(page);

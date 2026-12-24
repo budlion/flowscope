@@ -16,6 +16,9 @@ const svg = (id, size = 20, cls = '') =>
   id +
   '" width="100%" height="100%"/></svg>';
 const paths = {
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  page: 'M6 3h8l5 5v12q0 1-1 1H6q-1 0-1-1V4q0-1 1-1Zm8 0v5h5M9 12h6m-6 4h4',
+  pause: 'M8 5v14M16 5v14',
   edit: 'M14 5l5 5m-13 3 11-11 5 5-11 11-7 2z',
   expand: 'M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6',
   side: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16',
@@ -31,6 +34,7 @@ const paths = {
   send: 'M12 20V4m-7 7 7-7 7 7',
   check: 'm5 12 4.5 4.5L19 7',
   checkCircle: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Zm-13 .2 2.6 2.6 5.4-5.6',
+  stop: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM9 9h6v6H9Z',
   play: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM10 8.5v7l5.5-3.5Z',
   warn: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7.7v5.1m0 3.3v.2',
   group: 'M14 9a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 20q0-5 8-5t8 5ZM17 5q5 3.7 0 7m2 3q3 1 3 5',
@@ -53,7 +57,7 @@ const ic = (id, s = 17) =>
   '" height="' +
   s +
   '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
-  (id === 'wait' ? 3.3 : 1.8) +
+  (id === 'wait' || id === 'more' ? 3.3 : 1.8) +
   '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
   paths[id] +
   '"/></svg>';
@@ -419,7 +423,22 @@ function showContacts() {
   highlightContacts($('#canvas'), contacts.length ? contacts : person ? [person] : []);
 }
 let setupLabel = '项目检查';
-function memberRow(t, key) {
+// A queued or running call belongs on its member row. Keep exceptional and older calls
+// in runLine, which also exposes their recovery controls and revision.
+function inlineCalls(t, k) {
+  const calls = new Map();
+  if (!t || k === 'lead') return calls;
+  const runs = active(t).filter((r) => r.stage === k);
+  for (const tool of members(t, k)) {
+    const matches = runs.filter((r) => r.tool === tool);
+    const r = matches[0];
+    if (matches.length === 1 && r.rev === t.rev && ['reserved', 'queued', 'running'].includes(r.status))
+      calls.set(tool, r);
+  }
+  return calls;
+}
+
+function memberRow(t, key, inline) {
   const [role, tool] = key.split('.');
   const editable = localOwner() && !retired(role);
   const duty = data.duties?.[key];
@@ -435,49 +454,77 @@ function memberRow(t, key) {
     : duty
       ? '<small>' + esc(duty) + '</small>'
       : '';
-  const memberState = memberStatus(t, key);
-  const identity =
-    svg(tool, 17) +
-    '<span class="member-id"><b>' +
-    esc(name) +
-    (controls ? ic('next', 13) : '') +
-    '</b>' +
-    '<small>' +
-    tools[tool] +
-    '</small></span>' +
-    '<small class="member-state' +
-    (memberState === '执行中' ? ' live' : '') +
-    '">' +
-    memberState +
-    '</small>';
+  const run = inline.get(tool);
+  const status = run ? statuses[run.status] : memberStatus(t, key);
+  const live = status === '执行中';
+  const returned = status === '已返回';
+  const icon = live ? '<span class="signal"></span>' : returned ? ic('check', 14) : '';
   return (
     '<div class="member-info" data-person="' +
     esc(key) +
     '"' +
     (person === key ? ' aria-current="true"' : '') +
     '>' +
-    (controls
-      ? '<details data-member-key="' +
-        esc(key) +
-        '"' +
-        (person === key ? ' open' : '') +
-        '>' +
-        '<summary class="person">' +
-        identity +
-        '</summary><div class="member-tools">' +
-        controls +
-        '</div></details>'
-      : '<div class="person">' + identity + '</div>') +
+    '<details data-member-key="' +
+    esc(key) +
+    '"' +
+    (person === key ? ' open' : '') +
+    '>' +
+    '<summary class="person" title="' +
+    esc(tools[tool] + ' · 查看成员详情') +
+    '">' +
+    svg(tool, 17) +
+    '<span class="member-id"><b>' +
+    esc(name) +
+    ic('next', 12) +
+    '</b></span>' +
+    '<small class="member-state' +
+    (live || returned ? ' live' : '') +
+    '">' +
+    icon +
+    status +
+    '</small></summary>' +
+    '<div class="member-tools"><small>' +
+    tools[tool] +
+    '</small>' +
+    (run ? '<small>' + esc(runInfo(run)) + '</small>' : '') +
+    controls +
+    '</div></details>' +
+    (canWork() && run
+      ? btn(
+          'stop:' + run.id,
+          ic('stop', 17),
+          'icon run-stop',
+          '停止 ' + name + ' 的工作',
+          'title="停止本次工作"',
+        )
+      : '') +
     (canWork() ? tiny('chat:' + key, '请超级节点联系 ' + name, 'chat') : '') +
     '</div>'
   );
 }
 
-function nodeSettings(t, k) {
+function autoControl(t) {
+  return data.execute && t && canWork() && !t.done.release
+    ? ctl('auto', t.auto ? '暂停自动领取' : '开启自动领取', t.auto ? 'pause' : 'play', 'text')
+    : '';
+}
+
+function nodeSettings(t, k, context) {
   const spec = specOf(t, k);
   const kind = kinds[spec.kind] || data.skills[spec.skill || k]?.name || spec.name;
   return (
-    '<details class="node-settings"><summary>节点设置</summary>' +
+    '<details class="node-settings" data-section="options">' +
+    '<summary aria-label="更多操作与节点设置" title="更多操作与节点设置">' +
+    ic('more', 19) +
+    '</summary>' +
+    '<div class="node-options"><div class="split"><h4>节点设置</h4>' +
+    badge(t ? t.id + ' · r' + t.rev : '团队设置', 'dim') +
+    '</div>' +
+    (canWork() ? ctl('chat:' + k, '联系' + titles[k], 'chat', 'text') : '') +
+    (members(t, k).length === 2 && canWork()
+      ? ctl('consult:' + k, '分别征询两位成员', 'group', 'text')
+      : '') +
     (canEdit(t, k) ? ctl('setup:' + k, locked(t, k) ? '修改默认成员' : '配置成员', 'group', 'text') : '') +
     (canEdit(t, k)
       ? btn(
@@ -494,11 +541,43 @@ function nodeSettings(t, k) {
     (localOwner() && data.extra.some((r) => r.id === k)
       ? ctl('retire:' + k, '从默认流程移除', 'close', 'text')
       : '') +
-    '</details>'
+    autoControl(t) +
+    context +
+    '</div></details>'
   );
 }
 
-function nodeSummary(t, k) {
+function delivery(t, k) {
+  const record = t?.done[k];
+  if (!record) return '';
+  const prior = record.revision && record.revision !== t.rev ? '沿用 r' + record.revision : '';
+  const label = '交付记录' + (prior ? ' · ' + prior : '');
+  const text = (record.text || '').trim();
+  const preview = Array.from(text.slice(0, 132).split(/\r?\n/, 1)[0]).slice(0, 64).join('');
+  const excerpt = preview ? preview + (preview.length < text.length ? '…' : '') : '交付记录';
+  return (
+    '<details class="delivery" data-section="delivery-' +
+    esc(String(record.revision || t.rev)) +
+    '">' +
+    '<summary title="' +
+    esc(label) +
+    '" aria-label="' +
+    esc(label + ' · ' + excerpt) +
+    '">' +
+    ic('page', 15) +
+    (prior ? '<small>' + esc(prior) + '</small>' : '') +
+    '<span class="preview">' +
+    esc(excerpt) +
+    '</span>' +
+    '<span class="full-label">交付记录</span><span class="fold">' +
+    ic('next', 13) +
+    '</span></summary><div class="details">' +
+    esc(record.text) +
+    '</div></details>'
+  );
+}
+
+function nodeSummary(t, k, inline) {
   const spec = specOf(t, k);
   const manual = !providers[k];
   const people = peopleFor(t, k);
@@ -508,21 +587,10 @@ function nodeSummary(t, k) {
     '<div class="node-overview" role="group" aria-label="' +
     label +
     '">' +
-    (manual || people.length > 1 ? '<small class="member-label">' + label + '</small>' : '') +
-    people.map((key) => memberRow(t, key)).join('') +
+    people.map((key) => memberRow(t, key, inline)).join('') +
     '</div>' +
-    (t?.done[k]
-      ? detail(
-          '交付记录' +
-            (t.done[k].revision && t.done[k].revision !== t.rev ? ' · 沿用 r' + t.done[k].revision : ''),
-          t.done[k].text,
-          true,
-        )
-      : '') +
+    delivery(t, k) +
     (retired(k) ? note('已从默认流程移除，此需求保留原角色。') : '') +
-    (members(t, k).length === 2 && canWork()
-      ? ctl('consult:' + k, '分别征询两位成员', 'group', 'text')
-      : '') +
     (k === 'lead' && data.writable
       ? '<div class="wrap">' +
         (localOwner() ? ctl('addRole', '添加角色', 'plus', 'tinted') : '') +
@@ -536,7 +604,7 @@ function nodeSummary(t, k) {
           (spec.target ? spec.target + ' · ' : '') + '两项复核通过后，确认并导出发布交接单。分发需单独授权。',
         )
       : '') +
-    (manual && k !== 'lead'
+    (manual && k !== 'lead' && t?.ready.includes(k)
       ? '<small class="manual">成员可参与讨论，' +
         (k === 'integrate' ? '候选在本机组装。' : '最终操作由你确认。') +
         '</small>'
@@ -924,9 +992,12 @@ function conditions(t) {
     ),
   );
 }
-function execution(t, k) {
+function execution(t, k, inline = new Map()) {
   const runs = active(t).filter((r) => r.stage === k);
-  if (runs.length) return group(...runs.map(runLine));
+  if (runs.length) {
+    const more = runs.filter((r) => inline.get(r.tool) !== r);
+    return more.length ? group(...more.map(runLine)) : '';
+  }
   if (t.choices?.[k]?.length) return candidates(t, k);
   if (!canWork() || !t.ready.includes(k) || !providers[k] || t.opinions[k]) return '';
   const needed = members(t, k).length || 1;
@@ -956,6 +1027,9 @@ function execution(t, k) {
     )
   );
 }
+function runInfo(r) {
+  return 'r' + r.rev + ' · ' + when(r.started || r.queued) + ' · ' + r.id.slice(0, 7);
+}
 function runLine(r) {
   const can = canWork() && pending(r) && (!data.remote || r.status !== 'unknown') && r.status !== 'stopping';
   const control = r.status === 'paused' ? ctl('resume:' + r.id, '继续', '', '', !data.execute) : '';
@@ -963,12 +1037,8 @@ function runLine(r) {
   return row(
     (who(r.stage + '.' + r.tool) || titles[r.stage]) + ' · ' + statuses[r.status],
     (r.tool === 'agy' ? 'Antigravity' : 'Claude Code') +
-      '　r' +
-      r.rev +
       '\n' +
-      when(r.started || r.queued) +
-      ' · ' +
-      r.id.slice(0, 7) +
+      runInfo(r) +
       (r.status === 'unknown' ? ' · ' + (r.pid ? '此前 PID ' + r.pid : '未记录进程号') : ''),
     can ? control + op : '',
   );
@@ -993,11 +1063,12 @@ function changePanel(t) {
 function inspect(t, k) {
   if (k === 'change' && t?.draft) return changePanel(t);
   if (!specOf(t, k)) return '';
-  const settings = nodeSettings(t, k);
-  let body = nodeSummary(t, k) + (t && k !== 'lead' ? execution(t, k) : '');
+  let context = '';
+  const inline = inlineCalls(t, k);
+  let body = nodeSummary(t, k, inline) + (t && k !== 'lead' ? execution(t, k, inline) : '');
   const recent = (t || data.discussion).messages.filter((m) => m.role === k).slice(-2);
   if (recent.length)
-    body += detail(
+    context += detail(
       '最近代问 · ' + recent.length,
       recent
         .map(
@@ -1010,11 +1081,14 @@ function inspect(t, k) {
         )
         .join('\n\n'),
     );
-  if (!t) return body + settings + (k === 'lead' && data.writable ? main('new', '新建需求', 'plus') : '');
-  if (k === 'lead')
+  if (!t)
     return (
+      nodeSettings(t, k, context) +
       body +
-      settings +
+      (k === 'lead' && data.writable ? main('new', '新建需求', 'plus') : '')
+    );
+  if (k === 'lead') {
+    context +=
       conditions(t) +
       group(
         ...Object.keys(t.agents)
@@ -1027,8 +1101,9 @@ function inspect(t, k) {
               icons[r],
             ),
           ),
-      )
-    );
+      );
+    return nodeSettings(t, k, context) + body;
+  }
   const anchor = t.extra?.find((x) => x.id === k)?.before || k;
   const parents = [
     ...(anchor === 'review' && t.mode === 'serial' ? ['integrate', 'qa'] : upstream[anchor] || []),
@@ -1043,12 +1118,22 @@ function inspect(t, k) {
       true,
     );
   }
-  if (k === 'approve' || k === 'handoff' || k === 'pm') body += conditions(t);
-  if (k === 'approve')
-    body +=
-      detail('产品定义', t.done.pm?.text || '待交付', true) +
-      detail('设计稿', t.done.design?.text || '待交付', true);
-  if (k === 'core' || k === 'ui') body += detail('限定文件', t.paths[k].join('\n'), true);
+  const needsAction = t.ready.includes(k) || t.problems[k] || t.rework?.[k];
+  if (k === 'approve' || k === 'handoff' || k === 'pm') {
+    if (needsAction && k !== 'pm') body += conditions(t);
+    else context += conditions(t);
+  }
+  if (k === 'approve') {
+    const review =
+      detail('产品定义', t.done.pm?.text || '待交付') + detail('设计稿', t.done.design?.text || '待交付');
+    if (needsAction) body += review;
+    else context += review;
+  }
+  if (k === 'core' || k === 'ui') {
+    const files = detail('限定文件', t.paths[k].join('\n'), true);
+    if (needsAction) body += files;
+    else context += files;
+  }
   if (t.rework?.[k])
     body += detail(
       '返工要求 · 基于上次候选 ' + t.rework[k].candidate.slice(0, 10),
@@ -1060,7 +1145,12 @@ function inspect(t, k) {
   for (const p of parents.filter((p) => p.startsWith('role_') && t.done[p]))
     body += detail(titles[p] + ' · 顾问结论', t.done[p].text, true);
   if (t.ready.includes(k) && localOwner()) {
-    if (k === 'approve') body += main('approve', '评审并批准方案', 'inspect') + ctl('revise', '退回修改');
+    if (k === 'approve')
+      body +=
+        '<div class="wrap">' +
+        main('approve', '评审并批准方案', 'inspect') +
+        ctl('revise', '退回修改') +
+        '</div>';
     if (k === 'integrate') body += main('integrate', '组装候选补丁', 'nodes');
     if (k === 'release')
       body +=
@@ -1077,8 +1167,8 @@ function inspect(t, k) {
   if (localOwner() && ['qa', 'review'].includes(k) && t.ready.includes(k)) {
     body += ctl('pass:' + k, '登记人工复核通过', 'checkCircle') + ctl('reject:' + k, '退回开发');
   }
-  if (parents.length)
-    body +=
+  if (parents.length) {
+    const links =
       '<section class="node-parents"><h4>直接前置</h4><div>' +
       parents
         .map((p) =>
@@ -1099,7 +1189,10 @@ function inspect(t, k) {
         .join('') +
       '</div></section>';
 
-  return body + settings;
+    if (state(t, k) === '待前置') body += links;
+    else context += links;
+  }
+  return nodeSettings(t, k, context) + body;
 }
 function history(t) {
   const project = () =>
@@ -1242,6 +1335,7 @@ function inspectorHeader(t, k, showBack) {
   const status = t ? state(t, k) : '项目默认';
   const people = peopleFor(t, k);
   const repeated = people.length === 1 && memberStatus(t, people[0]) === status;
+  const delivered = status === '已交付' && people.length === 1 && memberStatus(t, people[0]) === '已返回';
   return (
     '<div class="node-title">' +
     (showBack ? btn('next', ic('back'), 'icon', '返回当前进展', 'title="返回当前进展"') : '') +
@@ -1249,14 +1343,24 @@ function inspectorHeader(t, k, showBack) {
     '<h2>' +
     esc(titles[k]) +
     '</h2>' +
-    (repeated ? '' : badge(status)) +
-    (canWork() ? tiny('chat:' + k, '在对话中提及' + titles[k], 'chat') : '') +
+    (repeated || delivered ? '' : badge(status)) +
     '</div>'
   );
 }
 
 // A member's label and run state change independently of its disclosure.
-const disclosureKey = (d) => d.dataset.memberKey || d.querySelector('summary').textContent;
+const disclosureKey = (d) =>
+  d.dataset.section || d.dataset.memberKey || d.querySelector('summary').textContent;
+
+// Attach only after restoring disclosures, so polling never replays an open animation.
+function watchDisclosure(section) {
+  let open = section.open;
+  section.addEventListener('toggle', () => {
+    if (open === section.open) return;
+    open = section.open;
+    section.lastElementChild.classList.toggle('revealed', open);
+  });
+}
 
 function render() {
   const t = task();
@@ -1337,11 +1441,19 @@ function render() {
   const expanded = same
     ? new Map([...lens.querySelectorAll('details')].map((d) => [disclosureKey(d), d.open]))
     : new Map();
+  const showOptions = tab !== 'recipe' && !(k === 'change' && t?.draft) && !!specOf(t, k);
+  const previousState = lens.dataset.state;
+  lens.dataset.state = showOptions
+    ? peopleFor(t, k)
+        .map((key) => memberStatus(t, key))
+        .join('|')
+    : '';
+  lens.classList.toggle('entering', !same || previousState !== lens.dataset.state);
   lens.innerHTML =
     '<div class="split sidecap">' +
     inspectorHeader(t, k, selected || graph.hidden) +
     '<div class="wrap">' +
-    badge(t ? t.id + ' · r' + t.rev : '团队设置', 'dim') +
+    (showOptions ? '' : badge(t ? t.id + ' · r' + t.rev : '团队设置', 'dim')) +
     tiny('expand', $('.shell').classList.contains('expanded') ? '收起详情' : '展开详情', 'expand') +
     '</div>' +
     '</div><div class="lensbody">' +
@@ -1367,13 +1479,14 @@ function render() {
                   : '工具执行已关闭。在本机启动工作台时使用 --execute 和 --max-calls 开启。',
             )
           : '') +
-        (data.execute && t && canWork() && !t.done.release
-          ? ctl('auto', t.auto ? '暂停自动领取' : '开启自动领取', 'play', 'text')
-          : '')) +
+        (showOptions ? '' : autoControl(t))) +
     '</div>';
   for (const d of lens.querySelectorAll('details')) {
     const key = disclosureKey(d);
     if (expanded.has(key)) d.open = expanded.get(key);
+    if (d.matches('.delivery, .node-settings, [data-member-key]')) {
+      watchDisclosure(d);
+    }
   }
   lens.scrollTop = scroll;
 }
@@ -1934,6 +2047,15 @@ poll();
 
 document.addEventListener('keydown', (e) => {
   if (e.target.closest('#team-ask')) return;
+  if (e.key === 'Escape' && !e.isComposing && !modal.open && e.target.closest('#lens')) {
+    const section = e.target.closest('details[open]') || $('#lens .node-settings[open]');
+    if (section) {
+      e.preventDefault();
+      section.open = false;
+      section.querySelector('summary').focus();
+      return;
+    }
+  }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.isComposing && !modal.open && data?.writable) {
     e.preventDefault();
     openCommand();
