@@ -30,9 +30,9 @@ async function assertInspector(page, count) {
       overflow: lens.scrollWidth - lens.clientWidth,
     };
   });
-  assert.deepEqual(view.typography, ['12px', '13px', '14px']);
+  assert.deepEqual(view.typography, ['12px', '13px']);
   assert.deepEqual(view.title, ['13px']);
-  assert.deepEqual(view.names, Array(count).fill('14px'));
+  assert.deepEqual(view.names, Array(count).fill('13px'));
   assert.deepEqual(view.statuses, Array(count).fill('12px'));
   assert.equal(view.clipped, 0);
   assert(view.overflow <= 1);
@@ -43,10 +43,26 @@ async function assertTaskNavigation(page) {
   const selected = rail.locator('.ticket[aria-pressed=true]');
   assert.doesNotMatch(await rail.innerText(), /工作法|·\s*r\d/);
   assert.match(await page.locator('#top .title small').innerText(), /已完成 2\s*\/\s*11 步/);
-  assert.equal(await selected.locator('.ticket-meta > span').innerText(), '待你评审');
-  assert.equal(await selected.locator('.ticket-meta small').innerText(), 'T-1');
-  assert.match(await selected.getAttribute('title'), /T-1.*r1/);
-  assert((await selected.boundingBox()).height <= 60);
+  assert.match(await selected.getAttribute('aria-label'), /待你评审.*T-1/);
+  assert.equal(await selected.innerText(), '继续上次阅读');
+  assert((await rail.boundingBox()).width <= 180);
+  assert((await selected.boundingBox()).height <= 34);
+  const tip = page.locator('.ticket-tip');
+  await page.mouse.move(0, 0);
+  await selected.hover();
+  await tip.waitFor();
+  assert.match(await tip.innerText(), /待你评审/);
+  assert.match(await tip.innerText(), /T-1.*r1/);
+  await page.keyboard.press('Escape');
+  await tip.waitFor({ state: 'hidden' });
+  await page.mouse.move(0, 0);
+  await selected.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await tip.waitFor();
+  await rail.locator('.tickets').dispatchEvent('scroll');
+  assert(await tip.isVisible());
+  await selected.press('Tab');
+  await tip.waitFor({ state: 'hidden' });
   assert((await rail.locator('.railfoot').boundingBox()).height <= 48);
   for (const action of ['initialize', 'library']) {
     const icon = rail.locator('[data-act="' + action + '"]');
@@ -67,12 +83,14 @@ async function assertTaskNavigation(page) {
   await page.locator('#top [data-act=tasks]').click();
   const picker = page.locator('dialog[open]');
   assert.equal(await picker.locator('.ticket-meta').count(), 2);
+  assert((await picker.locator('.ticket').first().boundingBox()).height >= 44);
+  assert.match(await picker.innerText(), /待你评审/);
   assert.equal(await picker.locator('.resource[open]').count(), 0);
   await picker.locator('.resource summary').click();
   assert(await picker.locator('.resource .row').first().isVisible());
   await page.keyboard.press('Escape');
   await page.setViewportSize(original);
-  console.log('PASS two-line tasks, compact project tools, review order still accessible via orchestration');
+  console.log('PASS compact task icons, hover and keyboard hints, touch picker and review order');
 }
 
 async function assertQuietInspector(page) {
@@ -358,7 +376,10 @@ async function checkRunControls(page, url) {
     if (mode === 'running') {
       await lens.locator('.member-info .run-stop').waitFor();
       assert.equal(await button('stop').count(), 1);
-      assert.match(await page.locator('#rail .ticket[aria-pressed=true]').innerText(), /设计师 · 执行中/);
+      assert.match(
+        await page.locator('#rail .ticket[aria-pressed=true]').getAttribute('aria-label'),
+        /设计师 · 执行中/,
+      );
       await button('stop').click();
       await page.locator('dialog[open]').getByText('停止这次工作？').waitFor();
       await page.keyboard.press('Escape');

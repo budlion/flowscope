@@ -1672,7 +1672,7 @@ private struct TeamWindow: View {
                     if (!profile || !settings) return false;
                     const size = sel => getComputedStyle(lens.querySelector(sel)).fontSize;
                     const ready = size('.node-title h2') === '13px' &&
-                        size('.member-id b') === '14px' && size('.member-state') === '12px' &&
+                        size('.member-id b') === '13px' && size('.member-state') === '12px' &&
                         lens.scrollWidth <= lens.clientWidth + 1 &&
                         profile.getBoundingClientRect().bottom <= lens.getBoundingClientRect().bottom;
                     profile.open = settings.open = true;

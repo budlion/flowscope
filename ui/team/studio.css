@@ -1,6 +1,6 @@
 /* One type scale for node inspection. Keep the document and canvas independent. */
 .lens {
-  --lens-name: 14px;
+  --lens-heading: 14px;
   --lens-body: 13px;
   --lens-meta: 12px;
   font-size: var(--lens-body);
@@ -52,7 +52,7 @@
   letter-spacing: normal;
 }
 .lens :is(h2, h3) {
-  font-size: var(--lens-name);
+  font-size: var(--lens-heading);
 }
 .lens :is(summary, .details, .row, .info) {
   font-size: var(--lens-body);
@@ -157,7 +157,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: var(--lens-name);
+  font-size: var(--lens-body);
   line-height: 22px;
   font-weight: 600;
   letter-spacing: normal;
@@ -396,7 +396,7 @@ details[open] > summary .member-id b svg {
 }
 @media (min-width: 1201px) {
   .shell.expanded {
-    grid-template-columns: 206px minmax(0, 1fr) min(44vw, 610px);
+    grid-template-columns: var(--rail-width, 206px) minmax(0, 1fr) min(44vw, 610px);
   }
 }
 @media (min-width: 800px) and (max-width: 1200px) {

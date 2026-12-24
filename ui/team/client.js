@@ -39,6 +39,7 @@ const paths = {
   warn: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7.7v5.1m0 3.3v.2',
   group: 'M14 9a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 20q0-5 8-5t8 5ZM17 5q5 3.7 0 7m2 3q3 1 3 5',
   wave: 'M3 11v2m4-6v10m5-14v18m5-14v10m4-7v4',
+  queue: 'M4 6h16M4 12h10M4 18h6',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2',
   chat: 'M4 18a8 8 0 0 1-1.8-5.7c0-5 4.3-8.6 9.8-8.6s9.8 3.6 9.8 8.6c0 4.7-4.3 8-9.8 8q-2 0-4-.7l-5.5 1.6Z M8 12h.2m3.7 0h.2m3.7 0h.2',
   lock: 'M7 10V7a5 5 0 0 1 10 0v3M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2Zm6 5v2',
@@ -967,7 +968,7 @@ function ticketState(t) {
   if (runs.length) {
     const k = runs[0].stage;
     const live = runs.some((r) => r.status === 'running');
-    return status(titles[k] + ' · ' + state(t, k), live ? 'wave' : 'clock', live ? 'live' : 'quiet');
+    return status(titles[k] + ' · ' + state(t, k), live ? 'wave' : 'queue', live ? 'live' : 'quiet');
   }
   if (!ready.length) return status('决定已记录', 'check');
   if (ready.length > 1) return status(ready.length + ' 个阶段可领取', 'flow');
@@ -977,12 +978,15 @@ function ticketState(t) {
 
 const taskProgress = (t) => '已完成 ' + progressOf(t) + ' 步';
 
-function tickets() {
+function tickets(picker = false) {
   return (
     data.tasks
       .map((t) => {
         const { label, icon, tone } = ticketState(t);
-        const hint = t.title + ' · ' + t.id + ' · r' + t.rev + '\n' + explain(t) + ' · ' + taskProgress(t);
+        const ref = t.id + ' · r' + t.rev + ' · ' + taskProgress(t);
+        const hint = picker
+          ? ' title="' + esc(t.title + ' · ' + ref + '\n' + explain(t)) + '"'
+          : ' data-hint="' + esc(explain(t)) + '"';
         return btn(
           'switch:' + t.id,
           '<b>' +
@@ -998,12 +1002,68 @@ function tickets() {
             '</small></span>',
           'ticket',
           t.title + ' · ' + label + ' · ' + t.id,
-          press(t.id === id) + ' title="' + esc(hint) + '"',
+          press(t.id === id) + hint + ' aria-description="' + esc(ref) + '"',
         );
       })
       .join('') || note('还没有需求')
   );
 }
+
+// Keep the hint outside the scrolling rail so the last row can show it in full.
+const ticketTip = $('.ticket-tip');
+let ticketTimer, focusedTicket;
+function hideTicketTip() {
+  clearTimeout(ticketTimer);
+  focusedTicket = null;
+  ticketTip.hidden = true;
+}
+function positionTicketTip(button) {
+  const box = button.getBoundingClientRect();
+  const list = button.parentElement.getBoundingClientRect();
+  if (box.bottom <= list.top || box.top >= list.bottom) return hideTicketTip();
+  ticketTip.style.left = box.right + 16 + 'px';
+  const h = ticketTip.offsetHeight;
+  const top = box.top + (box.height - h) / 2;
+  ticketTip.style.top = Math.max(8, Math.min(top, innerHeight - h - 8)) + 'px';
+}
+function showTicketTip(button, keyboard) {
+  hideTicketTip();
+  const show = () => {
+    if (!button.isConnected || !button.getClientRects().length) return;
+    const title = document.createElement('b');
+    title.textContent = button.querySelector('b').textContent;
+    const info = document.createElement('small');
+    info.textContent = button.getAttribute('aria-description');
+    ticketTip.replaceChildren(title, document.createElement('br'), button.dataset.hint, info);
+    ticketTip.hidden = false;
+    if (keyboard) focusedTicket = button;
+    positionTicketTip(button);
+  };
+  if (keyboard) show();
+  else ticketTimer = setTimeout(show, 260);
+}
+
+const taskRail = $('#rail');
+taskRail.addEventListener('pointerover', (event) => {
+  const button = event.target.closest('.ticket');
+  if (button && event.pointerType !== 'touch' && !button.contains(event.relatedTarget))
+    showTicketTip(button, false);
+});
+taskRail.addEventListener('pointerout', (event) => {
+  const button = event.target.closest('.ticket');
+  if (button && !button.contains(event.relatedTarget)) hideTicketTip();
+});
+taskRail.addEventListener('focusin', (event) => {
+  if (event.target.matches('.ticket:focus-visible')) showTicketTip(event.target, true);
+});
+taskRail.addEventListener('focusout', hideTicketTip);
+// Tab can scroll the list after focusin. Follow the focused row and dismiss pointer hints.
+taskRail.addEventListener('scroll', () => {
+  if (focusedTicket) positionTicketTip(focusedTicket);
+  else hideTicketTip();
+}, true);
+window.addEventListener('resize', hideTicketTip);
+window.addEventListener('blur', hideTicketTip);
 
 function railTool(action, label, icon, attention = false) {
   return btn(
@@ -1027,7 +1087,8 @@ function railFooter(open = false) {
 }
 
 function chrome(t) {
-  const rail = $('#rail'),
+  hideTicketTip();
+  const rail = taskRail,
     offset = rail.querySelector('.tickets')?.scrollTop || 0;
   const open = rail.querySelector('.resource')?.open;
   const project = esc(data.project || 'RelayComb');
@@ -2023,7 +2084,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     if (op === 'tasks')
-      return openBox('项目需求', '<div class="listing">' + tickets() + '</div>' + railFooter());
+      return openBox('项目需求', '<div class="listing">' + tickets(true) + '</div>' + railFooter());
     if (op === 'switch') {
       remember();
       const saved = views.get(k);
@@ -2118,6 +2179,7 @@ document.addEventListener('visibilitychange', () => {
 poll();
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') hideTicketTip();
   if (e.target.closest('#team-ask')) return;
   if (e.key === 'Escape' && !e.isComposing && !modal.open && e.target.closest('#lens')) {
     const section = e.target.closest('details[open]') || $('#lens .node-settings[open]');

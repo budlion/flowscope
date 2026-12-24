@@ -178,7 +178,7 @@ p {
   background: var(--glassbg);
   display: grid;
   grid-template-areas: 'rail top top' 'rail stage lens' 'rail dock lens';
-  grid-template-columns: 222px minmax(0, 1fr) clamp(318px, 26vw, 382px);
+  grid-template-columns: var(--rail-width, 222px) minmax(0, 1fr) clamp(318px, 26vw, 382px);
   grid-template-rows: auto minmax(0, 1fr) auto;
   border-radius: 30px;
   box-shadow:
@@ -331,6 +331,85 @@ p {
 @media (prefers-reduced-motion: no-preference) {
   .ticket {
     transition: background-color 140ms ease, color 140ms ease;
+  }
+}
+/* Touch and the narrow-window picker keep visible status text. */
+@media (min-width: 1201px) and (hover: hover) and (pointer: fine) {
+  .shell {
+    --rail-width: 176px;
+  }
+  #rail {
+    gap: 4px;
+    padding: 12px 8px 8px;
+  }
+  #rail .brand {
+    font-size: 13px;
+    gap: 6px;
+    margin-bottom: 2px;
+  }
+  #rail .brand svg {
+    width: 21px;
+    height: 21px;
+  }
+  #rail .tickets {
+    gap: 1px;
+    padding: 4px 2px;
+  }
+  #rail .ticket {
+    display: flex;
+    justify-content: flex-start;
+    gap: 7px;
+    padding: 5px 7px;
+    min-height: 32px;
+    border-radius: 9px;
+    outline-offset: 0;
+  }
+  #rail .ticket-meta {
+    order: -1;
+    flex: none;
+  }
+  #rail .ticket-meta :is(span, small) {
+    display: none;
+  }
+  #rail .resource summary {
+    gap: 5px;
+    white-space: nowrap;
+  }
+  #rail .rail-tool {
+    width: 30px;
+  }
+  #rail .resource .row {
+    gap: 4px;
+    padding-inline: 0;
+  }
+}
+.ticket-tip {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  max-width: 272px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  box-shadow: var(--elev);
+  background: var(--paper);
+  backdrop-filter: var(--frost);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.ticket-tip small {
+  margin-top: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ticket-tip:not([hidden]) {
+    animation: ticket-in 130ms ease-out;
+  }
+  @keyframes ticket-in {
+    from {
+      opacity: 0;
+      transform: translateX(-3px);
+    }
   }
 }
 .resource .row b {
